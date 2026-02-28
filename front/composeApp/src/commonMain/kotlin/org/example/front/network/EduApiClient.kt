@@ -54,9 +54,6 @@ class EduApiClient(private val baseUrl: String) {
     suspend fun login(request: LoginRequest): Result<UserProfile> =
         post("/api/auth/login", request)
 
-    suspend fun getProfile(userId: Long): Result<UserProfile> =
-        get("/api/auth/profile?userId=$userId")
-
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
         post("/api/assistant/chat", request)
 

@@ -2,7 +2,7 @@
 
 import kotlinx.serialization.Serializable
 
-// 后端统一返回包
+// 统一接口包裹结构
 @Serializable
 data class ApiEnvelope<T>(
     val code: Int,
@@ -34,7 +34,7 @@ data class UserProfile(
     val grade: String? = null
 )
 
-// 鎷嶉璇锋眰
+// 拍题请求
 @Serializable
 data class PhotoAnalyzeRequest(
     val userId: Long,
@@ -43,7 +43,7 @@ data class PhotoAnalyzeRequest(
     val standardAnswer: String? = null
 )
 
-// 鑳岃璇锋眰
+// 背诵请求
 @Serializable
 data class ReciteAnalyzeRequest(
     val userId: Long,
@@ -51,7 +51,7 @@ data class ReciteAnalyzeRequest(
     val asrText: String
 )
 
-// 鍔╂暀鑱婂ぉ璇锋眰
+// 助教对话请求
 @Serializable
 data class AssistantHistoryItem(
     val role: String,
@@ -65,7 +65,7 @@ data class AssistantChatRequest(
     val history: List<AssistantHistoryItem> = emptyList()
 )
 
-// 鎷嶉缁撴灉
+// 拍题结果
 @Serializable
 data class PhotoAnalyzeResult(
     val isCorrect: Boolean,
@@ -75,7 +75,7 @@ data class PhotoAnalyzeResult(
     val knowledgeTags: List<String>
 )
 
-// 鑳岃缁撴灉
+// 背诵结果
 @Serializable
 data class ReciteAnalyzeResult(
     val accuracy: Double,
@@ -84,14 +84,15 @@ data class ReciteAnalyzeResult(
     val suggestion: String
 )
 
-// 鍔╂暀缁撴灉
+// 助教结果
 @Serializable
 data class AssistantChatResult(
     val reply: String,
     val fromFallback: Boolean
 )
 
-// 閿欓鏈潯鐩?@Serializable
+// 错题本条目
+@Serializable
 data class WrongBookItem(
     val id: Long,
     val sourceType: String,
@@ -103,7 +104,8 @@ data class WrongBookItem(
     val updatedAt: String
 )
 
-// 鎺ㄨ崘棰樻潯鐩?@Serializable
+// 推荐题条目
+@Serializable
 data class RecommendationItem(
     val id: Long,
     val questionText: String,
@@ -113,7 +115,7 @@ data class RecommendationItem(
     val createdAt: String
 )
 
-// 鍛ㄦ姤
+// 周报
 @Serializable
 data class WeeklyReport(
     val weekStart: String,
@@ -133,4 +135,3 @@ data class DailyStat(
     val recites: Int,
     val avgReciteAccuracy: Double
 )
-

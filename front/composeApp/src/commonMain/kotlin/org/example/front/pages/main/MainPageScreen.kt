@@ -18,7 +18,6 @@ fun MainPageScreen(
         when (uiState) {
             MainPageUiState.Loading -> MainPageLoadingComponent()
             is MainPageUiState.Error -> MainPageErrorComponent(uiState.message, onRetry)
-            MainPageUiState.Empty -> MainPageEmptyComponent(onRefresh, onGoPhoto, onGoRecite)
             is MainPageUiState.Success -> MainPageSuccessComponent(
                 dashboard = uiState.dashboard,
                 onRefresh = onRefresh,

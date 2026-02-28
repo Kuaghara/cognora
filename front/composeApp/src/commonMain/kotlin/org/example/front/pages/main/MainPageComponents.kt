@@ -109,54 +109,6 @@ internal fun MainPageErrorComponent(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-internal fun MainPageEmptyComponent(onRefresh: () -> Unit, onGoPhoto: () -> Unit, onGoRecite: () -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(MainPageDimensions.SectionGap),
-        contentPadding = PaddingValues(bottom = 12.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MainPageDimensions.LargeRadius,
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
-                                )
-                            )
-                        )
-                        .padding(MainPageDimensions.CardPadding)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("开始今天的学习", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("你还没有新的学习记录，先完成一次拍题或背诵。")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = onGoPhoto, modifier = Modifier.weight(1f)) { Text("去拍题") }
-                            OutlinedButton(onClick = onGoRecite, modifier = Modifier.weight(1f)) { Text("去背诵") }
-                            OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新") }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MiniEntryCard(modifier = Modifier.weight(1f), title = "拍题解析", desc = "识别 + 判题")
-                MiniEntryCard(modifier = Modifier.weight(1f), title = "背诵检查", desc = "语音评估")
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MainPageSuccessComponent(
     dashboard: MainPageDashboard,
     onRefresh: () -> Unit,

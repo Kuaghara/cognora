@@ -79,7 +79,7 @@ fun AssistantPage(
     userId: Long,
     apiClient: EduApiClient
 ) {
-    var messageIdSeed by remember { mutableLongStateOf(0L) }
+    var messageIdSeed by remember { mutableLongStateOf(1L) }
 
     fun nextId(): Long {
         messageIdSeed += 1L
@@ -95,7 +95,6 @@ fun AssistantPage(
             )
         )
     }
-    messageIdSeed = remember(messages.size) { messages.maxOfOrNull { it.id } ?: 1L }
 
     val quickPrompts = remember {
         listOf(

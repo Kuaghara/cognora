@@ -3,7 +3,6 @@ package org.example.front.pages.main
 sealed interface MainPageUiState {
     data object Loading : MainPageUiState
     data class Error(val message: String) : MainPageUiState
-    data object Empty : MainPageUiState
     data class Success(val dashboard: MainPageDashboard) : MainPageUiState
 }
 
