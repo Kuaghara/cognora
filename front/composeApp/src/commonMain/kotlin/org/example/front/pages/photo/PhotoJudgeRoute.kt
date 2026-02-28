@@ -1,0 +1,276 @@
+package org.example.front.pages.photo
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import org.example.front.model.PhotoAnalyzeRequest
+import org.example.front.network.EduApiClient
+import org.example.front.platform.MlKitOcrBridge
+import org.example.front.platform.PhotoInputBridge
+
+@Composable
+fun PhotoJudgeRoute(
+    userId: Long,
+    apiClient: EduApiClient,
+    onBack: () -> Unit,
+    onOpenWrongBook: () -> Unit = {},
+    onOpenSimilarPractice: () -> Unit = {}
+) {
+    var uiState by remember { mutableStateOf(PhotoJudgeUiState()) }
+    val scope = rememberCoroutineScope()
+    val ocrBridge = remember { MlKitOcrBridge() }
+    val questionPreview = remember(uiState.questionImageBase64) {
+        uiState.questionImageBase64?.let(PhotoInputBridge::decodeBase64ToImageBitmap)
+    }
+    val answerPreview = remember(uiState.answerImageBase64) {
+        uiState.answerImageBase64?.let(PhotoInputBridge::decodeBase64ToImageBitmap)
+    }
+    var autoQuestionTriggered by remember { mutableStateOf(false) }
+    var autoAnswerTriggered by remember { mutableStateOf(false) }
+
+    fun captureQuestion(fromGallery: Boolean) {
+        scope.launch {
+            uiState = uiState.copy(
+                isBusy = true,
+                statusMessage = if (fromGallery) "正在打开相册..." else "正在打开相机...",
+                errorMessage = null
+            )
+
+            val imageResult = if (fromGallery) {
+                PhotoInputBridge.pickImageFromGalleryBase64()
+            } else {
+                PhotoInputBridge.captureByCameraBase64()
+            }
+
+            uiState = imageResult.fold(
+                onSuccess = { base64 ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.CropQuestion,
+                        questionImageBase64 = base64,
+                        questionCropBox = CropBox(),
+                        isBusy = false,
+                        statusMessage = "请框选题目区域",
+                        errorMessage = null
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isBusy = false,
+                        statusMessage = "题目拍摄失败",
+                        errorMessage = "拍摄题目失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun captureAnswer(fromGallery: Boolean) {
+        scope.launch {
+            uiState = uiState.copy(
+                isBusy = true,
+                statusMessage = if (fromGallery) "正在打开相册..." else "正在打开相机...",
+                errorMessage = null
+            )
+
+            val imageResult = if (fromGallery) {
+                PhotoInputBridge.pickImageFromGalleryBase64()
+            } else {
+                PhotoInputBridge.captureByCameraBase64()
+            }
+
+            uiState = imageResult.fold(
+                onSuccess = { base64 ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.CropAnswer,
+                        answerImageBase64 = base64,
+                        answerCropBox = CropBox(),
+                        isBusy = false,
+                        statusMessage = "请框选手写答案区域",
+                        errorMessage = null
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isBusy = false,
+                        statusMessage = "答案拍摄失败",
+                        errorMessage = "拍摄答案失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun confirmQuestionCrop() {
+        val image = uiState.questionImageBase64 ?: return
+        val box = uiState.questionCropBox.normalized()
+        scope.launch {
+            uiState = uiState.copy(isBusy = true, statusMessage = "题目 OCR 识别中...", errorMessage = null)
+            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
+            val ocrResult = cropResult.fold(
+                onSuccess = { ocrBridge.recognizeFromBase64(it) },
+                onFailure = { Result.failure(it) }
+            )
+
+            uiState = ocrResult.fold(
+                onSuccess = { text ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.CaptureAnswer,
+                        questionText = text.trim(),
+                        isBusy = false,
+                        statusMessage = "题目识别完成，请继续拍摄手写答案"
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isBusy = false,
+                        statusMessage = "题目识别失败",
+                        errorMessage = "题目 OCR 失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun confirmAnswerCrop() {
+        val image = uiState.answerImageBase64 ?: return
+        val box = uiState.answerCropBox.normalized()
+        scope.launch {
+            uiState = uiState.copy(isBusy = true, statusMessage = "手写答案 OCR 识别中...", errorMessage = null)
+            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
+            val ocrResult = cropResult.fold(
+                onSuccess = { ocrBridge.recognizeFromBase64(it) },
+                onFailure = { Result.failure(it) }
+            )
+
+            uiState = ocrResult.fold(
+                onSuccess = { text ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.Review,
+                        answerText = text.trim(),
+                        isBusy = false,
+                        statusMessage = "已提取题目与答案，确认后提交 AI 判题"
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isBusy = false,
+                        statusMessage = "答案识别失败",
+                        errorMessage = "答案 OCR 失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun analyze() {
+        if (uiState.questionText.isBlank() || uiState.answerText.isBlank()) {
+            uiState = uiState.copy(errorMessage = "题目或手写答案为空，请重新拍摄并框选")
+            return
+        }
+
+        scope.launch {
+            uiState = uiState.copy(isBusy = true, statusMessage = "AI 判题中...", errorMessage = null)
+            val result = apiClient.analyzePhoto(
+                PhotoAnalyzeRequest(
+                    userId = userId,
+                    questionText = uiState.questionText,
+                    ocrText = uiState.answerText,
+                    standardAnswer = null
+                )
+            )
+
+            uiState = result.fold(
+                onSuccess = { analyzeResult ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.Result,
+                        result = analyzeResult,
+                        isBusy = false,
+                        statusMessage = "判题完成"
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isBusy = false,
+                        statusMessage = "判题失败",
+                        errorMessage = "调用判题失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(uiState.step) {
+        if (uiState.step == PhotoJudgeStep.CaptureQuestion && !autoQuestionTriggered) {
+            autoQuestionTriggered = true
+            captureQuestion(fromGallery = false)
+        }
+        if (uiState.step == PhotoJudgeStep.CaptureAnswer && !autoAnswerTriggered) {
+            autoAnswerTriggered = true
+            captureAnswer(fromGallery = false)
+        }
+    }
+
+    PhotoJudgeScreen(
+        userId = userId,
+        uiState = uiState,
+        questionPreview = questionPreview,
+        answerPreview = answerPreview,
+        onBack = onBack,
+        onCaptureQuestion = { captureQuestion(false) },
+        onPickQuestionFromGallery = { captureQuestion(true) },
+        onCaptureAnswer = { captureAnswer(false) },
+        onPickAnswerFromGallery = { captureAnswer(true) },
+        onQuestionCropChange = {
+            val normalized = it.normalized()
+            if (normalized != uiState.questionCropBox || uiState.errorMessage != null) {
+                uiState = uiState.copy(questionCropBox = normalized, errorMessage = null)
+            }
+        },
+        onAnswerCropChange = {
+            val normalized = it.normalized()
+            if (normalized != uiState.answerCropBox || uiState.errorMessage != null) {
+                uiState = uiState.copy(answerCropBox = normalized, errorMessage = null)
+            }
+        },
+        onQuestionTextChange = { uiState = uiState.copy(questionText = it, errorMessage = null) },
+        onAnswerTextChange = { uiState = uiState.copy(answerText = it, errorMessage = null) },
+        onConfirmQuestionCrop = ::confirmQuestionCrop,
+        onConfirmAnswerCrop = ::confirmAnswerCrop,
+        onAnalyze = ::analyze,
+        onRetakeQuestion = {
+            uiState = uiState.copy(
+                step = PhotoJudgeStep.CaptureQuestion,
+                questionImageBase64 = null,
+                answerImageBase64 = null,
+                questionText = "",
+                answerText = "",
+                statusMessage = "准备拍摄题目",
+                errorMessage = null
+            )
+            autoQuestionTriggered = false
+            autoAnswerTriggered = false
+        },
+        onRetakeAnswer = {
+            uiState = uiState.copy(
+                step = PhotoJudgeStep.CaptureAnswer,
+                answerImageBase64 = null,
+                answerText = "",
+                statusMessage = "准备拍摄手写答案",
+                errorMessage = null
+            )
+            autoAnswerTriggered = false
+        },
+        onAnalyzeAnother = {
+            uiState = PhotoJudgeUiState()
+            autoQuestionTriggered = false
+            autoAnswerTriggered = false
+        },
+        onAddToWrongBook = onOpenWrongBook,
+        onOpenSimilarPractice = onOpenSimilarPractice
+    )
+}

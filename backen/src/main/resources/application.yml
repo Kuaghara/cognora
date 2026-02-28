@@ -1,0 +1,27 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: backen
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/edu_app?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jackson:
+    time-zone: UTC
+
+server:
+  port: ${SERVER_PORT:8080}
+
+deepseek:
+  base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+  model: ${DEEPSEEK_MODEL:deepseek-chat}
+  api-key: ${DEEPSEEK_API_KEY:}
+  timeout-millis: ${DEEPSEEK_TIMEOUT_MILLIS:8000}
+  max-retries: ${DEEPSEEK_MAX_RETRIES:2}
+
+logging:
+  level:
+    root: INFO
+    com.eduapp.backen: INFO

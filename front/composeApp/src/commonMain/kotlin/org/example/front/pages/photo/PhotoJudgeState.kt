@@ -1,0 +1,41 @@
+package org.example.front.pages.photo
+
+import org.example.front.model.PhotoAnalyzeResult
+
+enum class PhotoJudgeStep {
+    CaptureQuestion,
+    CropQuestion,
+    CaptureAnswer,
+    CropAnswer,
+    Review,
+    Result
+}
+
+data class CropBox(
+    val left: Float = 0.1f,
+    val top: Float = 0.2f,
+    val right: Float = 0.9f,
+    val bottom: Float = 0.8f
+) {
+    fun normalized(): CropBox {
+        val safeLeft = left.coerceIn(0f, 0.95f)
+        val safeTop = top.coerceIn(0f, 0.95f)
+        val safeRight = right.coerceIn(safeLeft + 0.05f, 1f)
+        val safeBottom = bottom.coerceIn(safeTop + 0.05f, 1f)
+        return copy(left = safeLeft, top = safeTop, right = safeRight, bottom = safeBottom)
+    }
+}
+
+data class PhotoJudgeUiState(
+    val step: PhotoJudgeStep = PhotoJudgeStep.CaptureQuestion,
+    val questionImageBase64: String? = null,
+    val answerImageBase64: String? = null,
+    val questionCropBox: CropBox = CropBox(),
+    val answerCropBox: CropBox = CropBox(),
+    val questionText: String = "",
+    val answerText: String = "",
+    val isBusy: Boolean = false,
+    val statusMessage: String = "准备拍摄题目",
+    val errorMessage: String? = null,
+    val result: PhotoAnalyzeResult? = null
+)

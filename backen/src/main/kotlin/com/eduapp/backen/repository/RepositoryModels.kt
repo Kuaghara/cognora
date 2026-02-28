@@ -1,0 +1,61 @@
+package com.eduapp.backen.repository
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+data class UserAccountRow(
+    val id: Long,
+    val username: String,
+    val passwordHash: String?,
+    val displayName: String?,
+    val grade: String?,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
+data class ProblemRecordRow(
+    val id: Long,
+    val userId: Long,
+    val isCorrect: Boolean,
+    val score: Int,
+    val createdAt: LocalDateTime
+)
+
+data class ReciteRecordRow(
+    val id: Long,
+    val userId: Long,
+    val accuracy: Double,
+    val createdAt: LocalDateTime
+)
+
+data class WrongBookRow(
+    val id: Long,
+    val sourceType: String,
+    val questionText: String,
+    val wrongAnswer: String,
+    val correctAnswer: String,
+    val knowledgeTag: String,
+    val errorCount: Int,
+    val updatedAt: LocalDateTime
+)
+
+data class RecommendationRow(
+    val id: Long,
+    val questionText: String,
+    val knowledgeTag: String,
+    val reason: String,
+    val priority: Int,
+    val createdAt: LocalDateTime
+)
+
+data class StudyReportRow(
+    val userId: Long,
+    val reportDate: LocalDate,
+    val weekStart: LocalDate,
+    val weekEnd: LocalDate,
+    val totalProblems: Int,
+    val correctProblems: Int,
+    val totalRecites: Int,
+    val avgReciteAccuracy: Double
+)
+
