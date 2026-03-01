@@ -13,7 +13,10 @@ import com.eduapp.backen.repository.ProblemRecordRepository
 import com.eduapp.backen.repository.ReciteRecordRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.repository.WrongBookRepository
+import com.eduapp.backen.util.RequestIdContext
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import java.util.concurrent.CancellationException
 
 @Service
 class AnalyzeService(
@@ -27,7 +30,71 @@ class AnalyzeService(
     private val reciteComparisonEngine: ReciteComparisonEngine,
     private val koogOrchestrator: KoogOrchestrator
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /**
+     * 拍题流式接口（最小可用版）：
+     * 先输出阶段性增量文本，再返回与同步接口一致的最终结构。
+     */
+    fun analyzePhotoStream(
+        request: PhotoAnalyzeRequest,
+        onDelta: (String) -> Unit,
+        isCancelled: () -> Boolean
+    ): PhotoAnalyzeResponse {
+        if (isCancelled()) throw CancellationException("client disconnected")
+        onDelta("正在解析题目与作答...")
+        if (isCancelled()) throw CancellationException("client disconnected")
+
+        val result = analyzePhoto(request)
+        if (isCancelled()) throw CancellationException("client disconnected")
+        onDelta("判题完成，正在整理讲解...")
+
+        // 将讲解做有限分片，前端可实时渲染正文。
+        result.explanation
+            .take(240)
+            .chunked(24)
+            .forEach { chunk ->
+                if (isCancelled()) throw CancellationException("client disconnected")
+                onDelta(chunk)
+            }
+
+        return result
+    }
+
     fun analyzePhoto(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
+        val startNanos = System.nanoTime()
+        return runCatching {
+            analyzePhotoInternal(request)
+        }.onSuccess { result ->
+            log.info(
+                "analyze_photo_sync requestId={} userId={} durationMs={} status=ok errorType={} score={}",
+                RequestIdContext.get(),
+                request.userId,
+                (System.nanoTime() - startNanos) / 1_000_000,
+                result.errorType,
+                result.score
+            )
+        }.onFailure { ex ->
+            log.error(
+                "analyze_photo_sync requestId={} userId={} durationMs={} status=error exceptionType={} message={}",
+                RequestIdContext.get(),
+                request.userId,
+                (System.nanoTime() - startNanos) / 1_000_000,
+                ex.javaClass.simpleName,
+                ex.message
+            )
+        }.getOrElse {
+            PhotoAnalyzeResponse(
+                isCorrect = false,
+                score = 0,
+                errorType = ErrorType.FORMAT_ERROR.name,
+                explanation = "判题服务暂时不可用，请稍后重试。",
+                knowledgeTags = listOf("系统异常")
+            )
+        }
+    }
+
+    private fun analyzePhotoInternal(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
         userRepository.ensureUser(request.userId)
 
         val explicitStandardAnswer = request.standardAnswer?.trim().orEmpty()

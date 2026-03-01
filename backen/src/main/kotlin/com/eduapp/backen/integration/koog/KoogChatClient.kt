@@ -5,7 +5,9 @@ import ai.koog.prompt.executor.clients.deepseek.DeepSeekModels
 import ai.koog.prompt.executor.llms.SingleLLMPromptExecutor
 import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.exception.ExternalServiceException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
@@ -62,11 +64,17 @@ class KoogChatClient(
     private fun runWithRetry(prompt: String, expectJson: Boolean): String {
         var attempt = 0
         var lastError: Exception? = null
+        // Koog 链路走同步接口时优先快失败，避免前端长时间等待直至超时
+        val timeoutMs = properties.requestTimeoutMillis.coerceIn(2_000, 20_000)
 
         while (attempt <= properties.maxRetries) {
             try {
                 val agent = createAgent()
-                val raw = runBlocking { agent.run(prompt).toString() }.trim()
+                val raw = runBlocking {
+                    withTimeout(timeoutMs) {
+                        agent.run(prompt).toString()
+                    }
+                }.trim()
                 if (raw.isBlank()) {
                     throw ExternalServiceException("Koog returned blank content.")
                 }
@@ -74,14 +82,18 @@ class KoogChatClient(
             } catch (ex: Exception) {
                 attempt += 1
                 lastError = ex
+                val retryable = isRetryable(ex)
                 log.warn(
-                    "Koog 调用失败（第 {}/{} 次），可通过 MDC 中的 requestId 排查",
+                    "Koog 调用失败（第 {}/{} 次，retryable={}），可通过 MDC 中的 requestId 排查",
                     attempt,
                     properties.maxRetries + 1,
+                    retryable,
                     ex
                 )
-                if (attempt <= properties.maxRetries) {
+                if (retryable && attempt <= properties.maxRetries) {
                     Thread.sleep(150L * attempt)
+                } else {
+                    break
                 }
             }
         }
@@ -125,5 +137,16 @@ class KoogChatClient(
             }
         }
         return stripped
+    }
+
+    private fun isRetryable(ex: Exception): Boolean {
+        if (ex is TimeoutCancellationException) return true
+        val message = ex.message.orEmpty()
+        return message.contains("timeout", ignoreCase = true) ||
+            message.contains("429") ||
+            message.contains("500") ||
+            message.contains("502") ||
+            message.contains("503") ||
+            message.contains("504")
     }
 }

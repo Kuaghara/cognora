@@ -1,4 +1,4 @@
-package org.example.front.pages.photo
+﻿package org.example.front.pages.photo
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +30,88 @@ fun PhotoJudgeRoute(
     val answerPreview = remember(uiState.answerImageBase64) {
         uiState.answerImageBase64?.let(PhotoInputBridge::decodeBase64ToImageBitmap)
     }
+
     var autoQuestionTriggered by remember { mutableStateOf(false) }
     var autoAnswerTriggered by remember { mutableStateOf(false) }
+    var questionOcrToken by remember { mutableStateOf(0) }
+    var answerOcrToken by remember { mutableStateOf(0) }
+
+    fun startQuestionOcr(image: String, box: CropBox) {
+        val token = ++questionOcrToken
+        scope.launch {
+            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
+            val ocrResult = cropResult.fold(
+                onSuccess = { ocrBridge.recognizeFromBase64(it) },
+                onFailure = { Result.failure(it) }
+            )
+
+            if (token != questionOcrToken) return@launch
+
+            uiState = ocrResult.fold(
+                onSuccess = { text ->
+                    uiState.copy(
+                        questionText = text.trim(),
+                        isQuestionOcrLoading = false,
+                        questionOcrError = null,
+                        statusMessage = if (uiState.isAnswerOcrLoading) {
+                            "题目识别完成，答案仍在识别中"
+                        } else {
+                            "题目识别完成"
+                        }
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isQuestionOcrLoading = false,
+                        questionOcrError = "题目识别失败：${error.message.orEmpty()}",
+                        errorMessage = "题目识别失败，请在确认页手动修正",
+                        statusMessage = "题目识别失败"
+                    )
+                }
+            )
+        }
+    }
+
+    fun startAnswerOcr(image: String, box: CropBox) {
+        val token = ++answerOcrToken
+        scope.launch {
+            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
+            val ocrResult = cropResult.fold(
+                onSuccess = { ocrBridge.recognizeFromBase64(it) },
+                onFailure = { Result.failure(it) }
+            )
+
+            if (token != answerOcrToken) return@launch
+
+            uiState = ocrResult.fold(
+                onSuccess = { text ->
+                    uiState.copy(
+                        answerText = text.trim(),
+                        isAnswerOcrLoading = false,
+                        answerOcrError = null,
+                        statusMessage = if (uiState.isQuestionOcrLoading) {
+                            "答案识别完成，题目仍在识别中"
+                        } else {
+                            "题目与答案识别已完成，请确认后提交"
+                        }
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isAnswerOcrLoading = false,
+                        answerOcrError = "答案识别失败：${error.message.orEmpty()}",
+                        errorMessage = "答案识别失败，请在确认页手动修正",
+                        statusMessage = "答案识别失败"
+                    )
+                }
+            )
+        }
+    }
 
     fun captureQuestion(fromGallery: Boolean) {
+        questionOcrToken += 1
+        answerOcrToken += 1
+
         scope.launch {
             uiState = uiState.copy(
                 isBusy = true,
@@ -52,10 +130,19 @@ fun PhotoJudgeRoute(
                     uiState.copy(
                         step = PhotoJudgeStep.CropQuestion,
                         questionImageBase64 = base64,
+                        answerImageBase64 = null,
                         questionCropBox = CropBox(),
+                        answerCropBox = CropBox(),
+                        questionText = "",
+                        answerText = "",
+                        isQuestionOcrLoading = false,
+                        isAnswerOcrLoading = false,
+                        questionOcrError = null,
+                        answerOcrError = null,
                         isBusy = false,
                         statusMessage = "请框选题目区域",
-                        errorMessage = null
+                        errorMessage = null,
+                        result = null
                     )
                 },
                 onFailure = { error ->
@@ -70,6 +157,8 @@ fun PhotoJudgeRoute(
     }
 
     fun captureAnswer(fromGallery: Boolean) {
+        answerOcrToken += 1
+
         scope.launch {
             uiState = uiState.copy(
                 isBusy = true,
@@ -89,6 +178,9 @@ fun PhotoJudgeRoute(
                         step = PhotoJudgeStep.CropAnswer,
                         answerImageBase64 = base64,
                         answerCropBox = CropBox(),
+                        answerText = "",
+                        isAnswerOcrLoading = false,
+                        answerOcrError = null,
                         isBusy = false,
                         statusMessage = "请框选手写答案区域",
                         errorMessage = null
@@ -108,68 +200,49 @@ fun PhotoJudgeRoute(
     fun confirmQuestionCrop() {
         val image = uiState.questionImageBase64 ?: return
         val box = uiState.questionCropBox.normalized()
-        scope.launch {
-            uiState = uiState.copy(isBusy = true, statusMessage = "题目 OCR 识别中...", errorMessage = null)
-            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
-            val ocrResult = cropResult.fold(
-                onSuccess = { ocrBridge.recognizeFromBase64(it) },
-                onFailure = { Result.failure(it) }
-            )
 
-            uiState = ocrResult.fold(
-                onSuccess = { text ->
-                    uiState.copy(
-                        step = PhotoJudgeStep.CaptureAnswer,
-                        questionText = text.trim(),
-                        isBusy = false,
-                        statusMessage = "题目识别完成，请继续拍摄手写答案"
-                    )
-                },
-                onFailure = { error ->
-                    uiState.copy(
-                        isBusy = false,
-                        statusMessage = "题目识别失败",
-                        errorMessage = "题目 OCR 失败：${error.message.orEmpty()}"
-                    )
-                }
-            )
-        }
+        uiState = uiState.copy(
+            step = PhotoJudgeStep.CaptureAnswer,
+            questionText = "",
+            isQuestionOcrLoading = true,
+            questionOcrError = null,
+            isBusy = false,
+            statusMessage = "已进入下一步，正在后台识别题目",
+            errorMessage = null
+        )
+
+        startQuestionOcr(image, box)
     }
 
     fun confirmAnswerCrop() {
         val image = uiState.answerImageBase64 ?: return
         val box = uiState.answerCropBox.normalized()
-        scope.launch {
-            uiState = uiState.copy(isBusy = true, statusMessage = "手写答案 OCR 识别中...", errorMessage = null)
-            val cropResult = PhotoInputBridge.cropBase64(image, box.left, box.top, box.right, box.bottom)
-            val ocrResult = cropResult.fold(
-                onSuccess = { ocrBridge.recognizeFromBase64(it) },
-                onFailure = { Result.failure(it) }
-            )
 
-            uiState = ocrResult.fold(
-                onSuccess = { text ->
-                    uiState.copy(
-                        step = PhotoJudgeStep.Review,
-                        answerText = text.trim(),
-                        isBusy = false,
-                        statusMessage = "已提取题目与答案，确认后提交 AI 判题"
-                    )
-                },
-                onFailure = { error ->
-                    uiState.copy(
-                        isBusy = false,
-                        statusMessage = "答案识别失败",
-                        errorMessage = "答案 OCR 失败：${error.message.orEmpty()}"
-                    )
-                }
-            )
-        }
+        uiState = uiState.copy(
+            step = PhotoJudgeStep.Review,
+            answerText = "",
+            isAnswerOcrLoading = true,
+            answerOcrError = null,
+            isBusy = false,
+            statusMessage = if (uiState.isQuestionOcrLoading) {
+                "正在后台识别题目和答案..."
+            } else {
+                "正在后台识别答案..."
+            },
+            errorMessage = null
+        )
+
+        startAnswerOcr(image, box)
     }
 
     fun analyze() {
+        if (uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading) {
+            uiState = uiState.copy(errorMessage = "文字仍在识别中，请稍后再提交")
+            return
+        }
+
         if (uiState.questionText.isBlank() || uiState.answerText.isBlank()) {
-            uiState = uiState.copy(errorMessage = "题目或手写答案为空，请重新拍摄并框选")
+            uiState = uiState.copy(errorMessage = "题目或手写答案为空，请补充后再提交")
             return
         }
 
@@ -237,35 +310,46 @@ fun PhotoJudgeRoute(
                 uiState = uiState.copy(answerCropBox = normalized, errorMessage = null)
             }
         },
-        onQuestionTextChange = { uiState = uiState.copy(questionText = it, errorMessage = null) },
-        onAnswerTextChange = { uiState = uiState.copy(answerText = it, errorMessage = null) },
+        onQuestionTextChange = {
+            uiState = uiState.copy(
+                questionText = it,
+                questionOcrError = null,
+                errorMessage = null
+            )
+        },
+        onAnswerTextChange = {
+            uiState = uiState.copy(
+                answerText = it,
+                answerOcrError = null,
+                errorMessage = null
+            )
+        },
         onConfirmQuestionCrop = ::confirmQuestionCrop,
         onConfirmAnswerCrop = ::confirmAnswerCrop,
         onAnalyze = ::analyze,
         onRetakeQuestion = {
-            uiState = uiState.copy(
-                step = PhotoJudgeStep.CaptureQuestion,
-                questionImageBase64 = null,
-                answerImageBase64 = null,
-                questionText = "",
-                answerText = "",
-                statusMessage = "准备拍摄题目",
-                errorMessage = null
-            )
+            questionOcrToken += 1
+            answerOcrToken += 1
+            uiState = PhotoJudgeUiState(step = PhotoJudgeStep.CaptureQuestion, statusMessage = "准备拍摄题目")
             autoQuestionTriggered = false
             autoAnswerTriggered = false
         },
         onRetakeAnswer = {
+            answerOcrToken += 1
             uiState = uiState.copy(
                 step = PhotoJudgeStep.CaptureAnswer,
                 answerImageBase64 = null,
                 answerText = "",
+                isAnswerOcrLoading = false,
+                answerOcrError = null,
                 statusMessage = "准备拍摄手写答案",
                 errorMessage = null
             )
             autoAnswerTriggered = false
         },
         onAnalyzeAnother = {
+            questionOcrToken += 1
+            answerOcrToken += 1
             uiState = PhotoJudgeUiState()
             autoQuestionTriggered = false
             autoAnswerTriggered = false

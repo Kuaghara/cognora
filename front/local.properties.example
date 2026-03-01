@@ -4,7 +4,7 @@ sdk.dir=C:\\Users\\YourName\\AppData\\Local\\Android\\Sdk
 # backend API base url
 # emulator: http://10.0.2.2:8080
 # physical device on LAN: http://192.168.x.x:8080
-backendBaseUrl=http://192.168.31.233:8080
+backendBaseUrl=http://192.168.5.12:8080
 
 # Baidu ASR credentials
 baiduApiKey=your_baidu_api_key

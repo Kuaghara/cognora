@@ -1,4 +1,4 @@
-package org.example.front.pages.photo
+﻿package org.example.front.pages.photo
 
 import org.example.front.model.PhotoAnalyzeResult
 
@@ -34,6 +34,10 @@ data class PhotoJudgeUiState(
     val answerCropBox: CropBox = CropBox(),
     val questionText: String = "",
     val answerText: String = "",
+    val isQuestionOcrLoading: Boolean = false,
+    val isAnswerOcrLoading: Boolean = false,
+    val questionOcrError: String? = null,
+    val answerOcrError: String? = null,
     val isBusy: Boolean = false,
     val statusMessage: String = "准备拍摄题目",
     val errorMessage: String? = null,

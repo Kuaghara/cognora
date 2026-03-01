@@ -11,8 +11,11 @@ data class DeepSeekProperties(
     var baseUrl: String = "https://api.deepseek.com",
     var model: String = "deepseek-chat",
     var apiKey: String = "",
-    var timeoutMillis: Long = 8000,
-    var maxRetries: Int = 2
+    var connectTimeoutMillis: Long = 8_000,
+    var readTimeoutMillis: Long = 12_000,
+    var requestTimeoutMillis: Long = 12_000,
+    var retryBackoffMillis: Long = 200,
+    var maxRetries: Int = 0
 )
 
 @Configuration

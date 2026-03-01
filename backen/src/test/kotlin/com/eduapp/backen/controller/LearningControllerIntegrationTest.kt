@@ -4,6 +4,7 @@ import com.eduapp.backen.dto.response.DailyStatResponse
 import com.eduapp.backen.dto.response.RecommendationResponse
 import com.eduapp.backen.dto.response.WeeklyReportResponse
 import com.eduapp.backen.dto.response.WrongBookItemResponse
+import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.RecommendationService
 import com.eduapp.backen.service.ReportService
 import com.eduapp.backen.service.WrongBookService
@@ -28,6 +29,9 @@ class LearningControllerIntegrationTest {
 
     @MockBean
     private lateinit var reportService: ReportService
+
+    @MockBean
+    private lateinit var requestAccessValidator: RequestAccessValidator
 
     @Test
     fun `should return wrongbook envelope with list data`() {
@@ -127,4 +131,3 @@ class LearningControllerIntegrationTest {
             }
     }
 }
-

@@ -2,6 +2,7 @@ package com.eduapp.backen.repository
 
 import com.eduapp.backen.domain.model.RecommendationDraft
 import com.eduapp.backen.domain.model.WrongBookSnapshot
+import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.repository.tables.*
 import com.eduapp.backen.util.JsonListCodec
 import org.jetbrains.exposed.sql.*
@@ -72,16 +73,7 @@ class UserRepository(private val clock: Clock) {
                 .limit(1)
                 .count() > 0
             if (!exists) {
-                val now = LocalDateTime.now(clock)
-                UsersTable.insert {
-                    it[id] = userId
-                    it[username] = "user_$userId"
-                    it[passwordHash] = null
-                    it[displayName] = "同学$userId"
-                    it[grade] = null
-                    it[UsersTable.createdAt] = now
-                    it[UsersTable.updatedAt] = now
-                }
+                throw ResourceNotFoundException("用户不存在：userId=$userId")
             }
         }
     }

@@ -1,4 +1,4 @@
-package org.example.front.pages.photo
+﻿package org.example.front.pages.photo
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -163,7 +162,7 @@ private fun TopBar(userId: Long, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(onClick = onBack) { Text("返回") }
-            Text("拍题判题", fontWeight = FontWeight.Bold)
+            Text("拍照判题", fontWeight = FontWeight.Bold)
             Text("用户 $userId", style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -229,7 +228,7 @@ private fun CropStep(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(status, style = MaterialTheme.typography.bodySmall)
-            Text("拖动四个圆点调整大小，拖动中间按钮可整体移动", style = MaterialTheme.typography.bodySmall)
+            Text("拖动四个边角调整大小，拖动中间按钮可整体移动", style = MaterialTheme.typography.bodySmall)
 
             if (preview == null) {
                 Box(
@@ -296,12 +295,37 @@ private fun CropEditor(
             drawRect(color = overlay, topLeft = Offset(r, t), size = Size(rect.left + rect.width - r, b - t))
             drawRect(color = overlay, topLeft = Offset(rect.left, b), size = Size(rect.width, rect.top + rect.height - b))
 
+            val frameColor = Color(0xFF42A5F5)
+            val frameStroke = 3.5f
+            val cornerStroke = 8f
+            val cornerLength = 26f
+
             drawRect(
-                color = Color(0xFF42A5F5),
+                color = frameColor,
                 topLeft = Offset(l, t),
                 size = Size(r - l, b - t),
-                style = Stroke(width = 4f)
+                style = Stroke(width = frameStroke)
             )
+
+            fun drawCorner(x: Float, y: Float, horizontalDirection: Float, verticalDirection: Float) {
+                drawLine(
+                    color = frameColor,
+                    start = Offset(x, y),
+                    end = Offset(x + horizontalDirection * cornerLength, y),
+                    strokeWidth = cornerStroke
+                )
+                drawLine(
+                    color = frameColor,
+                    start = Offset(x, y),
+                    end = Offset(x, y + verticalDirection * cornerLength),
+                    strokeWidth = cornerStroke
+                )
+            }
+
+            drawCorner(l, t, 1f, 1f)
+            drawCorner(r, t, -1f, 1f)
+            drawCorner(l, b, 1f, -1f)
+            drawCorner(r, b, -1f, -1f)
         }
 
         MoveHandle(
@@ -395,7 +419,6 @@ private fun CornerHandle(
     val y = (rect.top + yRatio * rect.height).roundToInt()
     val latestOnDrag by rememberUpdatedState(onDrag)
     val touchSize = 42.dp
-    val visualSize = 24.dp
 
     Box(
         modifier = Modifier
@@ -406,21 +429,8 @@ private fun CornerHandle(
                     change.consume()
                     latestOnDrag(dragAmount.x / rect.width, dragAmount.y / rect.height)
                 }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(visualSize)
-                .background(Color.White.copy(alpha = 0.95f), CircleShape)
-                .border(2.dp, Color(0xFF1E88E5), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(9.dp)
-                .background(Color(0xFF1E88E5), CircleShape)
-        )
-    }
+            }
+    )
 }
 
 private fun moveCropBox(cropBox: CropBox, dx: Float, dy: Float): CropBox {
@@ -445,6 +455,9 @@ private fun ReviewStep(
     onRetakeAnswer: () -> Unit,
     onAnalyze: () -> Unit
 ) {
+    val isAnyOcrLoading = uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading
+    val canAnalyze = !uiState.isBusy && !isAnyOcrLoading
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -457,28 +470,81 @@ private fun ReviewStep(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("第五步：确认识别结果", fontWeight = FontWeight.Bold)
+
+                    if (uiState.isQuestionOcrLoading) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("题目识别中...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (!uiState.questionOcrError.isNullOrBlank()) {
+                        Text(
+                            text = uiState.questionOcrError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = uiState.questionText,
                         onValueChange = onQuestionTextChange,
-                        label = { Text("题目文本（框选 OCR）") },
-                        minLines = 3
+                        enabled = !uiState.isBusy && !uiState.isQuestionOcrLoading,
+                        label = { Text("题目文本（OCR）") },
+                        placeholder = {
+                            if (uiState.isQuestionOcrLoading) {
+                                Text("正在识别题目...")
+                            }
+                        },
+                        minLines = 3,
+                        maxLines = 8
                     )
+
+                    if (uiState.isAnswerOcrLoading) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("答案识别中...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (!uiState.answerOcrError.isNullOrBlank()) {
+                        Text(
+                            text = uiState.answerOcrError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = uiState.answerText,
                         onValueChange = onAnswerTextChange,
-                        label = { Text("手写答案（框选 OCR）") },
-                        minLines = 3
+                        enabled = !uiState.isBusy && !uiState.isAnswerOcrLoading,
+                        label = { Text("手写答案（OCR）") },
+                        placeholder = {
+                            if (uiState.isAnswerOcrLoading) {
+                                Text("正在识别答案...")
+                            }
+                        },
+                        minLines = 3,
+                        maxLines = 8
                     )
+
                     Text("标准答案将由 AI 自动求解后参与判题。", style = MaterialTheme.typography.bodySmall)
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onRetakeQuestion) { Text("重拍题目") }
-                        OutlinedButton(onClick = onRetakeAnswer) { Text("重拍答案") }
+                        OutlinedButton(onClick = onRetakeQuestion, enabled = !uiState.isBusy) { Text("重拍题目") }
+                        OutlinedButton(onClick = onRetakeAnswer, enabled = !uiState.isBusy) { Text("重拍答案") }
                     }
-                    Button(onClick = onAnalyze, enabled = !uiState.isBusy, modifier = Modifier.fillMaxWidth()) {
+
+                    Button(onClick = onAnalyze, enabled = canAnalyze, modifier = Modifier.fillMaxWidth()) {
                         if (uiState.isBusy) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else if (isAnyOcrLoading) {
+                            Text("识别中，请稍候...")
                         } else {
                             Text("第六步：提交 AI 判题")
                         }
@@ -496,7 +562,17 @@ private fun ResultStep(
     onAddToWrongBook: () -> Unit,
     onOpenSimilarPractice: () -> Unit
 ) {
-    val result = uiState.result ?: return
+    val result = uiState.result
+
+    if (result == null) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -516,7 +592,7 @@ private fun ResultStep(
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (result.isCorrect) "判题结果：正确" else "判题结果：需要订正",
+                        text = if (result.isCorrect) "判题结果：正确" else "判题结果：需要订正",
                         fontWeight = FontWeight.Bold
                     )
                     Text("得分：${result.score}")

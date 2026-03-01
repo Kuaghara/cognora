@@ -18,8 +18,17 @@ deepseek:
   base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
   model: ${DEEPSEEK_MODEL:deepseek-chat}
   api-key: ${DEEPSEEK_API_KEY:}
-  timeout-millis: ${DEEPSEEK_TIMEOUT_MILLIS:8000}
-  max-retries: ${DEEPSEEK_MAX_RETRIES:2}
+  connect-timeout-millis: ${DEEPSEEK_CONNECT_TIMEOUT_MILLIS:8000}
+  read-timeout-millis: ${DEEPSEEK_READ_TIMEOUT_MILLIS:12000}
+  request-timeout-millis: ${DEEPSEEK_REQUEST_TIMEOUT_MILLIS:12000}
+  retry-backoff-millis: ${DEEPSEEK_RETRY_BACKOFF_MILLIS:200}
+  max-retries: ${DEEPSEEK_MAX_RETRIES:0}
+
+auth:
+  session:
+    enabled: ${AUTH_SESSION_ENABLED:true}
+    header-name: ${AUTH_SESSION_HEADER_NAME:X-Session-Token}
+    ttl-seconds: ${AUTH_SESSION_TTL_SECONDS:86400}
 
 logging:
   level:

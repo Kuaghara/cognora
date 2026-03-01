@@ -1,4 +1,4 @@
-﻿package org.example.front.pages.assistant
+package org.example.front.pages.assistant
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,168 +16,83 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import org.example.front.model.AssistantChatRequest
-import org.example.front.model.AssistantHistoryItem
-import org.example.front.network.EduApiClient
 
-private enum class AssistantRole {
+enum class AssistantRole {
     User,
     Assistant
 }
 
-private data class AssistantUiMessage(
+data class AssistantUiMessage(
     val id: Long,
     val role: AssistantRole,
     val content: String
 )
 
-private data class QuickPrompt(
+data class QuickPrompt(
     val label: String,
     val content: String
 )
 
+data class AssistantPageUiState(
+    val messages: List<AssistantUiMessage>,
+    val inputText: String,
+    val isSending: Boolean,
+    val statusMessage: String?
+)
+
 @Composable
 fun AssistantPage(
-    userId: Long,
-    apiClient: EduApiClient
+    uiState: AssistantPageUiState,
+    quickPrompts: List<QuickPrompt>,
+    onInputChange: (String) -> Unit,
+    onSelectPrompt: (String) -> Unit,
+    onClear: () -> Unit,
+    onSend: () -> Unit
 ) {
-    var messageIdSeed by remember { mutableLongStateOf(1L) }
-
-    fun nextId(): Long {
-        messageIdSeed += 1L
-        return messageIdSeed
-    }
-
-    val messages = remember {
-        mutableStateListOf(
-            AssistantUiMessage(
-                id = 1L,
-                role = AssistantRole.Assistant,
-                content = "你好，我是你的学习助教。你可以把题目、你的答案和卡住点发给我，我会按步骤讲解。"
-            )
-        )
-    }
-
-    val quickPrompts = remember {
-        listOf(
-            QuickPrompt("数学解题", "这道数学题我不会，能按步骤讲吗？"),
-            QuickPrompt("背诵优化", "这段课文怎么高效背诵？"),
-            QuickPrompt("错因复盘", "帮我分析最近总错在哪些知识点"),
-            QuickPrompt("学习计划", "帮我做一个今天晚上的1小时学习计划")
-        )
-    }
-
-    var inputText by remember { mutableStateOf("") }
-    var isSending by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val hasUserMessage = uiState.messages.any { it.role == AssistantRole.User }
 
-    fun appendMessage(role: AssistantRole, content: String) {
-        messages.add(
-            AssistantUiMessage(
-                id = nextId(),
-                role = role,
-                content = content
-            )
-        )
-    }
-
-    fun sendMessage() {
-        if (isSending) return
-
-        val outgoing = inputText.trim()
-        if (outgoing.isBlank()) return
-
-        val history = messages
-            .takeLast(10)
-            .map {
-                AssistantHistoryItem(
-                    role = if (it.role == AssistantRole.Assistant) "assistant" else "user",
-                    content = it.content
-                )
-            }
-
-        inputText = ""
-        statusMessage = null
-        appendMessage(role = AssistantRole.User, content = outgoing)
-        isSending = true
-
-        scope.launch {
-            val result = apiClient.assistantChat(
-                AssistantChatRequest(
-                    userId = userId,
-                    message = outgoing,
-                    history = history
-                )
-            )
-
-            result.fold(
-                onSuccess = { response ->
-                    val reply = response.reply.trim().ifBlank {
-                        "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
-                    }
-                    appendMessage(role = AssistantRole.Assistant, content = reply)
-                    statusMessage = if (response.fromFallback) {
-                        "当前未拿到模型完整回答，建议稍后重试。"
-                    } else {
-                        null
-                    }
-                },
-                onFailure = { error ->
-                    statusMessage = "发送失败：${error.message.orEmpty()}"
-                    appendMessage(
-                        role = AssistantRole.Assistant,
-                        content = "消息发送失败。请确认后端已启动，并检查网络地址配置。"
-                    )
-                }
-            )
-            isSending = false
-        }
-    }
-
-    LaunchedEffect(messages.size, isSending) {
-        val extra = if (isSending) 1 else 0
-        val targetIndex = (messages.size + extra - 1).coerceAtLeast(0)
-        if (messages.isNotEmpty() || isSending) {
+    LaunchedEffect(uiState.messages.size, uiState.isSending, uiState.messages.lastOrNull()?.content) {
+        val extra = if (uiState.isSending) 1 else 0
+        val targetIndex = (uiState.messages.size + extra - 1).coerceAtLeast(0)
+        if (uiState.messages.isNotEmpty() || uiState.isSending) {
             listState.animateScrollToItem(targetIndex)
         }
     }
@@ -186,117 +101,155 @@ fun AssistantPage(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        AssistantHeader()
-
-        QuickPromptRow(
-            prompts = quickPrompts,
-            enabled = !isSending,
-            onSelect = { inputText = it }
-        )
-
         AnimatedVisibility(
-            visible = !statusMessage.isNullOrBlank(),
+            visible = !uiState.statusMessage.isNullOrBlank(),
             enter = fadeIn(animationSpec = tween(240)) + slideInVertically(initialOffsetY = { -it / 2 }),
             exit = fadeOut(animationSpec = tween(180))
         ) {
-            StatusBar(text = statusMessage.orEmpty())
+            StatusBar(text = uiState.statusMessage.orEmpty())
         }
 
-        Card(
+        LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(18.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            state = listState,
+            contentPadding = PaddingValues(bottom = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(messages, key = { it.id }) { message ->
-                    AnimatedChatBubble(message = message)
-                }
-                if (isSending) {
-                    item(key = "typing") {
-                        TypingBubble()
-                    }
+            items(uiState.messages, key = { it.id }) { message ->
+                AnimatedChatBubble(message = message)
+            }
+            if (uiState.isSending) {
+                item(key = "typing") {
+                    TypingBubble()
                 }
             }
+        }
+
+        if (!hasUserMessage) {
+            SuggestionSection(
+                quickPrompts = quickPrompts,
+                enabled = !uiState.isSending,
+                onSelectPrompt = onSelectPrompt
+            )
         }
 
         InputPanel(
-            inputText = inputText,
-            isSending = isSending,
-            onInputChange = { inputText = it },
-            onClear = {
-                inputText = ""
-                statusMessage = null
-            },
-            onSend = ::sendMessage
+            inputText = uiState.inputText,
+            isSending = uiState.isSending,
+            onInputChange = onInputChange,
+            onClear = onClear,
+            onSend = onSend
         )
     }
 }
 
 @Composable
-private fun AssistantHeader() {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
-            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-        )
-    )
+private fun SuggestionSection(
+    quickPrompts: List<QuickPrompt>,
+    enabled: Boolean,
+    onSelectPrompt: (String) -> Unit
+) {
+    if (quickPrompts.isEmpty()) return
 
-    Card(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        shape = RoundedCornerShape(22.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(gradient)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "AI 助教",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "解题思路、背诵建议、错因复盘，一次对话连续辅导。",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+            HorizontalDivider(modifier = Modifier.weight(1f))
+            Text(
+                text = "欢迎回来，聊聊新话题",
+                modifier = Modifier.padding(horizontal = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f))
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickPrompts.take(3).forEach { prompt ->
+                OutlinedButton(
+                    onClick = { onSelectPrompt(prompt.content) },
+                    enabled = enabled,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = ButtonDefaults.ContentPadding
+                ) {
+                    Text(
+                        text = prompt.content,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Start,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun QuickPromptRow(
-    prompts: List<QuickPrompt>,
-    enabled: Boolean,
-    onSelect: (String) -> Unit
+private fun InputPanel(
+    inputText: String,
+    isSending: Boolean,
+    onInputChange: (String) -> Unit,
+    onClear: () -> Unit,
+    onSend: () -> Unit
 ) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        items(prompts) { prompt ->
-            OutlinedButton(
-                onClick = { onSelect(prompt.content) },
-                enabled = enabled,
-                shape = RoundedCornerShape(14.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp, max = 120.dp),
+                value = inputText,
+                onValueChange = onInputChange,
+                enabled = !isSending,
+                minLines = 1,
+                maxLines = 4,
+                placeholder = { Text("输入你的问题") }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(prompt.label)
+                TextButton(
+                    onClick = onClear,
+                    enabled = !isSending && inputText.isNotBlank()
+                ) {
+                    Text("清空")
+                }
+
+                Button(
+                    onClick = onSend,
+                    enabled = !isSending && inputText.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (isSending) "发送中" else "发送")
+                }
             }
         }
     }
@@ -343,9 +296,9 @@ private fun ChatBubble(message: AssistantUiMessage) {
     val isAssistant = message.role == AssistantRole.Assistant
     val alignment = if (isAssistant) Alignment.CenterStart else Alignment.CenterEnd
     val colors = if (isAssistant) {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     } else {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f))
+        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
     }
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
@@ -356,7 +309,7 @@ private fun ChatBubble(message: AssistantUiMessage) {
             colors = colors,
             shape = RoundedCornerShape(14.dp)
         ) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     if (isAssistant) "助教" else "我",
                     style = MaterialTheme.typography.labelSmall,
@@ -404,7 +357,7 @@ private fun TypingBubble() {
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             shape = RoundedCornerShape(14.dp)
         ) {
             Row(
@@ -430,55 +383,4 @@ private fun Dot(alpha: Float) {
             .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.primary)
     )
-}
-
-@Composable
-private fun InputPanel(
-    inputText: String,
-    isSending: Boolean,
-    onInputChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSend: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                modifier = Modifier.fillMaxWidth(),
-                value = inputText,
-                onValueChange = onInputChange,
-                enabled = !isSending,
-                minLines = 2,
-                maxLines = 5,
-                label = { Text("输入你的问题") },
-                placeholder = { Text("例如：这道题我卡在列式这一步") }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onClear,
-                    enabled = !isSending,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("清空")
-                }
-                Button(
-                    onClick = onSend,
-                    enabled = !isSending && inputText.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (isSending) "发送中..." else "发送")
-                }
-            }
-        }
-    }
 }
