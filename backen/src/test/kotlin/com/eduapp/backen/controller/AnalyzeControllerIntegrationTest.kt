@@ -51,6 +51,8 @@ class AnalyzeControllerIntegrationTest {
                 score = 72,
                 errorType = "CALCULATION",
                 explanation = "错因分析：移项计算错误。",
+                standardAnswer = "x=3",
+                analysis = "错因分析：移项计算错误。",
                 knowledgeTags = listOf("一元一次方程", "易错复盘")
             )
         )
@@ -74,6 +76,8 @@ class AnalyzeControllerIntegrationTest {
             jsonPath("$.data.isCorrect") { value(false) }
             jsonPath("$.data.score") { value(72) }
             jsonPath("$.data.errorType") { value("CALCULATION") }
+            jsonPath("$.data.standardAnswer") { value("x=3") }
+            jsonPath("$.data.analysis") { value("错因分析：移项计算错误。") }
             jsonPath("$.data.knowledgeTags[0]") { value("一元一次方程") }
             jsonPath("$.requestId") { exists() }
             jsonPath("$.timestamp") { exists() }
@@ -114,6 +118,8 @@ class AnalyzeControllerIntegrationTest {
                 score = 95,
                 errorType = "CORRECT",
                 explanation = "步骤清晰，结论正确。",
+                standardAnswer = "x=2",
+                analysis = "步骤清晰，结论正确。",
                 knowledgeTags = listOf("方程")
             )
         }.given(analyzeService).analyzePhotoStream(anyObject(), anyObject(), anyObject())
@@ -149,6 +155,8 @@ class AnalyzeControllerIntegrationTest {
         assertEquals(true, done.isCorrect)
         assertEquals(95, done.score)
         assertEquals("CORRECT", done.errorType)
+        assertEquals("x=2", done.standardAnswer)
+        assertEquals(done.explanation, done.analysis)
     }
 
     private fun extractDoneData(content: String): String? {

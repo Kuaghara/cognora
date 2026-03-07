@@ -50,6 +50,22 @@ CREATE TABLE IF NOT EXISTS recite_records
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
 
+CREATE TABLE IF NOT EXISTS recite_articles
+(
+    id             BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id        BIGINT      NOT NULL,
+    title          VARCHAR(120) NOT NULL,
+    content        TEXT        NOT NULL,
+    source_label   VARCHAR(32) NOT NULL DEFAULT '自定义',
+    is_builtin     TINYINT(1)  NOT NULL DEFAULT 0,
+    created_at     DATETIME(6) NOT NULL,
+    updated_at     DATETIME(6) NOT NULL,
+    INDEX idx_recite_articles_user_id (user_id),
+    INDEX idx_recite_articles_user_builtin (user_id, is_builtin),
+    CONSTRAINT fk_recite_articles_user FOREIGN KEY (user_id) REFERENCES users (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4;
+
 CREATE TABLE IF NOT EXISTS wrong_book
 (
     id               BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -60,6 +76,10 @@ CREATE TABLE IF NOT EXISTS wrong_book
     wrong_answer     TEXT        NOT NULL,
     correct_answer   TEXT        NOT NULL,
     knowledge_tag    VARCHAR(64) NOT NULL,
+    priority         INT         NOT NULL DEFAULT 3,
+    note             VARCHAR(500) NULL,
+    cleaned_by_ai    TINYINT(1)  NOT NULL DEFAULT 0,
+    clean_confidence INT         NULL,
     error_count      INT         NOT NULL,
     created_at       DATETIME(6) NOT NULL,
     updated_at       DATETIME(6) NOT NULL,

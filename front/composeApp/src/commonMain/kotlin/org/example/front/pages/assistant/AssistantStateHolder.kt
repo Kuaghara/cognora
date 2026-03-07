@@ -1,4 +1,4 @@
-﻿package org.example.front.pages.assistant
+package org.example.front.pages.assistant
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +17,8 @@ class AssistantStateHolder(
     private val apiClient: EduApiClient
 ) {
     private var messageIdSeed: Long = 1L
+    private var historyLoaded: Boolean = false
+    private var historyLoading: Boolean = false
 
     val quickPrompts: List<QuickPrompt> = listOf(
         QuickPrompt("数学解题", "这道数学题我不会，能按步骤讲讲吗？"),
@@ -31,7 +33,7 @@ class AssistantStateHolder(
                 AssistantUiMessage(
                     id = 1L,
                     role = AssistantRole.Assistant,
-                    content = "你好，我是你的学习助教。你可以把题目、你的答案和卡住的步骤发给我，我会按步骤讲解。"
+                    content = defaultWelcomeText
                 )
             ),
             inputText = "",
@@ -40,6 +42,21 @@ class AssistantStateHolder(
         )
     )
         private set
+
+    suspend fun loadHistoryIfNeeded() {
+        if (historyLoaded || historyLoading) return
+        historyLoading = true
+
+        val result = apiClient.getAssistantHistory(userId)
+        result.onSuccess { items ->
+            applyHistory(items)
+            historyLoaded = true
+        }.onFailure {
+            uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+        }
+
+        historyLoading = false
+    }
 
     fun onInputChange(text: String) {
         uiState = uiState.copy(inputText = text)
@@ -56,6 +73,7 @@ class AssistantStateHolder(
     }
 
     suspend fun send() {
+        loadHistoryIfNeeded()
         if (uiState.isSending) return
 
         val outgoing = uiState.inputText.trim()
@@ -74,7 +92,7 @@ class AssistantStateHolder(
             statusMessage = null
         )
 
-        when (val outcome = sendMessage(outgoing, messageAfterUser)) {
+        when (val outcome = sendMessage(outgoing)) {
             is AssistantSendOutcome.Success -> {
                 val assistantMessage = AssistantUiMessage(
                     id = nextId(),
@@ -107,24 +125,12 @@ class AssistantStateHolder(
         }
     }
 
-    private suspend fun sendMessage(
-        outgoing: String,
-        historyMessages: List<AssistantUiMessage>
-    ): AssistantSendOutcome {
-        val history = historyMessages
-            .takeLast(10)
-            .map {
-                AssistantHistoryItem(
-                    role = if (it.role == AssistantRole.Assistant) "assistant" else "user",
-                    content = it.content
-                )
-            }
-
+    private suspend fun sendMessage(outgoing: String): AssistantSendOutcome {
         val result = apiClient.assistantChat(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
-                history = history
+                history = emptyList()
             )
         )
 
@@ -147,8 +153,35 @@ class AssistantStateHolder(
         )
     }
 
+    private fun applyHistory(items: List<AssistantHistoryItem>) {
+        if (items.isEmpty()) return
+
+        val loadedMessages = items
+            .takeLast(10)
+            .mapIndexed { index, item ->
+                AssistantUiMessage(
+                    id = (index + 1).toLong(),
+                    role = if (item.role.equals("assistant", ignoreCase = true)) {
+                        AssistantRole.Assistant
+                    } else {
+                        AssistantRole.User
+                    },
+                    content = item.content
+                )
+            }
+        if (loadedMessages.isNotEmpty()) {
+            uiState = uiState.copy(messages = loadedMessages, statusMessage = null)
+            messageIdSeed = loadedMessages.last().id
+        }
+    }
+
     private fun nextId(): Long {
         messageIdSeed += 1L
         return messageIdSeed
+    }
+
+    companion object {
+        private const val defaultWelcomeText =
+            "你好，我是你的学习助教。你可以把题目、你的答案和卡住的步骤发给我，我会按步骤讲解。"
     }
 }

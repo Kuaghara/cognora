@@ -2,6 +2,7 @@
 
 import com.eduapp.backen.domain.model.ErrorType
 import com.eduapp.backen.domain.model.LlmEnhancement
+import com.eduapp.backen.exception.ExternalServiceException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
@@ -23,6 +24,8 @@ class KoogOrchestrator(
     private val objectMapper: ObjectMapper
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    fun isTemporarilyUnavailable(): Boolean = koogChatClient.isTemporarilyUnavailableNow()
 
     fun judgePhotoDirect(question: String, studentAnswer: String): PhotoDirectJudgeResult? {
         return runCatching {
@@ -48,7 +51,7 @@ class KoogOrchestrator(
             val parsed = parsePhotoJudgePayload(raw) ?: return null
             normalizePhotoDirectJudge(parsed)
         }.onFailure {
-            log.warn("Koog 直接判题失败", it)
+            logKoogFailure("Koog 直接判题失败", it)
         }.getOrNull()
     }
 
@@ -83,7 +86,7 @@ class KoogOrchestrator(
                 standardAnswer = normalizeFinalAnswer(standardAnswer)
             )
         }.onFailure {
-            log.warn("Koog 标准答案判题失败", it)
+            logKoogFailure("Koog 标准答案判题失败", it)
         }.getOrNull()
     }
 
@@ -118,7 +121,7 @@ class KoogOrchestrator(
             val parsed = parsePhotoJudgePayload(raw) ?: return null
             normalizePhotoDirectJudge(parsed)
         }.onFailure {
-            log.warn("Koog 复核判题失败", it)
+            logKoogFailure("Koog 复核判题失败", it)
         }.getOrNull()
     }
 
@@ -153,7 +156,7 @@ class KoogOrchestrator(
                 suggestion = null
             )
         }.onFailure {
-            log.warn("Koog 拍题增强失败", it)
+            logKoogFailure("Koog 拍题增强失败", it)
         }.getOrNull()
     }
 
@@ -180,7 +183,7 @@ class KoogOrchestrator(
                 suggestion = suggestion
             )
         }.onFailure {
-            log.warn("Koog 背诵增强失败", it)
+            logKoogFailure("Koog 背诵增强失败", it)
         }.getOrNull()
     }
 
@@ -203,8 +206,16 @@ class KoogOrchestrator(
             val solution = readText(node, "solution", "解题过程").trim()
             standardAnswer to solution
         }.onFailure {
-            log.warn("Koog 求标准答案失败", it)
+            logKoogFailure("Koog 求标准答案失败", it)
         }.getOrNull()
+    }
+
+    private fun logKoogFailure(message: String, error: Throwable) {
+        if (error is ExternalServiceException) {
+            log.warn("{}: {}", message, error.message)
+        } else {
+            log.warn(message, error)
+        }
     }
 
     private fun parsePhotoJudgePayload(raw: String): PhotoDirectJudgePayload? {

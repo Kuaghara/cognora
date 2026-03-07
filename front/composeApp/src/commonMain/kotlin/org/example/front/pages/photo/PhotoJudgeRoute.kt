@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import org.example.front.model.PhotoAnalyzeRequest
+import org.example.front.model.WrongBookAddRequest
 import org.example.front.network.EduApiClient
 import org.example.front.platform.MlKitOcrBridge
 import org.example.front.platform.PhotoInputBridge
@@ -36,6 +37,132 @@ fun PhotoJudgeRoute(
     var questionOcrToken by remember { mutableStateOf(0) }
     var answerOcrToken by remember { mutableStateOf(0) }
 
+    fun analyze() {
+        if (uiState.isBusy || uiState.isSavingWrongBook) return
+
+        if (uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading) {
+            uiState = uiState.copy(errorMessage = "文字仍在识别中，请稍后")
+            return
+        }
+
+        if (uiState.questionText.isBlank() || uiState.answerText.isBlank()) {
+            uiState = uiState.copy(errorMessage = "识别结果为空，请重拍题目或答案")
+            return
+        }
+
+        scope.launch {
+            uiState = uiState.copy(
+                isBusy = true,
+                isSavingWrongBook = false,
+                statusMessage = "AI 判题中（复杂题可能需要 40~60 秒）...",
+                errorMessage = null
+            )
+            val result = apiClient.analyzePhoto(
+                PhotoAnalyzeRequest(
+                    userId = userId,
+                    questionText = uiState.questionText,
+                    ocrText = uiState.answerText,
+                    standardAnswer = null
+                )
+            )
+
+            uiState = result.fold(
+                onSuccess = { analyzeResult ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.Result,
+                        result = analyzeResult,
+                        isBusy = false,
+                        isSavingWrongBook = false,
+                        errorMessage = null,
+                        statusMessage = "判题完成"
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        step = PhotoJudgeStep.Result,
+                        isBusy = false,
+                        isSavingWrongBook = false,
+                        statusMessage = "判题失败",
+                        errorMessage = "调用判题失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+        }
+    }
+
+    fun addToWrongBook() {
+        val snapshot = uiState
+        val result = snapshot.result ?: return
+        if (snapshot.isSavingWrongBook || snapshot.isBusy) return
+
+        val questionText = snapshot.questionText.trim()
+        val wrongAnswer = snapshot.answerText.trim()
+        val correctAnswer = result.standardAnswer
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: "暂未识别到标准答案"
+        val knowledgeTag = result.knowledgeTags.firstOrNull()?.takeIf { it.isNotBlank() }
+
+        if (questionText.isBlank() || wrongAnswer.isBlank()) {
+            uiState = snapshot.copy(errorMessage = "题目或答案为空，暂时无法加入错题本")
+            return
+        }
+
+        scope.launch {
+            uiState = snapshot.copy(
+                isSavingWrongBook = true,
+                statusMessage = "正在清洗并加入错题本...",
+                errorMessage = null
+            )
+
+            val addResult = apiClient.addWrongBookFromPhoto(
+                WrongBookAddRequest(
+                    userId = userId,
+                    questionTextRaw = questionText,
+                    wrongAnswerRaw = wrongAnswer,
+                    correctAnswerRaw = correctAnswer,
+                    knowledgeTag = knowledgeTag,
+                    sourceRecordId = null,
+                    priority = 3
+                )
+            )
+
+            uiState = addResult.fold(
+                onSuccess = {
+                    uiState.copy(
+                        isSavingWrongBook = false,
+                        statusMessage = "已加入错题本",
+                        errorMessage = null
+                    )
+                },
+                onFailure = { error ->
+                    uiState.copy(
+                        isSavingWrongBook = false,
+                        statusMessage = "加入错题本失败",
+                        errorMessage = "加入错题本失败：${error.message.orEmpty()}"
+                    )
+                }
+            )
+
+            if (addResult.isSuccess) {
+                onOpenWrongBook()
+            }
+        }
+    }
+
+    fun maybeAutoAnalyze() {
+        val snapshot = uiState
+        if (snapshot.step != PhotoJudgeStep.Result) return
+        if (snapshot.isBusy) return
+        if (snapshot.isQuestionOcrLoading || snapshot.isAnswerOcrLoading) return
+        if (!snapshot.questionOcrError.isNullOrBlank() || !snapshot.answerOcrError.isNullOrBlank()) return
+        if (snapshot.questionText.isBlank() || snapshot.answerText.isBlank()) {
+            uiState = snapshot.copy(errorMessage = "识别结果为空，请重拍题目或答案")
+            return
+        }
+        analyze()
+    }
+
     fun startQuestionOcr(image: String, box: CropBox) {
         val token = ++questionOcrToken
         scope.launch {
@@ -53,22 +180,21 @@ fun PhotoJudgeRoute(
                         questionText = text.trim(),
                         isQuestionOcrLoading = false,
                         questionOcrError = null,
-                        statusMessage = if (uiState.isAnswerOcrLoading) {
-                            "题目识别完成，答案仍在识别中"
-                        } else {
-                            "题目识别完成"
-                        }
+                        errorMessage = null,
+                        statusMessage = if (uiState.isAnswerOcrLoading || uiState.isBusy) "正在识别并判题..." else "题目识别完成"
                     )
                 },
                 onFailure = { error ->
                     uiState.copy(
                         isQuestionOcrLoading = false,
                         questionOcrError = "题目识别失败：${error.message.orEmpty()}",
-                        errorMessage = "题目识别失败，请在确认页手动修正",
+                        errorMessage = "题目识别失败，请重拍题目",
                         statusMessage = "题目识别失败"
                     )
                 }
             )
+
+            maybeAutoAnalyze()
         }
     }
 
@@ -89,22 +215,21 @@ fun PhotoJudgeRoute(
                         answerText = text.trim(),
                         isAnswerOcrLoading = false,
                         answerOcrError = null,
-                        statusMessage = if (uiState.isQuestionOcrLoading) {
-                            "答案识别完成，题目仍在识别中"
-                        } else {
-                            "题目与答案识别已完成，请确认后提交"
-                        }
+                        errorMessage = null,
+                        statusMessage = if (uiState.isQuestionOcrLoading || uiState.isBusy) "正在识别并判题..." else "题目与答案识别已完成"
                     )
                 },
                 onFailure = { error ->
                     uiState.copy(
                         isAnswerOcrLoading = false,
                         answerOcrError = "答案识别失败：${error.message.orEmpty()}",
-                        errorMessage = "答案识别失败，请在确认页手动修正",
+                        errorMessage = "答案识别失败，请重拍答案",
                         statusMessage = "答案识别失败"
                     )
                 }
             )
+
+            maybeAutoAnalyze()
         }
     }
 
@@ -115,6 +240,7 @@ fun PhotoJudgeRoute(
         scope.launch {
             uiState = uiState.copy(
                 isBusy = true,
+                isSavingWrongBook = false,
                 statusMessage = if (fromGallery) "正在打开相册..." else "正在打开相机...",
                 errorMessage = null
             )
@@ -140,6 +266,7 @@ fun PhotoJudgeRoute(
                         questionOcrError = null,
                         answerOcrError = null,
                         isBusy = false,
+                        isSavingWrongBook = false,
                         statusMessage = "请框选题目区域",
                         errorMessage = null,
                         result = null
@@ -148,6 +275,7 @@ fun PhotoJudgeRoute(
                 onFailure = { error ->
                     uiState.copy(
                         isBusy = false,
+                        isSavingWrongBook = false,
                         statusMessage = "题目拍摄失败",
                         errorMessage = "拍摄题目失败：${error.message.orEmpty()}"
                     )
@@ -162,6 +290,7 @@ fun PhotoJudgeRoute(
         scope.launch {
             uiState = uiState.copy(
                 isBusy = true,
+                isSavingWrongBook = false,
                 statusMessage = if (fromGallery) "正在打开相册..." else "正在打开相机...",
                 errorMessage = null
             )
@@ -182,6 +311,7 @@ fun PhotoJudgeRoute(
                         isAnswerOcrLoading = false,
                         answerOcrError = null,
                         isBusy = false,
+                        isSavingWrongBook = false,
                         statusMessage = "请框选手写答案区域",
                         errorMessage = null
                     )
@@ -189,6 +319,7 @@ fun PhotoJudgeRoute(
                 onFailure = { error ->
                     uiState.copy(
                         isBusy = false,
+                        isSavingWrongBook = false,
                         statusMessage = "答案拍摄失败",
                         errorMessage = "拍摄答案失败：${error.message.orEmpty()}"
                     )
@@ -207,6 +338,7 @@ fun PhotoJudgeRoute(
             isQuestionOcrLoading = true,
             questionOcrError = null,
             isBusy = false,
+            isSavingWrongBook = false,
             statusMessage = "已进入下一步，正在后台识别题目",
             errorMessage = null
         )
@@ -219,62 +351,21 @@ fun PhotoJudgeRoute(
         val box = uiState.answerCropBox.normalized()
 
         uiState = uiState.copy(
-            step = PhotoJudgeStep.Review,
+            step = PhotoJudgeStep.Result,
             answerText = "",
             isAnswerOcrLoading = true,
             answerOcrError = null,
             isBusy = false,
+            isSavingWrongBook = false,
             statusMessage = if (uiState.isQuestionOcrLoading) {
                 "正在后台识别题目和答案..."
             } else {
-                "正在后台识别答案..."
+                "正在后台识别答案并判题..."
             },
             errorMessage = null
         )
 
         startAnswerOcr(image, box)
-    }
-
-    fun analyze() {
-        if (uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading) {
-            uiState = uiState.copy(errorMessage = "文字仍在识别中，请稍后再提交")
-            return
-        }
-
-        if (uiState.questionText.isBlank() || uiState.answerText.isBlank()) {
-            uiState = uiState.copy(errorMessage = "题目或手写答案为空，请补充后再提交")
-            return
-        }
-
-        scope.launch {
-            uiState = uiState.copy(isBusy = true, statusMessage = "AI 判题中...", errorMessage = null)
-            val result = apiClient.analyzePhoto(
-                PhotoAnalyzeRequest(
-                    userId = userId,
-                    questionText = uiState.questionText,
-                    ocrText = uiState.answerText,
-                    standardAnswer = null
-                )
-            )
-
-            uiState = result.fold(
-                onSuccess = { analyzeResult ->
-                    uiState.copy(
-                        step = PhotoJudgeStep.Result,
-                        result = analyzeResult,
-                        isBusy = false,
-                        statusMessage = "判题完成"
-                    )
-                },
-                onFailure = { error ->
-                    uiState.copy(
-                        isBusy = false,
-                        statusMessage = "判题失败",
-                        errorMessage = "调用判题失败：${error.message.orEmpty()}"
-                    )
-                }
-            )
-        }
     }
 
     LaunchedEffect(uiState.step) {
@@ -310,23 +401,8 @@ fun PhotoJudgeRoute(
                 uiState = uiState.copy(answerCropBox = normalized, errorMessage = null)
             }
         },
-        onQuestionTextChange = {
-            uiState = uiState.copy(
-                questionText = it,
-                questionOcrError = null,
-                errorMessage = null
-            )
-        },
-        onAnswerTextChange = {
-            uiState = uiState.copy(
-                answerText = it,
-                answerOcrError = null,
-                errorMessage = null
-            )
-        },
         onConfirmQuestionCrop = ::confirmQuestionCrop,
         onConfirmAnswerCrop = ::confirmAnswerCrop,
-        onAnalyze = ::analyze,
         onRetakeQuestion = {
             questionOcrToken += 1
             answerOcrToken += 1
@@ -342,6 +418,7 @@ fun PhotoJudgeRoute(
                 answerText = "",
                 isAnswerOcrLoading = false,
                 answerOcrError = null,
+                isSavingWrongBook = false,
                 statusMessage = "准备拍摄手写答案",
                 errorMessage = null
             )
@@ -354,7 +431,7 @@ fun PhotoJudgeRoute(
             autoQuestionTriggered = false
             autoAnswerTriggered = false
         },
-        onAddToWrongBook = onOpenWrongBook,
+        onAddToWrongBook = ::addToWrongBook,
         onOpenSimilarPractice = onOpenSimilarPractice
     )
 }

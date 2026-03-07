@@ -28,6 +28,27 @@ data class ReciteRecordRow(
     val createdAt: LocalDateTime
 )
 
+data class ReciteRecordDetailRow(
+    val id: Long,
+    val userId: Long,
+    val referenceText: String,
+    val accuracy: Double,
+    val missingWords: List<String>,
+    val wrongWords: List<String>,
+    val createdAt: LocalDateTime
+)
+
+data class ReciteArticleRow(
+    val id: Long,
+    val userId: Long,
+    val title: String,
+    val content: String,
+    val sourceLabel: String,
+    val isBuiltin: Boolean,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
 data class WrongBookRow(
     val id: Long,
     val sourceType: String,
@@ -35,6 +56,10 @@ data class WrongBookRow(
     val wrongAnswer: String,
     val correctAnswer: String,
     val knowledgeTag: String,
+    val priority: Int,
+    val note: String?,
+    val cleanedByAi: Boolean,
+    val cleanConfidence: Int?,
     val errorCount: Int,
     val updatedAt: LocalDateTime
 )
@@ -45,6 +70,14 @@ data class RecommendationRow(
     val knowledgeTag: String,
     val reason: String,
     val priority: Int,
+    val createdAt: LocalDateTime
+)
+
+data class AssistantMessageRow(
+    val id: Long,
+    val userId: Long,
+    val role: String,
+    val content: String,
     val createdAt: LocalDateTime
 )
 

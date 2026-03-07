@@ -73,7 +73,7 @@ class UserRepository(private val clock: Clock) {
                 .limit(1)
                 .count() > 0
             if (!exists) {
-                throw ResourceNotFoundException("用户不存在：userId=$userId")
+                throw ResourceNotFoundException("\u7528\u6237\u4e0d\u5b58\u5728\uff1auserId=$userId")
             }
         }
     }
@@ -98,6 +98,69 @@ class UserRepository(private val clock: Clock) {
             createdAt = row[UsersTable.createdAt],
             updatedAt = row[UsersTable.updatedAt]
         )
+    }
+}
+
+@Repository
+class AssistantHistoryRepository(private val clock: Clock) {
+    fun findRecentByUser(userId: Long, limit: Int = 10): List<AssistantMessageRow> = transaction {
+        AssistantMessagesTable.selectAll()
+            .where { AssistantMessagesTable.userId eq userId }
+            .orderBy(
+                AssistantMessagesTable.createdAt to SortOrder.DESC,
+                AssistantMessagesTable.id to SortOrder.DESC
+            )
+            .limit(limit)
+            .map {
+                AssistantMessageRow(
+                    id = it[AssistantMessagesTable.id].value,
+                    userId = it[AssistantMessagesTable.userId],
+                    role = it[AssistantMessagesTable.role],
+                    content = it[AssistantMessagesTable.content],
+                    createdAt = it[AssistantMessagesTable.createdAt]
+                )
+            }
+            .reversed()
+    }
+
+    fun saveTurn(userId: Long, userMessage: String, assistantMessage: String, maxMessages: Int = 10) {
+        transaction {
+            val now = LocalDateTime.now(clock)
+            AssistantMessagesTable.insert {
+                it[AssistantMessagesTable.userId] = userId
+                it[AssistantMessagesTable.role] = "user"
+                it[AssistantMessagesTable.content] = userMessage.take(800)
+                it[AssistantMessagesTable.createdAt] = now
+            }
+            AssistantMessagesTable.insert {
+                it[AssistantMessagesTable.userId] = userId
+                it[AssistantMessagesTable.role] = "assistant"
+                it[AssistantMessagesTable.content] = assistantMessage.take(1500)
+                it[AssistantMessagesTable.createdAt] = now
+            }
+            trimOverflow(userId = userId, maxMessages = maxMessages)
+        }
+    }
+
+    private fun trimOverflow(userId: Long, maxMessages: Int) {
+        val total = AssistantMessagesTable.selectAll()
+            .where { AssistantMessagesTable.userId eq userId }
+            .count()
+        val overflow = (total - maxMessages).toInt()
+        if (overflow <= 0) return
+
+        val removeIds = AssistantMessagesTable.selectAll()
+            .where { AssistantMessagesTable.userId eq userId }
+            .orderBy(
+                AssistantMessagesTable.createdAt to SortOrder.ASC,
+                AssistantMessagesTable.id to SortOrder.ASC
+            )
+            .limit(overflow)
+            .map { it[AssistantMessagesTable.id].value }
+
+        removeIds.forEach { id ->
+            AssistantMessagesTable.deleteWhere { AssistantMessagesTable.id eq id }
+        }
     }
 }
 
@@ -192,43 +255,176 @@ class ReciteRecordRepository(private val clock: Clock) {
                     )
                 }
         }
+
+    fun findRecentByUser(userId: Long, limit: Int): List<ReciteRecordDetailRow> =
+        transaction {
+            ReciteRecordsTable.selectAll()
+                .where { ReciteRecordsTable.userId eq userId }
+                .orderBy(
+                    ReciteRecordsTable.createdAt to SortOrder.DESC,
+                    ReciteRecordsTable.id to SortOrder.DESC
+                )
+                .limit(limit)
+                .map {
+                    ReciteRecordDetailRow(
+                        id = it[ReciteRecordsTable.id].value,
+                        userId = it[ReciteRecordsTable.userId],
+                        referenceText = it[ReciteRecordsTable.referenceText],
+                        accuracy = it[ReciteRecordsTable.accuracy],
+                        missingWords = JsonListCodec.decode(it[ReciteRecordsTable.missingWordsJson]),
+                        wrongWords = JsonListCodec.decode(it[ReciteRecordsTable.wrongWordsJson]),
+                        createdAt = it[ReciteRecordsTable.createdAt]
+                    )
+                }
+        }
+}
+
+@Repository
+class ReciteArticleRepository(private val clock: Clock) {
+    fun findVisibleByUser(userId: Long): List<ReciteArticleRow> = transaction {
+        ReciteArticlesTable.selectAll()
+            .where { ReciteArticlesTable.userId eq userId }
+            .orderBy(
+                ReciteArticlesTable.isBuiltin to SortOrder.DESC,
+                ReciteArticlesTable.createdAt to SortOrder.DESC,
+                ReciteArticlesTable.id to SortOrder.DESC
+            )
+            .map(::toReciteArticleRow)
+    }
+
+    fun findById(articleId: Long): ReciteArticleRow? = transaction {
+        ReciteArticlesTable.selectAll()
+            .where { ReciteArticlesTable.id eq articleId }
+            .limit(1)
+            .map(::toReciteArticleRow)
+            .firstOrNull()
+    }
+
+    fun insert(
+        userId: Long,
+        title: String,
+        content: String,
+        sourceLabel: String,
+        isBuiltin: Boolean
+    ): ReciteArticleRow = transaction {
+        val now = LocalDateTime.now(clock)
+        val id = (ReciteArticlesTable.insert {
+            it[ReciteArticlesTable.userId] = userId
+            it[ReciteArticlesTable.title] = title
+            it[ReciteArticlesTable.content] = content
+            it[ReciteArticlesTable.sourceLabel] = sourceLabel
+            it[ReciteArticlesTable.isBuiltin] = isBuiltin
+            it[ReciteArticlesTable.createdAt] = now
+            it[ReciteArticlesTable.updatedAt] = now
+        } get ReciteArticlesTable.id).value
+
+        ReciteArticlesTable.selectAll()
+            .where { ReciteArticlesTable.id eq id }
+            .limit(1)
+            .map(::toReciteArticleRow)
+            .first()
+    }
+
+    fun insertBuiltins(
+        userId: Long,
+        articles: List<Pair<String, String>>,
+        sourceLabel: String
+    ) {
+        transaction {
+            val now = LocalDateTime.now(clock)
+            ReciteArticlesTable.batchInsert(articles, shouldReturnGeneratedValues = false) { article ->
+                this[ReciteArticlesTable.userId] = userId
+                this[ReciteArticlesTable.title] = article.first
+                this[ReciteArticlesTable.content] = article.second
+                this[ReciteArticlesTable.sourceLabel] = sourceLabel
+                this[ReciteArticlesTable.isBuiltin] = true
+                this[ReciteArticlesTable.createdAt] = now
+                this[ReciteArticlesTable.updatedAt] = now
+            }
+        }
+    }
+
+    fun countBuiltinsByUser(userId: Long): Long = transaction {
+        ReciteArticlesTable.selectAll()
+            .where { (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isBuiltin eq true) }
+            .count()
+    }
+
+    fun update(articleId: Long, title: String, content: String): ReciteArticleRow? = transaction {
+        val now = LocalDateTime.now(clock)
+        val updated = ReciteArticlesTable.update({ ReciteArticlesTable.id eq articleId }) {
+            it[ReciteArticlesTable.title] = title
+            it[ReciteArticlesTable.content] = content
+            it[ReciteArticlesTable.updatedAt] = now
+        }
+        if (updated <= 0) return@transaction null
+
+        ReciteArticlesTable.selectAll()
+            .where { ReciteArticlesTable.id eq articleId }
+            .limit(1)
+            .map(::toReciteArticleRow)
+            .firstOrNull()
+    }
+
+    fun delete(articleId: Long): Boolean = transaction {
+        ReciteArticlesTable.deleteWhere { ReciteArticlesTable.id eq articleId } > 0
+    }
+
+    private fun toReciteArticleRow(row: ResultRow): ReciteArticleRow = ReciteArticleRow(
+        id = row[ReciteArticlesTable.id].value,
+        userId = row[ReciteArticlesTable.userId],
+        title = row[ReciteArticlesTable.title],
+        content = row[ReciteArticlesTable.content],
+        sourceLabel = row[ReciteArticlesTable.sourceLabel],
+        isBuiltin = row[ReciteArticlesTable.isBuiltin],
+        createdAt = row[ReciteArticlesTable.createdAt],
+        updatedAt = row[ReciteArticlesTable.updatedAt]
+    )
 }
 
 @Repository
 class WrongBookRepository(private val clock: Clock) {
-    fun upsert(snapshot: WrongBookSnapshot) {
-        transaction {
-            val existing = WrongBookTable.selectAll().where {
-                (WrongBookTable.userId eq snapshot.userId) and
-                        (WrongBookTable.questionText eq snapshot.questionText) and
-                        (WrongBookTable.knowledgeTag eq snapshot.knowledgeTag)
-            }.singleOrNull()
+    fun upsert(snapshot: WrongBookSnapshot): WrongBookRow = transaction {
+        val now = LocalDateTime.now(clock)
+        val existing = WrongBookTable.selectAll().where {
+            (WrongBookTable.userId eq snapshot.userId) and
+                    (WrongBookTable.questionText eq snapshot.questionText) and
+                    (WrongBookTable.knowledgeTag eq snapshot.knowledgeTag)
+        }.singleOrNull()
 
-            val now = LocalDateTime.now(clock)
-            if (existing == null) {
-                WrongBookTable.insert {
-                    it[userId] = snapshot.userId
-                    it[sourceType] = snapshot.sourceType
-                    it[sourceRecordId] = snapshot.sourceRecordId
-                    it[questionText] = snapshot.questionText
-                    it[wrongAnswer] = snapshot.wrongAnswer
-                    it[correctAnswer] = snapshot.correctAnswer
-                    it[knowledgeTag] = snapshot.knowledgeTag
-                    it[errorCount] = snapshot.errorCount
-                    it[WrongBookTable.createdAt] = now
-                    it[WrongBookTable.updatedAt] = now
-                }
-            } else {
-                WrongBookTable.update({ WrongBookTable.id eq existing[WrongBookTable.id] }) {
-                    it[sourceType] = snapshot.sourceType
-                    it[sourceRecordId] = snapshot.sourceRecordId
-                    it[wrongAnswer] = snapshot.wrongAnswer
-                    it[correctAnswer] = snapshot.correctAnswer
-                    it[errorCount] = existing[WrongBookTable.errorCount] + 1
-                    it[WrongBookTable.updatedAt] = now
-                }
+        val targetId = if (existing == null) {
+            (WrongBookTable.insert {
+                it[userId] = snapshot.userId
+                it[sourceType] = snapshot.sourceType
+                it[sourceRecordId] = snapshot.sourceRecordId
+                it[questionText] = snapshot.questionText
+                it[wrongAnswer] = snapshot.wrongAnswer
+                it[correctAnswer] = snapshot.correctAnswer
+                it[knowledgeTag] = snapshot.knowledgeTag
+                it[priority] = snapshot.priority
+                it[note] = snapshot.note
+                it[cleanedByAi] = snapshot.cleanedByAi
+                it[cleanConfidence] = snapshot.cleanConfidence
+                it[errorCount] = snapshot.errorCount
+                it[WrongBookTable.createdAt] = now
+                it[WrongBookTable.updatedAt] = now
+            } get WrongBookTable.id).value
+        } else {
+            WrongBookTable.update({ WrongBookTable.id eq existing[WrongBookTable.id] }) {
+                it[sourceType] = snapshot.sourceType
+                it[sourceRecordId] = snapshot.sourceRecordId
+                it[wrongAnswer] = snapshot.wrongAnswer
+                it[correctAnswer] = snapshot.correctAnswer
+                it[cleanedByAi] = snapshot.cleanedByAi
+                it[cleanConfidence] = snapshot.cleanConfidence
+                it[errorCount] = existing[WrongBookTable.errorCount] + 1
+                it[WrongBookTable.updatedAt] = now
             }
+            existing[WrongBookTable.id].value
         }
+
+        findById(targetId)
+            ?: error("wrong_book row missing after upsert: id=$targetId")
     }
 
     fun findByUser(userId: Long): List<WrongBookRow> = transaction {
@@ -238,18 +434,80 @@ class WrongBookRepository(private val clock: Clock) {
                 WrongBookTable.updatedAt to SortOrder.DESC,
                 WrongBookTable.id to SortOrder.DESC
             )
-            .map {
-                WrongBookRow(
-                    id = it[WrongBookTable.id].value,
-                    sourceType = it[WrongBookTable.sourceType],
-                    questionText = it[WrongBookTable.questionText],
-                    wrongAnswer = it[WrongBookTable.wrongAnswer],
-                    correctAnswer = it[WrongBookTable.correctAnswer],
-                    knowledgeTag = it[WrongBookTable.knowledgeTag],
-                    errorCount = it[WrongBookTable.errorCount],
-                    updatedAt = it[WrongBookTable.updatedAt]
-                )
+            .map(::toWrongBookRow)
+    }
+
+    fun findByIdAndUser(id: Long, userId: Long): WrongBookRow? = transaction {
+        WrongBookTable.selectAll()
+            .where { (WrongBookTable.id eq id) and (WrongBookTable.userId eq userId) }
+            .limit(1)
+            .map(::toWrongBookRow)
+            .firstOrNull()
+    }
+
+    fun updatePartial(
+        id: Long,
+        userId: Long,
+        updateKnowledgeTag: Boolean,
+        knowledgeTag: String?,
+        updatePriority: Boolean,
+        priority: Int?,
+        updateNote: Boolean,
+        note: String?
+    ): WrongBookRow? = transaction {
+        val existing = WrongBookTable.selectAll()
+            .where { (WrongBookTable.id eq id) and (WrongBookTable.userId eq userId) }
+            .limit(1)
+            .singleOrNull()
+            ?: return@transaction null
+
+        if (!updateKnowledgeTag && !updatePriority && !updateNote) {
+            return@transaction toWrongBookRow(existing)
+        }
+
+        val now = LocalDateTime.now(clock)
+        WrongBookTable.update({ WrongBookTable.id eq id }) {
+            if (updateKnowledgeTag && knowledgeTag != null) {
+                it[WrongBookTable.knowledgeTag] = knowledgeTag
             }
+            if (updatePriority && priority != null) {
+                it[WrongBookTable.priority] = priority
+            }
+            if (updateNote) {
+                it[WrongBookTable.note] = note
+            }
+            it[WrongBookTable.updatedAt] = now
+        }
+        findById(id)
+    }
+
+    fun deleteByIdAndUser(id: Long, userId: Long): Boolean = transaction {
+        WrongBookTable.deleteWhere { (WrongBookTable.id eq id) and (WrongBookTable.userId eq userId) } > 0
+    }
+
+    private fun findById(id: Long): WrongBookRow? {
+        return WrongBookTable.selectAll()
+            .where { WrongBookTable.id eq id }
+            .limit(1)
+            .map(::toWrongBookRow)
+            .firstOrNull()
+    }
+
+    private fun toWrongBookRow(row: ResultRow): WrongBookRow {
+        return WrongBookRow(
+            id = row[WrongBookTable.id].value,
+            sourceType = row[WrongBookTable.sourceType],
+            questionText = row[WrongBookTable.questionText],
+            wrongAnswer = row[WrongBookTable.wrongAnswer],
+            correctAnswer = row[WrongBookTable.correctAnswer],
+            knowledgeTag = row[WrongBookTable.knowledgeTag],
+            priority = row[WrongBookTable.priority],
+            note = row[WrongBookTable.note],
+            cleanedByAi = row[WrongBookTable.cleanedByAi],
+            cleanConfidence = row[WrongBookTable.cleanConfidence],
+            errorCount = row[WrongBookTable.errorCount],
+            updatedAt = row[WrongBookTable.updatedAt]
+        )
     }
 }
 
@@ -305,6 +563,62 @@ class RecommendationRepository(private val clock: Clock) {
         }
     }
 
+    fun insertBatchForUser(userId: Long, drafts: List<RecommendationDraft>): List<RecommendationRow> = transaction {
+        if (drafts.isEmpty()) return@transaction emptyList()
+
+        val now = LocalDateTime.now(clock)
+        val ids = drafts.map { draft ->
+            (RecommendationsTable.insert {
+                it[RecommendationsTable.userId] = userId
+                it[questionText] = draft.questionText
+                it[knowledgeTag] = draft.knowledgeTag
+                it[reason] = draft.reason
+                it[priority] = draft.priority.coerceIn(1, 4)
+                it[RecommendationsTable.createdAt] = now
+            } get RecommendationsTable.id).value
+        }
+
+        ids.mapNotNull { id ->
+            RecommendationsTable.selectAll()
+                .where { RecommendationsTable.id eq id }
+                .limit(1)
+                .map(::toRecommendationRow)
+                .firstOrNull()
+        }.sortedWith(compareByDescending<RecommendationRow> { it.createdAt }.thenByDescending { it.id })
+    }
+
+    fun deleteByIdAndUser(id: Long, userId: Long): Boolean = transaction {
+        RecommendationsTable.deleteWhere {
+            (RecommendationsTable.id eq id) and (RecommendationsTable.userId eq userId)
+        } > 0
+    }
+
+    fun trimOverflow(userId: Long, maxRows: Int) {
+        val safeMaxRows = maxRows.coerceAtLeast(1)
+        transaction {
+            val total = RecommendationsTable.selectAll()
+                .where { RecommendationsTable.userId eq userId }
+                .count()
+            val overflow = (total - safeMaxRows).toInt()
+            if (overflow <= 0) return@transaction
+
+            val overflowIds = RecommendationsTable.selectAll()
+                .where { RecommendationsTable.userId eq userId }
+                .orderBy(
+                    RecommendationsTable.createdAt to SortOrder.ASC,
+                    RecommendationsTable.id to SortOrder.ASC
+                )
+                .limit(overflow)
+                .map { it[RecommendationsTable.id].value }
+
+            overflowIds.forEach { id ->
+                RecommendationsTable.deleteWhere {
+                    (RecommendationsTable.id eq id) and (RecommendationsTable.userId eq userId)
+                }
+            }
+        }
+    }
+
     fun findByUser(userId: Long): List<RecommendationRow> = transaction {
         RecommendationsTable.selectAll()
             .where { RecommendationsTable.userId eq userId }
@@ -312,16 +626,18 @@ class RecommendationRepository(private val clock: Clock) {
                 RecommendationsTable.priority to SortOrder.DESC,
                 RecommendationsTable.createdAt to SortOrder.DESC
             )
-            .map {
-                RecommendationRow(
-                    id = it[RecommendationsTable.id].value,
-                    questionText = it[RecommendationsTable.questionText],
-                    knowledgeTag = it[RecommendationsTable.knowledgeTag],
-                    reason = it[RecommendationsTable.reason],
-                    priority = it[RecommendationsTable.priority],
-                    createdAt = it[RecommendationsTable.createdAt]
-                )
-            }
+            .map(::toRecommendationRow)
+    }
+
+    private fun toRecommendationRow(row: ResultRow): RecommendationRow {
+        return RecommendationRow(
+            id = row[RecommendationsTable.id].value,
+            questionText = row[RecommendationsTable.questionText],
+            knowledgeTag = row[RecommendationsTable.knowledgeTag],
+            reason = row[RecommendationsTable.reason],
+            priority = row[RecommendationsTable.priority],
+            createdAt = row[RecommendationsTable.createdAt]
+        )
     }
 }
 

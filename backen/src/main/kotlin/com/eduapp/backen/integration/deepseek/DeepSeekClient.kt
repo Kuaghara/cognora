@@ -117,12 +117,13 @@ class DeepSeekClient(
     }
 
     fun chatTextWithMeta(messages: List<DeepSeekMessage>): DeepSeekCallResult {
+        val model = properties.judgeModel
         val request = DeepSeekRequest(
-            model = properties.model,
+            model = model,
             messages = messages,
             stream = false,
-            temperature = if (isReasonerModel(properties.model)) null else 0.3,
-            max_tokens = if (isReasonerModel(properties.model)) 4096 else 1024,
+            temperature = if (isReasonerModel(model)) null else 0.3,
+            max_tokens = if (isReasonerModel(model)) 4096 else 1024,
             response_format = null
         )
         return execute(request)
@@ -139,12 +140,13 @@ class DeepSeekClient(
         onDelta: (String) -> Unit,
         isCancelled: () -> Boolean = { false }
     ): DeepSeekCallResult {
+        val model = properties.judgeModel
         val request = DeepSeekRequest(
-            model = properties.model,
+            model = model,
             messages = messages,
             stream = true,
-            temperature = if (isReasonerModel(properties.model)) null else 0.3,
-            max_tokens = if (isReasonerModel(properties.model)) 4096 else 1024,
+            temperature = if (isReasonerModel(model)) null else 0.3,
+            max_tokens = if (isReasonerModel(model)) 4096 else 1024,
             response_format = null
         )
         return executeStream(request, onDelta, isCancelled)
@@ -159,15 +161,7 @@ class DeepSeekClient(
     }
 
     fun chatJson(messages: List<DeepSeekMessage>): String {
-        val request = DeepSeekRequest(
-            model = properties.model,
-            messages = messages,
-            stream = false,
-            temperature = if (isReasonerModel(properties.model)) null else 0.2,
-            max_tokens = if (isReasonerModel(properties.model)) 4096 else 1024,
-            response_format = DeepSeekResponseFormat(type = "json_object")
-        )
-        val result = execute(request)
+        val result = chatJsonWithMeta(messages, model = properties.judgeModel)
         if (result.isSuccess) return result.content!!.trim()
         throw when (result.errorType) {
             DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek timeout: ${result.errorMessage}")
@@ -176,6 +170,22 @@ class DeepSeekClient(
             DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek unavailable: ${result.errorMessage}")
             DeepSeekErrorType.UNKNOWN, null -> ExternalServiceException("DeepSeek unknown error: ${result.errorMessage}")
         }
+    }
+
+    fun chatJsonWithMeta(
+        messages: List<DeepSeekMessage>,
+        model: String,
+        requestTimeoutMillis: Long? = null
+    ): DeepSeekCallResult {
+        val request = DeepSeekRequest(
+            model = model,
+            messages = messages,
+            stream = false,
+            temperature = if (isReasonerModel(model)) null else 0.2,
+            max_tokens = if (isReasonerModel(model)) 4096 else 1024,
+            response_format = DeepSeekResponseFormat(type = "json_object")
+        )
+        return execute(request, requestTimeoutMillis)
     }
 
     private fun executeStream(
@@ -246,7 +256,7 @@ class DeepSeekClient(
 
                 return DeepSeekCallResult(
                     content = content,
-                    model = properties.model,
+                    model = request.model,
                     retryCount = (attempt - 1).coerceAtLeast(0),
                     durationMs = elapsedMs(startNanos)
                 )
@@ -258,7 +268,7 @@ class DeepSeekClient(
                 if (ex is CancellationException) {
                     return DeepSeekCallResult(
                         content = null,
-                        model = properties.model,
+                        model = request.model,
                         retryCount = (attempt - 1).coerceAtLeast(0),
                         durationMs = elapsedMs(startNanos),
                         errorType = DeepSeekErrorType.UNKNOWN,
@@ -268,7 +278,7 @@ class DeepSeekClient(
 
                 log.warn(
                     "deepseek_stream_failed model={} attempt={}/{} errorType={} retryable={} message={}",
-                    properties.model,
+                    request.model,
                     attempt,
                     maxAttempts,
                     failure.type,
@@ -289,7 +299,7 @@ class DeepSeekClient(
         )
         return DeepSeekCallResult(
             content = null,
-            model = properties.model,
+            model = request.model,
             retryCount = (attempt - 1).coerceAtLeast(0),
             durationMs = elapsed,
             errorType = fallbackFailure.type,
@@ -297,11 +307,12 @@ class DeepSeekClient(
         )
     }
 
-    private fun execute(request: DeepSeekRequest): DeepSeekCallResult {
+    private fun execute(request: DeepSeekRequest, requestTimeoutMillis: Long? = null): DeepSeekCallResult {
         val maxAttempts = (properties.maxRetries + 1).coerceAtLeast(1)
         val startNanos = System.nanoTime()
         var attempt = 0
         var lastFailure: ClassifiedFailure? = null
+        val timeoutMillis = requestTimeoutMillis ?: properties.requestTimeoutMillis
 
         while (attempt < maxAttempts) {
             attempt += 1
@@ -311,7 +322,7 @@ class DeepSeekClient(
                     .bodyValue(request)
                     .retrieve()
                     .bodyToMono(DeepSeekResponse::class.java)
-                    .timeout(Duration.ofMillis(properties.requestTimeoutMillis.coerceAtLeast(500)))
+                    .timeout(Duration.ofMillis(timeoutMillis.coerceAtLeast(500)))
                     .block()
                     ?: throw ExternalServiceException("DeepSeek returned empty response")
 
@@ -323,7 +334,7 @@ class DeepSeekClient(
                 val elapsed = elapsedMs(startNanos)
                 return DeepSeekCallResult(
                     content = content,
-                    model = properties.model,
+                    model = request.model,
                     retryCount = (attempt - 1).coerceAtLeast(0),
                     durationMs = elapsed
                 )
@@ -333,7 +344,7 @@ class DeepSeekClient(
 
                 log.warn(
                     "deepseek_call_failed model={} attempt={}/{} errorType={} retryable={} message={}",
-                    properties.model,
+                    request.model,
                     attempt,
                     maxAttempts,
                     failure.type,
@@ -354,7 +365,7 @@ class DeepSeekClient(
         )
         return DeepSeekCallResult(
             content = null,
-            model = properties.model,
+            model = request.model,
             retryCount = (attempt - 1).coerceAtLeast(0),
             durationMs = elapsed,
             errorType = fallbackFailure.type,

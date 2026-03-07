@@ -16,13 +16,15 @@ server:
 
 deepseek:
   base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-  model: ${DEEPSEEK_MODEL:deepseek-chat}
+  judge-model: ${DEEPSEEK_JUDGE_MODEL:deepseek-chat}
+  cleaner-model: ${DEEPSEEK_CLEANER_MODEL:deepseek-chat}
   api-key: ${DEEPSEEK_API_KEY:}
-  connect-timeout-millis: ${DEEPSEEK_CONNECT_TIMEOUT_MILLIS:8000}
-  read-timeout-millis: ${DEEPSEEK_READ_TIMEOUT_MILLIS:12000}
-  request-timeout-millis: ${DEEPSEEK_REQUEST_TIMEOUT_MILLIS:12000}
-  retry-backoff-millis: ${DEEPSEEK_RETRY_BACKOFF_MILLIS:200}
+  connect-timeout-millis: ${DEEPSEEK_CONNECT_TIMEOUT_MILLIS:10000}
+  read-timeout-millis: ${DEEPSEEK_READ_TIMEOUT_MILLIS:18000}
+  request-timeout-millis: ${DEEPSEEK_REQUEST_TIMEOUT_MILLIS:18000}
+  retry-backoff-millis: ${DEEPSEEK_RETRY_BACKOFF_MILLIS:300}
   max-retries: ${DEEPSEEK_MAX_RETRIES:0}
+  koog-circuit-open-millis: ${DEEPSEEK_KOOG_CIRCUIT_OPEN_MILLIS:45000}
 
 auth:
   session:
@@ -34,3 +36,4 @@ logging:
   level:
     root: INFO
     com.eduapp.backen: INFO
+    ai.koog: WARN

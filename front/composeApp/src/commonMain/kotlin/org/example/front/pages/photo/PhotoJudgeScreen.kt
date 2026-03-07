@@ -25,13 +25,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import org.example.front.model.PhotoAnalyzeResult
 import kotlin.math.roundToInt
 
 @Composable
@@ -63,11 +64,8 @@ fun PhotoJudgeScreen(
     onPickAnswerFromGallery: () -> Unit,
     onQuestionCropChange: (CropBox) -> Unit,
     onAnswerCropChange: (CropBox) -> Unit,
-    onQuestionTextChange: (String) -> Unit,
-    onAnswerTextChange: (String) -> Unit,
     onConfirmQuestionCrop: () -> Unit,
     onConfirmAnswerCrop: () -> Unit,
-    onAnalyze: () -> Unit,
     onRetakeQuestion: () -> Unit,
     onRetakeAnswer: () -> Unit,
     onAnalyzeAnother: () -> Unit,
@@ -88,62 +86,66 @@ fun PhotoJudgeScreen(
             )
         }
 
-        when (uiState.step) {
-            PhotoJudgeStep.CaptureQuestion -> CaptureStep(
-                title = "第一步：拍摄题目",
-                description = "已自动打开相机，可重新拍摄或从相册导入",
-                status = uiState.statusMessage,
-                isBusy = uiState.isBusy,
-                onCapture = onCaptureQuestion,
-                onPickFromGallery = onPickQuestionFromGallery
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            when (uiState.step) {
+                PhotoJudgeStep.CaptureQuestion -> CaptureStep(
+                    modifier = Modifier.fillMaxSize(),
+                    title = "第一步：拍摄题目",
+                    description = "已自动打开相机，可重新拍摄或从相册导入",
+                    status = uiState.statusMessage,
+                    isBusy = uiState.isBusy,
+                    onCapture = onCaptureQuestion,
+                    onPickFromGallery = onPickQuestionFromGallery
+                )
 
-            PhotoJudgeStep.CropQuestion -> CropStep(
-                title = "第二步：框选题目区域",
-                status = uiState.statusMessage,
-                isBusy = uiState.isBusy,
-                preview = questionPreview,
-                cropBox = uiState.questionCropBox,
-                onCropBoxChange = onQuestionCropChange,
-                onRetake = onRetakeQuestion,
-                onConfirm = onConfirmQuestionCrop
-            )
+                PhotoJudgeStep.CropQuestion -> CropStep(
+                    modifier = Modifier.fillMaxSize(),
+                    title = "第二步：框选题目区域",
+                    status = uiState.statusMessage,
+                    isBusy = uiState.isBusy,
+                    preview = questionPreview,
+                    cropBox = uiState.questionCropBox,
+                    onCropBoxChange = onQuestionCropChange,
+                    onRetake = onRetakeQuestion,
+                    onConfirm = onConfirmQuestionCrop
+                )
 
-            PhotoJudgeStep.CaptureAnswer -> CaptureStep(
-                title = "第三步：拍摄手写答案",
-                description = "继续拍摄你的作答区域",
-                status = uiState.statusMessage,
-                isBusy = uiState.isBusy,
-                onCapture = onCaptureAnswer,
-                onPickFromGallery = onPickAnswerFromGallery
-            )
+                PhotoJudgeStep.CaptureAnswer -> CaptureStep(
+                    modifier = Modifier.fillMaxSize(),
+                    title = "第三步：拍摄手写答案",
+                    description = "继续拍摄你的作答区域",
+                    status = uiState.statusMessage,
+                    isBusy = uiState.isBusy,
+                    onCapture = onCaptureAnswer,
+                    onPickFromGallery = onPickAnswerFromGallery
+                )
 
-            PhotoJudgeStep.CropAnswer -> CropStep(
-                title = "第四步：框选手写答案区域",
-                status = uiState.statusMessage,
-                isBusy = uiState.isBusy,
-                preview = answerPreview,
-                cropBox = uiState.answerCropBox,
-                onCropBoxChange = onAnswerCropChange,
-                onRetake = onRetakeAnswer,
-                onConfirm = onConfirmAnswerCrop
-            )
+                PhotoJudgeStep.CropAnswer -> CropStep(
+                    modifier = Modifier.fillMaxSize(),
+                    title = "第四步：框选手写答案区域",
+                    status = uiState.statusMessage,
+                    isBusy = uiState.isBusy,
+                    preview = answerPreview,
+                    cropBox = uiState.answerCropBox,
+                    onCropBoxChange = onAnswerCropChange,
+                    onRetake = onRetakeAnswer,
+                    onConfirm = onConfirmAnswerCrop
+                )
 
-            PhotoJudgeStep.Review -> ReviewStep(
-                uiState = uiState,
-                onQuestionTextChange = onQuestionTextChange,
-                onAnswerTextChange = onAnswerTextChange,
-                onRetakeQuestion = onRetakeQuestion,
-                onRetakeAnswer = onRetakeAnswer,
-                onAnalyze = onAnalyze
-            )
-
-            PhotoJudgeStep.Result -> ResultStep(
-                uiState = uiState,
-                onAnalyzeAnother = onAnalyzeAnother,
-                onAddToWrongBook = onAddToWrongBook,
-                onOpenSimilarPractice = onOpenSimilarPractice
-            )
+                PhotoJudgeStep.Result -> ResultStep(
+                    modifier = Modifier.fillMaxSize(),
+                    uiState = uiState,
+                    onRetakeQuestion = onRetakeQuestion,
+                    onRetakeAnswer = onRetakeAnswer,
+                    onAnalyzeAnother = onAnalyzeAnother,
+                    onAddToWrongBook = onAddToWrongBook,
+                    onOpenSimilarPractice = onOpenSimilarPractice
+                )
+            }
         }
     }
 }
@@ -170,6 +172,7 @@ private fun TopBar(userId: Long, onBack: () -> Unit) {
 
 @Composable
 private fun CaptureStep(
+    modifier: Modifier = Modifier,
     title: String,
     description: String,
     status: String,
@@ -178,11 +181,13 @@ private fun CaptureStep(
     onPickFromGallery: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -191,7 +196,7 @@ private fun CaptureStep(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .weight(1f)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
@@ -202,9 +207,12 @@ private fun CaptureStep(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onCapture, enabled = !isBusy) { Text("拍照") }
-                OutlinedButton(onClick = onPickFromGallery, enabled = !isBusy) { Text("相册导入") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(modifier = Modifier.weight(1f), onClick = onCapture, enabled = !isBusy) { Text("拍照") }
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = onPickFromGallery, enabled = !isBusy) { Text("相册导入") }
             }
         }
     }
@@ -212,6 +220,7 @@ private fun CaptureStep(
 
 @Composable
 private fun CropStep(
+    modifier: Modifier = Modifier,
     title: String,
     status: String,
     isBusy: Boolean,
@@ -221,32 +230,47 @@ private fun CropStep(
     onRetake: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(status, style = MaterialTheme.typography.bodySmall)
             Text("拖动四个边角调整大小，拖动中间按钮可整体移动", style = MaterialTheme.typography.bodySmall)
 
-            if (preview == null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("图片加载失败，请重拍")
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (preview == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("图片加载失败，请重拍")
+                    }
+                } else {
+                    CropEditor(
+                        modifier = Modifier.fillMaxSize(),
+                        image = preview,
+                        cropBox = cropBox,
+                        onCropBoxChange = onCropBoxChange
+                    )
                 }
-            } else {
-                CropEditor(image = preview, cropBox = cropBox, onCropBoxChange = onCropBoxChange)
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRetake, enabled = !isBusy) { Text("重拍") }
-                Button(onClick = onConfirm, enabled = !isBusy) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetake, enabled = !isBusy) { Text("重拍") }
+                Button(modifier = Modifier.weight(1f), onClick = onConfirm, enabled = !isBusy) {
                     if (isBusy) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
@@ -260,6 +284,7 @@ private fun CropStep(
 
 @Composable
 private fun CropEditor(
+    modifier: Modifier = Modifier,
     image: ImageBitmap,
     cropBox: CropBox,
     onCropBoxChange: (CropBox) -> Unit
@@ -268,9 +293,7 @@ private fun CropEditor(
     val imageRect = remember(parentSize, image) { calculateImageRect(parentSize, image) }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(320.dp)
+        modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .onSizeChanged { parentSize = it }
     ) {
@@ -447,107 +470,151 @@ private fun moveCropBox(cropBox: CropBox, dx: Float, dy: Float): CropBox {
 }
 
 @Composable
-private fun ReviewStep(
+private fun ResultStep(
+    modifier: Modifier = Modifier,
     uiState: PhotoJudgeUiState,
-    onQuestionTextChange: (String) -> Unit,
-    onAnswerTextChange: (String) -> Unit,
     onRetakeQuestion: () -> Unit,
     onRetakeAnswer: () -> Unit,
-    onAnalyze: () -> Unit
+    onAnalyzeAnother: () -> Unit,
+    onAddToWrongBook: () -> Unit,
+    onOpenSimilarPractice: () -> Unit
 ) {
-    val isAnyOcrLoading = uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading
-    val canAnalyze = !uiState.isBusy && !isAnyOcrLoading
+    val result = uiState.result
+    val isLoading = uiState.isBusy || uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading
+    val isSavingWrongBook = uiState.isSavingWrongBook
+    if (result == null) {
+        Card(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("第五步：自动识别并判题", fontWeight = FontWeight.Bold)
+                Text(uiState.statusMessage, style = MaterialTheme.typography.bodySmall)
+
+                if (isLoading) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("处理中，请稍候...")
+                    }
+                }
+
+                if (!uiState.errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = uiState.errorMessage.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (!uiState.questionOcrError.isNullOrBlank()) {
+                    Text(
+                        text = uiState.questionOcrError.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (!uiState.answerOcrError.isNullOrBlank()) {
+                    Text(
+                        text = uiState.answerOcrError.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetakeQuestion, enabled = !isLoading) {
+                        Text("重拍题目")
+                    }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetakeAnswer, enabled = !isLoading) {
+                        Text("重拍答案")
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    var selectedPanel by rememberSaveable(
+        result.isCorrect,
+        result.score,
+        result.errorType,
+        result.explanation
+    ) {
+        mutableStateOf(PhotoResultPanel.JudgeAndAnswer)
+    }
+
+    val standardAnswerText = result.standardAnswer
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: "后端暂未返回独立标准答案，可先参考下方解析。"
+
+    val analysisText = result.analysis
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: result.explanation
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 12.dp)
     ) {
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            ResultPanelSelector(
+                selectedPanel = selectedPanel,
+                onSelect = { selectedPanel = it }
+            )
+        }
+
+        item {
+            when (selectedPanel) {
+                PhotoResultPanel.JudgeAndAnswer -> JudgeAndAnswerCard(
+                    result = result,
+                    standardAnswerText = standardAnswerText
+                )
+
+                PhotoResultPanel.Analysis -> AnalysisCard(
+                    result = result,
+                    analysisText = analysisText
+                )
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = onAnalyzeAnother,
+                    enabled = !isSavingWrongBook
+                ) { Text("再拍一题") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenSimilarPractice,
+                    enabled = !isSavingWrongBook
+                ) { Text("同类练习") }
+            }
+        }
+
+        if (!result.isCorrect) {
+            item {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onAddToWrongBook,
+                    enabled = !isSavingWrongBook
                 ) {
-                    Text("第五步：确认识别结果", fontWeight = FontWeight.Bold)
-
-                    if (uiState.isQuestionOcrLoading) {
+                    if (isSavingWrongBook) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text("题目识别中...", style = MaterialTheme.typography.bodySmall)
+                            Text("正在清洗并保存...")
                         }
-                    }
-                    if (!uiState.questionOcrError.isNullOrBlank()) {
-                        Text(
-                            text = uiState.questionOcrError.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = uiState.questionText,
-                        onValueChange = onQuestionTextChange,
-                        enabled = !uiState.isBusy && !uiState.isQuestionOcrLoading,
-                        label = { Text("题目文本（OCR）") },
-                        placeholder = {
-                            if (uiState.isQuestionOcrLoading) {
-                                Text("正在识别题目...")
-                            }
-                        },
-                        minLines = 3,
-                        maxLines = 8
-                    )
-
-                    if (uiState.isAnswerOcrLoading) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Text("答案识别中...", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (!uiState.answerOcrError.isNullOrBlank()) {
-                        Text(
-                            text = uiState.answerOcrError.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = uiState.answerText,
-                        onValueChange = onAnswerTextChange,
-                        enabled = !uiState.isBusy && !uiState.isAnswerOcrLoading,
-                        label = { Text("手写答案（OCR）") },
-                        placeholder = {
-                            if (uiState.isAnswerOcrLoading) {
-                                Text("正在识别答案...")
-                            }
-                        },
-                        minLines = 3,
-                        maxLines = 8
-                    )
-
-                    Text("标准答案将由 AI 自动求解后参与判题。", style = MaterialTheme.typography.bodySmall)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onRetakeQuestion, enabled = !uiState.isBusy) { Text("重拍题目") }
-                        OutlinedButton(onClick = onRetakeAnswer, enabled = !uiState.isBusy) { Text("重拍答案") }
-                    }
-
-                    Button(onClick = onAnalyze, enabled = canAnalyze, modifier = Modifier.fillMaxWidth()) {
-                        if (uiState.isBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else if (isAnyOcrLoading) {
-                            Text("识别中，请稍候...")
-                        } else {
-                            Text("第六步：提交 AI 判题")
-                        }
+                    } else {
+                        Text("加入错题本")
                     }
                 }
             }
@@ -555,72 +622,96 @@ private fun ReviewStep(
     }
 }
 
+private enum class PhotoResultPanel {
+    JudgeAndAnswer,
+    Analysis
+}
+
 @Composable
-private fun ResultStep(
-    uiState: PhotoJudgeUiState,
-    onAnalyzeAnother: () -> Unit,
-    onAddToWrongBook: () -> Unit,
-    onOpenSimilarPractice: () -> Unit
+private fun ResultPanelSelector(
+    selectedPanel: PhotoResultPanel,
+    onSelect: (PhotoResultPanel) -> Unit
 ) {
-    val result = uiState.result
-
-    if (result == null) {
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator()
-        }
-        return
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 12.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (result.isCorrect) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    }
+        val panels = listOf(
+            PhotoResultPanel.JudgeAndAnswer to "判题结果 + 解题答案",
+            PhotoResultPanel.Analysis to "解析"
+        )
+        panels.forEach { (panel, title) ->
+            if (selectedPanel == panel) {
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(panel) }
+                ) {
+                    Text(title)
+                }
+            } else {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(panel) }
+                ) {
+                    Text(title)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JudgeAndAnswerCard(
+    result: PhotoAnalyzeResult,
+    standardAnswerText: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (result.isCorrect) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.errorContainer
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = if (result.isCorrect) "判题结果：正确" else "判题结果：需要订正",
+                fontWeight = FontWeight.Bold
+            )
+            Text("得分：${result.score}")
+            Text("错误类型：${result.errorType}")
+            Text("解题答案", fontWeight = FontWeight.Bold)
+            Text(standardAnswerText)
+            if (result.knowledgeTags.isNotEmpty()) {
+                Text("知识点：${result.knowledgeTags.joinToString("、")}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisCard(
+    result: PhotoAnalyzeResult,
+    analysisText: String
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("解析", fontWeight = FontWeight.Bold)
+            Text(analysisText)
+            if (result.knowledgeTags.isNotEmpty()) {
+                Text(
+                    text = "相关知识点：${result.knowledgeTags.joinToString("、")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (result.isCorrect) "判题结果：正确" else "判题结果：需要订正",
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text("得分：${result.score}")
-                    Text("错误类型：${result.errorType}")
-                }
-            }
-        }
-
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("解析", fontWeight = FontWeight.Bold)
-                    Text(result.explanation)
-                    Text("知识点：${result.knowledgeTags.joinToString("、")}")
-                }
-            }
-        }
-
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(modifier = Modifier.weight(1f), onClick = onAnalyzeAnother) { Text("再拍一题") }
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onAddToWrongBook) { Text("加入错题本") }
-            }
-        }
-
-        item {
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onOpenSimilarPractice) {
-                Text("同类练习")
             }
         }
     }

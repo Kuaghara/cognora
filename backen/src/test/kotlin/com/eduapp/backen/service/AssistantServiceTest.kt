@@ -1,10 +1,11 @@
-﻿package com.eduapp.backen.service
+package com.eduapp.backen.service
 
 import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.integration.deepseek.DeepSeekErrorType
+import com.eduapp.backen.repository.AssistantHistoryRepository
 import com.eduapp.backen.repository.RecommendationRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.repository.WrongBookRepository
@@ -14,26 +15,30 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.test.assertEquals
 
 class AssistantServiceTest {
     private val userRepository = mockk<UserRepository>()
     private val deepSeekClient = mockk<DeepSeekClient>()
     private val wrongBookRepository = mockk<WrongBookRepository>()
     private val recommendationRepository = mockk<RecommendationRepository>()
+    private val assistantHistoryRepository = mockk<AssistantHistoryRepository>()
 
     @Test
     fun `should use unavailable reply when api key is missing`() {
         every { userRepository.ensureUser(any()) } just runs
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
 
         val service = AssistantService(
             userRepository = userRepository,
             deepSeekClient = deepSeekClient,
             deepSeekProperties = DeepSeekProperties(apiKey = ""),
             wrongBookRepository = wrongBookRepository,
-            recommendationRepository = recommendationRepository
+            recommendationRepository = recommendationRepository,
+            assistantHistoryRepository = assistantHistoryRepository
         )
 
         val response = service.chat(
@@ -49,6 +54,8 @@ class AssistantServiceTest {
         every { userRepository.ensureUser(any()) } just runs
         every { wrongBookRepository.findByUser(any()) } returns emptyList()
         every { recommendationRepository.findByUser(any()) } returns emptyList()
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
         every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
             content = "先审题，再列已知条件，按步骤计算，最后验算。",
             model = "deepseek-chat",
@@ -61,7 +68,8 @@ class AssistantServiceTest {
             deepSeekClient = deepSeekClient,
             deepSeekProperties = DeepSeekProperties(apiKey = "demo-key"),
             wrongBookRepository = wrongBookRepository,
-            recommendationRepository = recommendationRepository
+            recommendationRepository = recommendationRepository,
+            assistantHistoryRepository = assistantHistoryRepository
         )
 
         val response = service.chat(
@@ -78,6 +86,8 @@ class AssistantServiceTest {
         every { userRepository.ensureUser(any()) } just runs
         every { wrongBookRepository.findByUser(any()) } returns emptyList()
         every { recommendationRepository.findByUser(any()) } returns emptyList()
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
         every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
             content = "请稍后重试",
             model = "deepseek-chat",
@@ -90,7 +100,8 @@ class AssistantServiceTest {
             deepSeekClient = deepSeekClient,
             deepSeekProperties = DeepSeekProperties(apiKey = "demo-key"),
             wrongBookRepository = wrongBookRepository,
-            recommendationRepository = recommendationRepository
+            recommendationRepository = recommendationRepository,
+            assistantHistoryRepository = assistantHistoryRepository
         )
 
         val response = service.chat(
@@ -98,7 +109,7 @@ class AssistantServiceTest {
         )
 
         assertTrue(response.fromFallback)
-        assertTrue(response.reply.contains("未获取到模型回复"))
+        assertTrue(response.reply.contains("回复质量不稳定"))
     }
 
     @Test
@@ -106,6 +117,8 @@ class AssistantServiceTest {
         every { userRepository.ensureUser(any()) } just runs
         every { wrongBookRepository.findByUser(any()) } returns emptyList()
         every { recommendationRepository.findByUser(any()) } returns emptyList()
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
         every { deepSeekClient.chatTextStream(any(), any(), any()) } returns DeepSeekCallResult(
             content = null,
             model = "deepseek-chat",
@@ -126,7 +139,8 @@ class AssistantServiceTest {
             deepSeekClient = deepSeekClient,
             deepSeekProperties = DeepSeekProperties(apiKey = "demo-key"),
             wrongBookRepository = wrongBookRepository,
-            recommendationRepository = recommendationRepository
+            recommendationRepository = recommendationRepository,
+            assistantHistoryRepository = assistantHistoryRepository
         )
 
         val deltas = mutableListOf<String>()

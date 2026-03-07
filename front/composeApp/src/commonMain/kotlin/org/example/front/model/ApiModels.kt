@@ -72,6 +72,8 @@ data class PhotoAnalyzeResult(
     val score: Int,
     val errorType: String,
     val explanation: String,
+    val standardAnswer: String? = null,
+    val analysis: String? = null,
     val knowledgeTags: List<String>
 )
 
@@ -95,13 +97,34 @@ data class AssistantChatResult(
 @Serializable
 data class WrongBookItem(
     val id: Long,
-    val sourceType: String,
+    val sourceType: String = "photo",
     val questionText: String,
     val wrongAnswer: String,
     val correctAnswer: String,
     val knowledgeTag: String,
+    val priority: Int = 3,
+    val note: String? = null,
     val errorCount: Int,
     val updatedAt: String
+)
+
+@Serializable
+data class WrongBookAddRequest(
+    val userId: Long,
+    val questionTextRaw: String,
+    val wrongAnswerRaw: String,
+    val correctAnswerRaw: String,
+    val knowledgeTag: String? = null,
+    val sourceRecordId: Long? = null,
+    val priority: Int = 3
+)
+
+@Serializable
+data class WrongBookUpdateRequest(
+    val userId: Long,
+    val knowledgeTag: String? = null,
+    val priority: Int? = null,
+    val note: String? = null
 )
 
 // 推荐题条目
@@ -113,6 +136,13 @@ data class RecommendationItem(
     val reason: String,
     val priority: Int,
     val createdAt: String
+)
+
+@Serializable
+data class RecommendationGenerateRequest(
+    val userId: Long,
+    val knowledgeTags: List<String>,
+    val count: Int = 3
 )
 
 // 周报

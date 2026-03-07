@@ -4,10 +4,12 @@ import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
+import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.integration.deepseek.DeepSeekErrorType
 import com.eduapp.backen.integration.deepseek.DeepSeekMessage
+import com.eduapp.backen.repository.AssistantHistoryRepository
 import com.eduapp.backen.repository.RecommendationRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.repository.WrongBookRepository
@@ -24,10 +26,12 @@ class AssistantService(
     private val deepSeekClient: DeepSeekClient,
     private val deepSeekProperties: DeepSeekProperties,
     private val wrongBookRepository: WrongBookRepository,
-    private val recommendationRepository: RecommendationRepository
+    private val recommendationRepository: RecommendationRepository,
+    private val assistantHistoryRepository: AssistantHistoryRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val metrics = AssistantMetrics()
+    private val historyLimit = 10
 
     fun chat(request: AssistantChatRequest): AssistantChatResponse {
         val startNanos = System.nanoTime()
@@ -39,7 +43,7 @@ class AssistantService(
             recordAndLog(
                 request = request,
                 durationMs = elapsedMs(startNanos),
-                model = deepSeekProperties.model,
+                model = deepSeekProperties.judgeModel,
                 retryCount = 0,
                 fromFallback = true,
                 reason = FallbackReason.INVALID_INPUT
@@ -48,11 +52,16 @@ class AssistantService(
         }
 
         if (deepSeekProperties.apiKey.isBlank()) {
-            val response = AssistantChatResponse(reply = fallbackReply(FallbackReason.AUTH), fromFallback = true)
+            val response = respondAndPersist(
+                userId = request.userId,
+                userMessage = sanitizedMessage,
+                reply = fallbackReply(FallbackReason.AUTH),
+                fromFallback = true
+            )
             recordAndLog(
                 request = request,
                 durationMs = elapsedMs(startNanos),
-                model = deepSeekProperties.model,
+                model = deepSeekProperties.judgeModel,
                 retryCount = 0,
                 fromFallback = true,
                 reason = FallbackReason.AUTH
@@ -60,7 +69,7 @@ class AssistantService(
             return response
         }
 
-        val history = sanitizeHistory(request.history)
+        val history = loadPromptHistory(request.userId, request.history)
         val context = buildLearningContext(request.userId)
         val messages = buildMessages(history, sanitizedMessage, context)
         val result = deepSeekClient.chatTextWithMeta(messages)
@@ -68,7 +77,9 @@ class AssistantService(
         if (result.isSuccess) {
             val normalized = normalizeReply(result.content.orEmpty())
             if (isLowQualityReply(normalized)) {
-                val response = AssistantChatResponse(
+                val response = respondAndPersist(
+                    userId = request.userId,
+                    userMessage = sanitizedMessage,
                     reply = fallbackReply(FallbackReason.LOW_QUALITY),
                     fromFallback = true
                 )
@@ -83,7 +94,12 @@ class AssistantService(
                 return response
             }
 
-            val response = AssistantChatResponse(reply = normalized, fromFallback = false)
+            val response = respondAndPersist(
+                userId = request.userId,
+                userMessage = sanitizedMessage,
+                reply = normalized,
+                fromFallback = false
+            )
             recordAndLog(
                 request = request,
                 durationMs = result.durationMs,
@@ -96,7 +112,12 @@ class AssistantService(
         }
 
         val reason = toFallbackReason(result)
-        val response = AssistantChatResponse(reply = fallbackReply(reason), fromFallback = true)
+        val response = respondAndPersist(
+            userId = request.userId,
+            userMessage = sanitizedMessage,
+            reply = fallbackReply(reason),
+            fromFallback = true
+        )
         recordAndLog(
             request = request,
             durationMs = result.durationMs,
@@ -107,6 +128,17 @@ class AssistantService(
             deepSeekResult = result
         )
         return response
+    }
+
+    fun getHistory(userId: Long): List<AssistantHistoryItemResponse> {
+        userRepository.ensureUser(userId)
+        return assistantHistoryRepository.findRecentByUser(userId, historyLimit)
+            .map { row ->
+                AssistantHistoryItemResponse(
+                    role = row.role,
+                    content = row.content
+                )
+            }
     }
 
     /**
@@ -128,10 +160,15 @@ class AssistantService(
         }
 
         if (deepSeekProperties.apiKey.isBlank()) {
-            return AssistantChatResponse(reply = fallbackReply(FallbackReason.AUTH), fromFallback = true)
+            return respondAndPersist(
+                userId = request.userId,
+                userMessage = sanitizedMessage,
+                reply = fallbackReply(FallbackReason.AUTH),
+                fromFallback = true
+            )
         }
 
-        val history = sanitizeHistory(request.history)
+        val history = loadPromptHistory(request.userId, request.history)
         val context = buildLearningContext(request.userId)
         val messages = buildMessages(history, sanitizedMessage, context)
         val streamText = StringBuilder()
@@ -150,7 +187,12 @@ class AssistantService(
         if (streamResult.isSuccess) {
             val normalized = normalizeReply(streamResult.content.orEmpty())
             if (!isLowQualityReply(normalized)) {
-                return AssistantChatResponse(reply = normalized, fromFallback = false)
+                return respondAndPersist(
+                    userId = request.userId,
+                    userMessage = sanitizedMessage,
+                    reply = normalized,
+                    fromFallback = false
+                )
             }
         }
 
@@ -158,7 +200,12 @@ class AssistantService(
         if (streamText.isNotBlank()) {
             val partial = normalizeReply(streamText.toString())
             if (partial.isNotBlank()) {
-                return AssistantChatResponse(reply = partial, fromFallback = true)
+                return respondAndPersist(
+                    userId = request.userId,
+                    userMessage = sanitizedMessage,
+                    reply = partial,
+                    fromFallback = true
+                )
             }
         }
 
@@ -174,15 +221,37 @@ class AssistantService(
                 val fallbackReplyText = normalizeReply(fallbackResult.content.orEmpty())
                 if (fallbackReplyText.isNotBlank()) {
                     emitInChunks(fallbackReplyText, onDelta, isCancelled)
-                    return AssistantChatResponse(reply = fallbackReplyText, fromFallback = true)
+                    return respondAndPersist(
+                        userId = request.userId,
+                        userMessage = sanitizedMessage,
+                        reply = fallbackReplyText,
+                        fromFallback = true
+                    )
                 }
             }
         }
 
-        return AssistantChatResponse(
+        return respondAndPersist(
+            userId = request.userId,
+            userMessage = sanitizedMessage,
             reply = fallbackReply(toFallbackReason(streamResult)),
             fromFallback = true
         )
+    }
+
+    private fun loadPromptHistory(
+        userId: Long,
+        requestHistory: List<AssistantHistoryItemRequest>
+    ): List<AssistantHistoryItemRequest> {
+        val stored = assistantHistoryRepository.findRecentByUser(userId, historyLimit)
+            .map {
+                AssistantHistoryItemRequest(
+                    role = it.role,
+                    content = it.content
+                )
+            }
+        if (stored.isNotEmpty()) return sanitizeHistory(stored)
+        return sanitizeHistory(requestHistory)
     }
 
     private fun sanitizeHistory(history: List<AssistantHistoryItemRequest>): List<AssistantHistoryItemRequest> {
@@ -299,6 +368,26 @@ class AssistantService(
             if (isCancelled()) throw CancellationException("client disconnected")
             onDelta(chunk)
         }
+    }
+
+    private fun respondAndPersist(
+        userId: Long,
+        userMessage: String,
+        reply: String,
+        fromFallback: Boolean
+    ): AssistantChatResponse {
+        val response = AssistantChatResponse(reply = reply, fromFallback = fromFallback)
+        runCatching {
+            assistantHistoryRepository.saveTurn(
+                userId = userId,
+                userMessage = userMessage,
+                assistantMessage = reply,
+                maxMessages = historyLimit
+            )
+        }.onFailure { ex ->
+            log.warn("assistant history save failed, userId={}", userId, ex)
+        }
+        return response
     }
 
     private fun recordAndLog(

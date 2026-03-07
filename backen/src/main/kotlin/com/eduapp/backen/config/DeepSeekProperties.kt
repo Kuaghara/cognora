@@ -9,13 +9,15 @@ import org.springframework.context.annotation.Configuration
 @ConfigurationProperties(prefix = "deepseek")
 data class DeepSeekProperties(
     var baseUrl: String = "https://api.deepseek.com",
-    var model: String = "deepseek-chat",
+    var judgeModel: String = "deepseek-chat",
+    var cleanerModel: String = "deepseek-chat",
     var apiKey: String = "",
-    var connectTimeoutMillis: Long = 8_000,
-    var readTimeoutMillis: Long = 12_000,
-    var requestTimeoutMillis: Long = 12_000,
-    var retryBackoffMillis: Long = 200,
-    var maxRetries: Int = 0
+    var connectTimeoutMillis: Long = 10_000,
+    var readTimeoutMillis: Long = 18_000,
+    var requestTimeoutMillis: Long = 18_000,
+    var retryBackoffMillis: Long = 300,
+    var maxRetries: Int = 0,
+    var koogCircuitOpenMillis: Long = 45_000
 )
 
 @Configuration

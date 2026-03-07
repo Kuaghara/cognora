@@ -4,6 +4,7 @@ import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.response.ApiResponse
 import com.eduapp.backen.dto.response.ApiResponseFactory
 import com.eduapp.backen.dto.response.AssistantChatResponse
+import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.AssistantService
 import com.eduapp.backen.util.RequestIdContext
@@ -12,10 +13,12 @@ import org.slf4j.LoggerFactory
 import jakarta.validation.Valid
 import org.springframework.http.MediaType
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -29,6 +32,15 @@ class AssistantController(
     private val requestAccessValidator: RequestAccessValidator
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    @GetMapping("/history")
+    fun history(
+        @RequestParam("userId") userId: Long,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<List<AssistantHistoryItemResponse>> {
+        requestAccessValidator.validateUserAccess(userId, sessionToken)
+        return ApiResponseFactory.success(assistantService.getHistory(userId))
+    }
 
     @PostMapping("/chat")
     fun chat(

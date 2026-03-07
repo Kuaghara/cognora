@@ -39,7 +39,11 @@ data class WrongBookSnapshot(
     val wrongAnswer: String,
     val correctAnswer: String,
     val knowledgeTag: String,
-    val errorCount: Int
+    val errorCount: Int,
+    val priority: Int = 3,
+    val note: String? = null,
+    val cleanedByAi: Boolean = false,
+    val cleanConfidence: Int? = null
 )
 
 data class RecommendationDraft(

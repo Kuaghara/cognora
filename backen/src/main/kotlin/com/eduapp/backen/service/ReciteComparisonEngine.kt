@@ -12,7 +12,12 @@ class ReciteComparisonEngine {
         val recitedTokens = TextCleaner.tokenize(asrText)
 
         if (standardTokens.isEmpty()) {
-            return ReciteComparisonResult(0.0, emptyList(), emptyList(), "标准文本为空，无法评分。")
+            return ReciteComparisonResult(
+                accuracy = 0.0,
+                missingWords = emptyList(),
+                wrongWords = emptyList(),
+                suggestion = "\u6807\u51c6\u6587\u672c\u4e3a\u7a7a\uff0c\u65e0\u6cd5\u8bc4\u5206\u3002"
+            )
         }
 
         val lcsTokens = longestCommonSubsequence(standardTokens, recitedTokens)
@@ -39,13 +44,13 @@ class ReciteComparisonEngine {
             }
         }
 
-        val accuracy = ((lcsTokens.size.toDouble() / standardTokens.size) * 100.0 * 100).roundToInt() / 100.0
+        val accuracy = ((lcsTokens.size.toDouble() / standardTokens.size) * 100.0 * 10.0).roundToInt() / 10.0
 
         val suggestion = when {
-            accuracy >= 95 -> "背诵非常准确，继续保持。"
-            missingWords.isNotEmpty() -> "优先补全漏读词：${missingWords.take(6).joinToString("、")}"
-            wrongWords.isNotEmpty() -> "注意易混词：${wrongWords.take(6).joinToString("、")}"
-            else -> "整体良好，继续练习语速与停顿。"
+            accuracy >= 95.0 -> "\u80cc\u8bf5\u975e\u5e38\u51c6\u786e\uff0c\u7ee7\u7eed\u4fdd\u6301\u3002"
+            missingWords.isNotEmpty() -> "\u4f18\u5148\u8865\u5168\u6f0f\u8bfb\u8bcd\uff1a${missingWords.take(6).joinToString("\u3001")}"
+            wrongWords.isNotEmpty() -> "\u6ce8\u610f\u6613\u6df7\u8bcd\uff1a${wrongWords.take(6).joinToString("\u3001")}"
+            else -> "\u6574\u4f53\u8f83\u597d\uff0c\u7ee7\u7eed\u7ec3\u4e60\u8bed\u901f\u4e0e\u505c\u987f\u3002"
         }
 
         return ReciteComparisonResult(
@@ -87,4 +92,3 @@ class ReciteComparisonEngine {
         return lcs.reversed()
     }
 }
-

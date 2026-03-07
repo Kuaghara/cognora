@@ -6,6 +6,7 @@ import com.eduapp.backen.dto.request.PhotoAnalyzeRequest
 import com.eduapp.backen.dto.request.ReciteAnalyzeRequest
 import com.eduapp.backen.dto.response.PhotoAnalyzeResponse
 import com.eduapp.backen.dto.response.ReciteAnalyzeResponse
+import com.eduapp.backen.exception.BadRequestException
 import com.eduapp.backen.integration.koog.KoogOrchestrator
 import com.eduapp.backen.integration.koog.PhotoDirectJudgeResult
 import com.eduapp.backen.repository.KnowledgeTagRepository
@@ -14,9 +15,11 @@ import com.eduapp.backen.repository.ReciteRecordRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.repository.WrongBookRepository
 import com.eduapp.backen.util.RequestIdContext
+import com.eduapp.backen.util.TextCleaner
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.util.concurrent.CancellationException
+import kotlin.math.roundToInt
 
 @Service
 class AnalyzeService(
@@ -84,11 +87,14 @@ class AnalyzeService(
                 ex.message
             )
         }.getOrElse {
+            val fallbackExplanation = "判题服务暂时不可用，请稍后重试。"
             PhotoAnalyzeResponse(
                 isCorrect = false,
                 score = 0,
                 errorType = ErrorType.FORMAT_ERROR.name,
-                explanation = "判题服务暂时不可用，请稍后重试。",
+                explanation = fallbackExplanation,
+                standardAnswer = null,
+                analysis = fallbackExplanation,
                 knowledgeTags = listOf("系统异常")
             )
         }
@@ -153,8 +159,10 @@ class AnalyzeService(
             )
         }
 
+        val koogTemporarilyUnavailable = koogOrchestrator.isTemporarilyUnavailable()
+
         // 3) Koog 直接判题失败：Koog 先解标准答案，再 Koog 按标准答案判题。
-        val solved = koogOrchestrator.solvePhotoStandardAnswer(request.questionText)
+        val solved = if (koogTemporarilyUnavailable) null else koogOrchestrator.solvePhotoStandardAnswer(request.questionText)
         val solvedStandard = solved?.first.orEmpty()
         val solvedProcess = solved?.second.orEmpty()
 
@@ -185,11 +193,18 @@ class AnalyzeService(
         val fallbackProcess = solvedProcess.ifBlank { ruleDerived?.second.orEmpty() }
 
         if (fallbackStandard.isBlank()) {
+            val fallbackExplanation = if (koogTemporarilyUnavailable) {
+                "AI判题服务当前响应超时，请稍后重试。你也可以手动补充标准答案后再判题。"
+            } else {
+                "当前无法生成可用的标准答案，请重试或手动补充标准答案后再判题。"
+            }
             return PhotoAnalyzeResponse(
                 isCorrect = false,
                 score = 0,
                 errorType = ErrorType.FORMAT_ERROR.name,
-                explanation = "当前无法生成可用的标准答案，请重试或手动补充标准答案后再判题。",
+                explanation = fallbackExplanation,
+                standardAnswer = null,
+                analysis = fallbackExplanation,
                 knowledgeTags = listOf("人工复核")
             )
         }
@@ -226,55 +241,99 @@ class AnalyzeService(
     }
 
     fun analyzeRecite(request: ReciteAnalyzeRequest): ReciteAnalyzeResponse {
-        userRepository.ensureUser(request.userId)
+        val startNanos = System.nanoTime()
+        return try {
+            userRepository.ensureUser(request.userId)
+            validateReciteInput(request)
 
-        val ruleResult = reciteComparisonEngine.compare(
-            standardText = request.standardText,
-            asrText = request.asrText
-        )
-
-        val llmResult = koogOrchestrator.enhanceRecite(
-            standardText = request.standardText,
-            asrText = request.asrText,
-            missingWords = ruleResult.missingWords
-        )
-
-        val suggestion = llmResult?.suggestion?.takeIf { it.isNotBlank() }
-            ?: "${ruleResult.suggestion}（模型不可用，已回退到规则建议）"
-
-        val recordId = reciteRecordRepository.insert(
-            userId = request.userId,
-            referenceText = request.standardText,
-            recitedText = request.asrText,
-            accuracy = ruleResult.accuracy,
-            missingWords = ruleResult.missingWords,
-            wrongWords = ruleResult.wrongWords,
-            suggestion = suggestion
-        )
-
-        if (ruleResult.accuracy < 90) {
-            wrongBookRepository.upsert(
-                WrongBookSnapshot(
-                    userId = request.userId,
-                    sourceType = "RECITE",
-                    sourceRecordId = recordId,
-                    questionText = "recite_paragraph",
-                    wrongAnswer = request.asrText,
-                    correctAnswer = request.standardText,
-                    knowledgeTag = "recite_dictation",
-                    errorCount = 1
-                )
+            val ruleResult = reciteComparisonEngine.compare(
+                standardText = request.standardText,
+                asrText = request.asrText
             )
-            knowledgeTagRepository.increaseWrongCount(request.userId, listOf("recite_dictation"))
-            recommendationService.refreshRecommendations(request.userId)
-        }
 
-        return ReciteAnalyzeResponse(
-            accuracy = ruleResult.accuracy,
-            missingWords = ruleResult.missingWords,
-            wrongWords = ruleResult.wrongWords,
-            suggestion = suggestion
-        )
+            val accuracy = normalizeAccuracy(ruleResult.accuracy)
+            val llmResult = koogOrchestrator.enhanceRecite(
+                standardText = request.standardText,
+                asrText = request.asrText,
+                missingWords = ruleResult.missingWords
+            )
+
+            val suggestion = llmResult?.suggestion?.trim()?.takeIf { it.isNotBlank() }
+                ?: ruleResult.suggestion.takeIf { it.isNotBlank() }
+                ?: DEFAULT_RECITE_SUGGESTION
+
+            val recordId = reciteRecordRepository.insert(
+                userId = request.userId,
+                referenceText = request.standardText,
+                recitedText = request.asrText,
+                accuracy = accuracy,
+                missingWords = ruleResult.missingWords,
+                wrongWords = ruleResult.wrongWords,
+                suggestion = suggestion
+            )
+
+            if (accuracy < 90) {
+                wrongBookRepository.upsert(
+                    WrongBookSnapshot(
+                        userId = request.userId,
+                        sourceType = "RECITE",
+                        sourceRecordId = recordId,
+                        questionText = "recite_paragraph",
+                        wrongAnswer = request.asrText,
+                        correctAnswer = request.standardText,
+                        knowledgeTag = "recite_dictation",
+                        errorCount = 1
+                    )
+                )
+                knowledgeTagRepository.increaseWrongCount(request.userId, listOf("recite_dictation"))
+                recommendationService.refreshRecommendations(request.userId)
+            }
+
+            val response = ReciteAnalyzeResponse(
+                accuracy = accuracy,
+                missingWords = ruleResult.missingWords,
+                wrongWords = ruleResult.wrongWords,
+                suggestion = suggestion,
+                lowAccuracy = accuracy < LOW_ACCURACY_THRESHOLD
+            )
+
+            log.info(
+                "analyze_recite requestId={} userId={} durationMs={} accuracy={} missingCount={} wrongCount={} lowAccuracy={}",
+                RequestIdContext.get(),
+                request.userId,
+                (System.nanoTime() - startNanos) / 1_000_000,
+                response.accuracy,
+                response.missingWords.size,
+                response.wrongWords.size,
+                response.lowAccuracy
+            )
+            response
+        } catch (ex: Exception) {
+            log.warn(
+                "analyze_recite requestId={} userId={} durationMs={} status=error exceptionType={} message={}",
+                RequestIdContext.get(),
+                request.userId,
+                (System.nanoTime() - startNanos) / 1_000_000,
+                ex.javaClass.simpleName,
+                ex.message
+            )
+            throw ex
+        }
+    }
+
+    private fun validateReciteInput(request: ReciteAnalyzeRequest) {
+        val normalizedAsr = TextCleaner.normalize(request.asrText)
+        if (normalizedAsr.isBlank()) {
+            throw BadRequestException("\u8bc6\u522b\u6587\u672c\u4e0d\u80fd\u4e3a\u7a7a\uff0c\u8bf7\u786e\u8ba4\u540e\u518d\u63d0\u4ea4")
+        }
+        if (normalizedAsr.length < MIN_RECITE_CHAR_COUNT) {
+            throw BadRequestException("\u8bc6\u522b\u6587\u672c\u8fc7\u77ed\uff0c\u8bf7\u81f3\u5c11\u8f93\u5165 3 \u4e2a\u5b57\u540e\u518d\u8bd5")
+        }
+    }
+
+    private fun normalizeAccuracy(rawAccuracy: Double): Double {
+        val bounded = rawAccuracy.coerceIn(0.0, 100.0)
+        return (bounded * 10.0).roundToInt() / 10.0
     }
 
     private fun selectFinalDirectJudge(
@@ -283,7 +342,7 @@ class AnalyzeService(
     ): PhotoDirectJudgeResult? {
         if (direct == null || direct.standardAnswer.isBlank()) return null
 
-        val needVerify = direct.confidence < 70 || direct.errorType == ErrorType.FORMAT_ERROR.name
+        val needVerify = shouldVerifyDirectJudge(direct)
         if (!needVerify) return direct
 
         val verified = koogOrchestrator.verifyPhotoDirect(
@@ -294,6 +353,12 @@ class AnalyzeService(
 
         if (verified.standardAnswer.isBlank()) return direct
         return if (verified.confidence >= direct.confidence) verified else direct
+    }
+
+    private fun shouldVerifyDirectJudge(direct: PhotoDirectJudgeResult): Boolean {
+        val lowConfidence = direct.confidence < DIRECT_VERIFY_CONFIDENCE_THRESHOLD
+        val formatWithWeakScore = direct.errorType == ErrorType.FORMAT_ERROR.name && direct.score < 60
+        return lowConfidence || formatWithWeakScore
     }
 
     private fun buildDirectExplanation(solvedProcess: String, judgeExplanation: String): String {
@@ -313,7 +378,7 @@ class AnalyzeService(
         knowledgeTags: List<String>,
         standardAnswer: String
     ): PhotoAnalyzeResponse {
-        val recordId = problemRecordRepository.insert(
+        problemRecordRepository.insert(
             userId = request.userId,
             questionText = request.questionText,
             ocrText = request.ocrText,
@@ -325,30 +390,22 @@ class AnalyzeService(
             knowledgeTags = knowledgeTags
         )
 
-        if (!isCorrect) {
-            val mainTag = knowledgeTags.firstOrNull() ?: "basic_math"
-            wrongBookRepository.upsert(
-                WrongBookSnapshot(
-                    userId = request.userId,
-                    sourceType = "PHOTO",
-                    sourceRecordId = recordId,
-                    questionText = request.questionText,
-                    wrongAnswer = request.ocrText,
-                    correctAnswer = standardAnswer,
-                    knowledgeTag = mainTag,
-                    errorCount = 1
-                )
-            )
-            knowledgeTagRepository.increaseWrongCount(request.userId, knowledgeTags)
-            recommendationService.refreshRecommendations(request.userId)
-        }
-
         return PhotoAnalyzeResponse(
             isCorrect = isCorrect,
             score = score,
             errorType = errorType,
             explanation = explanation,
+            standardAnswer = standardAnswer,
+            analysis = explanation,
             knowledgeTags = knowledgeTags
         )
+    }
+
+    companion object {
+        private const val MIN_RECITE_CHAR_COUNT = 3
+        private const val LOW_ACCURACY_THRESHOLD = 85.0
+        private const val DIRECT_VERIFY_CONFIDENCE_THRESHOLD = 45
+        private const val DEFAULT_RECITE_SUGGESTION =
+            "\u80cc\u8bf5\u57fa\u672c\u5b8c\u6210\uff0c\u5efa\u8bae\u91cd\u70b9\u590d\u4e60\u6f0f\u8bfb\u8bcd\u5e76\u653e\u6162\u8bed\u901f\u3002"
     }
 }

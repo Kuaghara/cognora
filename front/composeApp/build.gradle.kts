@@ -33,6 +33,7 @@ kotlin {
             implementation(libs.ktor.client.okhttp)
             implementation(libs.mlkit.text.recognition.chinese)
             implementation(libs.kotlinx.coroutines.play.services)
+            implementation(libs.vosk.android)
         }
 
         commonMain.dependencies {

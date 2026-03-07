@@ -58,6 +58,21 @@ object ReciteRecordsTable : LongIdTable("recite_records") {
     }
 }
 
+object ReciteArticlesTable : LongIdTable("recite_articles") {
+    val userId = long("user_id")
+    val title = varchar("title", 120)
+    val content = text("content")
+    val sourceLabel = varchar("source_label", 32).default("\u81ea\u5b9a\u4e49")
+    val isBuiltin = bool("is_builtin").default(false)
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(false, userId)
+        index(false, userId, isBuiltin)
+    }
+}
+
 object WrongBookTable : LongIdTable("wrong_book") {
     val userId = long("user_id")
     val sourceType = varchar("source_type", 16)
@@ -66,6 +81,10 @@ object WrongBookTable : LongIdTable("wrong_book") {
     val wrongAnswer = text("wrong_answer")
     val correctAnswer = text("correct_answer")
     val knowledgeTag = varchar("knowledge_tag", 64)
+    val priority = integer("priority").default(3)
+    val note = varchar("note", 500).nullable()
+    val cleanedByAi = bool("cleaned_by_ai").default(false)
+    val cleanConfidence = integer("clean_confidence").nullable()
     val errorCount = integer("error_count")
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
@@ -106,6 +125,19 @@ object RecommendationsTable : LongIdTable("recommendations") {
         index(false, knowledgeTag)
         index(false, createdAt)
         index(false, userId, priority)
+    }
+}
+
+object AssistantMessagesTable : LongIdTable("assistant_messages") {
+    val userId = long("user_id")
+    val role = varchar("role", 16)
+    val content = text("content")
+    val createdAt = datetime("created_at")
+
+    init {
+        index(false, userId)
+        index(false, createdAt)
+        index(false, userId, createdAt)
     }
 }
 

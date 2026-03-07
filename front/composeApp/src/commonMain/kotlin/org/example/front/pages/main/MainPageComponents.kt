@@ -114,6 +114,7 @@ internal fun MainPageSuccessComponent(
     onRefresh: () -> Unit,
     onGoPhoto: () -> Unit,
     onGoRecite: () -> Unit,
+    onGoWrongBook: () -> Unit,
     onAskAssistant: () -> Unit
 ) {
     LazyColumn(
@@ -123,8 +124,8 @@ internal fun MainPageSuccessComponent(
     ) {
         item { MainSummaryStrip(dashboard, onRefresh) }
         item { LearningHeroCard(dashboard, onGoPhoto, onGoRecite) }
-        item { MixedSizeCards(dashboard, onAskAssistant) }
-        item { QuickEntryGrid(onGoPhoto, onGoRecite, onAskAssistant) }
+        item { MixedSizeCards(dashboard, onGoWrongBook, onAskAssistant) }
+        item { QuickEntryGrid(onGoPhoto, onGoRecite, onGoWrongBook, onAskAssistant) }
         item { WeakPointsCard(dashboard.weakPoints) }
         item { Text("今日推荐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
 
@@ -268,7 +269,11 @@ private fun SummaryMetric(modifier: Modifier = Modifier, label: String, value: S
 }
 
 @Composable
-private fun MixedSizeCards(dashboard: MainPageDashboard, onAskAssistant: () -> Unit) {
+private fun MixedSizeCards(
+    dashboard: MainPageDashboard,
+    onGoWrongBook: () -> Unit,
+    onAskAssistant: () -> Unit
+) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
             modifier = Modifier
@@ -284,6 +289,7 @@ private fun MixedSizeCards(dashboard: MainPageDashboard, onAskAssistant: () -> U
                 Text("高优先任务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 StatLine("待复习错题", "${dashboard.pendingWrongCount} 道")
                 StatLine("AI 推荐题", "${dashboard.aiRecommendationCount} 道")
+                OutlinedButton(onClick = onGoWrongBook) { Text("进入错题本") }
                 OutlinedButton(onClick = onAskAssistant) { Text("让助教帮我排计划") }
             }
         }
@@ -327,11 +333,16 @@ private fun StatSmallCard(title: String, value: String, desc: String) {
 }
 
 @Composable
-private fun QuickEntryGrid(onGoPhoto: () -> Unit, onGoRecite: () -> Unit, onAskAssistant: () -> Unit) {
+private fun QuickEntryGrid(
+    onGoPhoto: () -> Unit,
+    onGoRecite: () -> Unit,
+    onGoWrongBook: () -> Unit,
+    onAskAssistant: () -> Unit
+) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MiniEntryCard(modifier = Modifier.weight(1f), title = "拍题解析", desc = "拍照识别", onClick = onGoPhoto)
         MiniEntryCard(modifier = Modifier.weight(1f), title = "背诵检查", desc = "语音评估", onClick = onGoRecite)
-        MiniEntryCard(modifier = Modifier.weight(1f), title = "错题本", desc = "错因回顾")
+        MiniEntryCard(modifier = Modifier.weight(1f), title = "错题本", desc = "错因回顾", onClick = onGoWrongBook)
         MiniEntryCard(modifier = Modifier.weight(1f), title = "助教", desc = "智能答疑", onClick = onAskAssistant)
     }
 }

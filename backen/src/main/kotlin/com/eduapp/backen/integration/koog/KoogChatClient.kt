@@ -10,12 +10,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import kotlin.random.Random
 
 @Component
 class KoogChatClient(
     private val properties: DeepSeekProperties
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+    @Volatile
+    private var circuitOpenUntilEpochMillis: Long = 0L
 
     private fun createAgent() =
         ai.koog.agents.core.agent.AIAgent(
@@ -61,11 +64,20 @@ class KoogChatClient(
         return runWithRetry(prompt, expectJson = false)
     }
 
+    fun isTemporarilyUnavailableNow(): Boolean {
+        if (properties.apiKey.isBlank()) return true
+        return isCircuitOpen(System.currentTimeMillis())
+    }
+
     private fun runWithRetry(prompt: String, expectJson: Boolean): String {
+        val now = System.currentTimeMillis()
+        if (isCircuitOpen(now)) {
+            throw ExternalServiceException("Koog is temporarily unavailable (circuit open).")
+        }
+
         var attempt = 0
         var lastError: Exception? = null
-        // Koog 链路走同步接口时优先快失败，避免前端长时间等待直至超时
-        val timeoutMs = properties.requestTimeoutMillis.coerceIn(2_000, 20_000)
+        val timeoutMs = properties.requestTimeoutMillis.coerceIn(3_000, 35_000)
 
         while (attempt <= properties.maxRetries) {
             try {
@@ -83,16 +95,30 @@ class KoogChatClient(
                 attempt += 1
                 lastError = ex
                 val retryable = isRetryable(ex)
-                log.warn(
-                    "Koog 调用失败（第 {}/{} 次，retryable={}），可通过 MDC 中的 requestId 排查",
-                    attempt,
-                    properties.maxRetries + 1,
-                    retryable,
-                    ex
-                )
-                if (retryable && attempt <= properties.maxRetries) {
-                    Thread.sleep(150L * attempt)
+                if (isCircuitOpenError(ex)) {
+                    log.info("Koog 熔断窗口生效，跳过本次调用。")
+                } else if (retryable) {
+                    log.warn(
+                        "Koog 调用超时/暂不可用（第 {}/{} 次）：{}",
+                        attempt,
+                        properties.maxRetries + 1,
+                        ex.message
+                    )
                 } else {
+                    log.warn(
+                        "Koog 调用失败（第 {}/{} 次，retryable={}），可通过 MDC 中的 requestId 排查",
+                        attempt,
+                        properties.maxRetries + 1,
+                        retryable,
+                        ex
+                    )
+                }
+                if (retryable && attempt <= properties.maxRetries) {
+                    Thread.sleep(computeBackoffMillis(attempt))
+                } else {
+                    if (retryable) {
+                        openCircuit()
+                    }
                     break
                 }
             }
@@ -140,6 +166,7 @@ class KoogChatClient(
     }
 
     private fun isRetryable(ex: Exception): Boolean {
+        if (isCircuitOpenError(ex)) return false
         if (ex is TimeoutCancellationException) return true
         val message = ex.message.orEmpty()
         return message.contains("timeout", ignoreCase = true) ||
@@ -148,5 +175,29 @@ class KoogChatClient(
             message.contains("502") ||
             message.contains("503") ||
             message.contains("504")
+    }
+
+    private fun isCircuitOpenError(ex: Exception): Boolean {
+        return ex is ExternalServiceException && ex.message.orEmpty().contains("circuit open", ignoreCase = true)
+    }
+
+    private fun isCircuitOpen(now: Long): Boolean {
+        val openWindow = properties.koogCircuitOpenMillis.coerceAtLeast(0L)
+        return openWindow > 0 && now < circuitOpenUntilEpochMillis
+    }
+
+    private fun openCircuit() {
+        val openWindow = properties.koogCircuitOpenMillis.coerceAtLeast(0L)
+        if (openWindow <= 0L) return
+        val until = System.currentTimeMillis() + openWindow
+        circuitOpenUntilEpochMillis = until
+        log.warn("Koog 熔断开启 {}ms，直到 epochMillis={}", openWindow, until)
+    }
+
+    private fun computeBackoffMillis(attempt: Int): Long {
+        val base = properties.retryBackoffMillis.coerceAtLeast(50L)
+        val jitter = (base / 4).coerceAtLeast(10L)
+        val randomJitter = Random.nextLong(0L, jitter + 1L)
+        return (base * attempt + randomJitter).coerceAtMost(2_500L)
     }
 }

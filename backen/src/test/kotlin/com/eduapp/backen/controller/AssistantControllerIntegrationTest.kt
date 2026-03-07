@@ -2,6 +2,7 @@ package com.eduapp.backen.controller
 
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
+import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.exception.UnauthorizedException
 import com.eduapp.backen.service.AssistantService
 import com.eduapp.backen.service.RequestAccessValidator
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
@@ -30,6 +32,24 @@ class AssistantControllerIntegrationTest {
 
     @MockBean
     private lateinit var requestAccessValidator: RequestAccessValidator
+
+    @Test
+    fun `should return assistant history`() {
+        given(assistantService.getHistory(1L)).willReturn(
+            listOf(
+                AssistantHistoryItemResponse(role = "user", content = "你好"),
+                AssistantHistoryItemResponse(role = "assistant", content = "你好，我来帮你。")
+            )
+        )
+
+        mockMvc.get("/api/assistant/history?userId=1").andExpect {
+            status { isOk() }
+            jsonPath("$.code") { value(0) }
+            jsonPath("$.data[0].role") { value("user") }
+            jsonPath("$.data[1].role") { value("assistant") }
+            jsonPath("$.data[1].content") { value("你好，我来帮你。") }
+        }
+    }
 
     @Test
     fun `should return assistant reply envelope`() {

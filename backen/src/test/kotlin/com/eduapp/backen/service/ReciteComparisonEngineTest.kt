@@ -18,7 +18,6 @@ class ReciteComparisonEngineTest {
     fun `should identify missing words`() {
         val result = engine.compare("床前明月光疑是地上霜", "床前月光")
         assertTrue(result.missingWords.isNotEmpty())
-        assertTrue(result.accuracy < 90)
+        assertTrue(result.accuracy < 90.0)
     }
 }
-

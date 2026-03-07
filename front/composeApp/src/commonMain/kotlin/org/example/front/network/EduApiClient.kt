@@ -1,4 +1,4 @@
-﻿package org.example.front.network
+package org.example.front.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -12,7 +12,10 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -21,21 +24,32 @@ import io.ktor.network.sockets.SocketTimeoutException
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import org.example.front.model.ApiEnvelope
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
+import org.example.front.model.AssistantHistoryItem
 import org.example.front.model.LoginRequest
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RegisterRequest
 import org.example.front.model.UserProfile
 import org.example.front.model.WeeklyReport
+import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
+import org.example.front.model.WrongBookUpdateRequest
 
 class EduApiClient(private val baseUrl: String) {
+    private companion object {
+        private const val PHOTO_ANALYZE_TIMEOUT_MILLIS = 70_000L
+        private const val WRONG_BOOK_ADD_TIMEOUT_MILLIS = 25_000L
+        private const val RECOMMENDATION_GENERATE_TIMEOUT_MILLIS = 30_000L
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
 
     private val client = HttpClient {
@@ -61,7 +75,11 @@ class EduApiClient(private val baseUrl: String) {
     }
 
     suspend fun analyzePhoto(request: PhotoAnalyzeRequest): Result<PhotoAnalyzeResult> =
-        post("/api/analyze/photo", request)
+        post(
+            path = "/api/analyze/photo",
+            request = request,
+            requestTimeoutMillis = PHOTO_ANALYZE_TIMEOUT_MILLIS
+        )
 
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
         post("/api/analyze/recite", request)
@@ -75,31 +93,72 @@ class EduApiClient(private val baseUrl: String) {
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
         post("/api/assistant/chat", request)
 
+    suspend fun getAssistantHistory(userId: Long): Result<List<AssistantHistoryItem>> =
+        get("/api/assistant/history?userId=$userId")
+
     suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> =
         get("/api/wrongbook?userId=$userId")
 
+    suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
+        post(
+            path = "/api/wrongbook/photo/add",
+            request = request,
+            requestTimeoutMillis = WRONG_BOOK_ADD_TIMEOUT_MILLIS
+        )
+
+    suspend fun updateWrongBookItem(itemId: Long, request: WrongBookUpdateRequest): Result<WrongBookItem> =
+        patch(path = "/api/wrongbook/$itemId", request = request)
+
+    suspend fun deleteWrongBookItem(userId: Long, itemId: Long): Result<Unit> =
+        delete(path = "/api/wrongbook/$itemId?userId=$userId")
+
     suspend fun getRecommendations(userId: Long): Result<List<RecommendationItem>> =
         get("/api/recommendations?userId=$userId")
+
+    suspend fun generateRecommendations(request: RecommendationGenerateRequest): Result<List<RecommendationItem>> =
+        post(
+            path = "/api/recommendations/generate",
+            request = request,
+            requestTimeoutMillis = RECOMMENDATION_GENERATE_TIMEOUT_MILLIS
+        )
 
     suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> =
         get("/api/reports/weekly?userId=$userId")
 
     private suspend inline fun <reified Req : Any, reified Res : Any> post(
         path: String,
-        request: Req
-    ): Result<Res> {
-        return try {
-            val envelope = client.post(path) {
-                contentType(ContentType.Application.Json)
-                setBody(request)
-            }.body<ApiEnvelope<Res>>()
+        request: Req,
+        requestTimeoutMillis: Long? = null
+    ): Result<Res> = requestWithData {
+        client.post(path) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+            applyTimeout(requestTimeoutMillis)
+        }.body<ApiEnvelope<Res>>()
+    }
 
-            if (envelope.code != 0 || envelope.data == null) {
-                throw IllegalStateException(
-                    "${envelope.message} (code=${envelope.code}, requestId=${envelope.requestId})"
-                )
+    private suspend inline fun <reified Req : Any, reified Res : Any> patch(
+        path: String,
+        request: Req,
+        requestTimeoutMillis: Long? = null
+    ): Result<Res> = requestWithData {
+        client.patch(path) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+            applyTimeout(requestTimeoutMillis)
+        }.body<ApiEnvelope<Res>>()
+    }
+
+    private suspend fun delete(path: String, requestTimeoutMillis: Long? = null): Result<Unit> {
+        return try {
+            val envelope = client.delete(path) {
+                applyTimeout(requestTimeoutMillis)
+            }.body<ApiEnvelope<JsonElement>>()
+
+            if (envelope.code != 0) {
+                throw envelopeError(envelope)
             }
-            Result.success(envelope.data)
+            Result.success(Unit)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             Result.failure(IllegalStateException(mapErrorMessage(error), error))
@@ -107,17 +166,39 @@ class EduApiClient(private val baseUrl: String) {
     }
 
     private suspend inline fun <reified Res : Any> get(path: String): Result<Res> {
+        return requestWithData {
+            client.get(path).body<ApiEnvelope<Res>>()
+        }
+    }
+
+    private suspend inline fun <reified Res : Any> requestWithData(
+        block: suspend () -> ApiEnvelope<Res>
+    ): Result<Res> {
         return try {
-            val envelope = client.get(path).body<ApiEnvelope<Res>>()
-            if (envelope.code != 0 || envelope.data == null) {
-                throw IllegalStateException(
-                    "${envelope.message} (code=${envelope.code}, requestId=${envelope.requestId})"
-                )
+            val envelope = block()
+            val data = envelope.data
+                ?: throw envelopeError(envelope)
+            if (envelope.code != 0) {
+                throw envelopeError(envelope)
             }
-            Result.success(envelope.data)
+            Result.success(data)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             Result.failure(IllegalStateException(mapErrorMessage(error), error))
+        }
+    }
+
+    private fun envelopeError(envelope: ApiEnvelope<*>): IllegalStateException {
+        return IllegalStateException(
+            "${envelope.message} (code=${envelope.code}, requestId=${envelope.requestId})"
+        )
+    }
+
+    private fun io.ktor.client.request.HttpRequestBuilder.applyTimeout(requestTimeoutMillis: Long?) {
+        if (requestTimeoutMillis == null) return
+        timeout {
+            this.requestTimeoutMillis = requestTimeoutMillis
+            this.socketTimeoutMillis = requestTimeoutMillis
         }
     }
 
@@ -136,7 +217,7 @@ class EduApiClient(private val baseUrl: String) {
                 "网络请求失败（${error.response.status.value}）"
 
             else -> error.message?.takeIf { it.isNotBlank() }
-                ?: "网络请求失败，请检查网络或服务状态"
+                ?: "网络请求失败，请检查网络或后端服务"
         }
     }
 }

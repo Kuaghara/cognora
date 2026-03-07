@@ -13,15 +13,14 @@ class RecommendationEngineTest {
     fun `should prioritize high error count`() {
         val now = LocalDateTime.now()
         val wrongItems = listOf(
-            WrongBookRow(1, "PHOTO", "题1", "错", "对", "分数", 2, now.minusDays(1)),
-            WrongBookRow(2, "PHOTO", "题2", "错", "对", "方程", 5, now)
+            WrongBookRow(1, "PHOTO", "q1", "wrong", "correct", "basic", 3, null, false, null, 2, now.minusDays(1)),
+            WrongBookRow(2, "PHOTO", "q2", "wrong", "correct", "equation", 3, null, false, null, 5, now)
         )
 
         val result = engine.build(userId = 1L, wrongItems = wrongItems)
 
         assertEquals(2, result.size)
-        assertTrue(result.first().knowledgeTag == "方程")
+        assertEquals("equation", result.first().knowledgeTag)
         assertTrue(result.first().priority > result.last().priority)
     }
 }
-

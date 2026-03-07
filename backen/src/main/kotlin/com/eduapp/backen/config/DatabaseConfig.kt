@@ -4,6 +4,7 @@ import com.eduapp.backen.repository.tables.*
 import jakarta.annotation.PostConstruct
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -33,13 +34,31 @@ class DatabaseConfig(
                     UsersTable,
                     ProblemRecordsTable,
                     ReciteRecordsTable,
+                    ReciteArticlesTable,
                     WrongBookTable,
                     KnowledgeTagsTable,
                     RecommendationsTable,
+                    AssistantMessagesTable,
                     StudyReportsTable
                 )
             }
 
+            val (schemaName, recommendationsExists) = transaction {
+                val schema = TransactionManager.current().exec("SELECT DATABASE()") { rs ->
+                    if (rs.next()) rs.getString(1) else null
+                } ?: "unknown"
+                val tableExists = TransactionManager.current().exec("SHOW TABLES LIKE 'recommendations'") { rs ->
+                    rs.next()
+                } ?: false
+                schema to tableExists
+            }
+
+            log.info(
+                "db_runtime_check datasourceUrl={} schema={} recommendationsExists={}",
+                jdbcUrl,
+                schemaName,
+                recommendationsExists
+            )
             log.info("Database initialized with Exposed schema sync")
         } catch (ex: Exception) {
             val message = """
@@ -59,4 +78,3 @@ class DatabaseConfig(
         }
     }
 }
-

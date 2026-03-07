@@ -12,6 +12,7 @@ fun MainPageScreen(
     onRetry: () -> Unit,
     onGoPhoto: () -> Unit,
     onGoRecite: () -> Unit,
+    onGoWrongBook: () -> Unit,
     onAskAssistant: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -23,6 +24,7 @@ fun MainPageScreen(
                 onRefresh = onRefresh,
                 onGoPhoto = onGoPhoto,
                 onGoRecite = onGoRecite,
+                onGoWrongBook = onGoWrongBook,
                 onAskAssistant = onAskAssistant
             )
         }

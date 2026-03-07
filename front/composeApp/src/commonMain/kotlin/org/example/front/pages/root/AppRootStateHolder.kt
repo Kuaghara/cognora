@@ -15,19 +15,27 @@ enum class RootTab(val title: String) {
 enum class LearningRoute {
     Home,
     PhotoJudge,
-    Recite
+    Recite,
+    WrongBook
+}
+
+enum class WrongBookEntry {
+    Records,
+    Recommendations
 }
 
 enum class PendingAction {
     OpenAssistant,
     OpenPhoto,
-    OpenRecite
+    OpenRecite,
+    OpenWrongBook
 }
 
 enum class AppPageType {
     LearningHome,
     LearningPhoto,
     LearningRecite,
+    LearningWrongBook,
     Assistant,
     Profile
 }
@@ -41,6 +49,7 @@ data class AppRootUiState(
     val currentUser: UserProfile? = null,
     val currentTab: RootTab = RootTab.Learning,
     val learningRoute: LearningRoute = LearningRoute.Home,
+    val wrongBookEntry: WrongBookEntry = WrongBookEntry.Records,
     val showAuthPage: Boolean = false,
     val pendingAction: PendingAction? = null
 )
@@ -112,6 +121,25 @@ class AppRootStateHolder {
         }
     }
 
+    fun goWrongBook() {
+        goWrongBook(WrongBookEntry.Records)
+    }
+
+    fun goWrongBook(entry: WrongBookEntry) {
+        if (uiState.currentUser == null) {
+            requestLogin(PendingAction.OpenWrongBook)
+        } else {
+            uiState = uiState.copy(
+                learningRoute = LearningRoute.WrongBook,
+                wrongBookEntry = entry
+            )
+        }
+    }
+
+    fun goWrongBookRecommendations() {
+        goWrongBook(WrongBookEntry.Recommendations)
+    }
+
     fun goAssistant() {
         if (uiState.currentUser == null) {
             requestLogin(PendingAction.OpenAssistant)
@@ -139,6 +167,11 @@ class AppRootStateHolder {
             learningRoute = LearningRoute.Home
         )
         requestLogin(PendingAction.OpenAssistant)
+    }
+
+    fun onWrongBookNeedLogin() {
+        uiState = uiState.copy(learningRoute = LearningRoute.Home)
+        requestLogin(PendingAction.OpenWrongBook)
     }
 
     fun backToLearningHome() {
@@ -183,10 +216,11 @@ class AppRootStateHolder {
                 LearningRoute.Home -> AppPage(AppPageType.LearningHome, 0)
                 LearningRoute.PhotoJudge -> AppPage(AppPageType.LearningPhoto, 1)
                 LearningRoute.Recite -> AppPage(AppPageType.LearningRecite, 2)
+                LearningRoute.WrongBook -> AppPage(AppPageType.LearningWrongBook, 3)
             }
 
-            RootTab.Assistant -> AppPage(AppPageType.Assistant, 3)
-            RootTab.Profile -> AppPage(AppPageType.Profile, 4)
+            RootTab.Assistant -> AppPage(AppPageType.Assistant, 4)
+            RootTab.Profile -> AppPage(AppPageType.Profile, 5)
         }
     }
 
@@ -212,6 +246,15 @@ class AppRootStateHolder {
                 uiState = uiState.copy(
                     currentTab = RootTab.Learning,
                     learningRoute = LearningRoute.Recite,
+                    pendingAction = null
+                )
+            }
+
+            PendingAction.OpenWrongBook -> {
+                uiState = uiState.copy(
+                    currentTab = RootTab.Learning,
+                    learningRoute = LearningRoute.WrongBook,
+                    wrongBookEntry = WrongBookEntry.Records,
                     pendingAction = null
                 )
             }

@@ -7,7 +7,6 @@ enum class PhotoJudgeStep {
     CropQuestion,
     CaptureAnswer,
     CropAnswer,
-    Review,
     Result
 }
 
@@ -39,6 +38,7 @@ data class PhotoJudgeUiState(
     val questionOcrError: String? = null,
     val answerOcrError: String? = null,
     val isBusy: Boolean = false,
+    val isSavingWrongBook: Boolean = false,
     val statusMessage: String = "准备拍摄题目",
     val errorMessage: String? = null,
     val result: PhotoAnalyzeResult? = null

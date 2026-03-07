@@ -5,6 +5,8 @@ data class PhotoAnalyzeResponse(
     val score: Int,
     val errorType: String,
     val explanation: String,
+    val standardAnswer: String? = null,
+    val analysis: String? = null,
     val knowledgeTags: List<String>
 )
 
@@ -12,7 +14,17 @@ data class ReciteAnalyzeResponse(
     val accuracy: Double,
     val missingWords: List<String>,
     val wrongWords: List<String>,
-    val suggestion: String
+    val suggestion: String,
+    val lowAccuracy: Boolean = false
+)
+
+data class ReciteHistoryItemResponse(
+    val id: Long,
+    val createdAt: String,
+    val accuracy: Double,
+    val missingCount: Int,
+    val wrongCount: Int,
+    val referencePreview: String
 )
 
 data class WrongBookItemResponse(
@@ -22,6 +34,25 @@ data class WrongBookItemResponse(
     val wrongAnswer: String,
     val correctAnswer: String,
     val knowledgeTag: String,
+    val priority: Int,
+    val note: String? = null,
+    val cleanedByAi: Boolean,
+    val cleanConfidence: Int? = null,
+    val errorCount: Int,
+    val updatedAt: String
+)
+
+data class WrongBookPhotoAddResponse(
+    val id: Long,
+    val sourceType: String,
+    val questionText: String,
+    val wrongAnswer: String,
+    val correctAnswer: String,
+    val knowledgeTag: String,
+    val priority: Int,
+    val note: String? = null,
+    val cleanedByAi: Boolean,
+    val cleanConfidence: Int? = null,
     val errorCount: Int,
     val updatedAt: String
 )
