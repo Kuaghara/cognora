@@ -1,6 +1,7 @@
 ﻿package org.example.front.pages.photo
 
 import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.pages.common.stream.StreamSessionState
 
 enum class PhotoJudgeStep {
     CaptureQuestion,
@@ -39,6 +40,10 @@ data class PhotoJudgeUiState(
     val answerOcrError: String? = null,
     val isBusy: Boolean = false,
     val isSavingWrongBook: Boolean = false,
+    val streamState: StreamSessionState? = null,
+    val isStreaming: Boolean = false,
+    val streamProgress: String? = null,
+    val streamDelta: String = "",
     val statusMessage: String = "准备拍摄题目",
     val errorMessage: String? = null,
     val result: PhotoAnalyzeResult? = null

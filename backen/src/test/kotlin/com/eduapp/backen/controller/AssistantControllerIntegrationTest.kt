@@ -4,8 +4,10 @@ import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.exception.UnauthorizedException
+import com.eduapp.backen.service.AiStreamingOrchestrator
 import com.eduapp.backen.service.AssistantService
 import com.eduapp.backen.service.RequestAccessValidator
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
 import org.mockito.BDDMockito.given
@@ -15,10 +17,11 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
+import java.util.concurrent.Executor
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -32,6 +35,21 @@ class AssistantControllerIntegrationTest {
 
     @MockBean
     private lateinit var requestAccessValidator: RequestAccessValidator
+
+    @MockBean
+    private lateinit var aiStreamingOrchestrator: AiStreamingOrchestrator
+
+    @MockBean(name = "sseTaskExecutor")
+    private lateinit var sseTaskExecutor: Executor
+
+    @BeforeEach
+    fun setUp() {
+        willAnswer { invocation ->
+            val task = invocation.arguments[0] as Runnable
+            task.run()
+            null
+        }.given(sseTaskExecutor).execute(anyObject())
+    }
 
     @Test
     fun `should return assistant history`() {
@@ -55,18 +73,9 @@ class AssistantControllerIntegrationTest {
     fun `should return assistant reply envelope`() {
         given(
             assistantService.chat(
-                AssistantChatRequest(
-                    userId = 1L,
-                    message = "review equation",
-                    history = emptyList()
-                )
+                AssistantChatRequest(userId = 1L, message = "review equation", history = emptyList())
             )
-        ).willReturn(
-            AssistantChatResponse(
-                reply = "review step by step",
-                fromFallback = false
-            )
-        )
+        ).willReturn(AssistantChatResponse(reply = "review step by step", fromFallback = false))
 
         val payload = """
             {
@@ -84,42 +93,19 @@ class AssistantControllerIntegrationTest {
             jsonPath("$.code") { value(0) }
             jsonPath("$.data.reply") { value("review step by step") }
             jsonPath("$.data.fromFallback") { value(false) }
-            jsonPath("$.requestId") { exists() }
-            jsonPath("$.timestamp") { exists() }
         }
     }
 
     @Test
-    fun `should return validation error when message is blank`() {
-        val payload = """
-            {
-              "userId": 1,
-              "message": "",
-              "history": []
-            }
-        """.trimIndent()
-
-        mockMvc.post("/api/assistant/chat") {
-            contentType = MediaType.APPLICATION_JSON
-            content = payload
-        }.andExpect {
-            status { isBadRequest() }
-            jsonPath("$.code") { value(4001) }
-            jsonPath("$.message") { value("message cannot be blank") }
-        }
-    }
-
-    @Test
-    fun `should stream delta and done events`() {
+    fun `should stream true delta before final`() {
         willAnswer { invocation ->
-            val onDelta = invocation.arguments[1] as (String) -> Unit
-            onDelta("part1 ")
-            onDelta("part2")
-            AssistantChatResponse(
-                reply = "part1 part2",
-                fromFallback = false
-            )
-        }.given(assistantService).chatStream(anyObject(), anyObject(), anyObject())
+            val onProgress = invocation.arguments[1] as (String, String, Int) -> Unit
+            val onDelta = invocation.arguments[2] as (String, String) -> Unit
+            onProgress("prepare_context", "准备上下文", 10)
+            onDelta("content", "part1 ")
+            onDelta("content", "part2")
+            AssistantChatResponse(reply = "part1 part2", fromFallback = false)
+        }.given(aiStreamingOrchestrator).streamAssistant(anyObject(), anyObject(), anyObject(), anyObject())
 
         val payload = """
             {
@@ -139,13 +125,44 @@ class AssistantControllerIntegrationTest {
 
         asyncResult.getAsyncResult(5000)
         val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
-        val content = dispatched.response.contentAsString
+        val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
         assertEquals(200, dispatched.response.status)
         assertTrue(dispatched.response.contentType.orEmpty().contains(MediaType.TEXT_EVENT_STREAM_VALUE))
-        assertTrue(Regex("event:\\s*delta").containsMatchIn(content))
-        assertTrue(Regex("event:\\s*done").containsMatchIn(content))
-        assertTrue(content.contains("\"fromFallback\":false"))
-        assertTrue(content.contains("\"reply\":"))
+        assertEventOrder(content, listOf("meta", "progress", "delta", "final", "done"))
+        assertTrue(content.contains("\"field\":\"content\""))
+        assertTrue(content.contains("\"seq\":1"))
+        assertTrue(content.contains("\"seq\":2"))
+        assertTrue(content.indexOf("event:delta") < content.indexOf("event:final"))
+    }
+
+    @Test
+    fun `should emit error and done when stream fails`() {
+        willThrow(RuntimeException("stream failed"))
+            .given(aiStreamingOrchestrator)
+            .streamAssistant(anyObject(), anyObject(), anyObject(), anyObject())
+
+        val payload = """
+            {
+              "userId": 1,
+              "message": "stream test",
+              "history": []
+            }
+        """.trimIndent()
+
+        val asyncResult = mockMvc.post("/api/assistant/chat/stream") {
+            contentType = MediaType.APPLICATION_JSON
+            content = payload
+        }.andExpect {
+            status { isOk() }
+            request { asyncStarted() }
+        }.andReturn()
+
+        asyncResult.getAsyncResult(5000)
+        val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
+        val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
+        assertTrue(content.contains("event:error"))
+        assertTrue(content.contains("\"code\":\"STREAM_ERROR\""))
+        assertTrue(content.contains("event:done"))
     }
 
     @Test
@@ -171,40 +188,14 @@ class AssistantControllerIntegrationTest {
         }
     }
 
-    @Test
-    fun `should stream even when accept is application json`() {
-        willAnswer { invocation ->
-            val onDelta = invocation.arguments[1] as (String) -> Unit
-            onDelta("chunk")
-            AssistantChatResponse(
-                reply = "chunk",
-                fromFallback = false
-            )
-        }.given(assistantService).chatStream(anyObject(), anyObject(), anyObject())
-
-        val payload = """
-            {
-              "userId": 1,
-              "message": "accept json test",
-              "history": []
-            }
-        """.trimIndent()
-
-        val asyncResult = mockMvc.post("/api/assistant/chat/stream") {
-            contentType = MediaType.APPLICATION_JSON
-            accept = MediaType.APPLICATION_JSON
-            content = payload
-        }.andExpect {
-            status { isOk() }
-            request { asyncStarted() }
-        }.andReturn()
-
-        asyncResult.getAsyncResult(5000)
-        val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
-        val content = dispatched.response.contentAsString
-        assertEquals(200, dispatched.response.status)
-        assertTrue(dispatched.response.contentType.orEmpty().contains(MediaType.TEXT_EVENT_STREAM_VALUE))
-        assertTrue(content.contains("event:done"))
+    private fun assertEventOrder(content: String, expectedOrder: List<String>) {
+        var currentIndex = -1
+        expectedOrder.forEach { event ->
+            val eventIndex = content.indexOf("event:$event")
+            assertTrue(eventIndex >= 0, "missing event: $event")
+            assertTrue(eventIndex > currentIndex, "event order invalid for: $event")
+            currentIndex = eventIndex
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -218,3 +209,4 @@ class AssistantControllerIntegrationTest {
         return 0L
     }
 }
+

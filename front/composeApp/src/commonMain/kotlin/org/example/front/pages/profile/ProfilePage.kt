@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -55,11 +57,14 @@ import kotlinx.datetime.toLocalDateTime
 import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.UserProfile
 import org.example.front.network.EduApiClient
+import org.example.front.pages.common.LearningUiStyle
 import org.example.front.pages.plan.PlanStore
 import org.example.front.platform.AppSettingsData
 import org.example.front.platform.LoginSessionData
 import org.example.front.platform.LoginSessionStore
+import org.example.front.platform.PhotoInputBridge
 import org.example.front.platform.ThemeMode
+import org.example.front.platform.UserAvatarStore
 import kotlin.time.Clock
 
 private data class AvatarOption(
@@ -96,6 +101,9 @@ fun ProfilePage(
     val summary = PlanStore.todaySummary(today)
     val nickname = user?.displayName?.ifBlank { null } ?: "游客"
     val avatarKey = user?.avatarKey ?: "book"
+    var customAvatarBase64 by remember(user?.userId) {
+        mutableStateOf(user?.userId?.let { UserAvatarStore.load(it) })
+    }
     var showEditor by rememberSaveable(user?.userId) { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -103,7 +111,12 @@ fun ProfilePage(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                top = 10.dp,
+                end = 12.dp,
+                bottom = LearningUiStyle.pageBottomSafePadding
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -111,6 +124,7 @@ fun ProfilePage(
                     user = user,
                     nickname = nickname,
                     avatarKey = avatarKey,
+                    customAvatarBase64 = customAvatarBase64,
                     onLogin = onLogin,
                     onLogout = onLogout,
                     onEditProfile = if (user != null) ({ showEditor = true }) else null
@@ -146,9 +160,11 @@ fun ProfilePage(
             ) {
                 ProfileEditorOverlay(
                     initialUser = user,
+                    initialCustomAvatarBase64 = customAvatarBase64,
                     apiClient = apiClient,
                     onDismiss = { showEditor = false },
-                    onSaved = { updated ->
+                    onSaved = { updated, latestCustomAvatar ->
+                        customAvatarBase64 = latestCustomAvatar
                         onProfileUpdated(updated)
                         showEditor = false
                     }
@@ -163,6 +179,7 @@ private fun ProfileHeaderCard(
     user: UserProfile?,
     nickname: String,
     avatarKey: String,
+    customAvatarBase64: String?,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onEditProfile: (() -> Unit)?
@@ -188,6 +205,7 @@ private fun ProfileHeaderCard(
         ) {
             AvatarBubble(
                 avatarKey = avatarKey,
+                customAvatarBase64 = customAvatarBase64,
                 size = 72.dp
             )
 
@@ -217,15 +235,26 @@ private fun ProfileHeaderCard(
 @Composable
 private fun AvatarBubble(
     avatarKey: String,
+    customAvatarBase64: String? = null,
     size: androidx.compose.ui.unit.Dp
 ) {
-    val option = AvatarOptions.firstOrNull { it.key == avatarKey } ?: AvatarOptions.first()
+    val option = if (avatarKey == "custom") {
+        AvatarOption(key = "custom", title = "自定义", symbol = "📷")
+    } else {
+        AvatarOptions.firstOrNull { it.key == avatarKey } ?: AvatarOptions.first()
+    }
+    val customBitmap = remember(customAvatarBase64) {
+        customAvatarBase64
+            ?.takeIf { it.isNotBlank() }
+            ?.let { PhotoInputBridge.decodeBase64ToImageBitmap(it) }
+    }
     val backgroundColor = when (avatarKey) {
         "cat" -> MaterialTheme.colorScheme.secondaryContainer
         "star" -> MaterialTheme.colorScheme.tertiaryContainer
         "rocket" -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
         "leaf" -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
         "sun" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f)
+        "custom" -> MaterialTheme.colorScheme.surfaceContainerHigh
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     Box(
@@ -235,11 +264,20 @@ private fun AvatarBubble(
             .background(backgroundColor),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = option.symbol,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+        if (avatarKey == "custom" && customBitmap != null) {
+            Image(
+                bitmap = customBitmap,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text(
+                text = option.symbol,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -491,24 +529,27 @@ private fun ThemeModeOptionRow(
 @Composable
 private fun ProfileEditorOverlay(
     initialUser: UserProfile,
+    initialCustomAvatarBase64: String?,
     apiClient: EduApiClient,
     onDismiss: () -> Unit,
-    onSaved: (UserProfile) -> Unit
+    onSaved: (UserProfile, String?) -> Unit
 ) {
     var username by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.username) }
     var displayName by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.displayName) }
     var avatarKey by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.avatarKey) }
+    var customAvatarBase64 by remember(initialUser.userId) { mutableStateOf(initialCustomAvatarBase64) }
     var currentPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
     var newPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
     var confirmPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
     var isSaving by rememberSaveable(initialUser.userId) { mutableStateOf(false) }
     var errorMessage by rememberSaveable(initialUser.userId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val editorFieldShape = RoundedCornerShape(22.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.20f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.08f))
     ) {
         Card(
             modifier = Modifier
@@ -571,18 +612,34 @@ private fun ProfileEditorOverlay(
                                     isSaving = true
                                     errorMessage = null
                                     scope.launch {
+                                        val effectiveAvatarKey =
+                                            if (avatarKey == "custom" && !customAvatarBase64.isNullOrBlank()) {
+                                                "custom"
+                                            } else {
+                                                avatarKey
+                                            }
                                         val result = apiClient.updateProfile(
                                             ProfileUpdateRequest(
                                                 userId = initialUser.userId,
                                                 username = trimmedUsername,
                                                 displayName = trimmedDisplayName,
-                                                avatarKey = avatarKey,
+                                                avatarKey = effectiveAvatarKey,
                                                 currentPassword = trimmedCurrentPwd.ifBlank { null },
                                                 newPassword = trimmedNewPwd.ifBlank { null }
                                             )
                                         )
                                         result.fold(
                                             onSuccess = { updated ->
+                                                val latestCustomAvatar = if (effectiveAvatarKey == "custom") {
+                                                    customAvatarBase64
+                                                } else {
+                                                    null
+                                                }
+                                                if (latestCustomAvatar.isNullOrBlank()) {
+                                                    UserAvatarStore.clear(initialUser.userId)
+                                                } else {
+                                                    UserAvatarStore.save(initialUser.userId, latestCustomAvatar)
+                                                }
                                                 val session = LoginSessionStore.load()
                                                 if (session != null) {
                                                     LoginSessionStore.save(
@@ -593,7 +650,7 @@ private fun ProfileEditorOverlay(
                                                     )
                                                 }
                                                 isSaving = false
-                                                onSaved(updated)
+                                                onSaved(updated, latestCustomAvatar)
                                             },
                                             onFailure = { error ->
                                                 isSaving = false
@@ -644,15 +701,70 @@ private fun ProfileEditorOverlay(
                             ) {
                                 Text("头像", fontWeight = FontWeight.SemiBold)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    AvatarBubble(avatarKey = avatarKey, size = 58.dp)
+                                    AvatarBubble(
+                                        avatarKey = avatarKey,
+                                        customAvatarBase64 = customAvatarBase64,
+                                        size = 58.dp
+                                    )
                                     Text("选择一个你喜欢的头像风格", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        enabled = !isSaving,
+                                        onClick = {
+                                            scope.launch {
+                                                val result = PhotoInputBridge.captureByCameraBase64()
+                                                result.onSuccess { image ->
+                                                    customAvatarBase64 = image
+                                                    avatarKey = "custom"
+                                                    errorMessage = null
+                                                }.onFailure { error ->
+                                                    errorMessage = error.message ?: "拍照失败，请稍后重试"
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text("拍照")
+                                    }
+                                    OutlinedButton(
+                                        enabled = !isSaving,
+                                        onClick = {
+                                            scope.launch {
+                                                val result = PhotoInputBridge.pickImageFromGalleryBase64()
+                                                result.onSuccess { image ->
+                                                    customAvatarBase64 = image
+                                                    avatarKey = "custom"
+                                                    errorMessage = null
+                                                }.onFailure { error ->
+                                                    errorMessage = error.message ?: "选择图片失败，请稍后重试"
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text("相册")
+                                    }
+                                    if (avatarKey == "custom") {
+                                        OutlinedButton(
+                                            enabled = !isSaving,
+                                            onClick = {
+                                                avatarKey = "book"
+                                                customAvatarBase64 = null
+                                                errorMessage = null
+                                            }
+                                        ) {
+                                            Text("默认")
+                                        }
+                                    }
                                 }
                                 AvatarOptions.chunked(3).forEach { row ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { option ->
                                             FilterChip(
                                                 selected = avatarKey == option.key,
-                                                onClick = { avatarKey = option.key },
+                                                onClick = {
+                                                    avatarKey = option.key
+                                                    errorMessage = null
+                                                },
                                                 label = { Text(option.title) }
                                             )
                                         }
@@ -671,6 +783,7 @@ private fun ProfileEditorOverlay(
                             },
                             label = { Text("称呼") },
                             singleLine = true,
+                            shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -684,6 +797,7 @@ private fun ProfileEditorOverlay(
                             },
                             label = { Text("用户名") },
                             singleLine = true,
+                            shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -697,6 +811,7 @@ private fun ProfileEditorOverlay(
                             },
                             label = { Text("当前密码（不改密可留空）") },
                             singleLine = true,
+                            shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -710,6 +825,7 @@ private fun ProfileEditorOverlay(
                             },
                             label = { Text("新密码") },
                             singleLine = true,
+                            shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -723,6 +839,7 @@ private fun ProfileEditorOverlay(
                             },
                             label = { Text("确认新密码") },
                             singleLine = true,
+                            shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

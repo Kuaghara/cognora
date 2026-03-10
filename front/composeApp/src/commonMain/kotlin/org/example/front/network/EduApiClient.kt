@@ -1,4 +1,4 @@
-package org.example.front.network
+﻿package org.example.front.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -18,10 +18,15 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readUTF8Line
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -44,6 +49,7 @@ import org.example.front.model.ReciteArticleUpdateRequest
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RegisterRequest
+import org.example.front.model.SseStreamEvent
 import org.example.front.model.StudyPlanItem
 import org.example.front.model.UserProfile
 import org.example.front.model.WeekPlansResponse
@@ -55,6 +61,9 @@ import org.example.front.model.WrongBookUpdateRequest
 class EduApiClient(private val baseUrl: String) {
     private companion object {
         private const val PHOTO_ANALYZE_TIMEOUT_MILLIS = 70_000L
+        private const val PHOTO_STREAM_TIMEOUT_MILLIS = 90_000L
+        private const val RECITE_STREAM_TIMEOUT_MILLIS = 90_000L
+        private const val ASSISTANT_STREAM_TIMEOUT_MILLIS = 120_000L
         private const val WRONG_BOOK_ADD_TIMEOUT_MILLIS = 25_000L
         private const val RECOMMENDATION_GENERATE_TIMEOUT_MILLIS = 30_000L
     }
@@ -92,6 +101,36 @@ class EduApiClient(private val baseUrl: String) {
 
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
         post("/api/analyze/recite", request)
+
+    suspend fun streamAssistantChat(
+        request: AssistantChatRequest,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = streamPostEvents(
+        path = "/api/assistant/chat/stream",
+        request = request,
+        requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS,
+        onEvent = onEvent
+    )
+
+    suspend fun streamPhotoAnalyze(
+        request: PhotoAnalyzeRequest,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = streamPostEvents(
+        path = "/api/analyze/photo/stream",
+        request = request,
+        requestTimeoutMillis = PHOTO_STREAM_TIMEOUT_MILLIS,
+        onEvent = onEvent
+    )
+
+    suspend fun streamReciteAnalyze(
+        request: ReciteAnalyzeRequest,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = streamPostEvents(
+        path = "/api/analyze/recite/stream",
+        request = request,
+        requestTimeoutMillis = RECITE_STREAM_TIMEOUT_MILLIS,
+        onEvent = onEvent
+    )
 
     suspend fun getReciteArticles(userId: Long): Result<List<ReciteArticleItem>> =
         get("/api/recite/articles?userId=$userId")
@@ -248,6 +287,74 @@ class EduApiClient(private val baseUrl: String) {
     private suspend inline fun <reified Res : Any> get(path: String): Result<Res> {
         return requestWithData {
             client.get(path).body<ApiEnvelope<Res>>()
+        }
+    }
+
+    private suspend fun streamPostEvents(
+        path: String,
+        request: Any,
+        requestTimeoutMillis: Long? = null,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return try {
+            var hasFrame = false
+            client.preparePost(path) {
+                contentType(ContentType.Application.Json)
+                headers.append(HttpHeaders.Accept, "text/event-stream")
+                setBody(request)
+                applyTimeout(requestTimeoutMillis)
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    throw IllegalStateException("流式接口返回异常（${response.status.value}）")
+                }
+
+                val channel = response.bodyAsChannel()
+                var eventName: String? = null
+                val dataLines = mutableListOf<String>()
+
+                suspend fun emitFrame() {
+                    if (dataLines.isEmpty()) return
+                    val rawData = dataLines.joinToString("\n")
+                    val event = SseEventParser.parse(
+                        json = json,
+                        eventName = eventName,
+                        rawData = rawData
+                    )
+                    hasFrame = true
+                    onEvent(event)
+                    dataLines.clear()
+                    eventName = null
+                }
+
+                while (!channel.isClosedForRead) {
+                    val line = channel.readUTF8Line() ?: break
+                    if (line.isBlank()) {
+                        emitFrame()
+                        continue
+                    }
+                    if (line.startsWith(":")) continue
+
+                    when {
+                        line.startsWith("event:") -> {
+                            eventName = line.substringAfter("event:").trim()
+                        }
+
+                        line.startsWith("data:") -> {
+                            dataLines += line.substringAfter("data:").trimStart()
+                        }
+                    }
+                }
+                emitFrame()
+            }
+
+            if (!hasFrame) {
+                throw IllegalStateException("流式响应为空或格式不正确")
+            }
+
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(IllegalStateException(mapErrorMessage(error), error))
         }
     }
 

@@ -3,14 +3,16 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.example.front.model.AssistantChatRequest
+import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantHistoryItem
 import org.example.front.network.EduApiClient
-
-sealed interface AssistantSendOutcome {
-    data class Success(val reply: String, val fromFallback: Boolean) : AssistantSendOutcome
-    data class Failure(val statusMessage: String, val fallbackReply: String) : AssistantSendOutcome
-}
+import org.example.front.pages.common.stream.StreamSession
+import org.example.front.pages.common.stream.StreamSessionState
+import org.example.front.pages.common.stream.logStreamMetric
 
 class AssistantStateHolder(
     private val userId: Long,
@@ -19,6 +21,8 @@ class AssistantStateHolder(
     private var messageIdSeed: Long = 1L
     private var historyLoaded: Boolean = false
     private var historyLoading: Boolean = false
+    private var streamSessionId: Long = 0L
+    private val streamJson = Json { ignoreUnknownKeys = true }
 
     val quickPrompts: List<QuickPrompt> = listOf(
         QuickPrompt("数学解题", "这道数学题我不会，能按步骤讲讲吗？"),
@@ -67,66 +71,173 @@ class AssistantStateHolder(
         uiState = uiState.copy(inputText = text, statusMessage = null)
     }
 
-    fun clearInput() {
-        if (uiState.isSending) return
-        uiState = uiState.copy(inputText = "", statusMessage = null)
+    fun cancelStreaming() {
+        streamSessionId += 1L
+        if (uiState.isSending) {
+            uiState = uiState.copy(
+                isSending = false,
+                streamState = StreamSessionState.Cancelled,
+                statusMessage = null
+            )
+        }
     }
 
     suspend fun send() {
         loadHistoryIfNeeded()
-        if (uiState.isSending) return
 
         val outgoing = uiState.inputText.trim()
         if (outgoing.isBlank()) return
+
+        if (uiState.isSending) {
+            cancelStreaming()
+        }
 
         val userMessage = AssistantUiMessage(
             id = nextId(),
             role = AssistantRole.User,
             content = outgoing
         )
-        val messageAfterUser = uiState.messages + userMessage
-        uiState = uiState.copy(
-            messages = messageAfterUser,
-            inputText = "",
-            isSending = true,
-            statusMessage = null
+        val assistantMessageId = nextId()
+        val placeholderAssistant = AssistantUiMessage(
+            id = assistantMessageId,
+            role = AssistantRole.Assistant,
+            content = ""
         )
 
-        when (val outcome = sendMessage(outgoing)) {
-            is AssistantSendOutcome.Success -> {
-                val assistantMessage = AssistantUiMessage(
-                    id = nextId(),
-                    role = AssistantRole.Assistant,
-                    content = outcome.reply
-                )
-                uiState = uiState.copy(
-                    messages = uiState.messages + assistantMessage,
-                    isSending = false,
-                    statusMessage = if (outcome.fromFallback) {
-                        "当前返回为降级内容，建议稍后重试。"
-                    } else {
-                        null
-                    }
-                )
-            }
+        uiState = uiState.copy(
+            messages = uiState.messages + userMessage + placeholderAssistant,
+            inputText = "",
+            isSending = true,
+            streamState = StreamSessionState.Connecting,
+            statusMessage = "助教正在生成回复..."
+        )
 
-            is AssistantSendOutcome.Failure -> {
-                val fallbackMessage = AssistantUiMessage(
-                    id = nextId(),
-                    role = AssistantRole.Assistant,
-                    content = outcome.fallbackReply
-                )
-                uiState = uiState.copy(
-                    messages = uiState.messages + fallbackMessage,
-                    isSending = false,
-                    statusMessage = outcome.statusMessage
-                )
-            }
+        val sessionId = ++streamSessionId
+
+        val streamSession = StreamSession(throttleWindowMs = 50L)
+        val streamResult = streamReply(
+            sessionId = sessionId,
+            outgoing = outgoing,
+            assistantMessageId = assistantMessageId,
+            streamSession = streamSession
+        )
+
+        if (sessionId != streamSessionId) return
+
+        if (streamResult.isSuccess) {
+            logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
+            uiState = uiState.copy(isSending = false, streamState = StreamSessionState.Done)
+            return
         }
+
+        streamSession.markFallbackTriggered()
+        uiState = uiState.copy(streamState = StreamSessionState.Error)
+        fallbackReply(
+            sessionId = sessionId,
+            outgoing = outgoing,
+            assistantMessageId = assistantMessageId,
+            streamErrorMessage = streamResult.exceptionOrNull()?.message
+        )
+        logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
     }
 
-    private suspend fun sendMessage(outgoing: String): AssistantSendOutcome {
-        val result = apiClient.assistantChat(
+    private suspend fun streamReply(
+        sessionId: Long,
+        outgoing: String,
+        assistantMessageId: Long,
+        streamSession: StreamSession
+    ): Result<Boolean> {
+        var finalReceived = false
+        var finalFromFallback = false
+        var doneWithoutFinal = false
+
+        val streamResult = apiClient.streamAssistantChat(
+            AssistantChatRequest(
+                userId = userId,
+                message = outgoing,
+                history = emptyList()
+            )
+        ) { event ->
+            if (sessionId != streamSessionId) return@streamAssistantChat
+            val update = streamSession.consume(event)
+            if (update?.state == StreamSessionState.Error) {
+                throw IllegalStateException(update.errorMessage ?: "流式生成失败")
+            }
+
+            if (update?.state != null && update.state != uiState.streamState) {
+                uiState = uiState.copy(streamState = update.state)
+            }
+
+            val routedContent = streamSession.fieldText("content")
+            if (routedContent.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, routedContent)
+            }
+
+            val final = decodeAssistantFinal(event.payload)
+            if (final != null) {
+                replaceAssistantMessage(
+                    messageId = assistantMessageId,
+                    content = final.reply.trim().ifBlank {
+                        "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
+                    }
+                )
+                finalReceived = true
+                finalFromFallback = final.fromFallback
+            }
+            val progressText = update?.progressText
+            if (!progressText.isNullOrBlank() && !event.done) {
+                uiState = uiState.copy(statusMessage = progressText)
+            } else {
+                val stateStatus = stateMessage(update?.state)
+                if (!stateStatus.isNullOrBlank()) {
+                    uiState = uiState.copy(statusMessage = stateStatus)
+                }
+            }
+
+            if (update?.doneWithoutFinal == true) {
+                doneWithoutFinal = true
+            }
+        }
+
+        if (streamResult.isFailure) {
+            return Result.failure(streamResult.exceptionOrNull() ?: IllegalStateException("流式接口失败"))
+        }
+
+        val flushed = streamSession.flushPending()
+        if (flushed != null) {
+            val routedContent = streamSession.fieldText("content")
+            if (routedContent.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, routedContent)
+            }
+        }
+
+        val hasContent = assistantMessageContent(assistantMessageId).isNotBlank()
+        if (!hasContent) {
+            replaceAssistantMessage(
+                assistantMessageId,
+                "本次流式返回为空，请重试。"
+            )
+        }
+
+        uiState = uiState.copy(
+            statusMessage = if (finalFromFallback) {
+                "当前返回为降级内容，建议稍后重试。"
+            } else if (doneWithoutFinal && !finalReceived) {
+                "本次无最终结构化结果，已按流式文本收尾。"
+            } else {
+                null
+            }
+        )
+        return Result.success(true)
+    }
+
+    private suspend fun fallbackReply(
+        sessionId: Long,
+        outgoing: String,
+        assistantMessageId: Long,
+        streamErrorMessage: String?
+    ) {
+        val fallbackResult = apiClient.assistantChat(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
@@ -134,23 +245,60 @@ class AssistantStateHolder(
             )
         )
 
-        return result.fold(
-            onSuccess = { response ->
-                val reply = response.reply.trim().ifBlank {
-                    "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
+        if (sessionId != streamSessionId) return
+
+        fallbackResult.onSuccess { response ->
+            val reply = response.reply.trim().ifBlank {
+                "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
+            }
+            replaceAssistantMessage(assistantMessageId, reply)
+            uiState = uiState.copy(
+                isSending = false,
+                streamState = StreamSessionState.Done,
+                statusMessage = if (response.fromFallback) {
+                    "当前返回为降级内容，建议稍后重试。"
+                } else if (!streamErrorMessage.isNullOrBlank()) {
+                    "流式不可用，已自动切换普通模式"
+                } else {
+                    null
                 }
-                AssistantSendOutcome.Success(
-                    reply = reply,
-                    fromFallback = response.fromFallback
-                )
-            },
-            onFailure = { error ->
-                AssistantSendOutcome.Failure(
-                    statusMessage = "发送失败：${error.message.orEmpty()}",
-                    fallbackReply = "消息发送失败。请确认后端已启动，并检查网络地址配置。"
-                )
+            )
+        }.onFailure { error ->
+            replaceAssistantMessage(
+                assistantMessageId,
+                "消息发送失败。请确认后端已启动，并检查网络地址配置。"
+            )
+            uiState = uiState.copy(
+                isSending = false,
+                streamState = StreamSessionState.Error,
+                statusMessage = "发送失败：${error.message.orEmpty()}"
+            )
+        }
+    }
+
+    private fun decodeAssistantFinal(payload: JsonElement?): AssistantChatResult? {
+        if (payload == null) return null
+        return runCatching { streamJson.decodeFromJsonElement<AssistantChatResult>(payload) }.getOrNull()
+    }
+
+    private fun stateMessage(state: StreamSessionState?): String? {
+        return when (state) {
+            StreamSessionState.Connecting -> "正在连接流式服务..."
+            StreamSessionState.Finalizing -> "正在整理最终答案..."
+            else -> null
+        }
+    }
+
+    private fun replaceAssistantMessage(messageId: Long, content: String) {
+        uiState = uiState.copy(
+            messages = uiState.messages.map { message ->
+                if (message.id == messageId) message.copy(content = content) else message
             }
         )
+    }
+
+    private fun assistantMessageContent(messageId: Long): String {
+        return uiState.messages.firstOrNull { it.id == messageId }?.content.orEmpty()
     }
 
     private fun applyHistory(items: List<AssistantHistoryItem>) {

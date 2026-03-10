@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.HttpMediaTypeNotAcceptableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -41,6 +42,13 @@ class GlobalExceptionHandler {
         val firstError = ex.constraintViolations.firstOrNull()?.message
             ?: "\u8bf7\u6c42\u53c2\u6570\u4e0d\u5408\u6cd5"
         return ResponseEntity.badRequest().body(ApiResponseFactory.failure(4001, firstError))
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun handleNotReadable(ex: HttpMessageNotReadableException): ResponseEntity<ApiResponse<Nothing>> {
+        log.warn("Invalid JSON body: {}", ex.message)
+        return ResponseEntity.badRequest()
+            .body(ApiResponseFactory.failure(4001, "\u8bf7\u6c42\u4f53 JSON \u683c\u5f0f\u9519\u8bef\uff0c\u8bf7\u68c0\u67e5\u53cc\u5f15\u53f7\u548c\u8f6c\u4e49\u7b26"))
     }
 
     @ExceptionHandler(HttpMediaTypeNotAcceptableException::class)

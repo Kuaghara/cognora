@@ -1,18 +1,27 @@
 ﻿package org.example.front.pages.photo
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.example.front.model.PhotoAnalyzeRequest
+import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.WrongBookAddRequest
 import org.example.front.network.EduApiClient
+import org.example.front.pages.common.stream.StreamSession
+import org.example.front.pages.common.stream.StreamSessionState
+import org.example.front.pages.common.stream.logStreamMetric
 import org.example.front.platform.MlKitOcrBridge
 import org.example.front.platform.PhotoInputBridge
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 
 @Composable
 fun PhotoJudgeRoute(
@@ -25,6 +34,7 @@ fun PhotoJudgeRoute(
     var uiState by remember { mutableStateOf(PhotoJudgeUiState()) }
     val scope = rememberCoroutineScope()
     val ocrBridge = remember { MlKitOcrBridge() }
+    val streamJson = remember { Json { ignoreUnknownKeys = true } }
     val questionPreview = remember(uiState.questionImageBase64) {
         uiState.questionImageBase64?.let(PhotoInputBridge::decodeBase64ToImageBitmap)
     }
@@ -36,6 +46,30 @@ fun PhotoJudgeRoute(
     var autoAnswerTriggered by remember { mutableStateOf(false) }
     var questionOcrToken by remember { mutableStateOf(0) }
     var answerOcrToken by remember { mutableStateOf(0) }
+    var analyzeJob by remember { mutableStateOf<Job?>(null) }
+    var streamSessionId by remember { mutableStateOf(0L) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            streamSessionId += 1L
+            analyzeJob?.cancel()
+        }
+    }
+
+    fun decodePhotoFinal(payload: JsonElement?): PhotoAnalyzeResult? {
+        if (payload == null) return null
+        return runCatching {
+            streamJson.decodeFromJsonElement<PhotoAnalyzeResult>(payload)
+        }.getOrNull()
+    }
+
+    fun stateMessage(state: StreamSessionState?): String? {
+        return when (state) {
+            StreamSessionState.Connecting -> "正在连接流式判题服务..."
+            StreamSessionState.Finalizing -> "正在整理最终结果..."
+            else -> null
+        }
+    }
 
     fun analyze() {
         if (uiState.isBusy || uiState.isSavingWrongBook) return
@@ -50,43 +84,136 @@ fun PhotoJudgeRoute(
             return
         }
 
-        scope.launch {
+        analyzeJob?.cancel()
+        val sessionId = ++streamSessionId
+        analyzeJob = scope.launch {
+            val request = PhotoAnalyzeRequest(
+                userId = userId,
+                questionText = uiState.questionText,
+                ocrText = uiState.answerText,
+                standardAnswer = null
+            )
+
             uiState = uiState.copy(
+                step = PhotoJudgeStep.Result,
                 isBusy = true,
+                streamState = StreamSessionState.Connecting,
+                isStreaming = true,
+                streamProgress = "正在连接流式判题服务...",
+                streamDelta = "",
                 isSavingWrongBook = false,
                 statusMessage = "AI 判题中（复杂题可能需要 40~60 秒）...",
                 errorMessage = null
             )
-            val result = apiClient.analyzePhoto(
-                PhotoAnalyzeRequest(
-                    userId = userId,
-                    questionText = uiState.questionText,
-                    ocrText = uiState.answerText,
-                    standardAnswer = null
-                )
-            )
 
-            uiState = result.fold(
-                onSuccess = { analyzeResult ->
-                    uiState.copy(
-                        step = PhotoJudgeStep.Result,
-                        result = analyzeResult,
-                        isBusy = false,
-                        isSavingWrongBook = false,
-                        errorMessage = null,
-                        statusMessage = "判题完成"
-                    )
-                },
-                onFailure = { error ->
-                    uiState.copy(
-                        step = PhotoJudgeStep.Result,
-                        isBusy = false,
-                        isSavingWrongBook = false,
-                        statusMessage = "判题失败",
-                        errorMessage = "调用判题失败：${error.message.orEmpty()}"
+            val streamSession = StreamSession(throttleWindowMs = 60L)
+            var streamedFinal: PhotoAnalyzeResult? = null
+
+            val streamResult = apiClient.streamPhotoAnalyze(request) { event ->
+                if (sessionId != streamSessionId) return@streamPhotoAnalyze
+                val update = streamSession.consume(event)
+                if (update?.state == StreamSessionState.Error) {
+                    throw IllegalStateException(update.errorMessage ?: "流式判题失败")
+                }
+
+                val liveDelta = streamSession.mergedText("explanation", "suggestion", "content")
+                if (liveDelta.isNotBlank()) {
+                    uiState = uiState.copy(streamDelta = liveDelta)
+                }
+
+                val progressText = update?.progressText
+                    ?: stateMessage(update?.state)
+                if (!progressText.isNullOrBlank() && !event.done) {
+                    uiState = uiState.copy(
+                        streamState = update?.state ?: uiState.streamState,
+                        streamProgress = progressText,
+                        statusMessage = progressText
                     )
                 }
+
+                if (event.isError) {
+                    throw IllegalStateException(event.message ?: "流式判题失败")
+                }
+
+                val finalResult = decodePhotoFinal(event.payload)
+                if (finalResult != null) {
+                    streamedFinal = finalResult
+                }
+
+                if (update?.doneWithoutFinal == true) {
+                    uiState = uiState.copy(statusMessage = "本次无最终结构化结果，已按流式文本收尾。")
+                }
+            }
+
+            if (sessionId != streamSessionId) return@launch
+            streamSession.flushPending()
+            val flushedDelta = streamSession.mergedText("explanation", "suggestion", "content")
+            if (flushedDelta.isNotBlank()) {
+                uiState = uiState.copy(streamDelta = flushedDelta)
+            }
+
+            if (streamResult.isSuccess && streamedFinal != null) {
+                uiState = uiState.copy(
+                    step = PhotoJudgeStep.Result,
+                    result = streamedFinal,
+                    isBusy = false,
+                    streamState = StreamSessionState.Done,
+                    isStreaming = false,
+                    streamProgress = "流式判题完成",
+                    isSavingWrongBook = false,
+                    errorMessage = null,
+                    statusMessage = "判题完成"
+                )
+                logStreamMetric(tag = "photo", metrics = streamSession.metrics())
+                return@launch
+            }
+
+            if (streamResult.isFailure) {
+                streamSession.markFallbackTriggered()
+                val fallback = apiClient.analyzePhoto(request)
+                uiState = fallback.fold(
+                    onSuccess = { analyzeResult ->
+                        uiState.copy(
+                            step = PhotoJudgeStep.Result,
+                            result = analyzeResult,
+                            isBusy = false,
+                            streamState = StreamSessionState.Error,
+                            isStreaming = false,
+                            streamProgress = null,
+                            streamDelta = "",
+                            isSavingWrongBook = false,
+                            errorMessage = null,
+                            statusMessage = "流式不可用，已自动切换普通判题模式"
+                        )
+                    },
+                    onFailure = { error ->
+                        uiState.copy(
+                            step = PhotoJudgeStep.Result,
+                            isBusy = false,
+                            streamState = StreamSessionState.Error,
+                            isStreaming = false,
+                            streamProgress = null,
+                            isSavingWrongBook = false,
+                            statusMessage = "判题失败",
+                            errorMessage = "调用判题失败：${error.message.orEmpty()}"
+                        )
+                    }
+                )
+                logStreamMetric(tag = "photo", metrics = streamSession.metrics())
+                return@launch
+            }
+
+            uiState = uiState.copy(
+                step = PhotoJudgeStep.Result,
+                isBusy = false,
+                streamState = StreamSessionState.Done,
+                isStreaming = false,
+                streamProgress = null,
+                isSavingWrongBook = false,
+                errorMessage = null,
+                statusMessage = "本次无最终结构化结果，已按流式文本收尾。"
             )
+            logStreamMetric(tag = "photo", metrics = streamSession.metrics())
         }
     }
 
@@ -266,6 +393,10 @@ fun PhotoJudgeRoute(
                         questionOcrError = null,
                         answerOcrError = null,
                         isBusy = false,
+                        streamState = null,
+                        isStreaming = false,
+                        streamProgress = null,
+                        streamDelta = "",
                         isSavingWrongBook = false,
                         statusMessage = "请框选题目区域",
                         errorMessage = null,
@@ -311,6 +442,10 @@ fun PhotoJudgeRoute(
                         isAnswerOcrLoading = false,
                         answerOcrError = null,
                         isBusy = false,
+                        streamState = null,
+                        isStreaming = false,
+                        streamProgress = null,
+                        streamDelta = "",
                         isSavingWrongBook = false,
                         statusMessage = "请框选手写答案区域",
                         errorMessage = null
@@ -338,6 +473,10 @@ fun PhotoJudgeRoute(
             isQuestionOcrLoading = true,
             questionOcrError = null,
             isBusy = false,
+            streamState = null,
+            isStreaming = false,
+            streamProgress = null,
+            streamDelta = "",
             isSavingWrongBook = false,
             statusMessage = "已进入下一步，正在后台识别题目",
             errorMessage = null
@@ -356,6 +495,10 @@ fun PhotoJudgeRoute(
             isAnswerOcrLoading = true,
             answerOcrError = null,
             isBusy = false,
+            streamState = null,
+            isStreaming = false,
+            streamProgress = null,
+            streamDelta = "",
             isSavingWrongBook = false,
             statusMessage = if (uiState.isQuestionOcrLoading) {
                 "正在后台识别题目和答案..."
@@ -418,6 +561,10 @@ fun PhotoJudgeRoute(
                 answerText = "",
                 isAnswerOcrLoading = false,
                 answerOcrError = null,
+                streamState = null,
+                isStreaming = false,
+                streamProgress = null,
+                streamDelta = "",
                 isSavingWrongBook = false,
                 statusMessage = "准备拍摄手写答案",
                 errorMessage = null

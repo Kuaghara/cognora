@@ -1,6 +1,7 @@
 ﻿package org.example.front.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 // 统一接口包裹结构
 @Serializable
@@ -98,6 +99,21 @@ data class AssistantChatRequest(
     val userId: Long,
     val message: String,
     val history: List<AssistantHistoryItem> = emptyList()
+)
+
+data class SseStreamEvent(
+    val event: String,
+    val seq: Long? = null,
+    val field: String? = null,
+    val stage: String? = null,
+    val progress: String? = null,
+    val delta: String? = null,
+    val error: String? = null,
+    val message: String? = null,
+    val done: Boolean = false,
+    val isError: Boolean = false,
+    val payload: JsonElement? = null,
+    val rawData: String = ""
 )
 
 // 拍题结果

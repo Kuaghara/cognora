@@ -18,7 +18,6 @@ import com.eduapp.backen.util.RequestIdContext
 import com.eduapp.backen.util.TextCleaner
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.util.concurrent.CancellationException
 import kotlin.math.roundToInt
 
 @Service
@@ -35,39 +34,10 @@ class AnalyzeService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 拍题流式接口（最小可用版）：
-     * 先输出阶段性增量文本，再返回与同步接口一致的最终结构。
-     */
-    fun analyzePhotoStream(
-        request: PhotoAnalyzeRequest,
-        onDelta: (String) -> Unit,
-        isCancelled: () -> Boolean
-    ): PhotoAnalyzeResponse {
-        if (isCancelled()) throw CancellationException("client disconnected")
-        onDelta("正在解析题目与作答...")
-        if (isCancelled()) throw CancellationException("client disconnected")
-
-        val result = analyzePhoto(request)
-        if (isCancelled()) throw CancellationException("client disconnected")
-        onDelta("判题完成，正在整理讲解...")
-
-        // 将讲解做有限分片，前端可实时渲染正文。
-        result.explanation
-            .take(240)
-            .chunked(24)
-            .forEach { chunk ->
-                if (isCancelled()) throw CancellationException("client disconnected")
-                onDelta(chunk)
-            }
-
-        return result
-    }
-
     fun analyzePhoto(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
         val startNanos = System.nanoTime()
         return runCatching {
-            analyzePhotoInternal(request)
+            analyzePhotoInternal(request, persistResult = true)
         }.onSuccess { result ->
             log.info(
                 "analyze_photo_sync requestId={} userId={} durationMs={} status=ok errorType={} score={}",
@@ -100,7 +70,41 @@ class AnalyzeService(
         }
     }
 
-    private fun analyzePhotoInternal(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
+    fun analyzePhotoForStream(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
+        return runCatching {
+            analyzePhotoInternal(request, persistResult = false)
+        }.getOrElse {
+            val fallbackExplanation = "判题服务暂时不可用，请稍后重试。"
+            PhotoAnalyzeResponse(
+                isCorrect = false,
+                score = 0,
+                errorType = ErrorType.FORMAT_ERROR.name,
+                explanation = fallbackExplanation,
+                standardAnswer = null,
+                analysis = fallbackExplanation,
+                knowledgeTags = listOf("系统异常")
+            )
+        }
+    }
+
+    fun persistPhotoResult(request: PhotoAnalyzeRequest, response: PhotoAnalyzeResponse) {
+        problemRecordRepository.insert(
+            userId = request.userId,
+            questionText = request.questionText,
+            ocrText = request.ocrText,
+            standardAnswer = response.standardAnswer.orEmpty(),
+            isCorrect = response.isCorrect,
+            score = response.score,
+            errorType = response.errorType,
+            explanation = response.explanation,
+            knowledgeTags = response.knowledgeTags
+        )
+    }
+
+    private fun analyzePhotoInternal(
+        request: PhotoAnalyzeRequest,
+        persistResult: Boolean
+    ): PhotoAnalyzeResponse {
         userRepository.ensureUser(request.userId)
 
         val explicitStandardAnswer = request.standardAnswer?.trim().orEmpty()
@@ -114,14 +118,15 @@ class AnalyzeService(
             )
             val finalKoogWithStd = selectFinalDirectJudge(request, koogWithStd)
             if (finalKoogWithStd != null) {
-                return persistAndBuildPhotoResponse(
+                return buildPhotoResponse(
                     request = request,
                     isCorrect = finalKoogWithStd.isCorrect,
                     score = finalKoogWithStd.score,
                     errorType = finalKoogWithStd.errorType,
                     explanation = finalKoogWithStd.explanation.ifBlank { "AI 已完成判题。" },
                     knowledgeTags = finalKoogWithStd.knowledgeTags.ifEmpty { listOf("AI判题") },
-                    standardAnswer = explicitStandardAnswer
+                    standardAnswer = explicitStandardAnswer,
+                    persistResult = persistResult
                 )
             }
 
@@ -130,14 +135,15 @@ class AnalyzeService(
                 standardAnswer = explicitStandardAnswer,
                 studentAnswer = request.ocrText
             )
-            return persistAndBuildPhotoResponse(
+            return buildPhotoResponse(
                 request = request,
                 isCorrect = fallbackRule.isCorrect,
                 score = fallbackRule.score,
                 errorType = fallbackRule.errorType.name,
                 explanation = fallbackRule.explanation,
                 knowledgeTags = fallbackRule.knowledgeTags,
-                standardAnswer = explicitStandardAnswer
+                standardAnswer = explicitStandardAnswer,
+                persistResult = persistResult
             )
         }
 
@@ -148,14 +154,15 @@ class AnalyzeService(
         )
         val finalDirect = selectFinalDirectJudge(request, direct)
         if (finalDirect != null) {
-            return persistAndBuildPhotoResponse(
+            return buildPhotoResponse(
                 request = request,
                 isCorrect = finalDirect.isCorrect,
                 score = finalDirect.score,
                 errorType = finalDirect.errorType,
                 explanation = finalDirect.explanation.ifBlank { "AI 已完成判题。" },
                 knowledgeTags = finalDirect.knowledgeTags.ifEmpty { listOf("AI判题") },
-                standardAnswer = finalDirect.standardAnswer
+                standardAnswer = finalDirect.standardAnswer,
+                persistResult = persistResult
             )
         }
 
@@ -175,14 +182,15 @@ class AnalyzeService(
             val finalKoogBySolved = selectFinalDirectJudge(request, koogBySolved)
             if (finalKoogBySolved != null) {
                 val explanation = buildDirectExplanation(solvedProcess, finalKoogBySolved.explanation)
-                return persistAndBuildPhotoResponse(
+                return buildPhotoResponse(
                     request = request,
                     isCorrect = finalKoogBySolved.isCorrect,
                     score = finalKoogBySolved.score,
                     errorType = finalKoogBySolved.errorType,
                     explanation = explanation,
                     knowledgeTags = finalKoogBySolved.knowledgeTags.ifEmpty { listOf("AI判题") },
-                    standardAnswer = solvedStandard
+                    standardAnswer = solvedStandard,
+                    persistResult = persistResult
                 )
             }
         }
@@ -229,14 +237,15 @@ class AnalyzeService(
 
         val knowledgeTags = (llmEnhancement?.knowledgeTags?.takeIf { it.isNotEmpty() } ?: fallbackRule.knowledgeTags).distinct()
 
-        return persistAndBuildPhotoResponse(
+        return buildPhotoResponse(
             request = request,
             isCorrect = fallbackRule.isCorrect,
             score = fallbackRule.score,
             errorType = fallbackRule.errorType.name,
             explanation = explanation,
             knowledgeTags = knowledgeTags,
-            standardAnswer = fallbackStandard
+            standardAnswer = fallbackStandard,
+            persistResult = persistResult
         )
     }
 
@@ -246,56 +255,18 @@ class AnalyzeService(
             userRepository.ensureUser(request.userId)
             validateReciteInput(request)
 
-            val ruleResult = reciteComparisonEngine.compare(
-                standardText = request.standardText,
-                asrText = request.asrText
-            )
-
-            val accuracy = normalizeAccuracy(ruleResult.accuracy)
+            val draft = buildReciteDraft(request)
             val llmResult = koogOrchestrator.enhanceRecite(
                 standardText = request.standardText,
                 asrText = request.asrText,
-                missingWords = ruleResult.missingWords
+                missingWords = draft.missingWords
             )
 
             val suggestion = llmResult?.suggestion?.trim()?.takeIf { it.isNotBlank() }
-                ?: ruleResult.suggestion.takeIf { it.isNotBlank() }
-                ?: DEFAULT_RECITE_SUGGESTION
+                ?: draft.suggestion
 
-            val recordId = reciteRecordRepository.insert(
-                userId = request.userId,
-                referenceText = request.standardText,
-                recitedText = request.asrText,
-                accuracy = accuracy,
-                missingWords = ruleResult.missingWords,
-                wrongWords = ruleResult.wrongWords,
-                suggestion = suggestion
-            )
-
-            if (accuracy < 90) {
-                wrongBookRepository.upsert(
-                    WrongBookSnapshot(
-                        userId = request.userId,
-                        sourceType = "RECITE",
-                        sourceRecordId = recordId,
-                        questionText = "recite_paragraph",
-                        wrongAnswer = request.asrText,
-                        correctAnswer = request.standardText,
-                        knowledgeTag = "recite_dictation",
-                        errorCount = 1
-                    )
-                )
-                knowledgeTagRepository.increaseWrongCount(request.userId, listOf("recite_dictation"))
-                recommendationService.refreshRecommendations(request.userId)
-            }
-
-            val response = ReciteAnalyzeResponse(
-                accuracy = accuracy,
-                missingWords = ruleResult.missingWords,
-                wrongWords = ruleResult.wrongWords,
-                suggestion = suggestion,
-                lowAccuracy = accuracy < LOW_ACCURACY_THRESHOLD
-            )
+            val response = draft.copy(suggestion = suggestion)
+            persistReciteResult(request, response)
 
             log.info(
                 "analyze_recite requestId={} userId={} durationMs={} accuracy={} missingCount={} wrongCount={} lowAccuracy={}",
@@ -319,6 +290,56 @@ class AnalyzeService(
             )
             throw ex
         }
+    }
+
+    fun buildReciteDraft(request: ReciteAnalyzeRequest): ReciteAnalyzeResponse {
+        userRepository.ensureUser(request.userId)
+        validateReciteInput(request)
+
+        val ruleResult = reciteComparisonEngine.compare(
+            standardText = request.standardText,
+            asrText = request.asrText
+        )
+        val accuracy = normalizeAccuracy(ruleResult.accuracy)
+        val suggestion = ruleResult.suggestion.takeIf { it.isNotBlank() } ?: DEFAULT_RECITE_SUGGESTION
+
+        return ReciteAnalyzeResponse(
+            accuracy = accuracy,
+            missingWords = ruleResult.missingWords,
+            wrongWords = ruleResult.wrongWords,
+            suggestion = suggestion,
+            lowAccuracy = accuracy < LOW_ACCURACY_THRESHOLD
+        )
+    }
+
+    fun persistReciteResult(request: ReciteAnalyzeRequest, response: ReciteAnalyzeResponse): Long {
+        val recordId = reciteRecordRepository.insert(
+            userId = request.userId,
+            referenceText = request.standardText,
+            recitedText = request.asrText,
+            accuracy = response.accuracy,
+            missingWords = response.missingWords,
+            wrongWords = response.wrongWords,
+            suggestion = response.suggestion
+        )
+
+        if (response.accuracy < 90) {
+            wrongBookRepository.upsert(
+                WrongBookSnapshot(
+                    userId = request.userId,
+                    sourceType = "RECITE",
+                    sourceRecordId = recordId,
+                    questionText = "recite_paragraph",
+                    wrongAnswer = request.asrText,
+                    correctAnswer = request.standardText,
+                    knowledgeTag = "recite_dictation",
+                    errorCount = 1
+                )
+            )
+            knowledgeTagRepository.increaseWrongCount(request.userId, listOf("recite_dictation"))
+            recommendationService.refreshRecommendations(request.userId)
+        }
+        return recordId
     }
 
     private fun validateReciteInput(request: ReciteAnalyzeRequest) {
@@ -369,28 +390,17 @@ class AnalyzeService(
         return if (parts.isEmpty()) "AI 已完成判题。" else parts.joinToString("\n")
     }
 
-    private fun persistAndBuildPhotoResponse(
+    private fun buildPhotoResponse(
         request: PhotoAnalyzeRequest,
         isCorrect: Boolean,
         score: Int,
         errorType: String,
         explanation: String,
         knowledgeTags: List<String>,
-        standardAnswer: String
+        standardAnswer: String,
+        persistResult: Boolean
     ): PhotoAnalyzeResponse {
-        problemRecordRepository.insert(
-            userId = request.userId,
-            questionText = request.questionText,
-            ocrText = request.ocrText,
-            standardAnswer = standardAnswer,
-            isCorrect = isCorrect,
-            score = score,
-            errorType = errorType,
-            explanation = explanation,
-            knowledgeTags = knowledgeTags
-        )
-
-        return PhotoAnalyzeResponse(
+        val response = PhotoAnalyzeResponse(
             isCorrect = isCorrect,
             score = score,
             errorType = errorType,
@@ -399,6 +409,10 @@ class AnalyzeService(
             analysis = explanation,
             knowledgeTags = knowledgeTags
         )
+        if (persistResult) {
+            persistPhotoResult(request, response)
+        }
+        return response
     }
 
     companion object {

@@ -18,6 +18,10 @@ deepseek:
   base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
   judge-model: ${DEEPSEEK_JUDGE_MODEL:deepseek-chat}
   cleaner-model: ${DEEPSEEK_CLEANER_MODEL:deepseek-chat}
+  stream-model: ${DEEPSEEK_STREAM_MODEL:deepseek-chat}
+  stream-thinking-enabled: ${DEEPSEEK_STREAM_THINKING_ENABLED:false}
+  stream-expose-reasoning: ${DEEPSEEK_STREAM_EXPOSE_REASONING:false}
+  stream-idle-timeout-millis: ${DEEPSEEK_STREAM_IDLE_TIMEOUT_MILLIS:65000}
   api-key: ${DEEPSEEK_API_KEY:}
   connect-timeout-millis: ${DEEPSEEK_CONNECT_TIMEOUT_MILLIS:10000}
   read-timeout-millis: ${DEEPSEEK_READ_TIMEOUT_MILLIS:18000}

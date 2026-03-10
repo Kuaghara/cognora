@@ -134,6 +134,8 @@ fun RecitePage(
                     modifier = Modifier.fillMaxSize(),
                     result = uiState.result,
                     isAnalyzing = uiState.isSubmitting,
+                    streamProgress = uiState.streamProgress,
+                    streamSuggestion = uiState.streamSuggestion,
                     onRetry = onRetry,
                     onChooseOther = onChooseOther
                 )
@@ -513,6 +515,8 @@ private fun ResultSection(
     modifier: Modifier = Modifier,
     result: ReciteAnalyzeResult?,
     isAnalyzing: Boolean,
+    streamProgress: String?,
+    streamSuggestion: String,
     onRetry: () -> Unit,
     onChooseOther: () -> Unit
 ) {
@@ -536,6 +540,29 @@ private fun ResultSection(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text("正在分析识别结果，请稍候...")
+                }
+                if (!streamProgress.isNullOrBlank()) {
+                    Text(
+                        text = "阶段：$streamProgress",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (streamSuggestion.isNotBlank()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                        colors = learningSecondaryCardColors()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LearningUiStyle.cardInnerPadding),
+                            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
+                        ) {
+                            Text("实时建议", fontWeight = FontWeight.SemiBold)
+                            Text(streamSuggestion)
+                        }
+                    }
                 }
             } else if (result == null) {
                 Text("暂无有效结果，请重新背诵。")

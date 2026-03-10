@@ -5,14 +5,17 @@ import com.eduapp.backen.dto.response.ApiResponse
 import com.eduapp.backen.dto.response.ApiResponseFactory
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
-import com.eduapp.backen.service.RequestAccessValidator
+import com.eduapp.backen.exception.AppException
+import com.eduapp.backen.service.AiStreamingOrchestrator
 import com.eduapp.backen.service.AssistantService
+import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.util.RequestIdContext
-import org.slf4j.MDC
-import org.slf4j.LoggerFactory
+import com.eduapp.backen.util.SseEventSender
 import jakarta.validation.Valid
+import org.slf4j.LoggerFactory
+import org.slf4j.MDC
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.http.MediaType
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -20,16 +23,23 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.time.OffsetDateTime
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 @RestController
 @RequestMapping("/api/assistant")
 class AssistantController(
     private val assistantService: AssistantService,
-    private val requestAccessValidator: RequestAccessValidator
+    private val requestAccessValidator: RequestAccessValidator,
+    private val aiStreamingOrchestrator: AiStreamingOrchestrator,
+    @Qualifier("sseTaskExecutor")
+    private val sseTaskExecutor: Executor
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -51,7 +61,11 @@ class AssistantController(
         return ApiResponseFactory.success(assistantService.chat(request))
     }
 
-    @PostMapping(value = ["/chat/stream"])
+    @PostMapping(
+        value = ["/chat/stream"],
+        consumes = [MediaType.APPLICATION_JSON_VALUE],
+        produces = ["text/event-stream;charset=UTF-8", MediaType.APPLICATION_JSON_VALUE]
+    )
     fun chatStream(
         @Valid @RequestBody request: AssistantChatRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
@@ -61,6 +75,7 @@ class AssistantController(
         val emitter = SseEmitter(0L)
         val cancelled = AtomicBoolean(false)
         val eventCount = AtomicInteger(0)
+        val deltaSeq = AtomicLong(0)
         val startNanos = System.nanoTime()
         val requestId = RequestIdContext.get()
 
@@ -68,18 +83,32 @@ class AssistantController(
         emitter.onTimeout { cancelled.set(true); emitter.complete() }
         emitter.onError { cancelled.set(true) }
 
-        CompletableFuture.runAsync {
+        CompletableFuture.runAsync({
             RequestIdContext.set(requestId)
             MDC.put("requestId", requestId)
             try {
-                val result = assistantService.chatStream(
+                SseEventSender.sendMeta(
+                    emitter = emitter,
+                    requestId = requestId,
+                    module = "assistant",
+                    ts = OffsetDateTime.now().toString()
+                )
+                eventCount.incrementAndGet()
+
+                val result = aiStreamingOrchestrator.streamAssistant(
                     request = request,
-                    onDelta = { delta ->
+                    onProgress = { stage, message, percent ->
                         if (cancelled.get()) throw CancellationException("client disconnected")
-                        emitter.send(
-                            SseEmitter.event()
-                                .name("delta")
-                                .data(mapOf("delta" to delta), MediaType.APPLICATION_JSON)
+                        SseEventSender.sendProgress(emitter, stage, message, percent)
+                        eventCount.incrementAndGet()
+                    },
+                    onDelta = { field, text ->
+                        if (cancelled.get()) throw CancellationException("client disconnected")
+                        SseEventSender.sendDelta(
+                            emitter = emitter,
+                            field = field,
+                            text = text,
+                            seq = deltaSeq.incrementAndGet()
                         )
                         eventCount.incrementAndGet()
                     },
@@ -87,20 +116,19 @@ class AssistantController(
                 )
 
                 if (!cancelled.get()) {
-                    // 若上游未产生任何增量，补发一次 delta，确保前端至少收到一段正文。
-                    if (eventCount.get() == 0 && result.reply.isNotBlank()) {
-                        emitter.send(
-                            SseEmitter.event()
-                                .name("delta")
-                                .data(mapOf("delta" to result.reply), MediaType.APPLICATION_JSON)
+                    // 若上游未产生增量，补发一次 delta，避免前端无内容可渲染。
+                    if (eventCount.get() <= 1 && result.reply.isNotBlank()) {
+                        SseEventSender.sendDelta(
+                            emitter = emitter,
+                            field = "content",
+                            text = result.reply,
+                            seq = deltaSeq.incrementAndGet()
                         )
                         eventCount.incrementAndGet()
                     }
-                    emitter.send(
-                        SseEmitter.event()
-                            .name("done")
-                            .data(result, MediaType.APPLICATION_JSON)
-                    )
+                    SseEventSender.sendFinal(emitter, result)
+                    eventCount.incrementAndGet()
+                    SseEventSender.sendDone(emitter)
                     eventCount.incrementAndGet()
                     emitter.complete()
                 }
@@ -117,11 +145,11 @@ class AssistantController(
                 val disconnected = cancelled.get() || ex is CancellationException
                 if (!disconnected) {
                     runCatching {
-                        emitter.send(
-                            SseEmitter.event()
-                                .name("error")
-                                .data(mapOf("message" to (ex.message ?: "流式响应失败")), MediaType.APPLICATION_JSON)
-                        )
+                        val code = if (ex is AppException) ex.errorCode.toString() else "STREAM_ERROR"
+                        val message = ex.message ?: "流式响应失败，请稍后重试"
+                        SseEventSender.sendError(emitter, code, message)
+                        eventCount.incrementAndGet()
+                        SseEventSender.sendDone(emitter)
                         eventCount.incrementAndGet()
                     }
                     emitter.complete()
@@ -139,8 +167,9 @@ class AssistantController(
                 MDC.remove("requestId")
                 RequestIdContext.clear()
             }
-        }
+        }, sseTaskExecutor)
 
         return emitter
     }
 }
+

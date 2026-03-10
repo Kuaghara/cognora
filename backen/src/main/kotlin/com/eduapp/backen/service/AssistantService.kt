@@ -5,6 +5,8 @@ import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
+import com.eduapp.backen.integration.ai.AiStreamingGateway
+import com.eduapp.backen.integration.ai.AiStreamingRequest
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.integration.deepseek.DeepSeekErrorType
@@ -24,6 +26,7 @@ import java.util.concurrent.CancellationException
 class AssistantService(
     private val userRepository: UserRepository,
     private val deepSeekClient: DeepSeekClient,
+    private val aiStreamingGateway: AiStreamingGateway,
     private val deepSeekProperties: DeepSeekProperties,
     private val wrongBookRepository: WrongBookRepository,
     private val recommendationRepository: RecommendationRepository,
@@ -142,16 +145,16 @@ class AssistantService(
     }
 
     /**
-     * 助教流式接口：
-     * - 优先走 DeepSeek 流式输出
-     * - 若上游流失败，尝试回退到同步调用，并以 fromFallback=true 标记
-     * - 若客户端断开，则抛出取消异常，由控制器层兜底收尾
+     * 助教真流式接口：
+     * - 直接透传上游 token 增量（非整段切片）；
+     * - 默认只对外输出 content，可按配置输出 reasoning。
      */
     fun chatStream(
         request: AssistantChatRequest,
-        onDelta: (String) -> Unit,
+        onDelta: (field: String, text: String) -> Unit,
         isCancelled: () -> Boolean
     ): AssistantChatResponse {
+        if (isCancelled()) throw CancellationException("client disconnected")
         userRepository.ensureUser(request.userId)
 
         val sanitizedMessage = request.message.trim().take(800)
@@ -170,73 +173,87 @@ class AssistantService(
 
         val history = loadPromptHistory(request.userId, request.history)
         val context = buildLearningContext(request.userId)
-        val messages = buildMessages(history, sanitizedMessage, context)
-        val streamText = StringBuilder()
+        val systemPrompt = buildAssistantSystemPrompt()
+        val userPrompt = buildAssistantUserPrompt(history, sanitizedMessage, context)
+        val streamModel = deepSeekProperties.streamModel.ifBlank { deepSeekProperties.judgeModel }
+        val startNanos = System.nanoTime()
 
-        val streamResult = deepSeekClient.chatTextStream(
-            messages = messages,
-            onDelta = { delta ->
-                if (isCancelled()) throw CancellationException("client disconnected")
-                val normalized = delta.takeIf { it.isNotBlank() } ?: return@chatTextStream
-                streamText.append(normalized)
-                onDelta(normalized)
-            },
-            isCancelled = isCancelled
-        )
+        return runCatching {
+            val streamResult = aiStreamingGateway.streamText(
+                request = AiStreamingRequest(
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    model = streamModel,
+                    thinkingEnabled = deepSeekProperties.streamThinkingEnabled,
+                    includeReasoning = deepSeekProperties.streamExposeReasoning
+                ),
+                onChunk = { chunk ->
+                    if (isCancelled()) throw CancellationException("client disconnected")
+                    chunk.content?.takeIf { it.isNotBlank() }?.let { onDelta("content", it) }
+                    if (deepSeekProperties.streamExposeReasoning) {
+                        chunk.reasoning?.takeIf { it.isNotBlank() }?.let { onDelta("reasoning", it) }
+                    }
+                },
+                isCancelled = isCancelled
+            )
 
-        if (streamResult.isSuccess) {
-            val normalized = normalizeReply(streamResult.content.orEmpty())
-            if (!isLowQualityReply(normalized)) {
-                return respondAndPersist(
+            val normalized = normalizeReply(streamResult.content)
+            if (isLowQualityReply(normalized)) {
+                respondAndPersist(
+                    userId = request.userId,
+                    userMessage = sanitizedMessage,
+                    reply = fallbackReply(FallbackReason.LOW_QUALITY),
+                    fromFallback = true
+                )
+            } else {
+                log.info(
+                    "assistant_token_stream requestId={} userId={} model={} firstDeltaMs={} totalMs={} retryCount={}",
+                    RequestIdContext.get(),
+                    request.userId,
+                    streamResult.model,
+                    streamResult.firstDeltaMs ?: -1,
+                    streamResult.totalMs,
+                    streamResult.retryCount
+                )
+                respondAndPersist(
                     userId = request.userId,
                     userMessage = sanitizedMessage,
                     reply = normalized,
                     fromFallback = false
                 )
             }
-        }
-
-        // 如果已经有部分流式内容，优先返回已生成内容，避免重复输出。
-        if (streamText.isNotBlank()) {
-            val partial = normalizeReply(streamText.toString())
-            if (partial.isNotBlank()) {
-                return respondAndPersist(
-                    userId = request.userId,
-                    userMessage = sanitizedMessage,
-                    reply = partial,
-                    fromFallback = true
-                )
+        }.getOrElse { ex ->
+            log.warn(
+                "assistant_stream_failed requestId={} userId={} errorType={} message={}",
+                RequestIdContext.get(),
+                request.userId,
+                ex.javaClass.simpleName,
+                ex.message
+            )
+            val fallbackReason = toFallbackReason(ex)
+            val fallbackText = fallbackReply(fallbackReason)
+            runCatching {
+                emitInChunks(fallbackText, onDelta, isCancelled, field = "content")
+            }.onFailure {
+                if (it is CancellationException) throw it
             }
+            respondAndPersist(
+                userId = request.userId,
+                userMessage = sanitizedMessage,
+                reply = fallbackText,
+                fromFallback = true
+            )
+        }.also { response ->
+            log.info(
+                "assistant_stream_core requestId={} userId={} model={} totalMs={} fromFallback={} exposeReasoning={}",
+                RequestIdContext.get(),
+                request.userId,
+                streamModel,
+                elapsedMs(startNanos),
+                response.fromFallback,
+                deepSeekProperties.streamExposeReasoning
+            )
         }
-
-        // 对明确不可重试的错误（如认证失败）不再二次调用，避免整体耗时放大。
-        val canRetryBySync = streamResult.errorType in setOf(
-            DeepSeekErrorType.TIMEOUT,
-            DeepSeekErrorType.NETWORK,
-            DeepSeekErrorType.SERVICE_UNAVAILABLE
-        )
-        if (canRetryBySync) {
-            val fallbackResult = deepSeekClient.chatTextWithMeta(messages)
-            if (fallbackResult.isSuccess) {
-                val fallbackReplyText = normalizeReply(fallbackResult.content.orEmpty())
-                if (fallbackReplyText.isNotBlank()) {
-                    emitInChunks(fallbackReplyText, onDelta, isCancelled)
-                    return respondAndPersist(
-                        userId = request.userId,
-                        userMessage = sanitizedMessage,
-                        reply = fallbackReplyText,
-                        fromFallback = true
-                    )
-                }
-            }
-        }
-
-        return respondAndPersist(
-            userId = request.userId,
-            userMessage = sanitizedMessage,
-            reply = fallbackReply(toFallbackReason(streamResult)),
-            fromFallback = true
-        )
     }
 
     private fun loadPromptHistory(
@@ -289,6 +306,34 @@ class AssistantService(
 
         messages += DeepSeekMessage(role = "user", content = message)
         return messages
+    }
+
+    private fun buildAssistantSystemPrompt(): String {
+        return """
+            你是中小学生学习助教，请用中文回答。
+            回答必须具体可执行，优先给出步骤，不要空泛鼓励。
+            如果是学科题目：按“思路 -> 步骤 -> 结论 -> 易错点”组织。
+            如果信息不足：明确缺少信息，并告诉学生下一步需要补充什么。
+            字数控制在 20~320 字。
+        """.trimIndent()
+    }
+
+    private fun buildAssistantUserPrompt(
+        history: List<AssistantHistoryItemRequest>,
+        message: String,
+        context: String
+    ): String {
+        val historyText = history.joinToString(separator = "\n") { item ->
+            val role = if (item.role.equals("assistant", ignoreCase = true)) "助教" else "学生"
+            "$role: ${item.content}"
+        }.ifBlank { "无" }
+
+        return """
+            学生学习背景：$context
+            历史对话：
+            $historyText
+            本轮问题：$message
+        """.trimIndent()
     }
     private fun buildLearningContext(userId: Long): String {
         val wrongRows = wrongBookRepository.findByUser(userId).take(5)
@@ -361,12 +406,25 @@ class AssistantService(
     }
     private fun emitInChunks(
         text: String,
-        onDelta: (String) -> Unit,
-        isCancelled: () -> Boolean
+        onDelta: (field: String, text: String) -> Unit,
+        isCancelled: () -> Boolean,
+        field: String
     ) {
         text.chunked(24).forEach { chunk ->
             if (isCancelled()) throw CancellationException("client disconnected")
-            onDelta(chunk)
+            onDelta(field, chunk)
+        }
+    }
+
+    private fun toFallbackReason(error: Throwable): FallbackReason {
+        val message = error.message.orEmpty().lowercase()
+        return when {
+            message.contains("timeout") -> FallbackReason.TIMEOUT
+            message.contains("api key") || message.contains("auth") || message.contains("401") || message.contains("403") -> FallbackReason.AUTH
+            message.contains("network") || message.contains("connect") || message.contains("connection") -> FallbackReason.NETWORK
+            message.contains("429") || message.contains("500") || message.contains("502") || message.contains("503") ||
+                message.contains("504") || message.contains("unavailable") || message.contains("circuit") -> FallbackReason.SERVICE_UNAVAILABLE
+            else -> FallbackReason.UNKNOWN
         }
     }
 

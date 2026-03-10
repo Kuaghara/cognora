@@ -1,0 +1,218 @@
+package org.example.front.pages.common.stream
+
+import org.example.front.model.SseStreamEvent
+import kotlin.time.TimeSource
+
+enum class StreamSessionState {
+    Connecting,
+    Streaming,
+    Finalizing,
+    Done,
+    Error,
+    Cancelled
+}
+
+data class StreamSessionMetrics(
+    val firstDeltaMs: Long? = null,
+    val finalMs: Long? = null,
+    val fallbackTriggered: Boolean = false
+)
+
+data class StreamSessionUpdate(
+    val state: StreamSessionState,
+    val progressText: String? = null,
+    val fieldsText: Map<String, String> = emptyMap(),
+    val metrics: StreamSessionMetrics = StreamSessionMetrics(),
+    val errorMessage: String? = null,
+    val doneWithoutFinal: Boolean = false
+)
+
+class StreamSession(
+    private val throttleWindowMs: Long = 50L,
+    private val revealReasoning: Boolean = false,
+    private val nowMs: () -> Long = ::defaultNowMs
+) {
+    private val startedAtMs: Long = nowMs()
+    private var state: StreamSessionState = StreamSessionState.Connecting
+    private var firstDeltaAtMs: Long? = null
+    private var finalAtMs: Long? = null
+    private var fallbackTriggered: Boolean = false
+    private var sawFinalPayload: Boolean = false
+    private var lastFlushAtMs: Long = startedAtMs
+    private val totalTextByField = linkedMapOf<String, StringBuilder>()
+    private val pendingTextByField = linkedMapOf<String, StringBuilder>()
+
+    fun consume(event: SseStreamEvent): StreamSessionUpdate? {
+        if (state == StreamSessionState.Cancelled || state == StreamSessionState.Error || state == StreamSessionState.Done) {
+            return null
+        }
+
+        val errorText = event.error ?: event.message
+        if (event.isError && !errorText.isNullOrBlank()) {
+            state = StreamSessionState.Error
+            return buildUpdate(errorMessage = errorText)
+        }
+
+        var shouldReturn = false
+        val progressText = event.progress ?: event.stage ?: event.message
+        if (!progressText.isNullOrBlank() && state == StreamSessionState.Connecting) {
+            state = StreamSessionState.Streaming
+            shouldReturn = true
+        }
+
+        val deltaText = event.delta.orEmpty()
+        if (deltaText.isNotBlank()) {
+            val field = normalizeField(event.field)
+            if (isRenderableField(field)) {
+                appendDelta(field, deltaText)
+                if (firstDeltaAtMs == null) {
+                    firstDeltaAtMs = nowMs()
+                }
+                if (state == StreamSessionState.Connecting) {
+                    state = StreamSessionState.Streaming
+                }
+            }
+        }
+
+        if (event.payload != null || isFinalLikeEvent(event.event)) {
+            sawFinalPayload = sawFinalPayload || event.payload != null
+            if (finalAtMs == null) {
+                finalAtMs = nowMs()
+            }
+            if (state != StreamSessionState.Done) {
+                state = StreamSessionState.Finalizing
+            }
+            shouldReturn = true
+        }
+
+        val flushByTimer = flushPending(force = false)
+        if (flushByTimer.isNotEmpty()) {
+            shouldReturn = true
+        }
+
+        if (event.done) {
+            val flushed = flushPending(force = true)
+            state = StreamSessionState.Done
+            return buildUpdate(
+                progressText = progressText,
+                fieldsText = if (flushed.isNotEmpty()) snapshotFieldsText() else snapshotFieldsText(),
+                doneWithoutFinal = !sawFinalPayload
+            )
+        }
+
+        if (!shouldReturn && progressText.isNullOrBlank()) {
+            return null
+        }
+
+        return buildUpdate(
+            progressText = progressText,
+            fieldsText = if (flushByTimer.isNotEmpty()) snapshotFieldsText() else emptyMap()
+        )
+    }
+
+    fun flushPending(): StreamSessionUpdate? {
+        val flushed = flushPending(force = true)
+        if (flushed.isEmpty()) return null
+        return buildUpdate(fieldsText = snapshotFieldsText())
+    }
+
+    fun markFallbackTriggered() {
+        fallbackTriggered = true
+    }
+
+    fun cancel(): StreamSessionUpdate {
+        state = StreamSessionState.Cancelled
+        return buildUpdate()
+    }
+
+    fun fieldText(field: String): String {
+        return totalTextByField[field]?.toString().orEmpty()
+    }
+
+    fun mergedText(vararg fields: String): String {
+        val builder = StringBuilder()
+        fields.forEach { field ->
+            val text = fieldText(field)
+            if (text.isNotBlank()) {
+                builder.append(text)
+            }
+        }
+        return builder.toString()
+    }
+
+    fun metrics(): StreamSessionMetrics {
+        return StreamSessionMetrics(
+            firstDeltaMs = firstDeltaAtMs?.minus(startedAtMs),
+            finalMs = finalAtMs?.minus(startedAtMs),
+            fallbackTriggered = fallbackTriggered
+        )
+    }
+
+    private fun appendDelta(field: String, text: String) {
+        val total = totalTextByField.getOrPut(field) { StringBuilder() }
+        val pending = pendingTextByField.getOrPut(field) { StringBuilder() }
+        total.append(text)
+        pending.append(text)
+    }
+
+    private fun flushPending(force: Boolean): Map<String, String> {
+        val now = nowMs()
+        if (!force && (now - lastFlushAtMs) < throttleWindowMs) {
+            return emptyMap()
+        }
+        if (pendingTextByField.isEmpty()) {
+            return emptyMap()
+        }
+        lastFlushAtMs = now
+        val flushed = pendingTextByField.mapValues { it.value.toString() }
+        pendingTextByField.clear()
+        return flushed
+    }
+
+    private fun normalizeField(field: String?): String {
+        return field?.trim()?.lowercase().orEmpty().ifBlank { "content" }
+    }
+
+    private fun isRenderableField(field: String): Boolean {
+        if (field == "reasoning" && !revealReasoning) return false
+        return true
+    }
+
+    private fun isFinalLikeEvent(event: String): Boolean {
+        val normalized = event.lowercase()
+        return normalized == "final" || normalized == "done" || normalized == "complete"
+    }
+
+    private fun snapshotFieldsText(): Map<String, String> {
+        return totalTextByField.mapValues { it.value.toString() }
+    }
+
+    private fun buildUpdate(
+        progressText: String? = null,
+        fieldsText: Map<String, String> = emptyMap(),
+        errorMessage: String? = null,
+        doneWithoutFinal: Boolean = false
+    ): StreamSessionUpdate {
+        return StreamSessionUpdate(
+            state = state,
+            progressText = progressText,
+            fieldsText = fieldsText,
+            metrics = metrics(),
+            errorMessage = errorMessage,
+            doneWithoutFinal = doneWithoutFinal
+        )
+    }
+}
+
+private val streamSessionClockOrigin = TimeSource.Monotonic.markNow()
+
+private fun defaultNowMs(): Long {
+    return streamSessionClockOrigin.elapsedNow().inWholeMilliseconds
+}
+
+fun logStreamMetric(tag: String, metrics: StreamSessionMetrics) {
+    println(
+        "[StreamMetric][$tag] firstDeltaMs=${metrics.firstDeltaMs ?: -1}, finalMs=${metrics.finalMs ?: -1}, " +
+            "fallbackTriggered=${metrics.fallbackTriggered}"
+    )
+}

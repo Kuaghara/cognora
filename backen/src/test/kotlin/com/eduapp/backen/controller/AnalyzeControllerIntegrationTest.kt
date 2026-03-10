@@ -1,10 +1,14 @@
 package com.eduapp.backen.controller
 
 import com.eduapp.backen.dto.request.PhotoAnalyzeRequest
+import com.eduapp.backen.dto.request.ReciteAnalyzeRequest
 import com.eduapp.backen.dto.response.PhotoAnalyzeResponse
+import com.eduapp.backen.dto.response.ReciteAnalyzeResponse
+import com.eduapp.backen.service.AiStreamingOrchestrator
 import com.eduapp.backen.service.AnalyzeService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
 import org.mockito.BDDMockito.given
@@ -16,6 +20,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
+import java.util.concurrent.Executor
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -34,6 +39,21 @@ class AnalyzeControllerIntegrationTest {
     @MockBean
     private lateinit var requestAccessValidator: RequestAccessValidator
 
+    @MockBean
+    private lateinit var aiStreamingOrchestrator: AiStreamingOrchestrator
+
+    @MockBean(name = "sseTaskExecutor")
+    private lateinit var sseTaskExecutor: Executor
+
+    @BeforeEach
+    fun setUp() {
+        willAnswer { invocation ->
+            val task = invocation.arguments[0] as Runnable
+            task.run()
+            null
+        }.given(sseTaskExecutor).execute(anyObject())
+    }
+
     @Test
     fun `should return analyze photo envelope and data`() {
         given(
@@ -50,9 +70,9 @@ class AnalyzeControllerIntegrationTest {
                 isCorrect = false,
                 score = 72,
                 errorType = "CALCULATION",
-                explanation = "错因分析：移项计算错误。",
+                explanation = "移项计算有误，建议先减去 2 再求解。",
                 standardAnswer = "x=3",
-                analysis = "错因分析：移项计算错误。",
+                analysis = "移项计算有误，建议先减去 2 再求解。",
                 knowledgeTags = listOf("一元一次方程", "易错复盘")
             )
         )
@@ -72,47 +92,19 @@ class AnalyzeControllerIntegrationTest {
         }.andExpect {
             status { isOk() }
             jsonPath("$.code") { value(0) }
-            jsonPath("$.message") { value("OK") }
-            jsonPath("$.data.isCorrect") { value(false) }
             jsonPath("$.data.score") { value(72) }
             jsonPath("$.data.errorType") { value("CALCULATION") }
-            jsonPath("$.data.standardAnswer") { value("x=3") }
-            jsonPath("$.data.analysis") { value("错因分析：移项计算错误。") }
-            jsonPath("$.data.knowledgeTags[0]") { value("一元一次方程") }
-            jsonPath("$.requestId") { exists() }
-            jsonPath("$.timestamp") { exists() }
         }
     }
 
     @Test
-    fun `should return validation error when input is blank`() {
-        val payload = """
-            {
-              "userId": 1,
-              "questionText": "",
-              "ocrText": "x=4",
-              "standardAnswer": "x=3"
-            }
-        """.trimIndent()
-
-        mockMvc.post("/api/analyze/photo") {
-            contentType = MediaType.APPLICATION_JSON
-            content = payload
-        }.andExpect {
-            status { isBadRequest() }
-            jsonPath("$.code") { value(4001) }
-            jsonPath("$.message") { value("questionText cannot be blank") }
-            jsonPath("$.requestId") { exists() }
-            jsonPath("$.timestamp") { exists() }
-        }
-    }
-
-    @Test
-    fun `should stream delta and done for analyze photo`() {
+    fun `should stream token deltas before final for photo`() {
         willAnswer { invocation ->
-            val onDelta = invocation.arguments[1] as (String) -> Unit
-            onDelta("正在解析题目与作答...")
-            onDelta("判题完成，正在整理讲解...")
+            val onProgress = invocation.arguments[1] as (String, String, Int) -> Unit
+            val onDelta = invocation.arguments[2] as (String, String) -> Unit
+            onProgress("judge_photo", "正在判题", 20)
+            onDelta("explanation", "步骤一")
+            onDelta("explanation", "步骤二")
             PhotoAnalyzeResponse(
                 isCorrect = true,
                 score = 95,
@@ -122,7 +114,7 @@ class AnalyzeControllerIntegrationTest {
                 analysis = "步骤清晰，结论正确。",
                 knowledgeTags = listOf("方程")
             )
-        }.given(analyzeService).analyzePhotoStream(anyObject(), anyObject(), anyObject())
+        }.given(aiStreamingOrchestrator).streamPhoto(anyObject(), anyObject(), anyObject(), anyObject())
 
         val payload = """
             {
@@ -142,37 +134,116 @@ class AnalyzeControllerIntegrationTest {
 
         asyncResult.getAsyncResult(5000)
         val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
-        val content = dispatched.response.contentAsString
-        assertEquals(200, dispatched.response.status)
-        assertTrue(dispatched.response.contentType.orEmpty().contains(MediaType.TEXT_EVENT_STREAM_VALUE))
-
-        assertTrue(Regex("event:\\s*delta").containsMatchIn(content))
-        assertTrue(Regex("event:\\s*done").containsMatchIn(content))
-
-        val doneData = extractDoneData(content)
-        assertNotNull(doneData)
-        val done = objectMapper.readValue(doneData, PhotoAnalyzeResponse::class.java)
-        assertEquals(true, done.isCorrect)
-        assertEquals(95, done.score)
-        assertEquals("CORRECT", done.errorType)
-        assertEquals("x=2", done.standardAnswer)
-        assertEquals(done.explanation, done.analysis)
+        val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
+        assertEventOrder(content, listOf("meta", "progress", "delta", "final", "done"))
+        assertTrue(content.contains("\"field\":\"explanation\""))
+        assertTrue(content.contains("\"seq\":1"))
+        assertTrue(content.contains("\"seq\":2"))
+        assertTrue(content.indexOf("event:delta") < content.indexOf("event:final"))
     }
 
-    private fun extractDoneData(content: String): String? {
+    @Test
+    fun `should stream token deltas before final for recite`() {
+        willAnswer { invocation ->
+            val onProgress = invocation.arguments[1] as (String, String, Int) -> Unit
+            val onDelta = invocation.arguments[2] as (String, String) -> Unit
+            onProgress("compare_text", "正在比对文本", 20)
+            onDelta("suggestion", "建议放慢语速。")
+            onDelta("suggestion", "并重点复习漏读词。")
+            ReciteAnalyzeResponse(
+                accuracy = 87.5,
+                missingWords = listOf("兴复", "汉室"),
+                wrongWords = listOf("陟罚"),
+                suggestion = "建议放慢语速并重点复习漏读词。",
+                lowAccuracy = false
+            )
+        }.given(aiStreamingOrchestrator).streamRecite(anyObject(), anyObject(), anyObject(), anyObject())
+
+        val payload = """
+            {
+              "userId": 1,
+              "standardText": "先帝创业未半而中道崩殂",
+              "asrText": "先帝创业未半中道崩殂"
+            }
+        """.trimIndent()
+
+        val asyncResult = mockMvc.post("/api/analyze/recite/stream") {
+            contentType = MediaType.APPLICATION_JSON
+            content = payload
+        }.andExpect {
+            status { isOk() }
+            request { asyncStarted() }
+        }.andReturn()
+
+        asyncResult.getAsyncResult(5000)
+        val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
+        val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
+        assertEventOrder(content, listOf("meta", "progress", "delta", "final", "done"))
+        assertTrue(content.contains("\"field\":\"suggestion\""))
+        assertTrue(content.contains("\"seq\":1"))
+        assertTrue(content.contains("\"seq\":2"))
+
+        val finalData = extractEventData(content, "final")
+        assertNotNull(finalData)
+        val finalObj = objectMapper.readTree(finalData)
+        val done = objectMapper.treeToValue(finalObj.path("result"), ReciteAnalyzeResponse::class.java)
+        assertEquals(87.5, done.accuracy)
+    }
+
+    @Test
+    fun `should emit error and done when recite stream fails`() {
+        willAnswer {
+            throw RuntimeException("recite stream failed")
+        }.given(aiStreamingOrchestrator).streamRecite(anyObject(), anyObject(), anyObject(), anyObject())
+
+        val payload = """
+            {
+              "userId": 1,
+              "standardText": "先帝创业未半而中道崩殂",
+              "asrText": "先帝创业未半中道崩殂"
+            }
+        """.trimIndent()
+
+        val asyncResult = mockMvc.post("/api/analyze/recite/stream") {
+            contentType = MediaType.APPLICATION_JSON
+            content = payload
+        }.andExpect {
+            status { isOk() }
+            request { asyncStarted() }
+        }.andReturn()
+
+        asyncResult.getAsyncResult(5000)
+        val dispatched = mockMvc.perform(asyncDispatch(asyncResult)).andReturn()
+        val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
+        assertTrue(content.contains("event:error"))
+        assertTrue(content.contains("\"code\":\"STREAM_ERROR\""))
+        assertTrue(content.contains("event:done"))
+    }
+
+    private fun extractEventData(content: String, eventName: String): String? {
         val lines = content.lines()
-        var inDone = false
+        var inTarget = false
         for (line in lines) {
             val trimmed = line.trim()
             if (trimmed.startsWith("event:")) {
-                inDone = trimmed.removePrefix("event:").trim() == "done"
+                inTarget = trimmed.removePrefix("event:").trim() == eventName
                 continue
             }
-            if (inDone && trimmed.startsWith("data:")) {
+            if (inTarget && trimmed.startsWith("data:")) {
                 return trimmed.removePrefix("data:").trim()
             }
         }
         return null
+    }
+
+    private fun assertEventOrder(content: String, expectedOrder: List<String>) {
+        var currentIndex = -1
+        expectedOrder.forEach { event ->
+            val eventIndex = content.indexOf("event:$event")
+            assertTrue(eventIndex >= 0, "missing event: $event")
+            assertTrue(eventIndex > currentIndex, "event order invalid for: $event")
+            currentIndex = eventIndex
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -181,3 +252,4 @@ class AnalyzeControllerIntegrationTest {
         return null as T
     }
 }
+

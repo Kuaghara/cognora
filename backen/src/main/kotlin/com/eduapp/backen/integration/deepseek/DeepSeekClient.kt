@@ -10,9 +10,11 @@ import com.eduapp.backen.exception.ExternalTimeoutException
 import com.eduapp.backen.exception.ExternalUnavailableException
 import io.netty.channel.ChannelOption
 import org.slf4j.LoggerFactory
+import org.springframework.core.ParameterizedTypeReference
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
+import org.springframework.http.codec.ServerSentEvent
 import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.function.client.WebClient
@@ -30,7 +32,12 @@ data class DeepSeekRequest(
     val stream: Boolean = false,
     val temperature: Double? = null,
     val max_tokens: Int? = null,
-    val response_format: DeepSeekResponseFormat? = null
+    val response_format: DeepSeekResponseFormat? = null,
+    val thinking: DeepSeekThinking? = null
+)
+
+data class DeepSeekThinking(
+    val type: String = "enabled"
 )
 
 data class DeepSeekResponseFormat(
@@ -75,6 +82,21 @@ data class DeepSeekCallResult(
         get() = !content.isNullOrBlank()
 }
 
+data class DeepSeekStreamChunk(
+    val seq: Long,
+    val content: String? = null,
+    val reasoningContent: String? = null
+)
+
+data class DeepSeekTokenStreamResult(
+    val content: String,
+    val reasoningContent: String,
+    val model: String,
+    val retryCount: Int,
+    val durationMs: Long,
+    val firstDeltaMs: Long?
+)
+
 @Component
 class DeepSeekClient(
     private val webClientBuilder: WebClient.Builder,
@@ -82,8 +104,9 @@ class DeepSeekClient(
     private val objectMapper: ObjectMapper
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val sseTypeRef = object : ParameterizedTypeReference<ServerSentEvent<String>>() {}
 
-    // 深度学习调用链路使用独立的 HTTP 客户端，保证超时策略可控。
+    // Dedicated HTTP client for DeepSeek calls with explicit timeout control.
     private val webClient: WebClient by lazy {
         val httpClient = HttpClient.create()
             .option(
@@ -130,11 +153,8 @@ class DeepSeekClient(
     }
 
     /**
-     * DeepSeek 流式输出：
-     * - 将上游增量文本逐片回调给业务层；
-     * - 结束后返回完整拼接文本与元信息；
-     * - 客户端断开时可通过 isCancelled 中断上游请求。
-     */
+     * DeepSeek 娴佸紡杈撳嚭锛?     * - 灏嗕笂娓稿閲忔枃鏈€愮墖鍥炶皟缁欎笟鍔″眰锛?     * - 缁撴潫鍚庤繑鍥炲畬鏁存嫾鎺ユ枃鏈笌鍏冧俊鎭紱
+     * - 瀹㈡埛绔柇寮€鏃跺彲閫氳繃 isCancelled 涓柇涓婃父璇锋眰銆?     */
     fun chatTextStream(
         messages: List<DeepSeekMessage>,
         onDelta: (String) -> Unit,
@@ -150,6 +170,31 @@ class DeepSeekClient(
             response_format = null
         )
         return executeStream(request, onDelta, isCancelled)
+    }
+
+    /**
+     * 鐪熸祦寮?token 杈撳嚭锛?     * - 鎸変笂娓?delta.content / delta.reasoning_content 鍗虫椂鍥炶皟锛?     * - 鏀寔 thinking mode锛?     * - 鐢辫皟鐢ㄦ柟鍐冲畾鏄惁灞曠ず reasoningContent銆?     */
+    fun chatTokenStream(
+        messages: List<DeepSeekMessage>,
+        onChunk: (DeepSeekStreamChunk) -> Unit,
+        isCancelled: () -> Boolean = { false },
+        modelOverride: String? = null,
+        thinkingEnabled: Boolean = true,
+        includeReasoning: Boolean = false
+    ): DeepSeekTokenStreamResult {
+        val model = modelOverride?.trim().takeUnless { it.isNullOrBlank() } ?: properties.judgeModel
+        // Thinking mode is only enabled for reasoner models by default to avoid empty-content streams on chat models.
+        val enableThinking = thinkingEnabled && isReasonerModel(model)
+        val request = DeepSeekRequest(
+            model = model,
+            messages = messages,
+            stream = true,
+            temperature = if (isReasonerModel(model)) null else 0.3,
+            max_tokens = if (isReasonerModel(model)) 4096 else 1024,
+            response_format = null,
+            thinking = if (enableThinking) DeepSeekThinking(type = "enabled") else null
+        )
+        return executeTokenStream(request, onChunk, isCancelled, includeReasoning)
     }
 
     fun chatJson(systemPrompt: String, userPrompt: String): String {
@@ -201,43 +246,22 @@ class DeepSeekClient(
         while (attempt < maxAttempts) {
             attempt += 1
             val fullText = StringBuilder()
-            val lineBuffer = StringBuilder()
             try {
                 val hardTimeoutMs = streamHardTimeoutMillis()
+                val streamIdleTimeoutMs = properties.streamIdleTimeoutMillis.coerceAtLeast(1_000)
                 webClient.post()
                     .uri("/chat/completions")
                     .accept(MediaType.TEXT_EVENT_STREAM)
                     .bodyValue(request)
                     .retrieve()
-                    .bodyToFlux(String::class.java)
-                    .timeout(Duration.ofMillis(properties.requestTimeoutMillis.coerceAtLeast(500)))
+                    .bodyToFlux(sseTypeRef)
+                    .timeout(Duration.ofMillis(streamIdleTimeoutMs))
                     .take(Duration.ofMillis(hardTimeoutMs))
                     .takeWhile { !isCancelled() }
-                    .doOnNext { chunk ->
+                    .doOnNext { event ->
                         if (isCancelled()) throw CancellationException("client disconnected")
-                        lineBuffer.append(chunk)
-                        parseSseEvents(lineBuffer) { payload ->
-                            if (payload == "[DONE]") return@parseSseEvents
-                            extractUpstreamError(payload)?.let { upstreamError ->
-                                throw ExternalServiceException("DeepSeek stream error: $upstreamError")
-                            }
-                            val delta = extractDeltaFromPayload(payload)
-                            if (delta.isNotBlank()) {
-                                fullText.append(delta)
-                                onDelta(delta)
-                            }
-                        }
-                    }
-                    .blockLast()
-
-                if (isCancelled()) {
-                    throw CancellationException("client disconnected")
-                }
-
-                // 处理缓冲区里最后一行（上游未以换行收尾的场景）
-                if (lineBuffer.isNotBlank()) {
-                    parseTrailingEvent(lineBuffer.toString()) { payload ->
-                        if (payload == "[DONE]") return@parseTrailingEvent
+                        val payload = event.data()?.trim().orEmpty()
+                        if (payload.isBlank() || payload == "[DONE]") return@doOnNext
                         extractUpstreamError(payload)?.let { upstreamError ->
                             throw ExternalServiceException("DeepSeek stream error: $upstreamError")
                         }
@@ -247,6 +271,10 @@ class DeepSeekClient(
                             onDelta(delta)
                         }
                     }
+                    .blockLast()
+
+                if (isCancelled()) {
+                    throw CancellationException("client disconnected")
                 }
 
                 val content = fullText.toString().trim()
@@ -264,7 +292,6 @@ class DeepSeekClient(
                 val failure = classify(ex)
                 lastFailure = failure
 
-                // 客户端主动断开不做重试，直接结束。
                 if (ex is CancellationException) {
                     return DeepSeekCallResult(
                         content = null,
@@ -306,7 +333,131 @@ class DeepSeekClient(
             errorMessage = fallbackFailure.message
         )
     }
+    private fun executeTokenStream(
+        request: DeepSeekRequest,
+        onChunk: (DeepSeekStreamChunk) -> Unit,
+        isCancelled: () -> Boolean,
+        includeReasoning: Boolean
+    ): DeepSeekTokenStreamResult {
+        val maxAttempts = (properties.maxRetries + 1).coerceAtLeast(1)
+        val startNanos = System.nanoTime()
+        var attempt = 0
+        var lastFailure: ClassifiedFailure? = null
 
+        while (attempt < maxAttempts) {
+            attempt += 1
+            val contentBuilder = StringBuilder()
+            val reasoningBuilder = StringBuilder()
+            var firstDeltaMs: Long? = null
+            var seq = 0L
+            var emittedToken = false
+            try {
+                val hardTimeoutMs = streamHardTimeoutMillis()
+                val streamIdleTimeoutMs = properties.streamIdleTimeoutMillis.coerceAtLeast(1_000)
+                webClient.post()
+                    .uri("/chat/completions")
+                    .accept(MediaType.TEXT_EVENT_STREAM)
+                    .bodyValue(request)
+                    .retrieve()
+                    .bodyToFlux(sseTypeRef)
+                    .timeout(Duration.ofMillis(streamIdleTimeoutMs))
+                    .take(Duration.ofMillis(hardTimeoutMs))
+                    .takeWhile { !isCancelled() }
+                    .doOnNext { event ->
+                        if (isCancelled()) throw CancellationException("client disconnected")
+                        val payload = event.data()?.trim().orEmpty()
+                        if (payload.isBlank() || payload == "[DONE]") return@doOnNext
+                        extractUpstreamError(payload)?.let { upstreamError ->
+                            throw ExternalServiceException("DeepSeek stream error: $upstreamError")
+                        }
+                        val parts = extractDeltaParts(payload)
+                        if (parts.content.isBlank() && parts.reasoning.isBlank()) {
+                            return@doOnNext
+                        }
+                        if (firstDeltaMs == null) firstDeltaMs = elapsedMs(startNanos)
+
+                        if (parts.content.isNotBlank()) {
+                            contentBuilder.append(parts.content)
+                            seq += 1
+                            emittedToken = true
+                            onChunk(
+                                DeepSeekStreamChunk(
+                                    seq = seq,
+                                    content = parts.content
+                                )
+                            )
+                        }
+                        if (includeReasoning && parts.reasoning.isNotBlank()) {
+                            reasoningBuilder.append(parts.reasoning)
+                            seq += 1
+                            emittedToken = true
+                            onChunk(
+                                DeepSeekStreamChunk(
+                                    seq = seq,
+                                    reasoningContent = parts.reasoning
+                                )
+                            )
+                        } else if (!includeReasoning && parts.reasoning.isNotBlank()) {
+                            reasoningBuilder.append(parts.reasoning)
+                        }
+                    }
+                    .blockLast()
+
+                if (isCancelled()) throw CancellationException("client disconnected")
+
+                val content = contentBuilder.toString().trim()
+                if (content.isBlank()) {
+                    if (reasoningBuilder.isNotBlank()) {
+                        throw ExternalServiceException("DeepSeek stream has reasoning only; final content missing")
+                    }
+                    throw ExternalServiceException("DeepSeek stream content is blank")
+                }
+
+                return DeepSeekTokenStreamResult(
+                    content = content,
+                    reasoningContent = reasoningBuilder.toString().trim(),
+                    model = request.model,
+                    retryCount = (attempt - 1).coerceAtLeast(0),
+                    durationMs = elapsedMs(startNanos),
+                    firstDeltaMs = firstDeltaMs
+                )
+            } catch (ex: Exception) {
+                val failure = classify(ex)
+                lastFailure = failure
+
+                if (ex is CancellationException) {
+                    throw ex
+                }
+
+                log.warn(
+                    "deepseek_token_stream_failed model={} attempt={}/{} errorType={} retryable={} message={}",
+                    request.model,
+                    attempt,
+                    maxAttempts,
+                    failure.type,
+                    failure.retryable,
+                    failure.message
+                )
+
+                if (emittedToken) break
+                if (!failure.retryable || attempt >= maxAttempts) break
+                sleepBackoff(attempt)
+            }
+        }
+
+        val failure = lastFailure ?: ClassifiedFailure(
+            type = DeepSeekErrorType.UNKNOWN,
+            retryable = false,
+            message = "unknown"
+        )
+        throw when (failure.type) {
+            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek timeout: ${failure.message}")
+            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek auth failed: ${failure.message}")
+            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek network error: ${failure.message}")
+            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek unavailable: ${failure.message}")
+            DeepSeekErrorType.UNKNOWN -> ExternalServiceException("DeepSeek stream failed: ${failure.message}")
+        }
+    }
     private fun execute(request: DeepSeekRequest, requestTimeoutMillis: Long? = null): DeepSeekCallResult {
         val maxAttempts = (properties.maxRetries + 1).coerceAtLeast(1)
         val startNanos = System.nanoTime()
@@ -410,7 +561,7 @@ class DeepSeekClient(
     private fun classifyHttpStatus(status: HttpStatusCode, responseBody: String): ClassifiedFailure {
         return when {
             status.is2xxSuccessful -> {
-                // 理论上 2xx 不应进入该分支；若进入，通常是响应体解析异常。
+                // Normally 2xx should not enter this branch; treat as decode error.
                 ClassifiedFailure(
                     type = DeepSeekErrorType.UNKNOWN,
                     retryable = false,
@@ -485,8 +636,12 @@ class DeepSeekClient(
             .map { it.removePrefix("data:").trimStart() }
             .toList()
 
-        if (dataLines.isEmpty()) return null
-        val payload = dataLines.joinToString("\n").trim()
+        val payload = if (dataLines.isEmpty()) {
+            // Some decoders emit already-unwrapped payload lines without the "data:" prefix.
+            rawEvent.trim()
+        } else {
+            dataLines.joinToString("\n").trim()
+        }
         return payload.takeIf { it.isNotBlank() }
     }
 
@@ -519,10 +674,31 @@ class DeepSeekClient(
             val reasoning = deltaNode.path("reasoning_content").asText("").trim()
             if (reasoning.isNotBlank()) return@runCatching reasoning
 
-            // 兼容部分非流式片段结构。
+            // Compatibility with non-stream shaped chunks.
             first.path("message").path("content").asText("").trim()
         }.getOrElse {
             ""
+        }
+    }
+
+    private fun extractDeltaParts(payload: String): DeltaParts {
+        return runCatching {
+            val root = objectMapper.readTree(payload)
+            val choices = root.path("choices")
+            if (!choices.isArray || choices.size() == 0) return@runCatching DeltaParts()
+
+            val first: JsonNode = choices.first()
+            val deltaNode = first.path("delta")
+            val content = deltaNode.path("content").asText("")
+            val reasoning = deltaNode.path("reasoning_content").asText("")
+            if (content.isNotBlank() || reasoning.isNotBlank()) {
+                return@runCatching DeltaParts(content = content, reasoning = reasoning)
+            }
+
+            val fallbackContent = first.path("message").path("content").asText("")
+            DeltaParts(content = fallbackContent, reasoning = "")
+        }.getOrElse {
+            DeltaParts()
         }
     }
 
@@ -538,8 +714,10 @@ class DeepSeekClient(
 
     private fun streamHardTimeoutMillis(): Long {
         val requestTimeout = properties.requestTimeoutMillis.coerceAtLeast(500)
+        val streamIdleTimeout = properties.streamIdleTimeoutMillis.coerceAtLeast(1_000)
         val readTimeout = properties.readTimeoutMillis.coerceAtLeast(500)
-        return (requestTimeout * 3 + readTimeout).coerceAtMost(60_000)
+        val baseTimeout = maxOf(requestTimeout, streamIdleTimeout)
+        return (baseTimeout * 3 + readTimeout).coerceAtMost(180_000)
     }
 
     private fun isReasonerModel(model: String): Boolean {
@@ -556,4 +734,10 @@ class DeepSeekClient(
         val index: Int,
         val length: Int
     )
+
+    private data class DeltaParts(
+        val content: String = "",
+        val reasoning: String = ""
+    )
 }
+

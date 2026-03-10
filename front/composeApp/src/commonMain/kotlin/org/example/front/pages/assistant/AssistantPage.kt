@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.stream.StreamSessionState
 
 enum class AssistantRole {
     User,
@@ -73,10 +75,9 @@ data class AssistantPageUiState(
     val messages: List<AssistantUiMessage>,
     val inputText: String,
     val isSending: Boolean,
+    val streamState: StreamSessionState? = null,
     val statusMessage: String?
 )
-
-private val AssistantInputBottomInset = 92.dp
 
 @Composable
 fun AssistantPage(
@@ -88,9 +89,14 @@ fun AssistantPage(
 ) {
     val listState = rememberLazyListState()
     val hasUserMessage = uiState.messages.any { it.role == AssistantRole.User }
+    val latestAssistantMessage = uiState.messages.lastOrNull { it.role == AssistantRole.Assistant }
+    val showTypingBubble = uiState.isSending && latestAssistantMessage?.content.isNullOrBlank()
+    val statusTone = remember(uiState.streamState, uiState.statusMessage) {
+        resolveStatusTone(uiState.streamState, uiState.statusMessage)
+    }
 
     LaunchedEffect(uiState.messages.size, uiState.isSending, uiState.messages.lastOrNull()?.content) {
-        val extra = if (uiState.isSending) 1 else 0
+        val extra = if (showTypingBubble) 1 else 0
         val targetIndex = (uiState.messages.size + extra - 1).coerceAtLeast(0)
         if (uiState.messages.isNotEmpty() || uiState.isSending) {
             listState.animateScrollToItem(targetIndex)
@@ -110,7 +116,10 @@ fun AssistantPage(
             enter = fadeIn(animationSpec = tween(240)) + slideInVertically(initialOffsetY = { -it / 2 }),
             exit = fadeOut(animationSpec = tween(180))
         ) {
-            StatusBar(text = uiState.statusMessage.orEmpty())
+            StatusBar(
+                text = uiState.statusMessage.orEmpty(),
+                tone = statusTone
+            )
         }
 
         LazyColumn(
@@ -125,7 +134,7 @@ fun AssistantPage(
             items(uiState.messages, key = { it.id }) { message ->
                 AnimatedChatBubble(message = message)
             }
-            if (uiState.isSending) {
+            if (showTypingBubble) {
                 item(key = "typing") {
                     TypingBubble()
                 }
@@ -145,7 +154,7 @@ fun AssistantPage(
             isSending = uiState.isSending,
             onInputChange = onInputChange,
             onSend = onSend,
-            modifier = Modifier.padding(bottom = AssistantInputBottomInset)
+            modifier = Modifier.padding(bottom = LearningUiStyle.pageBottomSafePadding)
         )
     }
 }
@@ -269,19 +278,57 @@ private fun InputPanel(
         }
     }
 }
+private enum class StatusTone {
+    Info,
+    Warning,
+    Error
+}
+
+private fun resolveStatusTone(
+    streamState: StreamSessionState?,
+    statusMessage: String?
+): StatusTone {
+    if (streamState == StreamSessionState.Error) return StatusTone.Error
+    val normalized = statusMessage.orEmpty()
+    return when {
+        normalized.contains("失败") || normalized.contains("错误") -> StatusTone.Error
+        normalized.contains("降级") || normalized.contains("无最终结构化结果") -> StatusTone.Warning
+        else -> StatusTone.Info
+    }
+}
+
 @Composable
-private fun StatusBar(text: String) {
+private fun StatusBar(
+    text: String,
+    tone: StatusTone
+) {
+    val containerColor = when (tone) {
+        StatusTone.Info -> MaterialTheme.colorScheme.surfaceContainerHigh
+        StatusTone.Warning -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+        StatusTone.Error -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+    }
+    val borderColor = when (tone) {
+        StatusTone.Info -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        StatusTone.Warning -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.32f)
+        StatusTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
+    }
+    val textColor = when (tone) {
+        StatusTone.Info -> MaterialTheme.colorScheme.onSurfaceVariant
+        StatusTone.Warning -> MaterialTheme.colorScheme.onTertiaryContainer
+        StatusTone.Error -> MaterialTheme.colorScheme.error
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f))
-            .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .background(containerColor)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Text(
             text = text,
-            color = MaterialTheme.colorScheme.error,
+            color = textColor,
             style = MaterialTheme.typography.bodySmall
         )
     }

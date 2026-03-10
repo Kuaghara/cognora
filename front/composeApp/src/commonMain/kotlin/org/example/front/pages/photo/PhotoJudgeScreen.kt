@@ -570,6 +570,13 @@ private fun ResultStep(
             ) {
                 Text("第五步：自动识别并判题", fontWeight = FontWeight.Bold)
                 Text(uiState.statusMessage, style = MaterialTheme.typography.bodySmall)
+                if (!uiState.streamProgress.isNullOrBlank()) {
+                    Text(
+                        text = "阶段：${uiState.streamProgress}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -595,6 +602,22 @@ private fun ResultStep(
                 }
                 if (!uiState.answerOcrError.isNullOrBlank()) {
                     Text(uiState.answerOcrError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+
+                if (uiState.streamDelta.isNotBlank()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                        colors = learningSecondaryCardColors()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("实时解析", fontWeight = FontWeight.SemiBold)
+                            Text(uiState.streamDelta)
+                        }
+                    }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
