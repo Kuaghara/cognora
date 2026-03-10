@@ -8,6 +8,7 @@ data class UserAccountRow(
     val username: String,
     val passwordHash: String?,
     val displayName: String?,
+    val avatarKey: String,
     val grade: String?,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime
@@ -45,6 +46,7 @@ data class ReciteArticleRow(
     val content: String,
     val sourceLabel: String,
     val isBuiltin: Boolean,
+    val isDeleted: Boolean,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime
 )
@@ -69,6 +71,7 @@ data class RecommendationRow(
     val questionText: String,
     val knowledgeTag: String,
     val reason: String,
+    val answerText: String,
     val priority: Int,
     val createdAt: LocalDateTime
 )
@@ -90,5 +93,19 @@ data class StudyReportRow(
     val correctProblems: Int,
     val totalRecites: Int,
     val avgReciteAccuracy: Double
+)
+
+data class StudyPlanRow(
+    val id: Long,
+    val userId: Long,
+    val planType: String,
+    val title: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val isLongTerm: Boolean,
+    val status: String,
+    val source: String,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
 )
 

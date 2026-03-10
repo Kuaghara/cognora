@@ -1,4 +1,4 @@
-package org.example.front.pages.root
+﻿package org.example.front.pages.root
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +8,7 @@ import org.example.front.platform.LoginSessionStore
 
 enum class RootTab(val title: String) {
     Learning("学习"),
+    Plan("计划"),
     Assistant("助教"),
     Profile("我的")
 }
@@ -25,6 +26,7 @@ enum class WrongBookEntry {
 }
 
 enum class PendingAction {
+    OpenPlan,
     OpenAssistant,
     OpenPhoto,
     OpenRecite,
@@ -36,6 +38,7 @@ enum class AppPageType {
     LearningPhoto,
     LearningRecite,
     LearningWrongBook,
+    Plan,
     Assistant,
     Profile
 }
@@ -87,6 +90,17 @@ class AppRootStateHolder {
                 learningRoute = LearningRoute.Home
             )
 
+            RootTab.Plan -> {
+                if (uiState.currentUser == null) {
+                    requestLogin(PendingAction.OpenPlan)
+                } else {
+                    uiState = uiState.copy(
+                        currentTab = RootTab.Plan,
+                        learningRoute = LearningRoute.Home
+                    )
+                }
+            }
+
             RootTab.Assistant -> {
                 if (uiState.currentUser == null) {
                     requestLogin(PendingAction.OpenAssistant)
@@ -109,7 +123,10 @@ class AppRootStateHolder {
         if (uiState.currentUser == null) {
             requestLogin(PendingAction.OpenPhoto)
         } else {
-            uiState = uiState.copy(learningRoute = LearningRoute.PhotoJudge)
+            uiState = uiState.copy(
+                currentTab = RootTab.Learning,
+                learningRoute = LearningRoute.PhotoJudge
+            )
         }
     }
 
@@ -117,7 +134,10 @@ class AppRootStateHolder {
         if (uiState.currentUser == null) {
             requestLogin(PendingAction.OpenRecite)
         } else {
-            uiState = uiState.copy(learningRoute = LearningRoute.Recite)
+            uiState = uiState.copy(
+                currentTab = RootTab.Learning,
+                learningRoute = LearningRoute.Recite
+            )
         }
     }
 
@@ -130,6 +150,7 @@ class AppRootStateHolder {
             requestLogin(PendingAction.OpenWrongBook)
         } else {
             uiState = uiState.copy(
+                currentTab = RootTab.Learning,
                 learningRoute = LearningRoute.WrongBook,
                 wrongBookEntry = entry
             )
@@ -138,6 +159,17 @@ class AppRootStateHolder {
 
     fun goWrongBookRecommendations() {
         goWrongBook(WrongBookEntry.Recommendations)
+    }
+
+    fun goPlan() {
+        if (uiState.currentUser == null) {
+            requestLogin(PendingAction.OpenPlan)
+        } else {
+            uiState = uiState.copy(
+                currentTab = RootTab.Plan,
+                learningRoute = LearningRoute.Home
+            )
+        }
     }
 
     fun goAssistant() {
@@ -169,6 +201,14 @@ class AppRootStateHolder {
         requestLogin(PendingAction.OpenAssistant)
     }
 
+    fun onPlanNeedLogin() {
+        uiState = uiState.copy(
+            currentTab = RootTab.Learning,
+            learningRoute = LearningRoute.Home
+        )
+        requestLogin(PendingAction.OpenPlan)
+    }
+
     fun onWrongBookNeedLogin() {
         uiState = uiState.copy(learningRoute = LearningRoute.Home)
         requestLogin(PendingAction.OpenWrongBook)
@@ -176,6 +216,10 @@ class AppRootStateHolder {
 
     fun backToLearningHome() {
         uiState = uiState.copy(learningRoute = LearningRoute.Home)
+    }
+
+    fun onProfileUpdated(user: UserProfile) {
+        uiState = uiState.copy(currentUser = user)
     }
 
     fun onLogout() {
@@ -190,13 +234,14 @@ class AppRootStateHolder {
     fun canSwipeRootTabs(): Boolean {
         return when (uiState.currentTab) {
             RootTab.Learning -> uiState.learningRoute == LearningRoute.Home
-            RootTab.Assistant, RootTab.Profile -> true
+            RootTab.Plan, RootTab.Assistant, RootTab.Profile -> true
         }
     }
 
     fun swipeToNextRootTab() {
         when (uiState.currentTab) {
-            RootTab.Learning -> onTabClick(RootTab.Assistant)
+            RootTab.Learning -> onTabClick(RootTab.Plan)
+            RootTab.Plan -> onTabClick(RootTab.Assistant)
             RootTab.Assistant -> onTabClick(RootTab.Profile)
             RootTab.Profile -> Unit
         }
@@ -205,7 +250,8 @@ class AppRootStateHolder {
     fun swipeToPreviousRootTab() {
         when (uiState.currentTab) {
             RootTab.Learning -> Unit
-            RootTab.Assistant -> onTabClick(RootTab.Learning)
+            RootTab.Plan -> onTabClick(RootTab.Learning)
+            RootTab.Assistant -> onTabClick(RootTab.Plan)
             RootTab.Profile -> onTabClick(RootTab.Assistant)
         }
     }
@@ -219,8 +265,9 @@ class AppRootStateHolder {
                 LearningRoute.WrongBook -> AppPage(AppPageType.LearningWrongBook, 3)
             }
 
-            RootTab.Assistant -> AppPage(AppPageType.Assistant, 4)
-            RootTab.Profile -> AppPage(AppPageType.Profile, 5)
+            RootTab.Plan -> AppPage(AppPageType.Plan, 4)
+            RootTab.Assistant -> AppPage(AppPageType.Assistant, 5)
+            RootTab.Profile -> AppPage(AppPageType.Profile, 6)
         }
     }
 
@@ -229,6 +276,14 @@ class AppRootStateHolder {
             PendingAction.OpenAssistant -> {
                 uiState = uiState.copy(
                     currentTab = RootTab.Assistant,
+                    learningRoute = LearningRoute.Home,
+                    pendingAction = null
+                )
+            }
+
+            PendingAction.OpenPlan -> {
+                uiState = uiState.copy(
+                    currentTab = RootTab.Plan,
                     learningRoute = LearningRoute.Home,
                     pendingAction = null
                 )

@@ -3,8 +3,8 @@ package com.eduapp.backen.controller
 import com.eduapp.backen.dto.request.WrongBookPatchRequest
 import com.eduapp.backen.dto.request.WrongBookPhotoAddRequest
 import com.eduapp.backen.dto.response.RecommendationResponse
-import com.eduapp.backen.dto.response.WrongBookPhotoAddResponse
 import com.eduapp.backen.dto.response.WrongBookItemResponse
+import com.eduapp.backen.dto.response.WrongBookPhotoAddResponse
 import com.eduapp.backen.exception.UnauthorizedException
 import com.eduapp.backen.service.RecommendationService
 import com.eduapp.backen.service.ReportService
@@ -147,7 +147,7 @@ class LearningControllerIntegrationTest {
     }
 
     @Test
-    fun `POST recommendations generate should return generated list`() {
+    fun `POST recommendations generate should return generated list with answerText`() {
         given(recommendationService.generateByTags(2L, listOf("一次函数", "分数运算"), 2)).willReturn(
             listOf(
                 RecommendationResponse(
@@ -155,6 +155,7 @@ class LearningControllerIntegrationTest {
                     questionText = "求一次函数 y=2x+1 在 x=3 时的值",
                     knowledgeTag = "一次函数",
                     reason = "巩固函数代入计算",
+                    answerText = "参考答案：y=2*3+1=7",
                     priority = 4,
                     createdAt = "2026-03-07T08:00:00Z"
                 )
@@ -176,6 +177,7 @@ class LearningControllerIntegrationTest {
             jsonPath("$.data[0].id") { value(301) }
             jsonPath("$.data[0].knowledgeTag") { value("一次函数") }
             jsonPath("$.data[0].priority") { value(4) }
+            jsonPath("$.data[0].answerText") { value("参考答案：y=2*3+1=7") }
         }
     }
 

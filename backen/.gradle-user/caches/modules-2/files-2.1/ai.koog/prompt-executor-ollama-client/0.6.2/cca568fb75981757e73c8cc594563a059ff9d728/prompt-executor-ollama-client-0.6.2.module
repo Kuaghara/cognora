@@ -1,0 +1,490 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "ai.koog",
+    "module": "prompt-executor-ollama-client",
+    "version": "0.6.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "ai.koog",
+          "module": "agents-tools",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "http-client-core",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-llm",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-model",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-tokenizer",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-executor-model",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-executor-clients",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "prompt-executor-llms",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "ai.koog",
+          "module": "embeddings-base",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-logging",
+          "version": {
+            "requires": "3.2.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-datetime",
+          "version": {
+            "requires": "0.6.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-client-content-negotiation",
+          "version": {
+            "requires": "3.2.2"
+          }
+        },
+        {
+          "group": "io.ktor",
+          "module": "ktor-serialization-kotlinx-json",
+          "version": {
+            "requires": "3.2.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.1.21"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-bom",
+          "version": {
+            "requires": "2.2.10"
+          },
+          "attributes": {
+            "org.gradle.category": "platform"
+          }
+        },
+        {
+          "group": "io.github.oshai",
+          "module": "kotlin-logging",
+          "version": {
+            "requires": "7.0.7"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "prompt-executor-ollama-client-metadata-0.6.2.jar",
+          "url": "prompt-executor-ollama-client-0.6.2.jar",
+          "size": 14077,
+          "sha512": "fada8e0a4b1998526cc1b341f15df6f39f01e8778d8bc96477d91a7852ae7fecaaa1c63e0c2ffe826dd5ad61be3d0a042b0d47862f9a5c34dcad0c246f7ea223",
+          "sha256": "7bbaf0cf92a5fd47b662a9234f100fc7280a067851bc13043ef5337b63f4cbc6",
+          "sha1": "5526df01f444ca2b39ad128f27f02288f47300c0",
+          "md5": "c6387f8ea3d10008b60491b2567c4123"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "prompt-executor-ollama-client-kotlin-0.6.2-sources.jar",
+          "url": "prompt-executor-ollama-client-0.6.2-sources.jar",
+          "size": 18085,
+          "sha512": "8f36c092dc3fac03f2cb043cb0926b8564fcc332c52f09bacde28615873b2b979a0b3dec16b7bb85e7b0a00891111947af42e41ee2235ebe089d763d0bba8cea",
+          "sha256": "d11b89c3ed1e7e195e51cade1caf3f30b6abe90b5bc8c0d864673a088012c047",
+          "sha1": "c86c076e04fbaa2c799f3840b42dd874e313af69",
+          "md5": "3861dbec9899cc5cf88abe87a6218c97"
+        }
+      ]
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosarm64/0.6.2/prompt-executor-ollama-client-iosarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosarm64/0.6.2/prompt-executor-ollama-client-iosarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosarm64/0.6.2/prompt-executor-ollama-client-iosarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iossimulatorarm64/0.6.2/prompt-executor-ollama-client-iossimulatorarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iossimulatorarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iossimulatorarm64/0.6.2/prompt-executor-ollama-client-iossimulatorarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iossimulatorarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iossimulatorarm64/0.6.2/prompt-executor-ollama-client-iossimulatorarm64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iossimulatorarm64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosX64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosx64/0.6.2/prompt-executor-ollama-client-iosx64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosx64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosx64/0.6.2/prompt-executor-ollama-client-iosx64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosx64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "iosX64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-iosx64/0.6.2/prompt-executor-ollama-client-iosx64-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-iosx64",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-js/0.6.2/prompt-executor-ollama-client-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-js",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-js/0.6.2/prompt-executor-ollama-client-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-js",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.js.compiler": "ir",
+        "org.jetbrains.kotlin.platform.type": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-js/0.6.2/prompt-executor-ollama-client-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-js",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-jvm/0.6.2/prompt-executor-ollama-client-jvm-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-jvm",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-jvm/0.6.2/prompt-executor-ollama-client-jvm-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-jvm",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-jvm/0.6.2/prompt-executor-ollama-client-jvm-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-jvm",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "wasmJsApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-wasm-js/0.6.2/prompt-executor-ollama-client-wasm-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-wasm-js",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "wasmJsRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-wasm-js/0.6.2/prompt-executor-ollama-client-wasm-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-wasm-js",
+        "version": "0.6.2"
+      }
+    },
+    {
+      "name": "wasmJsSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "wasm",
+        "org.jetbrains.kotlin.wasm.target": "js"
+      },
+      "available-at": {
+        "url": "../../prompt-executor-ollama-client-wasm-js/0.6.2/prompt-executor-ollama-client-wasm-js-0.6.2.module",
+        "group": "ai.koog",
+        "module": "prompt-executor-ollama-client-wasm-js",
+        "version": "0.6.2"
+      }
+    }
+  ]
+}

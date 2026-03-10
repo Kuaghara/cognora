@@ -17,6 +17,7 @@ fun MainPageRoute(
     onGoPhoto: () -> Unit,
     onGoRecite: () -> Unit,
     onGoWrongBook: () -> Unit,
+    onGoPlan: () -> Unit,
     onAskAssistant: () -> Unit
 ) {
     val stateHolder = remember(apiClient) { MainPageStateHolder(apiClient) }
@@ -35,6 +36,7 @@ fun MainPageRoute(
         onGoPhoto = onGoPhoto,
         onGoRecite = onGoRecite,
         onGoWrongBook = onGoWrongBook,
+        onGoPlan = onGoPlan,
         onAskAssistant = onAskAssistant
     )
 }

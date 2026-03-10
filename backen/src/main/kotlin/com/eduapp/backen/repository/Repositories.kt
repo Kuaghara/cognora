@@ -34,6 +34,7 @@ class UserRepository(private val clock: Clock) {
         username: String,
         passwordHash: String,
         displayName: String?,
+        avatarKey: String,
         grade: String?
     ): UserAccountRow = transaction {
         val now = LocalDateTime.now(clock)
@@ -43,6 +44,7 @@ class UserRepository(private val clock: Clock) {
             it[UsersTable.username] = username
             it[UsersTable.passwordHash] = passwordHash
             it[UsersTable.displayName] = displayName
+            it[UsersTable.avatarKey] = avatarKey
             it[UsersTable.grade] = grade
             it[UsersTable.createdAt] = now
             it[UsersTable.updatedAt] = now
@@ -52,6 +54,7 @@ class UserRepository(private val clock: Clock) {
             username = username,
             passwordHash = passwordHash,
             displayName = displayName,
+            avatarKey = avatarKey,
             grade = grade,
             createdAt = now,
             updatedAt = now
@@ -64,6 +67,30 @@ class UserRepository(private val clock: Clock) {
                 it[updatedAt] = LocalDateTime.now(clock)
             }
         }
+    }
+
+    fun updateProfile(
+        userId: Long,
+        username: String,
+        displayName: String?,
+        avatarKey: String,
+        passwordHash: String?
+    ): UserAccountRow = transaction {
+        val now = LocalDateTime.now(clock)
+        UsersTable.update({ UsersTable.id eq userId }) {
+            it[UsersTable.username] = username
+            it[UsersTable.displayName] = displayName
+            it[UsersTable.avatarKey] = avatarKey
+            if (passwordHash != null) {
+                it[UsersTable.passwordHash] = passwordHash
+            }
+            it[UsersTable.updatedAt] = now
+        }
+        UsersTable.selectAll()
+            .where { UsersTable.id eq userId }
+            .limit(1)
+            .map(::toUserRow)
+            .first()
     }
 
     fun ensureUser(userId: Long) {
@@ -94,6 +121,7 @@ class UserRepository(private val clock: Clock) {
             username = row[UsersTable.username],
             passwordHash = row[UsersTable.passwordHash],
             displayName = row[UsersTable.displayName],
+            avatarKey = row[UsersTable.avatarKey],
             grade = row[UsersTable.grade],
             createdAt = row[UsersTable.createdAt],
             updatedAt = row[UsersTable.updatedAt]
@@ -283,9 +311,12 @@ class ReciteRecordRepository(private val clock: Clock) {
 class ReciteArticleRepository(private val clock: Clock) {
     fun findVisibleByUser(userId: Long): List<ReciteArticleRow> = transaction {
         ReciteArticlesTable.selectAll()
-            .where { ReciteArticlesTable.userId eq userId }
+            .where {
+                (ReciteArticlesTable.userId eq userId) and
+                        (ReciteArticlesTable.isDeleted eq false) and
+                        (ReciteArticlesTable.isBuiltin eq false)
+            }
             .orderBy(
-                ReciteArticlesTable.isBuiltin to SortOrder.DESC,
                 ReciteArticlesTable.createdAt to SortOrder.DESC,
                 ReciteArticlesTable.id to SortOrder.DESC
             )
@@ -294,7 +325,7 @@ class ReciteArticleRepository(private val clock: Clock) {
 
     fun findById(articleId: Long): ReciteArticleRow? = transaction {
         ReciteArticlesTable.selectAll()
-            .where { ReciteArticlesTable.id eq articleId }
+            .where { (ReciteArticlesTable.id eq articleId) and (ReciteArticlesTable.isDeleted eq false) }
             .limit(1)
             .map(::toReciteArticleRow)
             .firstOrNull()
@@ -314,6 +345,7 @@ class ReciteArticleRepository(private val clock: Clock) {
             it[ReciteArticlesTable.content] = content
             it[ReciteArticlesTable.sourceLabel] = sourceLabel
             it[ReciteArticlesTable.isBuiltin] = isBuiltin
+            it[ReciteArticlesTable.isDeleted] = false
             it[ReciteArticlesTable.createdAt] = now
             it[ReciteArticlesTable.updatedAt] = now
         } get ReciteArticlesTable.id).value
@@ -338,6 +370,7 @@ class ReciteArticleRepository(private val clock: Clock) {
                 this[ReciteArticlesTable.content] = article.second
                 this[ReciteArticlesTable.sourceLabel] = sourceLabel
                 this[ReciteArticlesTable.isBuiltin] = true
+                this[ReciteArticlesTable.isDeleted] = false
                 this[ReciteArticlesTable.createdAt] = now
                 this[ReciteArticlesTable.updatedAt] = now
             }
@@ -346,13 +379,19 @@ class ReciteArticleRepository(private val clock: Clock) {
 
     fun countBuiltinsByUser(userId: Long): Long = transaction {
         ReciteArticlesTable.selectAll()
-            .where { (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isBuiltin eq true) }
+            .where {
+                (ReciteArticlesTable.userId eq userId) and
+                        (ReciteArticlesTable.isBuiltin eq true) and
+                        (ReciteArticlesTable.isDeleted eq false)
+            }
             .count()
     }
 
     fun update(articleId: Long, title: String, content: String): ReciteArticleRow? = transaction {
         val now = LocalDateTime.now(clock)
-        val updated = ReciteArticlesTable.update({ ReciteArticlesTable.id eq articleId }) {
+        val updated = ReciteArticlesTable.update({
+            (ReciteArticlesTable.id eq articleId) and (ReciteArticlesTable.isDeleted eq false)
+        }) {
             it[ReciteArticlesTable.title] = title
             it[ReciteArticlesTable.content] = content
             it[ReciteArticlesTable.updatedAt] = now
@@ -366,8 +405,14 @@ class ReciteArticleRepository(private val clock: Clock) {
             .firstOrNull()
     }
 
-    fun delete(articleId: Long): Boolean = transaction {
-        ReciteArticlesTable.deleteWhere { ReciteArticlesTable.id eq articleId } > 0
+    fun softDelete(articleId: Long): Boolean = transaction {
+        val now = LocalDateTime.now(clock)
+        ReciteArticlesTable.update({
+            (ReciteArticlesTable.id eq articleId) and (ReciteArticlesTable.isDeleted eq false)
+        }) {
+            it[ReciteArticlesTable.isDeleted] = true
+            it[ReciteArticlesTable.updatedAt] = now
+        } > 0
     }
 
     private fun toReciteArticleRow(row: ResultRow): ReciteArticleRow = ReciteArticleRow(
@@ -377,6 +422,7 @@ class ReciteArticleRepository(private val clock: Clock) {
         content = row[ReciteArticlesTable.content],
         sourceLabel = row[ReciteArticlesTable.sourceLabel],
         isBuiltin = row[ReciteArticlesTable.isBuiltin],
+        isDeleted = row[ReciteArticlesTable.isDeleted],
         createdAt = row[ReciteArticlesTable.createdAt],
         updatedAt = row[ReciteArticlesTable.updatedAt]
     )
@@ -546,6 +592,10 @@ class KnowledgeTagRepository(private val clock: Clock) {
 
 @Repository
 class RecommendationRepository(private val clock: Clock) {
+    private companion object {
+        const val ANSWER_FALLBACK = "参考答案：请先复盘题干，再按步骤完成求解并核对结论。"
+    }
+
     fun replaceForUser(userId: Long, drafts: List<RecommendationDraft>) {
         transaction {
             RecommendationsTable.deleteWhere { RecommendationsTable.userId eq userId }
@@ -556,6 +606,7 @@ class RecommendationRepository(private val clock: Clock) {
                     it[questionText] = draft.questionText
                     it[knowledgeTag] = draft.knowledgeTag
                     it[reason] = draft.reason
+                    it[answerText] = draft.answerText
                     it[priority] = draft.priority
                     it[RecommendationsTable.createdAt] = now
                 }
@@ -573,6 +624,7 @@ class RecommendationRepository(private val clock: Clock) {
                 it[questionText] = draft.questionText
                 it[knowledgeTag] = draft.knowledgeTag
                 it[reason] = draft.reason
+                it[answerText] = draft.answerText
                 it[priority] = draft.priority.coerceIn(1, 4)
                 it[RecommendationsTable.createdAt] = now
             } get RecommendationsTable.id).value
@@ -623,18 +675,24 @@ class RecommendationRepository(private val clock: Clock) {
         RecommendationsTable.selectAll()
             .where { RecommendationsTable.userId eq userId }
             .orderBy(
-                RecommendationsTable.priority to SortOrder.DESC,
-                RecommendationsTable.createdAt to SortOrder.DESC
+                RecommendationsTable.createdAt to SortOrder.DESC,
+                RecommendationsTable.id to SortOrder.DESC
             )
             .map(::toRecommendationRow)
     }
 
     private fun toRecommendationRow(row: ResultRow): RecommendationRow {
+        val safeAnswer = row[RecommendationsTable.answerText]
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: ANSWER_FALLBACK
+
         return RecommendationRow(
             id = row[RecommendationsTable.id].value,
             questionText = row[RecommendationsTable.questionText],
             knowledgeTag = row[RecommendationsTable.knowledgeTag],
             reason = row[RecommendationsTable.reason],
+            answerText = safeAnswer,
             priority = row[RecommendationsTable.priority],
             createdAt = row[RecommendationsTable.createdAt]
         )

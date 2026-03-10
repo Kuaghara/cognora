@@ -32,6 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.example.front.model.ReciteAnalyzeResult
+import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.learningNoticeCardColors
+import org.example.front.pages.common.learningPrimaryCardColors
+import org.example.front.pages.common.learningSecondaryCardColors
+import org.example.front.pages.common.learningTopCardColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -45,6 +50,7 @@ fun RecitePage(
     onDraftArticleTitleChange: (String) -> Unit,
     onDraftArticleContentChange: (String) -> Unit,
     onConfirmAddArticle: () -> Unit,
+    onDeleteCustomArticle: (ReciteArticle) -> Unit,
     onStartRecording: () -> Unit,
     onTogglePause: () -> Unit,
     onStopRecording: () -> Unit,
@@ -58,8 +64,14 @@ fun RecitePage(
     onChooseOther: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = LearningUiStyle.pageHorizontalPadding,
+                end = LearningUiStyle.pageHorizontalPadding,
+                bottom = LearningUiStyle.pageBottomSafePadding
+            ),
+        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
     ) {
         HeaderCard(
             step = uiState.step,
@@ -70,13 +82,12 @@ fun RecitePage(
         if (!uiState.statusMessage.isNullOrBlank()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                )
+                shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                colors = learningNoticeCardColors()
             ) {
                 Text(
                     text = uiState.statusMessage.orEmpty(),
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -92,8 +103,12 @@ fun RecitePage(
                 ReciteStep.SelectArticle -> ArticleSelectSection(
                     modifier = Modifier.fillMaxSize(),
                     articles = uiState.articles,
+                    isArticleLoading = uiState.isArticleLoading,
+                    isArticleMutating = uiState.isArticleMutating,
+                    deletingArticleId = uiState.deletingArticleId,
                     onOpenAddArticleDialog = onOpenAddArticleDialog,
-                    onSelectArticle = onSelectArticle
+                    onSelectArticle = onSelectArticle,
+                    onDeleteCustomArticle = onDeleteCustomArticle
                 )
 
                 ReciteStep.Prepare -> PrepareSection(
@@ -152,7 +167,7 @@ fun RecitePage(
             onDismissRequest = onCloseAddArticleDialog,
             title = { Text("添加自定义文章") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = uiState.draftArticleTitle,
@@ -180,12 +195,16 @@ fun RecitePage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onConfirmAddArticle) {
-                    Text("保存")
+                TextButton(onClick = onConfirmAddArticle, enabled = !uiState.isArticleMutating) {
+                    if (uiState.isArticleMutating) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("保存")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = onCloseAddArticleDialog) {
+                TextButton(onClick = onCloseAddArticleDialog, enabled = !uiState.isArticleMutating) {
                     Text("取消")
                 }
             }
@@ -197,16 +216,22 @@ fun RecitePage(
 private fun HeaderCard(step: ReciteStep, articleTitle: String, onBack: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        shape = RoundedCornerShape(LearningUiStyle.topCardCorner),
+        colors = learningTopCardColors(),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(LearningUiStyle.cardInnerPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.height(LearningUiStyle.buttonHeight),
+                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+            ) {
                 Text("返回")
             }
 
@@ -228,46 +253,96 @@ private fun HeaderCard(step: ReciteStep, articleTitle: String, onBack: () -> Uni
 private fun ArticleSelectSection(
     modifier: Modifier = Modifier,
     articles: List<ReciteArticle>,
+    isArticleLoading: Boolean,
+    isArticleMutating: Boolean,
+    deletingArticleId: String?,
     onOpenAddArticleDialog: () -> Unit,
-    onSelectArticle: (ReciteArticle) -> Unit
+    onSelectArticle: (ReciteArticle) -> Unit,
+    onDeleteCustomArticle: (ReciteArticle) -> Unit
 ) {
-    Card(modifier = modifier.fillMaxSize()) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
         ) {
             Text("选择背诵文章", fontWeight = FontWeight.Bold)
-            Text(
-                "当前流程：选文 -> 录音 -> 分析结果",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("当前流程：选文 -> 录音 -> 分析结果", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onOpenAddArticleDialog,
-                shape = RoundedCornerShape(14.dp)
+                enabled = !isArticleMutating,
+                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
             ) {
                 Text("自定义添加文章")
             }
             HorizontalDivider()
 
-            articles.forEach { article ->
-                OutlinedButton(
+            if (isArticleLoading) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { onSelectArticle(article) },
-                    shape = RoundedCornerShape(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text("正在加载远端文章...")
+                }
+            }
+
+            articles.forEach { article ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = learningSecondaryCardColors(),
+                    shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner)
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.Start
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(LearningUiStyle.cardInnerPadding),
+                        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
                     ) {
-                        Text(article.title, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "来源：${article.sourceLabel} · ${article.content.length}字",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(article.title, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "来源：${article.sourceLabel} · ${article.content.length}字",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = { onSelectArticle(article) },
+                                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                            ) {
+                                Text("选择此文章")
+                            }
+
+                            if (article.isCustom) {
+                                val deleting = deletingArticleId == article.id
+                                OutlinedButton(
+                                    onClick = { onDeleteCustomArticle(article) },
+                                    enabled = !isArticleMutating,
+                                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                                ) {
+                                    if (deleting) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text("删除")
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -282,12 +357,16 @@ private fun PrepareSection(
     segmentCount: Int,
     onStartRecording: () -> Unit
 ) {
-    Card(modifier = modifier.fillMaxSize()) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
         ) {
             Text("录音准备", fontWeight = FontWeight.Bold)
             Text("文章：${article?.title.orEmpty()}")
@@ -297,7 +376,7 @@ private fun PrepareSection(
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onStartRecording,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
             ) {
                 Text("开始背诵")
             }
@@ -317,13 +396,17 @@ private fun RecordingSection(
     onNextSegment: () -> Unit,
     onOpenFullText: () -> Unit
 ) {
-    Card(modifier = modifier.fillMaxSize()) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
         ) {
             Text("录音中（不显示实时识别文本）", fontWeight = FontWeight.Bold)
             Text(
@@ -342,24 +425,20 @@ private fun RecordingSection(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = LearningUiStyle.subtleAlpha)
                 ),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner)
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
+                    verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "原文提示（半透明）",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("原文提示（半透明）", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = onToggleHint) {
                             Text(if (uiState.showHintText) "隐藏提示" else "显示提示")
                         }
@@ -374,11 +453,11 @@ private fun RecordingSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.08f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = LearningUiStyle.hintAlpha),
+                                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                                 )
-                                .padding(10.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.34f)
+                                .padding(LearningUiStyle.cardInnerPadding),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.46f)
                         )
                     } else {
                         Text("提示区已隐藏，你可以根据记忆继续背诵。")
@@ -388,11 +467,11 @@ private fun RecordingSection(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        OutlinedButton(onClick = onPreviousSegment, shape = RoundedCornerShape(12.dp)) {
+                        OutlinedButton(onClick = onPreviousSegment, shape = RoundedCornerShape(LearningUiStyle.buttonCorner)) {
                             Text("上一段")
                         }
                         TextButton(onClick = onOpenFullText) { Text("全文查看") }
-                        OutlinedButton(onClick = onNextSegment, shape = RoundedCornerShape(12.dp)) {
+                        OutlinedButton(onClick = onNextSegment, shape = RoundedCornerShape(LearningUiStyle.buttonCorner)) {
                             Text("下一段")
                         }
                     }
@@ -401,26 +480,26 @@ private fun RecordingSection(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = onTogglePause,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text(if (uiState.isPaused) "继续" else "暂停")
                 }
                 Button(
                     modifier = Modifier.weight(1f),
                     onClick = onStopRecording,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text("停止并分析")
                 }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = onRestartRecording,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text("重录")
                 }
@@ -437,18 +516,22 @@ private fun ResultSection(
     onRetry: () -> Unit,
     onChooseOther: () -> Unit
 ) {
-    Card(modifier = modifier.fillMaxSize()) {
+    Card(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
         ) {
             Text("背诵结果", fontWeight = FontWeight.Bold)
 
             if (isAnalyzing) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -483,19 +566,19 @@ private fun ResultSection(
             Box(modifier = Modifier.weight(1f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
                 Button(
                     modifier = Modifier.weight(1f),
                     onClick = onRetry,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text("再背一次")
                 }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = onChooseOther,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text("换一篇")
                 }

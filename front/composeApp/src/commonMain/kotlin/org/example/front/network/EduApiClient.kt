@@ -2,6 +2,7 @@ package org.example.front.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.network.sockets.SocketTimeoutException as KtorSocketTimeoutException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
@@ -17,10 +18,10 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import io.ktor.network.sockets.SocketTimeoutException
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -29,15 +30,23 @@ import org.example.front.model.ApiEnvelope
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.DeletePlanResponse
 import org.example.front.model.LoginRequest
+import org.example.front.model.PlanCreateRequest
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
+import org.example.front.model.ReciteArticleCreateRequest
+import org.example.front.model.ReciteArticleItem
+import org.example.front.model.ReciteArticleUpdateRequest
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RegisterRequest
+import org.example.front.model.StudyPlanItem
 import org.example.front.model.UserProfile
+import org.example.front.model.WeekPlansResponse
 import org.example.front.model.WeeklyReport
 import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
@@ -84,11 +93,49 @@ class EduApiClient(private val baseUrl: String) {
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
         post("/api/analyze/recite", request)
 
+    suspend fun getReciteArticles(userId: Long): Result<List<ReciteArticleItem>> =
+        get("/api/recite/articles?userId=$userId")
+
+    suspend fun createReciteArticle(userId: Long, title: String, content: String): Result<ReciteArticleItem> =
+        createReciteArticle(
+            ReciteArticleCreateRequest(
+                userId = userId,
+                title = title,
+                content = content
+            )
+        )
+
+    suspend fun createReciteArticle(request: ReciteArticleCreateRequest): Result<ReciteArticleItem> =
+        post("/api/recite/articles", request)
+
+    suspend fun updateReciteArticle(
+        articleId: Long,
+        userId: Long,
+        title: String,
+        content: String
+    ): Result<ReciteArticleItem> = updateReciteArticle(
+        articleId = articleId,
+        request = ReciteArticleUpdateRequest(
+            userId = userId,
+            title = title,
+            content = content
+        )
+    )
+
+    suspend fun updateReciteArticle(articleId: Long, request: ReciteArticleUpdateRequest): Result<ReciteArticleItem> =
+        put("/api/recite/articles/$articleId", request)
+
+    suspend fun deleteReciteArticle(articleId: Long, userId: Long): Result<Unit> =
+        delete("/api/recite/articles/$articleId?userId=$userId")
+
     suspend fun register(request: RegisterRequest): Result<UserProfile> =
         post("/api/auth/register", request)
 
     suspend fun login(request: LoginRequest): Result<UserProfile> =
         post("/api/auth/login", request)
+
+    suspend fun updateProfile(request: ProfileUpdateRequest): Result<UserProfile> =
+        patch(path = "/api/auth/profile", request = request)
 
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
         post("/api/assistant/chat", request)
@@ -122,6 +169,18 @@ class EduApiClient(private val baseUrl: String) {
             requestTimeoutMillis = RECOMMENDATION_GENERATE_TIMEOUT_MILLIS
         )
 
+    suspend fun deleteRecommendationItem(userId: Long, itemId: Long): Result<Unit> =
+        delete(path = "/api/recommendations/$itemId?userId=$userId")
+
+    suspend fun getWeekPlans(userId: Long, weekStart: String): Result<WeekPlansResponse> =
+        get("/api/plans/week?userId=$userId&weekStart=$weekStart")
+
+    suspend fun createPlan(request: PlanCreateRequest): Result<StudyPlanItem> =
+        post(path = "/api/plans", request = request)
+
+    suspend fun deletePlan(userId: Long, planId: Long): Result<DeletePlanResponse> =
+        deleteWithData(path = "/api/plans/$planId?userId=$userId")
+
     suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> =
         get("/api/reports/weekly?userId=$userId")
 
@@ -149,6 +208,18 @@ class EduApiClient(private val baseUrl: String) {
         }.body<ApiEnvelope<Res>>()
     }
 
+    private suspend inline fun <reified Req : Any, reified Res : Any> put(
+        path: String,
+        request: Req,
+        requestTimeoutMillis: Long? = null
+    ): Result<Res> = requestWithData {
+        client.put(path) {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+            applyTimeout(requestTimeoutMillis)
+        }.body<ApiEnvelope<Res>>()
+    }
+
     private suspend fun delete(path: String, requestTimeoutMillis: Long? = null): Result<Unit> {
         return try {
             val envelope = client.delete(path) {
@@ -163,6 +234,15 @@ class EduApiClient(private val baseUrl: String) {
             if (error is CancellationException) throw error
             Result.failure(IllegalStateException(mapErrorMessage(error), error))
         }
+    }
+
+    private suspend inline fun <reified Res : Any> deleteWithData(
+        path: String,
+        requestTimeoutMillis: Long? = null
+    ): Result<Res> = requestWithData {
+        client.delete(path) {
+            applyTimeout(requestTimeoutMillis)
+        }.body<ApiEnvelope<Res>>()
     }
 
     private suspend inline fun <reified Res : Any> get(path: String): Result<Res> {
@@ -204,7 +284,7 @@ class EduApiClient(private val baseUrl: String) {
 
     private fun mapErrorMessage(error: Throwable): String {
         return when (error) {
-            is HttpRequestTimeoutException, is SocketTimeoutException ->
+            is HttpRequestTimeoutException, is KtorSocketTimeoutException ->
                 "请求超时，请稍后重试"
 
             is ClientRequestException ->

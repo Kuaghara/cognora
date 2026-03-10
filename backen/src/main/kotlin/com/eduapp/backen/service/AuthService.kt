@@ -2,6 +2,7 @@ package com.eduapp.backen.service
 
 import com.eduapp.backen.dto.request.LoginRequest
 import com.eduapp.backen.dto.request.RegisterRequest
+import com.eduapp.backen.dto.request.UpdateProfileRequest
 import com.eduapp.backen.dto.response.AuthUserResponse
 import com.eduapp.backen.exception.BadRequestException
 import com.eduapp.backen.exception.ResourceNotFoundException
@@ -26,6 +27,7 @@ class AuthService(
             username = username,
             passwordHash = passwordEncoder.encode(request.password),
             displayName = request.displayName?.trim().orEmpty().ifBlank { null },
+            avatarKey = "book",
             grade = request.grade?.trim().orEmpty().ifBlank { null }
         )
         return created.toResponse()
@@ -51,11 +53,54 @@ class AuthService(
         return user.toResponse()
     }
 
+    fun updateProfile(request: UpdateProfileRequest): AuthUserResponse {
+        val user = userRepository.findById(request.userId)
+            ?: throw ResourceNotFoundException("用户不存在")
+
+        val normalizedUsername = request.username?.trim()?.ifBlank { null } ?: user.username
+        val normalizedDisplayName = request.displayName?.trim()?.ifBlank { null }
+            ?: user.displayName?.takeIf { it.isNotBlank() }
+        val normalizedAvatarKey = request.avatarKey?.trim()?.ifBlank { null } ?: user.avatarKey
+
+        if (normalizedUsername != user.username) {
+            val exists = userRepository.findByUsername(normalizedUsername)
+            if (exists != null && exists.id != user.id) {
+                throw BadRequestException("用户名已存在")
+            }
+        }
+
+        val currentPassword = request.currentPassword?.trim()
+        val newPassword = request.newPassword?.trim()
+        val passwordHashToSave = if (newPassword.isNullOrBlank()) {
+            null
+        } else {
+            val storedHash = user.passwordHash
+                ?: throw UnauthorizedException("该账号未设置密码，无法修改密码")
+            if (currentPassword.isNullOrBlank()) {
+                throw BadRequestException("修改密码时必须提供当前密码")
+            }
+            if (!passwordEncoder.matches(currentPassword, storedHash)) {
+                throw UnauthorizedException("当前密码错误")
+            }
+            passwordEncoder.encode(newPassword)
+        }
+
+        val updated = userRepository.updateProfile(
+            userId = request.userId,
+            username = normalizedUsername,
+            displayName = normalizedDisplayName,
+            avatarKey = normalizedAvatarKey,
+            passwordHash = passwordHashToSave
+        )
+        return updated.toResponse()
+    }
+
     private fun UserAccountRow.toResponse(): AuthUserResponse {
         return AuthUserResponse(
             userId = id,
             username = username,
             displayName = displayName?.takeIf { it.isNotBlank() } ?: username,
+            avatarKey = avatarKey,
             grade = grade
         )
     }

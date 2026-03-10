@@ -1,4 +1,4 @@
-package org.example.front.pages.assistant
+﻿package org.example.front.pages.assistant
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

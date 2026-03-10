@@ -1,6 +1,15 @@
-package com.eduapp.backen.config
+﻿package com.eduapp.backen.config
 
-import com.eduapp.backen.repository.tables.*
+import com.eduapp.backen.repository.tables.AssistantMessagesTable
+import com.eduapp.backen.repository.tables.KnowledgeTagsTable
+import com.eduapp.backen.repository.tables.ProblemRecordsTable
+import com.eduapp.backen.repository.tables.ReciteArticlesTable
+import com.eduapp.backen.repository.tables.ReciteRecordsTable
+import com.eduapp.backen.repository.tables.RecommendationsTable
+import com.eduapp.backen.repository.tables.StudyReportsTable
+import com.eduapp.backen.repository.tables.StudyPlansTable
+import com.eduapp.backen.repository.tables.UsersTable
+import com.eduapp.backen.repository.tables.WrongBookTable
 import jakarta.annotation.PostConstruct
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SchemaUtils
@@ -39,7 +48,8 @@ class DatabaseConfig(
                     KnowledgeTagsTable,
                     RecommendationsTable,
                     AssistantMessagesTable,
-                    StudyReportsTable
+                    StudyReportsTable,
+                    StudyPlansTable
                 )
             }
 
@@ -61,8 +71,12 @@ class DatabaseConfig(
             )
             log.info("Database initialized with Exposed schema sync")
         } catch (ex: Exception) {
+            val reason = ex.message?.takeIf { it.isNotBlank() } ?: ex.javaClass.simpleName
             val message = """
-                数据库连接初始化失败，请检查以下配置：
+                数据库初始化失败（可能是连接配置或自动迁移 SQL 异常）：
+                原因：$reason
+
+                请检查以下配置：
                 - MYSQL_URL
                 - MYSQL_USER
                 - MYSQL_PASSWORD

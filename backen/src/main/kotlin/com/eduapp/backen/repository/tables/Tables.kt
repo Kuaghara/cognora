@@ -10,6 +10,7 @@ object UsersTable : Table("users") {
     val username = varchar("username", 64)
     val passwordHash = varchar("password_hash", 255).nullable()
     val displayName = varchar("display_name", 64).nullable()
+    val avatarKey = varchar("avatar_key", 64).default("book")
     val grade = varchar("grade", 32).nullable()
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
@@ -60,16 +61,18 @@ object ReciteRecordsTable : LongIdTable("recite_records") {
 
 object ReciteArticlesTable : LongIdTable("recite_articles") {
     val userId = long("user_id")
-    val title = varchar("title", 120)
+    val title = varchar("title", 128)
     val content = text("content")
     val sourceLabel = varchar("source_label", 32).default("\u81ea\u5b9a\u4e49")
     val isBuiltin = bool("is_builtin").default(false)
+    val isDeleted = bool("is_deleted").default(false)
     val createdAt = datetime("created_at")
     val updatedAt = datetime("updated_at")
 
     init {
         index(false, userId)
         index(false, userId, isBuiltin)
+        index(false, userId, createdAt)
     }
 }
 
@@ -117,6 +120,9 @@ object RecommendationsTable : LongIdTable("recommendations") {
     val questionText = text("question_text")
     val knowledgeTag = varchar("knowledge_tag", 64)
     val reason = text("reason")
+    // Keep nullable for MySQL-compatible online migration from old schema.
+    // MySQL rejects DEFAULT '' on TEXT during ALTER TABLE in many versions.
+    val answerText = text("answer_text").nullable()
     val priority = integer("priority")
     val createdAt = datetime("created_at")
 
@@ -156,6 +162,27 @@ object StudyReportsTable : LongIdTable("study_reports") {
     init {
         index(true, userId, reportDate)
         index(false, createdAt)
+    }
+}
+
+object StudyPlansTable : LongIdTable("study_plans") {
+    val userId = long("user_id")
+    val planType = varchar("plan_type", 16)
+    val title = varchar("title", 200)
+    val startDate = date("start_date")
+    val endDate = date("end_date")
+    val isLongTerm = bool("is_long_term").default(false)
+    val status = varchar("status", 16).default("PENDING")
+    val planSource = varchar("source", 16).default("MANUAL")
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(false, userId)
+        index(false, userId, startDate)
+        index(false, userId, endDate)
+        index(false, userId, status)
+        index(false, userId, createdAt)
     }
 }
 

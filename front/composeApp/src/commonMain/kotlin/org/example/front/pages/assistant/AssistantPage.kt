@@ -1,4 +1,4 @@
-package org.example.front.pages.assistant
+﻿package org.example.front.pages.assistant
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,13 +76,14 @@ data class AssistantPageUiState(
     val statusMessage: String?
 )
 
+private val AssistantInputBottomInset = 92.dp
+
 @Composable
 fun AssistantPage(
     uiState: AssistantPageUiState,
     quickPrompts: List<QuickPrompt>,
     onInputChange: (String) -> Unit,
     onSelectPrompt: (String) -> Unit,
-    onClear: () -> Unit,
     onSend: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -103,6 +103,8 @@ fun AssistantPage(
             .background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        AssistantPageHeader()
+
         AnimatedVisibility(
             visible = !uiState.statusMessage.isNullOrBlank(),
             enter = fadeIn(animationSpec = tween(240)) + slideInVertically(initialOffsetY = { -it / 2 }),
@@ -142,9 +144,36 @@ fun AssistantPage(
             inputText = uiState.inputText,
             isSending = uiState.isSending,
             onInputChange = onInputChange,
-            onClear = onClear,
-            onSend = onSend
+            onSend = onSend,
+            modifier = Modifier.padding(bottom = AssistantInputBottomInset)
         )
+    }
+}
+
+@Composable
+private fun AssistantPageHeader() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "AI助教",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "随时提问，自动给出解题与学习建议",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -203,58 +232,43 @@ private fun InputPanel(
     inputText: String,
     isSending: Boolean,
     onInputChange: (String) -> Unit,
-    onClear: () -> Unit,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
+        OutlinedTextField(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .weight(1f)
+                .heightIn(min = 48.dp, max = 120.dp),
+            value = inputText,
+            onValueChange = onInputChange,
+            enabled = !isSending,
+            minLines = 1,
+            maxLines = 4,
+            shape = RoundedCornerShape(28.dp),
+            placeholder = { Text("输入你的问题") }
+        )
+
+        Button(
+            onClick = onSend,
+            enabled = !isSending && inputText.isNotBlank(),
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            contentPadding = PaddingValues(0.dp)
         ) {
-            OutlinedTextField(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp, max = 120.dp),
-                value = inputText,
-                onValueChange = onInputChange,
-                enabled = !isSending,
-                minLines = 1,
-                maxLines = 4,
-                placeholder = { Text("输入你的问题") }
+            Text(
+                text = if (isSending) "..." else "➤",
+                style = MaterialTheme.typography.titleMedium
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onClear,
-                    enabled = !isSending && inputText.isNotBlank()
-                ) {
-                    Text("清空")
-                }
-
-                Button(
-                    onClick = onSend,
-                    enabled = !isSending && inputText.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(if (isSending) "发送中" else "发送")
-                }
-            }
         }
     }
 }
-
 @Composable
 private fun StatusBar(text: String) {
     Box(
@@ -311,7 +325,7 @@ private fun ChatBubble(message: AssistantUiMessage) {
         ) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (isAssistant) "助教" else "我",
+                    text = if (isAssistant) "助教" else "我",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -384,3 +398,4 @@ private fun Dot(alpha: Float) {
             .background(MaterialTheme.colorScheme.primary)
     )
 }
+

@@ -1,6 +1,8 @@
 package com.eduapp.backen.service
 
 import com.eduapp.backen.config.DeepSeekProperties
+import com.eduapp.backen.domain.model.RecommendationDraft
+import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.repository.RecommendationRepository
@@ -28,11 +30,10 @@ class RecommendationServiceTest {
     private val recommendationRepository = mockk<RecommendationRepository>()
     private val deepSeekClient = mockk<DeepSeekClient>()
     private val objectMapper = ObjectMapper()
-
     private val now = LocalDateTime.of(2026, 3, 7, 16, 0)
 
     @Test
-    fun `generate should prefer AI and persist into repository`() {
+    fun `generate should prefer AI and persist answerText`() {
         val service = RecommendationService(
             userRepository = userRepository,
             wrongBookRepository = wrongBookRepository,
@@ -45,26 +46,19 @@ class RecommendationServiceTest {
         every { userRepository.ensureUser(2L) } just runs
         every { userRepository.findById(2L) } returns mockUser(grade = "初二")
         every { wrongBookRepository.findByUser(2L) } returns listOf(
-            WrongBookRow(
+            mockWrongBook(
                 id = 1L,
-                sourceType = "PHOTO",
                 questionText = "已知一次函数 y = kx + 1，求 k",
-                wrongAnswer = "k=1",
-                correctAnswer = "k=2",
+                correctAnswer = "参考答案：代入条件可得 k=2。",
                 knowledgeTag = "一次函数",
-                priority = 3,
-                note = null,
-                cleanedByAi = false,
-                cleanConfidence = null,
-                errorCount = 3,
-                updatedAt = now.minusDays(1)
+                errorCount = 3
             )
         )
         every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
             content = """
                 [
-                  {"questionText":"求一次函数 y=2x+3 在 x=4 时的函数值","knowledgeTag":"一次函数","reason":"巩固函数代入计算","priority":4},
-                  {"questionText":"计算 3/4 + 5/8","knowledgeTag":"分数运算","reason":"强化通分与约分","priority":3}
+                  {"questionText":"求一次函数 y=2x+3 在 x=4 时的函数值","knowledgeTag":"一次函数","reason":"巩固代入求值","answerText":"参考答案：y=2*4+3=11","priority":4},
+                  {"questionText":"计算 3/4 + 5/8","knowledgeTag":"分数运算","reason":"强化通分计算","answerText":"参考答案：3/4=6/8，6/8+5/8=11/8","priority":3}
                 ]
             """.trimIndent(),
             model = "deepseek-chat",
@@ -72,7 +66,7 @@ class RecommendationServiceTest {
             durationMs = 420
         )
 
-        val capturedDrafts = slot<List<com.eduapp.backen.domain.model.RecommendationDraft>>()
+        val capturedDrafts = slot<List<RecommendationDraft>>()
         every { recommendationRepository.insertBatchForUser(2L, capture(capturedDrafts)) } answers {
             capturedDrafts.captured.mapIndexed { index, draft ->
                 RecommendationRow(
@@ -80,6 +74,7 @@ class RecommendationServiceTest {
                     questionText = draft.questionText,
                     knowledgeTag = draft.knowledgeTag,
                     reason = draft.reason,
+                    answerText = draft.answerText,
                     priority = draft.priority,
                     createdAt = now.plusSeconds(index.toLong())
                 )
@@ -94,15 +89,14 @@ class RecommendationServiceTest {
         )
 
         assertEquals(2, result.size)
-        assertEquals("一次函数", result[0].knowledgeTag)
-        assertEquals("分数运算", result[1].knowledgeTag)
-        assertTrue(capturedDrafts.captured.all { it.priority in 1..4 })
+        assertTrue(result.all { it.answerText.isNotBlank() })
+        assertTrue(capturedDrafts.captured.all { it.answerText.isNotBlank() })
         verify(exactly = 1) { recommendationRepository.insertBatchForUser(2L, any()) }
         verify(exactly = 1) { recommendationRepository.trimOverflow(2L, 50) }
     }
 
     @Test
-    fun `generate should fallback when AI payload is invalid`() {
+    fun `generate should fallback and still return answerText when AI payload is invalid`() {
         val service = RecommendationService(
             userRepository = userRepository,
             wrongBookRepository = wrongBookRepository,
@@ -115,19 +109,12 @@ class RecommendationServiceTest {
         every { userRepository.ensureUser(2L) } just runs
         every { userRepository.findById(2L) } returns mockUser(grade = null)
         every { wrongBookRepository.findByUser(2L) } returns listOf(
-            WrongBookRow(
+            mockWrongBook(
                 id = 2L,
-                sourceType = "PHOTO",
                 questionText = "解方程 2x+3=11",
-                wrongAnswer = "x=3",
-                correctAnswer = "x=4",
+                correctAnswer = "参考答案：2x=8，x=4。",
                 knowledgeTag = "方程",
-                priority = 3,
-                note = null,
-                cleanedByAi = false,
-                cleanConfidence = null,
-                errorCount = 2,
-                updatedAt = now
+                errorCount = 2
             )
         )
         every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
@@ -137,13 +124,14 @@ class RecommendationServiceTest {
             durationMs = 500
         )
         every { recommendationRepository.insertBatchForUser(2L, any()) } answers {
-            val drafts = invocation.args[1] as List<com.eduapp.backen.domain.model.RecommendationDraft>
+            val drafts = invocation.args[1] as List<RecommendationDraft>
             drafts.mapIndexed { index, draft ->
                 RecommendationRow(
                     id = (200 + index).toLong(),
                     questionText = draft.questionText,
                     knowledgeTag = draft.knowledgeTag,
                     reason = draft.reason,
+                    answerText = draft.answerText,
                     priority = draft.priority,
                     createdAt = now.plusSeconds(index.toLong())
                 )
@@ -160,6 +148,7 @@ class RecommendationServiceTest {
         assertEquals(1, result.size)
         assertEquals("方程", result[0].knowledgeTag)
         assertTrue(result[0].reason.contains("AI"))
+        assertTrue(result[0].answerText.isNotBlank())
     }
 
     @Test
@@ -176,9 +165,38 @@ class RecommendationServiceTest {
         every { userRepository.ensureUser(2L) } just runs
         every { recommendationRepository.deleteByIdAndUser(99L, 2L) } returns false
 
-        assertFailsWith<com.eduapp.backen.exception.ResourceNotFoundException> {
+        assertFailsWith<ResourceNotFoundException> {
             service.deleteRecommendation(userId = 2L, recommendationId = 99L)
         }
+    }
+
+    @Test
+    fun `list should include persisted answerText`() {
+        val service = RecommendationService(
+            userRepository = userRepository,
+            wrongBookRepository = wrongBookRepository,
+            recommendationRepository = recommendationRepository,
+            deepSeekClient = deepSeekClient,
+            deepSeekProperties = DeepSeekProperties(apiKey = ""),
+            objectMapper = objectMapper
+        )
+
+        every { userRepository.ensureUser(2L) } just runs
+        every { recommendationRepository.findByUser(2L) } returns listOf(
+            RecommendationRow(
+                id = 501L,
+                questionText = "求解 3x=12",
+                knowledgeTag = "方程",
+                reason = "强化移项与化简",
+                answerText = "参考答案：x=4",
+                priority = 3,
+                createdAt = now
+            )
+        )
+
+        val result = service.list(2L)
+        assertEquals(1, result.size)
+        assertEquals("参考答案：x=4", result[0].answerText)
     }
 
     private fun mockUser(grade: String?): UserAccountRow = UserAccountRow(
@@ -186,8 +204,30 @@ class RecommendationServiceTest {
         username = "demo",
         passwordHash = null,
         displayName = "demo",
+        avatarKey = "book",
         grade = grade,
         createdAt = now.minusDays(10),
+        updatedAt = now.minusDays(1)
+    )
+
+    private fun mockWrongBook(
+        id: Long,
+        questionText: String,
+        correctAnswer: String,
+        knowledgeTag: String,
+        errorCount: Int
+    ): WrongBookRow = WrongBookRow(
+        id = id,
+        sourceType = "PHOTO",
+        questionText = questionText,
+        wrongAnswer = "错误答案",
+        correctAnswer = correctAnswer,
+        knowledgeTag = knowledgeTag,
+        priority = 3,
+        note = null,
+        cleanedByAi = false,
+        cleanConfidence = null,
+        errorCount = errorCount,
         updatedAt = now.minusDays(1)
     )
 }

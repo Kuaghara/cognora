@@ -1,16 +1,18 @@
 ﻿package org.example.front.pages.main
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,6 +52,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.example.front.pages.plan.PlanStore
+import org.example.front.pages.plan.PlanTask
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 import kotlin.math.max
 import kotlin.math.round
 
@@ -115,15 +127,16 @@ internal fun MainPageSuccessComponent(
     onGoPhoto: () -> Unit,
     onGoRecite: () -> Unit,
     onGoWrongBook: () -> Unit,
+    onGoPlan: () -> Unit,
     onAskAssistant: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(MainPageDimensions.SectionGap),
-        contentPadding = PaddingValues(bottom = 12.dp)
+        contentPadding = PaddingValues(bottom = 108.dp)
     ) {
         item { MainSummaryStrip(dashboard, onRefresh) }
-        item { LearningHeroCard(dashboard, onGoPhoto, onGoRecite) }
+        item { LearningHeroCard(onGoPhoto, onGoRecite, onGoPlan) }
         item { MixedSizeCards(dashboard, onGoWrongBook, onAskAssistant) }
         item { QuickEntryGrid(onGoPhoto, onGoRecite, onGoWrongBook, onAskAssistant) }
         item { WeakPointsCard(dashboard.weakPoints) }
@@ -190,13 +203,17 @@ private fun MainSummaryStrip(dashboard: MainPageDashboard, onRefresh: () -> Unit
 
 @Composable
 private fun LearningHeroCard(
-    dashboard: MainPageDashboard,
     onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit
+    onGoRecite: () -> Unit,
+    onGoPlan: () -> Unit
 ) {
-    val animatedPhotoProgress by animateFloatAsState(targetValue = dashboard.photoProgress, label = "photo-progress")
-    val animatedReciteProgress by animateFloatAsState(targetValue = dashboard.reciteProgress, label = "recite-progress")
-
+    val today = remember {
+        Clock.System.now()
+            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .date
+    }
+    PlanStore.ensureSeed(today)
+    val todayPlanSummary = PlanStore.todaySummary(today)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,25 +228,99 @@ private fun LearningHeroCard(
             Text("今日计划", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryMetric(modifier = Modifier.weight(1f), label = "学习量", value = "${dashboard.totalLearningLoad}")
-                SummaryMetric(modifier = Modifier.weight(1f), label = "正确率", value = "${dashboard.summaryAccuracy.pretty1()}%")
+                SummaryMetric(
+                    modifier = Modifier.weight(1f),
+                    label = "今日任务",
+                    value = "${todayPlanSummary.todayTaskCount} 项"
+                )
+                SummaryMetric(
+                    modifier = Modifier.weight(1f),
+                    label = "长期进行中",
+                    value = "${todayPlanSummary.activeLongTermCount} 项"
+                )
             }
 
-            ProgressBlock(
-                title = "拍题进度",
-                subtitle = "${dashboard.correctProblems}/${dashboard.totalProblems}",
-                progress = animatedPhotoProgress
+            TodayTaskTicker(
+                tasks = PlanStore.tasks.filter { it.matches(today) },
+                emptyHint = "今日暂无任务，去计划页编排任务",
+                metaText = "本周排期 ${todayPlanSummary.weekPlannedCount} 项 · 今日新增 ${todayPlanSummary.todayCreatedCount} 项"
             )
-            ProgressBlock(
-                title = "背诵达成",
-                subtitle = "${dashboard.totalRecites} 次 · ${dashboard.reciteProgress.times(100).toDouble().pretty1()}%",
-                progress = animatedReciteProgress
-            )
+        }
+    }
+}
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onGoPhoto, modifier = Modifier.weight(1f)) { Text("学习") }
-                OutlinedButton(onClick = onGoRecite, modifier = Modifier.weight(1f)) { Text("复习") }
+@Composable
+private fun TodayTaskTicker(
+    tasks: List<PlanTask>,
+    emptyHint: String,
+    metaText: String
+) {
+    var currentIndex by remember(tasks.map { it.id }) { mutableIntStateOf(0) }
+
+    LaunchedEffect(tasks.map { it.id }) {
+        currentIndex = 0
+        if (tasks.size > 1) {
+            while (true) {
+                delay(2000)
+                currentIndex = (currentIndex + 1) % tasks.size
             }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MainPageDimensions.SmallRadius,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.56f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (tasks.isEmpty()) {
+                Text(
+                    text = emptyHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val task = tasks[currentIndex % tasks.size]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("今日任务", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${currentIndex + 1}/${tasks.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                AnimatedContent(
+                    targetState = task,
+                    transitionSpec = {
+                        (slideInVertically(initialOffsetY = { -it }) + fadeIn(tween(180))) togetherWith
+                            (slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(180)))
+                    },
+                    label = "today-task-ticker"
+                ) { animatedTask ->
+                    val animatedTypeLabel = when (animatedTask.type) {
+                        org.example.front.pages.plan.PlanType.Recite -> "背诵"
+                        org.example.front.pages.plan.PlanType.Photo -> "拍题"
+                        org.example.front.pages.plan.PlanType.Review -> "复习"
+                    }
+                    Text(
+                        text = "[$animatedTypeLabel] ${animatedTask.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -3,6 +3,7 @@ package com.eduapp.backen.controller
 import com.eduapp.backen.config.SessionProperties
 import com.eduapp.backen.dto.request.LoginRequest
 import com.eduapp.backen.dto.request.RegisterRequest
+import com.eduapp.backen.dto.request.UpdateProfileRequest
 import com.eduapp.backen.dto.response.ApiResponse
 import com.eduapp.backen.dto.response.ApiResponseFactory
 import com.eduapp.backen.dto.response.AuthUserResponse
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.validation.annotation.Validated
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
@@ -61,5 +63,14 @@ class AuthController(
     ): ApiResponse<AuthUserResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(authService.profile(userId))
+    }
+
+    @PatchMapping("/profile")
+    fun updateProfile(
+        @Valid @RequestBody request: UpdateProfileRequest,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<AuthUserResponse> {
+        requestAccessValidator.validateUserAccess(request.userId, sessionToken)
+        return ApiResponseFactory.success(authService.updateProfile(request))
     }
 }

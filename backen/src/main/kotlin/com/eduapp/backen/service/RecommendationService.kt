@@ -30,7 +30,6 @@ class RecommendationService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun refreshRecommendations(userId: Long): List<RecommendationDraft> {
-        // 旧链路兼容：当业务侧触发刷新时，仍生成一批基础推荐并入库。
         userRepository.ensureUser(userId)
         val wrongItems = wrongBookRepository.findByUser(userId)
         val fallback = buildFallbackDrafts(
@@ -76,6 +75,7 @@ class RecommendationService(
             savedRows.size,
             elapsedMs(startNs)
         )
+
         return savedRows.map(::toResponse)
     }
 
@@ -145,7 +145,8 @@ class RecommendationService(
             raw = result.content.orEmpty(),
             userId = userId,
             selectedTags = selectedTags,
-            count = count
+            count = count,
+            wrongItems = wrongItems
         )
         if (parsed.isEmpty()) {
             log.warn(
@@ -157,6 +158,7 @@ class RecommendationService(
             )
             return null
         }
+
         return parsed
     }
 
@@ -164,7 +166,8 @@ class RecommendationService(
         raw: String,
         userId: Long,
         selectedTags: List<String>,
-        count: Int
+        count: Int,
+        wrongItems: List<WrongBookRow>
     ): List<RecommendationDraft> {
         val selectedSet = selectedTags.toSet()
         val root = parseAiJson(raw) ?: return emptyList()
@@ -187,6 +190,11 @@ class RecommendationService(
             val reason = node.path("reason").asText("").trim()
                 .ifBlank { "\u9488\u5bf9$knowledgeTag\u8fdb\u884c\u5b9a\u5411\u5de9\u56fa\u3002" }
                 .take(40)
+            val answerText = normalizeAnswerText(
+                rawAnswer = node.path("answerText").asText(""),
+                knowledgeTag = knowledgeTag,
+                wrongItems = wrongItems
+            )
             val priority = parsePriority(node.path("priority"), index)
 
             drafts += RecommendationDraft(
@@ -194,9 +202,11 @@ class RecommendationService(
                 questionText = questionText.take(MAX_QUESTION_TEXT_LEN),
                 knowledgeTag = knowledgeTag,
                 reason = reason,
+                answerText = answerText,
                 priority = priority
             )
         }
+
         return drafts
     }
 
@@ -211,21 +221,29 @@ class RecommendationService(
         val sampleByTag = wrongItems
             .flatMap { row -> parseKnowledgeTags(row.knowledgeTag).map { tag -> tag to row } }
             .groupBy({ it.first }, { it.second })
-            .mapValues { (_, rows) -> rows.maxByOrNull { it.errorCount }?.questionText?.take(26).orEmpty() }
+            .mapValues { (_, rows) -> rows.maxByOrNull { it.errorCount } }
 
         return (0 until count).map { index ->
             val tag = selectedTags[index % selectedTags.size]
-            val sample = sampleByTag[tag].orEmpty()
+            val sampleRow = sampleByTag[tag]
+            val sample = sampleRow?.questionText?.take(26).orEmpty()
             val questionText = if (sample.isNotBlank()) {
                 "\u3010$tag\u3011\u5de9\u56fa\u7ec3\u4e60\uff1a\u56f4\u7ed5\u201c$sample\u201d\u8bbe\u8ba1\u4e00\u9898\u5e76\u5b8c\u6210\u6c42\u89e3\u3002"
             } else {
                 "\u3010$tag\u3011\u5de9\u56fa\u7ec3\u4e60\uff1a\u8bf7\u5b8c\u6210\u4e00\u9053\u57fa\u7840\u5230\u8fdb\u9636\u7684\u5206\u5c42\u7ec3\u4e60\u3002"
             }
+            val answerText = normalizeAnswerText(
+                rawAnswer = sampleRow?.correctAnswer.orEmpty(),
+                knowledgeTag = tag,
+                wrongItems = wrongItems
+            )
+
             RecommendationDraft(
                 userId = userId,
                 questionText = questionText.take(MAX_QUESTION_TEXT_LEN),
                 knowledgeTag = tag,
                 reason = "AI\u6682\u4e0d\u53ef\u7528\uff0c\u5148\u8fdb\u884c$tag\u5b9a\u5411\u5de9\u56fa\u3002",
+                answerText = answerText,
                 priority = defaultPriority(index)
             )
         }
@@ -237,25 +255,26 @@ class RecommendationService(
         grade: String,
         wrongSummary: String
     ): String {
-        val gradeLine = if (grade.isBlank()) "\u5e74\u7ea7\uff1a\u672a\u63d0\u4f9b" else "\u5e74\u7ea7\uff1a$grade"
+        val gradeLine = if (grade.isBlank()) "grade: unknown" else "grade: $grade"
         return """
-            输入知识点：${selectedTags.joinToString("、")}
-            题目数量：$count
+            knowledgeTags: ${selectedTags.joinToString(", ")}
+            count: $count
             $gradeLine
-            最近错题摘要：
+            wrongSummary:
             $wrongSummary
 
-            请仅输出 JSON 数组，不要输出 Markdown。
+            Return JSON array only. No markdown or extra text.
+            Every item must include: questionText, knowledgeTag, reason, answerText, priority.
         """.trimIndent()
     }
 
     private fun buildWrongSummary(wrongItems: List<WrongBookRow>): String {
-        if (wrongItems.isEmpty()) return "\u65e0\u6700\u8fd1\u9519\u9898\u8bb0\u5f55"
+        if (wrongItems.isEmpty()) return "none"
         return wrongItems
             .sortedByDescending { it.updatedAt }
             .take(5)
             .joinToString("\n") { row ->
-                "- \u77e5\u8bc6\u70b9:${row.knowledgeTag} \u9519\u8bef\u6b21\u6570:${row.errorCount} \u9898\u5e72:${row.questionText.take(22)}"
+                "- tag:${row.knowledgeTag}, errors:${row.errorCount}, question:${row.questionText.take(22)}"
             }
     }
 
@@ -275,6 +294,7 @@ class RecommendationService(
             val maybeArray = raw.substring(arrStart, arrEnd + 1)
             return runCatching { objectMapper.readTree(maybeArray) }.getOrNull()
         }
+
         return null
     }
 
@@ -314,12 +334,35 @@ class RecommendationService(
         }
     }
 
+    private fun normalizeAnswerText(
+        rawAnswer: String,
+        knowledgeTag: String,
+        wrongItems: List<WrongBookRow>
+    ): String {
+        val answer = rawAnswer.trim()
+        if (answer.isNotBlank()) {
+            return answer.take(MAX_ANSWER_TEXT_LEN)
+        }
+
+        val matchedAnswer = wrongItems.asSequence()
+            .filter { row -> parseKnowledgeTags(row.knowledgeTag).contains(knowledgeTag) }
+            .map { it.correctAnswer.trim() }
+            .firstOrNull { it.isNotBlank() }
+        if (!matchedAnswer.isNullOrBlank()) {
+            return matchedAnswer.take(MAX_ANSWER_TEXT_LEN)
+        }
+
+        return "\u53c2\u8003\u7b54\u6848\uff1a\u56f4\u7ed5$knowledgeTag\uff0c\u5148\u68b3\u7406\u9898\u610f\u548c\u5df2\u77e5\u6761\u4ef6\uff0c\u518d\u5206\u6b65\u5217\u5f0f\u8ba1\u7b97\uff0c\u6700\u540e\u5199\u51fa\u7ed3\u8bba\u5e76\u68c0\u67e5\u3002"
+            .take(MAX_ANSWER_TEXT_LEN)
+    }
+
     private fun toResponse(row: RecommendationRow): RecommendationResponse {
         return RecommendationResponse(
             id = row.id,
             questionText = row.questionText,
             knowledgeTag = row.knowledgeTag,
             reason = row.reason,
+            answerText = row.answerText,
             priority = row.priority.coerceIn(1, 4),
             createdAt = UtcDateTimeFormatter.format(row.createdAt)
         )
@@ -330,16 +373,19 @@ class RecommendationService(
     companion object {
         private const val MAX_HISTORY_ROWS = 50
         private const val MAX_QUESTION_TEXT_LEN = 500
+        private const val MAX_ANSWER_TEXT_LEN = 1_500
         private const val DEFAULT_TAG = "\u7efc\u5408"
+
         private const val AI_SYSTEM_PROMPT = """
-            你是中小学学习助手，请根据给定知识点生成练习题。
-            仅输出 JSON 数组，不要输出 Markdown。
-            每个元素包含字段：
-            - questionText（题干）
-            - knowledgeTag（必须来自输入知识点之一）
-            - reason（推荐原因，<=40字）
-            - priority（1~4，4最高）
-            不要输出答案。
+            You are a K12 learning assistant.
+            Generate exercises by given knowledge tags.
+            Output JSON array only, no markdown.
+            Every element must contain:
+            - questionText
+            - knowledgeTag (must be from given tags)
+            - reason (<= 40 chars)
+            - answerText (must not be empty)
+            - priority (1..4)
         """
     }
 }

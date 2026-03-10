@@ -19,7 +19,6 @@ fun AssistantRoute(stateHolder: AssistantStateHolder) {
         quickPrompts = stateHolder.quickPrompts,
         onInputChange = stateHolder::onInputChange,
         onSelectPrompt = stateHolder::onSelectPrompt,
-        onClear = stateHolder::clearInput,
         onSend = { scope.launch { stateHolder.send() } }
     )
 }

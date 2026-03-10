@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -49,6 +50,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.learningNoticeCardColors
+import org.example.front.pages.common.learningPrimaryCardColors
+import org.example.front.pages.common.learningSecondaryCardColors
+import org.example.front.pages.common.learningTopCardColors
 import kotlin.math.roundToInt
 
 @Composable
@@ -73,17 +79,30 @@ fun PhotoJudgeScreen(
     onOpenSimilarPractice: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = LearningUiStyle.pageHorizontalPadding,
+                end = LearningUiStyle.pageHorizontalPadding,
+                bottom = LearningUiStyle.pageBottomSafePadding
+            ),
+        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
     ) {
         TopBar(userId = userId, onBack = onBack)
 
         if (!uiState.errorMessage.isNullOrBlank()) {
-            Text(
-                text = uiState.errorMessage,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 6.dp)
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                colors = learningNoticeCardColors()
+            ) {
+                Text(
+                    text = uiState.errorMessage,
+                    modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
 
         Box(
@@ -154,17 +173,26 @@ fun PhotoJudgeScreen(
 private fun TopBar(userId: Long, onBack: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        shape = RoundedCornerShape(LearningUiStyle.topCardCorner),
+        colors = learningTopCardColors(),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(LearningUiStyle.cardInnerPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = onBack) { Text("返回") }
-            Text("拍照判题", fontWeight = FontWeight.Bold)
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.height(LearningUiStyle.buttonHeight),
+                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+            ) { Text("返回") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("拍照解析", fontWeight = FontWeight.Bold)
+                Text("步骤化判题流程", style = MaterialTheme.typography.bodySmall)
+            }
             Text("用户 $userId", style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -182,39 +210,68 @@ private fun CaptureStep(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(description, style = MaterialTheme.typography.bodySmall)
 
-            Box(
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
+                    .weight(1f),
+                shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                colors = learningSecondaryCardColors()
             ) {
-                if (isBusy) {
-                    CircularProgressIndicator()
-                } else {
-                    Text(status, textAlign = TextAlign.Center)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(LearningUiStyle.cardInnerPadding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isBusy) {
+                        ProcessingPlaceholder()
+                    } else {
+                        Text(status, textAlign = TextAlign.Center)
+                    }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
-                Button(modifier = Modifier.weight(1f), onClick = onCapture, enabled = !isBusy) { Text("拍照") }
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onPickFromGallery, enabled = !isBusy) { Text("相册导入") }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = onCapture,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                ) { Text("拍照") }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onPickFromGallery,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                ) { Text("相册导入") }
             }
         }
+    }
+}
+
+@Composable
+private fun ProcessingPlaceholder() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+        Text("处理中，请稍候...", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -230,16 +287,32 @@ private fun CropStep(
     onRetake: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(status, style = MaterialTheme.typography.bodySmall)
-            Text("拖动四个边角调整大小，拖动中间按钮可整体移动", style = MaterialTheme.typography.bodySmall)
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                colors = learningSecondaryCardColors()
+            ) {
+                Text(
+                    text = "拖动四个边角调整大小，拖动中间按钮可整体移动",
+                    modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -247,13 +320,14 @@ private fun CropStep(
                     .weight(1f)
             ) {
                 if (preview == null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center
+                    Card(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                        colors = learningSecondaryCardColors()
                     ) {
-                        Text("图片加载失败，请重拍")
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("图片加载失败，请重拍")
+                        }
                     }
                 } else {
                     CropEditor(
@@ -267,10 +341,20 @@ private fun CropStep(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
-                OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetake, enabled = !isBusy) { Text("重拍") }
-                Button(modifier = Modifier.weight(1f), onClick = onConfirm, enabled = !isBusy) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onRetake,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                ) { Text("重拍") }
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = onConfirm,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                ) {
                     if (isBusy) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
@@ -294,7 +378,7 @@ private fun CropEditor(
 
     Box(
         modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f))
             .onSizeChanged { parentSize = it }
     ) {
         Image(
@@ -331,18 +415,8 @@ private fun CropEditor(
             )
 
             fun drawCorner(x: Float, y: Float, horizontalDirection: Float, verticalDirection: Float) {
-                drawLine(
-                    color = frameColor,
-                    start = Offset(x, y),
-                    end = Offset(x + horizontalDirection * cornerLength, y),
-                    strokeWidth = cornerStroke
-                )
-                drawLine(
-                    color = frameColor,
-                    start = Offset(x, y),
-                    end = Offset(x, y + verticalDirection * cornerLength),
-                    strokeWidth = cornerStroke
-                )
+                drawLine(color = frameColor, start = Offset(x, y), end = Offset(x + horizontalDirection * cornerLength, y), strokeWidth = cornerStroke)
+                drawLine(color = frameColor, start = Offset(x, y), end = Offset(x, y + verticalDirection * cornerLength), strokeWidth = cornerStroke)
             }
 
             drawCorner(l, t, 1f, 1f)
@@ -441,12 +515,11 @@ private fun CornerHandle(
     val x = (rect.left + xRatio * rect.width).roundToInt()
     val y = (rect.top + yRatio * rect.height).roundToInt()
     val latestOnDrag by rememberUpdatedState(onDrag)
-    val touchSize = 42.dp
 
     Box(
         modifier = Modifier
             .offset { IntOffset(x - 21, y - 21) }
-            .size(touchSize)
+            .size(42.dp)
             .pointerInput(rect.width, rect.height) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
@@ -482,56 +555,61 @@ private fun ResultStep(
     val result = uiState.result
     val isLoading = uiState.isBusy || uiState.isQuestionOcrLoading || uiState.isAnswerOcrLoading
     val isSavingWrongBook = uiState.isSavingWrongBook
+
     if (result == null) {
-        Card(modifier = modifier.fillMaxSize()) {
+        Card(
+            modifier = modifier.fillMaxSize(),
+            shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+            colors = learningPrimaryCardColors()
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(LearningUiStyle.cardInnerPaddingLarge),
+                verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
             ) {
                 Text("第五步：自动识别并判题", fontWeight = FontWeight.Bold)
                 Text(uiState.statusMessage, style = MaterialTheme.typography.bodySmall)
 
-                if (isLoading) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
+                    colors = learningSecondaryCardColors()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("处理中，请稍候...")
+                        if (isLoading) {
+                            ProcessingPlaceholder()
+                        } else {
+                            Text("等待识别结果")
+                        }
                     }
                 }
 
-                if (!uiState.errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = uiState.errorMessage.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
                 if (!uiState.questionOcrError.isNullOrBlank()) {
-                    Text(
-                        text = uiState.questionOcrError.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(uiState.questionOcrError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 if (!uiState.answerOcrError.isNullOrBlank()) {
-                    Text(
-                        text = uiState.answerOcrError.orEmpty(),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(uiState.answerOcrError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetakeQuestion, enabled = !isLoading) {
-                        Text("重拍题目")
-                    }
-                    OutlinedButton(modifier = Modifier.weight(1f), onClick = onRetakeAnswer, enabled = !isLoading) {
-                        Text("重拍答案")
-                    }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = onRetakeQuestion,
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                    ) { Text("重拍题目") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = onRetakeAnswer,
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                    ) { Text("重拍答案") }
                 }
             }
         }
@@ -547,26 +625,18 @@ private fun ResultStep(
         mutableStateOf(PhotoResultPanel.JudgeAndAnswer)
     }
 
-    val standardAnswerText = result.standardAnswer
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
+    val standardAnswerText = result.standardAnswer?.trim()?.takeIf { it.isNotBlank() }
         ?: "后端暂未返回独立标准答案，可先参考下方解析。"
 
-    val analysisText = result.analysis
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
-        ?: result.explanation
+    val analysisText = result.analysis?.trim()?.takeIf { it.isNotBlank() } ?: result.explanation
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 12.dp)
+        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing),
+        contentPadding = PaddingValues(bottom = LearningUiStyle.cardInnerPadding)
     ) {
         item {
-            ResultPanelSelector(
-                selectedPanel = selectedPanel,
-                onSelect = { selectedPanel = it }
-            )
+            ResultPanelSelector(selectedPanel = selectedPanel, onSelect = { selectedPanel = it })
         }
 
         item {
@@ -584,16 +654,18 @@ private fun ResultStep(
         }
 
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
                 Button(
                     modifier = Modifier.weight(1f),
                     onClick = onAnalyzeAnother,
-                    enabled = !isSavingWrongBook
+                    enabled = !isSavingWrongBook,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) { Text("再拍一题") }
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
                     onClick = onOpenSimilarPractice,
-                    enabled = !isSavingWrongBook
+                    enabled = !isSavingWrongBook,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) { Text("同类练习") }
             }
         }
@@ -603,11 +675,12 @@ private fun ResultStep(
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onAddToWrongBook,
-                    enabled = !isSavingWrongBook
+                    enabled = !isSavingWrongBook,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     if (isSavingWrongBook) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -634,7 +707,7 @@ private fun ResultPanelSelector(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
     ) {
         val panels = listOf(
             PhotoResultPanel.JudgeAndAnswer to "判题结果 + 解题答案",
@@ -644,14 +717,16 @@ private fun ResultPanelSelector(
             if (selectedPanel == panel) {
                 Button(
                     modifier = Modifier.weight(1f),
-                    onClick = { onSelect(panel) }
+                    onClick = { onSelect(panel) },
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text(title)
                 }
             } else {
                 OutlinedButton(
                     modifier = Modifier.weight(1f),
-                    onClick = { onSelect(panel) }
+                    onClick = { onSelect(panel) },
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text(title)
                 }
@@ -667,28 +742,35 @@ private fun JudgeAndAnswerCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
         colors = CardDefaults.cardColors(
             containerColor = if (result.isCorrect) {
-                MaterialTheme.colorScheme.primaryContainer
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = LearningUiStyle.subtleAlpha)
             } else {
-                MaterialTheme.colorScheme.errorContainer
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = LearningUiStyle.subtleAlpha)
             }
         )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
         ) {
             Text(
                 text = if (result.isCorrect) "判题结果：正确" else "判题结果：需要订正",
                 fontWeight = FontWeight.Bold
             )
-            Text("得分：${result.score}")
-            Text("错误类型：${result.errorType}")
-            Text("解题答案", fontWeight = FontWeight.Bold)
+            Text("得分：${result.score}  ·  错误类型：${result.errorType}")
+
+            HorizontalDivider()
+            Text("解题答案", fontWeight = FontWeight.SemiBold)
             Text(standardAnswerText)
+
             if (result.knowledgeTags.isNotEmpty()) {
-                Text("知识点：${result.knowledgeTags.joinToString("、")}")
+                Text(
+                    text = "知识点：${result.knowledgeTags.joinToString("、")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -699,10 +781,14 @@ private fun AnalysisCard(
     result: PhotoAnalyzeResult,
     analysisText: String
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
+        colors = learningPrimaryCardColors()
+    ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(LearningUiStyle.cardInnerPaddingLarge),
+            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
         ) {
             Text("解析", fontWeight = FontWeight.Bold)
             Text(analysisText)

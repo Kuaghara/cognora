@@ -1,6 +1,7 @@
 package com.eduapp.backen.dto.request
 
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Size
 
 data class RegisterRequest(
@@ -23,3 +24,17 @@ data class LoginRequest(
     val password: String
 )
 
+data class UpdateProfileRequest(
+    @field:Min(1, message = "userId must be >= 1")
+    val userId: Long,
+    @field:Size(min = 3, max = 64, message = "username length must be 3..64")
+    val username: String? = null,
+    @field:Size(max = 64, message = "displayName max length is 64")
+    val displayName: String? = null,
+    @field:Size(max = 64, message = "avatarKey max length is 64")
+    val avatarKey: String? = null,
+    @field:Size(min = 6, max = 64, message = "currentPassword length must be 6..64")
+    val currentPassword: String? = null,
+    @field:Size(min = 6, max = 64, message = "newPassword length must be 6..64")
+    val newPassword: String? = null
+)

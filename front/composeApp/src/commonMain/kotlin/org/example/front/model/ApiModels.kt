@@ -31,7 +31,18 @@ data class UserProfile(
     val userId: Long,
     val username: String,
     val displayName: String,
+    val avatarKey: String = "book",
     val grade: String? = null
+)
+
+@Serializable
+data class ProfileUpdateRequest(
+    val userId: Long,
+    val username: String,
+    val displayName: String,
+    val avatarKey: String,
+    val currentPassword: String? = null,
+    val newPassword: String? = null
 )
 
 // 拍题请求
@@ -49,6 +60,30 @@ data class ReciteAnalyzeRequest(
     val userId: Long,
     val standardText: String,
     val asrText: String
+)
+
+@Serializable
+data class ReciteArticleItem(
+    val id: Long,
+    val userId: Long,
+    val title: String,
+    val content: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+@Serializable
+data class ReciteArticleCreateRequest(
+    val userId: Long,
+    val title: String,
+    val content: String
+)
+
+@Serializable
+data class ReciteArticleUpdateRequest(
+    val userId: Long,
+    val title: String,
+    val content: String
 )
 
 // 助教对话请求
@@ -134,6 +169,7 @@ data class RecommendationItem(
     val questionText: String,
     val knowledgeTag: String,
     val reason: String,
+    val answerText: String? = null,
     val priority: Int,
     val createdAt: String
 )
@@ -143,6 +179,43 @@ data class RecommendationGenerateRequest(
     val userId: Long,
     val knowledgeTags: List<String>,
     val count: Int = 3
+)
+
+@Serializable
+data class PlanCreateRequest(
+    val userId: Long,
+    val planType: String,
+    val title: String,
+    val startDate: String,
+    val endDate: String,
+    val isLongTerm: Boolean = false
+)
+
+@Serializable
+data class StudyPlanItem(
+    val id: Long,
+    val userId: Long,
+    val planType: String,
+    val title: String,
+    val startDate: String,
+    val endDate: String,
+    val isLongTerm: Boolean,
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+@Serializable
+data class WeekPlansResponse(
+    val weekStart: String,
+    val weekEnd: String,
+    val tasks: List<StudyPlanItem>
+)
+
+@Serializable
+data class DeletePlanResponse(
+    val deleted: Boolean,
+    val id: Long
 )
 
 // 周报

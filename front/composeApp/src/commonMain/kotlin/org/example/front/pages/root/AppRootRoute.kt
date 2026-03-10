@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,37 +35,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_tab_assistant
+import front.composeapp.generated.resources.ic_tab_learning
+import front.composeapp.generated.resources.ic_tab_plan
+import front.composeapp.generated.resources.ic_tab_profile
 import org.example.front.model.LoginRequest
 import org.example.front.network.EduApiClient
 import org.example.front.pages.assistant.AssistantRoute
 import org.example.front.pages.assistant.AssistantStateHolder
 import org.example.front.pages.auth.AuthRoute
 import org.example.front.pages.main.MainPageRoute
+import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
 import org.example.front.pages.profile.ProfilePage
 import org.example.front.pages.recite.ReciteRoute
 import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.pages.wrongbook.WrongBookRoute
+import org.example.front.platform.AppSettingsData
 import org.example.front.platform.LoginSessionStore
 import org.example.front.platform.PlatformSecrets
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.abs
-import kotlin.math.min
 
 private const val SWIPE_THRESHOLD_PX = 80f
 
 @Preview
 @Composable
-fun AppRootRoute() {
+fun AppRootRoute(
+    appSettings: AppSettingsData = AppSettingsData(),
+    onUpdateSettings: (AppSettingsData) -> Unit = {}
+) {
     val apiClient = remember { EduApiClient(PlatformSecrets.backendBaseUrl) }
     val stateHolder = remember { AppRootStateHolder() }
     val uiState = stateHolder.uiState
@@ -101,7 +104,11 @@ fun AppRootRoute() {
     }
 
     if (isRestoringLogin) {
-        Box(modifier = Modifier.fillMaxSize())
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        )
         return
     }
 
@@ -109,6 +116,7 @@ fun AppRootRoute() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
@@ -123,7 +131,11 @@ fun AppRootRoute() {
 
     val showBottomBar = !(uiState.currentTab == RootTab.Learning && uiState.learningRoute != LearningRoute.Home)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -132,30 +144,37 @@ fun AppRootRoute() {
                 .padding(horizontal = 16.dp)
         ) {
             val currentPage = stateHolder.currentPage()
+            val allowRootSwipe = stateHolder.canSwipeRootTabs()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(currentPage.order, uiState.currentUser?.userId) {
-                        var totalDrag = 0f
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { _, dragAmount ->
-                                totalDrag += dragAmount
-                            },
-                            onDragEnd = {
-                                if (stateHolder.canSwipeRootTabs() && abs(totalDrag) >= SWIPE_THRESHOLD_PX) {
-                                    if (totalDrag < 0f) {
-                                        stateHolder.swipeToNextRootTab()
-                                    } else {
-                                        stateHolder.swipeToPreviousRootTab()
+                    .then(
+                        if (allowRootSwipe) {
+                            Modifier.pointerInput(currentPage.order, uiState.currentUser?.userId) {
+                                var totalDrag = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        totalDrag += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (abs(totalDrag) >= SWIPE_THRESHOLD_PX) {
+                                            if (totalDrag < 0f) {
+                                                stateHolder.swipeToNextRootTab()
+                                            } else {
+                                                stateHolder.swipeToPreviousRootTab()
+                                            }
+                                        }
+                                        totalDrag = 0f
+                                    },
+                                    onDragCancel = {
+                                        totalDrag = 0f
                                     }
-                                }
-                                totalDrag = 0f
-                            },
-                            onDragCancel = {
-                                totalDrag = 0f
+                                )
                             }
-                        )
-                    }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 AnimatedContent(
                     targetState = currentPage,
@@ -170,6 +189,7 @@ fun AppRootRoute() {
                             onGoPhoto = stateHolder::goPhoto,
                             onGoRecite = stateHolder::goRecite,
                             onGoWrongBook = stateHolder::goWrongBook,
+                            onGoPlan = stateHolder::goPlan,
                             onAskAssistant = stateHolder::goAssistant
                         )
 
@@ -238,8 +258,29 @@ fun AppRootRoute() {
                             }
                         }
 
+                        AppPageType.Plan -> {
+                            val user = uiState.currentUser
+                            if (user == null) {
+                                LaunchedEffect(Unit) {
+                                    stateHolder.onPlanNeedLogin()
+                                }
+                            } else {
+                                PlanRoute(
+                                    userId = user.userId,
+                                    apiClient = apiClient,
+                                    onGoPhoto = stateHolder::goPhoto,
+                                    onGoRecite = stateHolder::goRecite,
+                                    onGoWrongBook = stateHolder::goWrongBook
+                                )
+                            }
+                        }
+
                         AppPageType.Profile -> ProfilePage(
                             user = uiState.currentUser,
+                            apiClient = apiClient,
+                            settings = appSettings,
+                            onSettingsChange = onUpdateSettings,
+                            onProfileUpdated = stateHolder::onProfileUpdated,
                             onLogin = { stateHolder.requestLogin() },
                             onLogout = stateHolder::onLogout
                         )
@@ -271,14 +312,14 @@ private fun CompactRootTabBar(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        val barWidth = (maxWidth * 0.68f).coerceIn(220.dp, 360.dp)
+        val barWidth = (maxWidth * 0.66f).coerceIn(210.dp, 360.dp)
         Row(
             modifier = Modifier
                 .width(barWidth)
                 .shadow(2.dp, RoundedCornerShape(24.dp), clip = false)
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -288,7 +329,7 @@ private fun CompactRootTabBar(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onTabClick(tab) }
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     RootTabIcon(
@@ -308,103 +349,18 @@ private fun RootTabIcon(tab: RootTab, selected: Boolean) {
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f)
     }
-
-    Canvas(modifier = Modifier.size(28.dp)) {
-        val w = size.width
-        val h = size.height
-        val unit = min(w, h)
-        val stroke = Stroke(
-            width = unit * 0.09f,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-
-        when (tab) {
-            RootTab.Learning -> {
-                val left = w * 0.08f
-                val top = h * 0.12f
-                val pageWidth = w * 0.34f
-                val pageHeight = h * 0.64f
-                val gap = w * 0.05f
-                val radius = unit * 0.08f
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(left, top),
-                    size = Size(pageWidth, pageHeight),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = stroke
-                )
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(left + pageWidth + gap, top),
-                    size = Size(pageWidth, pageHeight),
-                    cornerRadius = CornerRadius(radius, radius),
-                    style = stroke
-                )
-                val markY = top + pageHeight * 0.30f
-                drawLine(
-                    color = tint,
-                    start = Offset(left + pageWidth * 0.42f, markY),
-                    end = Offset(left + pageWidth * 0.64f, markY),
-                    strokeWidth = unit * 0.09f,
-                    cap = StrokeCap.Round
-                )
-                val rightLeft = left + pageWidth + gap
-                drawLine(
-                    color = tint,
-                    start = Offset(rightLeft + pageWidth * 0.38f, markY),
-                    end = Offset(rightLeft + pageWidth * 0.60f, markY),
-                    strokeWidth = unit * 0.09f,
-                    cap = StrokeCap.Round
-                )
-            }
-
-            RootTab.Assistant -> {
-                val bubbleLeft = w * 0.08f
-                val bubbleTop = h * 0.16f
-                val bubbleWidth = w * 0.84f
-                val bubbleHeight = h * 0.56f
-                val bubbleRadius = unit * 0.12f
-                drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(bubbleLeft, bubbleTop),
-                    size = Size(bubbleWidth, bubbleHeight),
-                    cornerRadius = CornerRadius(bubbleRadius, bubbleRadius),
-                    style = stroke
-                )
-                val tail = Path().apply {
-                    moveTo(w * 0.44f, h * 0.72f)
-                    lineTo(w * 0.35f, h * 0.90f)
-                    lineTo(w * 0.54f, h * 0.72f)
-                    close()
-                }
-                drawPath(path = tail, color = tint, style = stroke)
-                val dotRadius = unit * 0.055f
-                val dotY = h * 0.44f
-                drawCircle(color = tint, radius = dotRadius, center = Offset(w * 0.35f, dotY))
-                drawCircle(color = tint, radius = dotRadius, center = Offset(w * 0.50f, dotY))
-                drawCircle(color = tint, radius = dotRadius, center = Offset(w * 0.65f, dotY))
-            }
-
-            RootTab.Profile -> {
-                drawCircle(
-                    color = tint,
-                    radius = unit * 0.18f,
-                    center = Offset(w * 0.50f, h * 0.32f),
-                    style = stroke
-                )
-                val shoulder = Path().apply {
-                    moveTo(w * 0.20f, h * 0.78f)
-                    cubicTo(
-                        w * 0.28f, h * 0.56f,
-                        w * 0.72f, h * 0.56f,
-                        w * 0.80f, h * 0.78f
-                    )
-                }
-                drawPath(path = shoulder, color = tint, style = stroke)
-            }
-        }
+    val iconRes = when (tab) {
+        RootTab.Learning -> Res.drawable.ic_tab_learning
+        RootTab.Plan -> Res.drawable.ic_tab_plan
+        RootTab.Assistant -> Res.drawable.ic_tab_assistant
+        RootTab.Profile -> Res.drawable.ic_tab_profile
     }
+    Icon(
+        painter = painterResource(iconRes),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(26.dp)
+    )
 }
 
 private fun appPageSlideTransition(initialOrder: Int, targetOrder: Int): ContentTransform {

@@ -1,0 +1,123 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.opentelemetry",
+    "module": "opentelemetry-exporter-sender-okhttp",
+    "version": "1.49.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.13"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "opentelemetry-exporter-sender-okhttp-1.49.0.jar",
+          "url": "opentelemetry-exporter-sender-okhttp-1.49.0.jar",
+          "size": 26610,
+          "sha512": "84f586c37c7b74eed04c13599b88d56598efdeaf417c46ce01d4cd0482b083f143896e86872dd41dd7f6717e62b12c041878806159aaed25701a2bdd2c8f0be0",
+          "sha256": "1783a33e5bb241a5d6062c01b5c8cae9b0e1d296aff0b4c1fe3280b136bf4ad4",
+          "sha1": "fc22759ea44f9b874f1589e50582ac5c2c961770",
+          "md5": "66d5aace41b58664319d8ec2fcad7ab8"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "io.opentelemetry",
+          "module": "opentelemetry-exporter-common",
+          "version": {
+            "requires": "1.49.0"
+          }
+        },
+        {
+          "group": "io.opentelemetry",
+          "module": "opentelemetry-sdk-common",
+          "version": {
+            "requires": "1.49.0"
+          }
+        },
+        {
+          "group": "com.squareup.okhttp3",
+          "module": "okhttp",
+          "version": {
+            "requires": "4.12.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "opentelemetry-exporter-sender-okhttp-1.49.0.jar",
+          "url": "opentelemetry-exporter-sender-okhttp-1.49.0.jar",
+          "size": 26610,
+          "sha512": "84f586c37c7b74eed04c13599b88d56598efdeaf417c46ce01d4cd0482b083f143896e86872dd41dd7f6717e62b12c041878806159aaed25701a2bdd2c8f0be0",
+          "sha256": "1783a33e5bb241a5d6062c01b5c8cae9b0e1d296aff0b4c1fe3280b136bf4ad4",
+          "sha1": "fc22759ea44f9b874f1589e50582ac5c2c961770",
+          "md5": "66d5aace41b58664319d8ec2fcad7ab8"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "opentelemetry-exporter-sender-okhttp-1.49.0-javadoc.jar",
+          "url": "opentelemetry-exporter-sender-okhttp-1.49.0-javadoc.jar",
+          "size": 381,
+          "sha512": "4fa05e385bd5c94aee8129a68350345f4937addbe4013bccf562bd01299de060095a7105106757986bc1464ff9f1ed221f26c7832c62734a3bbc0c6fb9e0da56",
+          "sha256": "bd4973103110a38a7327fd2aa3e95c395b8e86a89eaded63e6bfe470a187d7ee",
+          "sha1": "6b8105216995f9269b8e0d801544eeb058a96a6d",
+          "md5": "f736d33872fc85b1d4d5ca3d89837f2a"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "opentelemetry-exporter-sender-okhttp-1.49.0-sources.jar",
+          "url": "opentelemetry-exporter-sender-okhttp-1.49.0-sources.jar",
+          "size": 13223,
+          "sha512": "517436ede38ee032d6f766c30e4f2cd8b0e36bb7da2f4076fb43a7b4a8941e2eb2a41ecbd3b62f5f0982c09e3576968b6665a132d65998c4b1258050d6b935e3",
+          "sha256": "baabdd90f15434a5ca61c1621858c341907461b884586cf908e703d721a93a77",
+          "sha1": "43a2fc370519bca752f461abca3530b76aa5e9d6",
+          "md5": "993ca515b2bc29fa372e1d5aaa72843b"
+        }
+      ]
+    }
+  ]
+}

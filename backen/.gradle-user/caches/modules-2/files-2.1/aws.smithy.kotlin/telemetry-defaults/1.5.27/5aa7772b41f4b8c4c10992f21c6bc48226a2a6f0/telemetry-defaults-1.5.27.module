@@ -1,0 +1,505 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "aws.smithy.kotlin",
+    "module": "telemetry-defaults",
+    "version": "1.5.27",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.2.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "aws.smithy.kotlin",
+          "module": "telemetry-api",
+          "version": {
+            "requires": "1.5.27"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.0"
+          }
+        },
+        {
+          "group": "aws.smithy.kotlin",
+          "module": "logging-crt",
+          "version": {
+            "requires": "1.5.27"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.10.2"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "telemetry-defaults-metadata-1.5.27.jar",
+          "url": "telemetry-defaults-1.5.27.jar",
+          "size": 6515,
+          "sha512": "2f80ca44ab923aba66eb796721de17262303daa8303ada7531b85da127ab054411d87608db69319e3201e7c7e62c7287767ec9f81ee2654e5de6a776e146e87f",
+          "sha256": "fc6c0a1ec88e681cb872676507ec8ab0cd7e448b85f248df85d14f795f4759ab",
+          "sha1": "b67b1a00842dcdfa76e469e6ddfb628eee4bd6d8",
+          "md5": "c3d7d2fea29bf9c34168bd3cd520361d"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "telemetry-defaults-kotlin-1.5.27-sources.jar",
+          "url": "telemetry-defaults-1.5.27-sources.jar",
+          "size": 4527,
+          "sha512": "62516d86ae0eecbba8a0df6540c6c1c345d519859f508ec1d15a8b305e8f72edcac50552af348249983b1e93f7717e3d6fae3468c3a7b8ce700b57645249e92f",
+          "sha256": "c1deea0c82da13ff6c230963968fde2ce31578c233fdfdd42d61a5c8c85a89dd",
+          "sha1": "37aba867226922b7bd2f1318db9d369d6526d8c3",
+          "md5": "eae58953018cb6ec5ab4b7daec46b935"
+        }
+      ]
+    },
+    {
+      "name": "iosArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosarm64/1.5.27/telemetry-defaults-iosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosarm64/1.5.27/telemetry-defaults-iosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosArm64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosarm64/1.5.27/telemetry-defaults-iosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iossimulatorarm64/1.5.27/telemetry-defaults-iossimulatorarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iossimulatorarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iossimulatorarm64/1.5.27/telemetry-defaults-iossimulatorarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iossimulatorarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosSimulatorArm64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_simulator_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iossimulatorarm64/1.5.27/telemetry-defaults-iossimulatorarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iossimulatorarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosX64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosx64/1.5.27/telemetry-defaults-iosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosx64/1.5.27/telemetry-defaults-iosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "iosX64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "ios_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-iosx64/1.5.27/telemetry-defaults-iosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-iosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "jvmApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-jvm/1.5.27/telemetry-defaults-jvm-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-jvm",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "jvmRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-jvm/1.5.27/telemetry-defaults-jvm-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-jvm",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "jvmSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-jvm/1.5.27/telemetry-defaults-jvm-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-jvm",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "linuxArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "linux_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-linuxarm64/1.5.27/telemetry-defaults-linuxarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-linuxarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "linuxArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "linux_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-linuxarm64/1.5.27/telemetry-defaults-linuxarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-linuxarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "linuxX64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "linux_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-linuxx64/1.5.27/telemetry-defaults-linuxx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-linuxx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "linuxX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "linux_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-linuxx64/1.5.27/telemetry-defaults-linuxx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-linuxx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosArm64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "macos_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosarm64/1.5.27/telemetry-defaults-macosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosArm64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "macos_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosarm64/1.5.27/telemetry-defaults-macosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosArm64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "macos_arm64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosarm64/1.5.27/telemetry-defaults-macosarm64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosarm64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosX64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "macos_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosx64/1.5.27/telemetry-defaults-macosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "macos_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosx64/1.5.27/telemetry-defaults-macosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "macosX64MetadataElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.native.target": "macos_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-macosx64/1.5.27/telemetry-defaults-macosx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-macosx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "mingwX64ApiElements-published",
+      "attributes": {
+        "artifactType": "org.jetbrains.kotlin.klib",
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-api",
+        "org.jetbrains.kotlin.native.target": "mingw_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-mingwx64/1.5.27/telemetry-defaults-mingwx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-mingwx64",
+        "version": "1.5.27"
+      }
+    },
+    {
+      "name": "mingwX64SourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.native.target": "mingw_x64",
+        "org.jetbrains.kotlin.platform.type": "native"
+      },
+      "available-at": {
+        "url": "../../telemetry-defaults-mingwx64/1.5.27/telemetry-defaults-mingwx64-1.5.27.module",
+        "group": "aws.smithy.kotlin",
+        "module": "telemetry-defaults-mingwx64",
+        "version": "1.5.27"
+      }
+    }
+  ]
+}

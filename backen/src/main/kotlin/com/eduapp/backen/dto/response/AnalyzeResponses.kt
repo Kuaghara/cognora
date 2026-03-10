@@ -62,6 +62,7 @@ data class RecommendationResponse(
     val questionText: String,
     val knowledgeTag: String,
     val reason: String,
+    val answerText: String,
     val priority: Int,
     val createdAt: String
 )
