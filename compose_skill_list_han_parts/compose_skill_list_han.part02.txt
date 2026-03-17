@@ -1,0 +1,600 @@
+﻿[90m│[39m
+[90m│[39m    [36mexpo-build[39m
+[90m│[39m
+[90m│[39m      [2mUse when building and deploying Expo apps with EAS Build. Covers build configuration, development builds, production builds, and app store submission.[22m
+[90m│[39m
+[90m│[39m    [36mexpo-config[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Expo apps with app.json, app.config.js, and EAS configuration. Covers app metadata, plugins, build configuration, and environment variables.[22m
+[90m│[39m
+[90m│[39m    [36mexpo-modules[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Expo SDK modules for camera, location, notifications, file system, and other device APIs. Covers permissions, configurations, and best practices.[22m
+[90m│[39m
+[90m│[39m    [36mexpo-router[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing file-based routing in Expo with Expo Router. Covers app directory structure, navigation, layouts, dynamic routes, and deep linking.[22m
+[90m│[39m
+[90m│[39m    [36mexpo-updates[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing over-the-air (OTA) updates with Expo Updates. Covers update configuration, checking for updates, and update strategies.[22m
+[90m│[39m
+[90m│[39m    [36mfastapi-async-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when FastAPI async patterns for building high-performance APIs. Use when handling concurrent requests and async operations.[22m
+[90m│[39m
+[90m│[39m    [36mfastapi-dependency-injection[39m
+[90m│[39m
+[90m│[39m      [2mMaster FastAPI dependency injection for building modular, testable APIs. Use when creating reusable dependencies and services.[22m
+[90m│[39m
+[90m│[39m    [36mfastapi-validation[39m
+[90m│[39m
+[90m│[39m      [2mUse when FastAPI validation with Pydantic models. Use when building type-safe APIs with robust request/response validation.[22m
+[90m│[39m
+[90m│[39m    [36mfigma-analyze-frame[39m
+[90m│[39m
+[90m│[39m      [2mAnalyze a Figma frame's structure, properties, and implementation considerations[22m
+[90m│[39m
+[90m│[39m    [36mfigma-extract-tokens[39m
+[90m│[39m
+[90m│[39m      [2mExtract design tokens and variables from a Figma file to create or update a design system[22m
+[90m│[39m
+[90m│[39m    [36mfigma-generate-component[39m
+[90m│[39m
+[90m│[39m      [2mGenerate production-ready code from a Figma component or frame using the Figma MCP server[22m
+[90m│[39m
+[90m│[39m    [36mfigma-sync-design-system[39m
+[90m│[39m
+[90m│[39m      [2mSync design system components between Figma and code using Code Connect mappings[22m
+[90m│[39m
+[90m│[39m    [36mfnox-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Fnox secrets management with fnox.toml. Covers file structure, secrets definition, profiles, and hierarchical configurations.[22m
+[90m│[39m
+[90m│[39m    [36mfnox-providers[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Fnox providers for encryption and secret storage. Covers age encryption, cloud providers (AWS, Azure, GCP), and password managers.[22m
+[90m│[39m
+[90m│[39m    [36mfnox-security-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing secure secrets management with Fnox. Covers encryption, key management, access control, and security hardening.[22m
+[90m│[39m
+[90m│[39m    [36mgit-storytelling-commit-strategy[39m
+[90m│[39m
+[90m│[39m      [2mUse when planning commit strategies or determining when to commit changes. Helps developers commit early and often to tell the story of their development process.[22m
+[90m│[39m
+[90m│[39m    [36mgit-storytelling-branch-strategy[39m
+[90m│[39m
+[90m│[39m      [2mUse when planning git branching strategies or managing branches for development. Helps create clear development narratives through effective branch organization and workflow patterns.[22m
+[90m│[39m
+[90m│[39m    [36mgit-storytelling-commit-messages[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing commit messages that clearly communicate changes and tell the story of development. Helps create informative, well-structured commit messages that serve as documentation.[22m
+[90m│[39m
+[90m│[39m    [36mgit-worktrees-worktree-management[39m
+[90m│[39m
+[90m│[39m      [2mManage git worktrees - list active worktrees, prune stale ones, and merge work back into the main branch.[22m
+[90m│[39m
+[90m│[39m    [36mcreate-issue[39m
+[90m│[39m
+[90m│[39m      [2mCreate a new issue in a GitHub repository[22m
+[90m│[39m
+[90m│[39m    [36mcreate-pr[39m
+[90m│[39m
+[90m│[39m      [2mCreate a new pull request in a GitHub repository[22m
+[90m│[39m
+[90m│[39m    [36mload-pr-context[39m
+[90m│[39m
+[90m│[39m      [2mLoad PR context for the current branch using GitHub MCP tools[22m
+[90m│[39m
+[90m│[39m    [36mresume-from-pr[39m
+[90m│[39m
+[90m│[39m      [2mResume work on a pull request by loading its context, diff, CI status, and review comments[22m
+[90m│[39m
+[90m│[39m    [36mreview-pr[39m
+[90m│[39m
+[90m│[39m      [2mGet comprehensive review of a GitHub pull request[22m
+[90m│[39m
+[90m│[39m    [36msearch-code[39m
+[90m│[39m
+[90m│[39m      [2mSearch for code across GitHub repositories[22m
+[90m│[39m
+[90m│[39m    [36mview-workflow[39m
+[90m│[39m
+[90m│[39m      [2mView GitHub Actions workflow runs and status[22m
+[90m│[39m
+[90m│[39m    [36mcreate-mr[39m
+[90m│[39m
+[90m│[39m      [2mCreate a new merge request in a GitLab project[22m
+[90m│[39m
+[90m│[39m    [36mload-mr-context[39m
+[90m│[39m
+[90m│[39m      [2mLoad MR context for the current branch using GitLab MCP tools[22m
+[90m│[39m
+[90m│[39m    [36mmonitor-pipeline[39m
+[90m│[39m
+[90m│[39m      [2mMonitor a GitLab pipeline or job until completion, reporting status changes and failures in real-time[22m
+[90m│[39m
+[90m│[39m    [36mreview-mr[39m
+[90m│[39m
+[90m│[39m      [2mGet comprehensive review of a GitLab merge request[22m
+[90m│[39m
+[90m│[39m    [36mview-pipeline[39m
+[90m│[39m
+[90m│[39m      [2mView CI/CD pipeline status for a merge request or project[22m
+[90m│[39m
+[90m│[39m    [36mgitlab-ci-artifacts-caching[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring artifacts for inter-job data passing or caching for faster builds. Covers cache strategies and artifact management.[22m
+[90m│[39m
+[90m│[39m    [36mgitlab-ci-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mUse when optimizing GitLab CI/CD pipelines for performance, reliability, or maintainability. Covers pipeline optimization and organizational patterns.[22m
+[90m│[39m
+[90m│[39m    [36mgitlab-ci-job-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining GitLab CI jobs, configuring scripts, setting up environments, or managing job dependencies. Covers job structure and execution options.[22m
+[90m│[39m
+[90m│[39m    [36mgitlab-ci-pipeline-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring GitLab CI/CD pipelines, defining stages, or setting up workflow rules. Covers pipeline structure, stage ordering, and execution flow.[22m
+[90m│[39m
+[90m│[39m    [36mgitlab-ci-variables-secrets[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring GitLab CI/CD variables, managing secrets, or integrating with external secret providers. Covers secure credential handling.[22m
+[90m│[39m
+[90m│[39m    [36mGleam Actor Model[39m
+[90m│[39m
+[90m│[39m      [2mUse when oTP actor patterns in Gleam including processes, message passing, GenServer implementations, supervisors, fault tolerance, state management, and building concurrent, fault-tolerant applications on the Erlang VM.[22m
+[90m│[39m
+[90m│[39m    [36mGleam Erlang Interop[39m
+[90m│[39m
+[90m│[39m      [2mUse when gleam-Erlang interoperability including calling Erlang code from Gleam, using Erlang libraries, external functions, working with Erlang types, NIFs, and leveraging the BEAM ecosystem from Gleam applications.[22m
+[90m│[39m
+[90m│[39m    [36mGleam Type System[39m
+[90m│[39m
+[90m│[39m      [2mUse when gleam's type system including algebraic data types, custom types, pattern matching, generic types, type inference, opaque types, exhaustive checking, and functional error handling for building type-safe Erlang VM applications.[22m
+[90m│[39m
+[90m│[39m    [36mgluestack-accessibility[39m
+[90m│[39m
+[90m│[39m      [2mUse when ensuring accessible gluestack-ui implementations. Covers WAI-ARIA patterns, screen reader support, keyboard navigation, focus management, and WCAG 2.1 AA compliance.[22m
+[90m│[39m
+[90m│[39m    [36mgluestack-components[39m
+[90m│[39m
+[90m│[39m      [2mUse when building UI with gluestack-ui components. Covers component composition, variants, sizes, states, accessibility props, and platform-specific considerations for React and React Native.[22m
+[90m│[39m
+[90m│[39m    [36mgluestack-mcp-tools[39m
+[90m│[39m
+[90m│[39m      [2mUse when discovering, exploring, or retrieving gluestack-ui components via MCP tools. Provides access to component source code, variants, demos, and metadata.[22m
+[90m│[39m
+[90m│[39m    [36mgluestack-theming[39m
+[90m│[39m
+[90m│[39m      [2mUse when customizing gluestack-ui themes and design tokens. Covers theme provider setup, design tokens, dark mode, NativeWind integration, and extending themes.[22m
+[90m│[39m
+[90m│[39m    [36mgo-concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when Go concurrency with goroutines, channels, and sync patterns. Use when writing concurrent Go code.[22m
+[90m│[39m
+[90m│[39m    [36mgo-error-handling[39m
+[90m│[39m
+[90m│[39m      [2mUse when Go error handling with error wrapping, sentinel errors, and custom error types. Use when handling errors in Go applications.[22m
+[90m│[39m
+[90m│[39m    [36mgo-interfaces[39m
+[90m│[39m
+[90m│[39m      [2mUse when Go interfaces including interface design, duck typing, and composition patterns. Use when designing Go APIs and abstractions.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when optimizing GraphQL API performance with query complexity analysis, batching, caching strategies, depth limiting, monitoring, and database optimization.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-resolvers[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing GraphQL resolvers with resolver functions, context management, DataLoader batching, error handling, authentication, and testing strategies.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-schema-design[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing GraphQL schemas with type system, SDL patterns, field design, pagination, directives, and versioning strategies for maintainable and scalable APIs.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-inspector-audit[39m
+[90m│[39m
+[90m│[39m      [2mUse when auditing GraphQL operations for complexity metrics, depth analysis, directive usage, or query performance concerns.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-inspector-ci[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up GraphQL Inspector in CI/CD pipelines, GitHub Actions, or GitLab CI for automated schema validation.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-inspector-diff[39m
+[90m│[39m
+[90m│[39m      [2mUse when detecting breaking changes between GraphQL schema versions, comparing schemas across branches, or validating schema migrations.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql-inspector-validate[39m
+[90m│[39m
+[90m│[39m      [2mUse when validating GraphQL operations/documents against a schema, checking query depth, complexity, or fragment usage.[22m
+[90m│[39m
+[90m│[39m    [36mhelm-charts[39m
+[90m│[39m
+[90m│[39m      [2mUse when understanding and creating Helm charts for packaging and deploying Kubernetes applications.[22m
+[90m│[39m
+[90m│[39m    [36mhelm-templates[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Helm templates and template functions for generating Kubernetes manifests dynamically.[22m
+[90m│[39m
+[90m│[39m    [36mhelm-values[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing Helm values files and configuration overrides for customizing Kubernetes deployments.[22m
+[90m│[39m
+[90m│[39m    [36mink-component-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when building terminal UIs with Ink component patterns for React-based CLI applications.[22m
+[90m│[39m
+[90m│[39m    [36mink-hooks-state[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing state and side effects in Ink applications using React hooks for terminal UIs.[22m
+[90m│[39m
+[90m│[39m    [36mink-layout-styling[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating terminal layouts with Ink using Flexbox-based positioning and styling for CLI applications.[22m
+[90m│[39m
+[90m│[39m    [36mios-swift-concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing async/await, Task management, actors, or Combine reactive patterns in iOS applications.[22m
+[90m│[39m
+[90m│[39m    [36mios-swiftui-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when building SwiftUI views, managing state with @State/@Binding/@ObservableObject, or implementing declarative UI patterns in iOS apps.[22m
+[90m│[39m
+[90m│[39m    [36mios-uikit-architecture[39m
+[90m│[39m
+[90m│[39m      [2mUse when building iOS apps with UIKit, implementing MVVM/MVC/Coordinator patterns, or integrating UIKit with SwiftUI.[22m
+[90m│[39m
+[90m│[39m    [36mjava-concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when Java concurrency with ExecutorService, CompletableFuture, and virtual threads. Use when building concurrent applications.[22m
+[90m│[39m
+[90m│[39m    [36mjava-generics[39m
+[90m│[39m
+[90m│[39m      [2mUse when Java generics including type parameters, wildcards, and type bounds. Use when writing type-safe reusable code.[22m
+[90m│[39m
+[90m│[39m    [36mjava-streams-api[39m
+[90m│[39m
+[90m│[39m      [2mUse when Java Streams API for functional-style data processing. Use when processing collections with streams.[22m
+[90m│[39m
+[90m│[39m    [36mjest-advanced[39m
+[90m│[39m
+[90m│[39m      [2mUse when advanced Jest features including custom matchers, parameterized tests with test.each, coverage configuration, and performance optimization.[22m
+[90m│[39m
+[90m│[39m    [36mjest-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when jest configuration, setup files, module resolution, and project organization for optimal testing environments.[22m
+[90m│[39m
+[90m│[39m    [36mjest-testing-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when jest testing patterns including unit tests, mocks, spies, snapshots, and assertion techniques for comprehensive test coverage.[22m
+[90m│[39m
+[90m│[39m    [36mmy-tickets[39m
+[90m│[39m
+[90m│[39m      [2mShow all Jira tickets assigned to you[22m
+[90m│[39m
+[90m│[39m    [36mticket[39m
+[90m│[39m
+[90m│[39m      [2mGet detailed information about a specific Jira ticket[22m
+[90m│[39m
+[90m│[39m    [36mjunit-extensions[39m
+[90m│[39m
+[90m│[39m      [2mUse when jUnit extensions including custom extensions, rules, and conditional test execution.[22m
+[90m│[39m
+[90m│[39m    [36mjunit-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when jUnit fundamentals including annotations, assertions, and test lifecycle for Java testing.[22m
+[90m│[39m
+[90m│[39m    [36mjunit-parameterized[39m
+[90m│[39m
+[90m│[39m      [2mUse when jUnit parameterized tests with various value sources and test factories.[22m
+[90m│[39m
+[90m│[39m    [36mKotlin Coroutines[39m
+[90m│[39m
+[90m│[39m      [2mUse when kotlin coroutines for structured concurrency including suspend functions, coroutine builders, Flow, channels, and patterns for building efficient asynchronous code with cancellation and exception handling.[22m
+[90m│[39m
+[90m│[39m    [36mKotlin DSL Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when domain-specific language design in Kotlin using type-safe builders, infix functions, operator overloading, lambdas with receivers, and patterns for creating expressive, readable DSLs for configuration and domain modeling.[22m
+[90m│[39m
+[90m│[39m    [36mKotlin Null Safety[39m
+[90m│[39m
+[90m│[39m      [2mUse when kotlin's null safety system including nullable types, safe calls, Elvis operator, smart casts, and patterns for eliminating NullPointerExceptions while maintaining code expressiveness and clarity.[22m
+[90m│[39m
+[90m│[39m    [36mkubernetes-manifests[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing and deploying Kubernetes manifests for container orchestration.[22m
+[90m│[39m
+[90m│[39m    [36mkubernetes-resources[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing Kubernetes resources including deployments, services, configmaps, and secrets.[22m
+[90m│[39m
+[90m│[39m    [36mkubernetes-security[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing Kubernetes security best practices including RBAC, pod security policies, and network policies.[22m
+[90m│[39m
+[90m│[39m    [36mkustomize-basics[39m
+[90m│[39m
+[90m│[39m      [2mUse when customizing Kubernetes configurations without templates using Kustomize overlays and patches.[22m
+[90m│[39m
+[90m│[39m    [36mkustomize-generators[39m
+[90m│[39m
+[90m│[39m      [2mUse when generating ConfigMaps and Secrets with Kustomize for Kubernetes configuration management.[22m
+[90m│[39m
+[90m│[39m    [36mkustomize-overlays[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing environment-specific Kubernetes configurations with Kustomize overlays and patches.[22m
+[90m│[39m
+[90m│[39m    [36missue[39m
+[90m│[39m
+[90m│[39m      [2mGet detailed information about a specific Linear issue[22m
+[90m│[39m
+[90m│[39m    [36mmy-issues[39m
+[90m│[39m
+[90m│[39m      [2mShow all Linear issues assigned to you[22m
+[90m│[39m
+[90m│[39m    [36mLua C Integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when lua C API for extending Lua with native code including stack operations, calling C from Lua, calling Lua from C, creating C modules, userdata types, metatables in C, and performance optimization techniques.[22m
+[90m│[39m
+[90m│[39m    [36mLua Coroutines[39m
+[90m│[39m
+[90m│[39m      [2mUse when lua coroutines for cooperative multitasking including coroutine creation, yielding and resuming, passing values, generators, iterators, asynchronous patterns, state machines, and producer-consumer implementations.[22m
+[90m│[39m
+[90m│[39m    [36mLua Tables Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when lua tables as the universal data structure including arrays, dictionaries, objects, metatables, object-oriented patterns, data structures, and advanced table manipulation for building flexible, efficient Lua applications.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdown-documentation[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing technical documentation, READMEs, or project documentation in markdown. Covers structure, conventions, and best practices.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdown-syntax-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing or editing markdown files. Covers headings, text formatting, lists, links, images, code blocks, and blockquotes.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdown-tables[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or formatting tables in markdown. Covers table syntax, alignment, escaping, and best practices.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdownlint-configuration[39m
+[90m│[39m
+[90m│[39m      [2mConfigure markdownlint rules and options including rule management, configuration files, inline comments, and style inheritance.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdownlint-custom-rules[39m
+[90m│[39m
+[90m│[39m      [2mCreate custom linting rules for markdownlint including rule structure, parser integration, error reporting, and automatic fixing.[22m
+[90m│[39m
+[90m│[39m    [36mmarkdownlint-integration[39m
+[90m│[39m
+[90m│[39m      [2mIntegrate markdownlint into development workflows including CLI usage, programmatic API, CI/CD pipelines, and editor integration.[22m
+[90m│[39m
+[90m│[39m    [36mmaven-build-lifecycle[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Maven build phases, goals, profiles, or customizing the build process for Java projects.[22m
+[90m│[39m
+[90m│[39m    [36mmaven-dependency-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing Maven dependencies, resolving dependency conflicts, configuring BOMs, or optimizing dependency trees in Java projects.[22m
+[90m│[39m
+[90m│[39m    [36mmaven-plugin-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Maven plugins, setting up common plugins like compiler, surefire, jar, or creating custom plugin executions.[22m
+[90m│[39m
+[90m│[39m    [36mmise-environment-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing environment variables and project settings with Mise. Covers env configuration, direnv replacement, and per-directory settings.[22m
+[90m│[39m
+[90m│[39m    [36mmise-task-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining and configuring Mise tasks in mise.toml. Covers task definitions, dependencies, file tasks, and parallel execution.[22m
+[90m│[39m
+[90m│[39m    [36mmise-tool-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing development tool versions with Mise. Covers installing tools, version pinning, and replacing language-specific version managers.[22m
+[90m│[39m
+[90m│[39m    [36mmocha-assertions[39m
+[90m│[39m
+[90m│[39m      [2mUse when assertion libraries for Mocha including Chai with expect, should, and assert styles.[22m
+[90m│[39m
+[90m│[39m    [36mmocha-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when mocha configuration including reporters, config files, plugins, and CI integration.[22m
+[90m│[39m
+[90m│[39m    [36mmocha-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when mocha test structure, hooks, and async testing patterns for JavaScript testing.[22m
+[90m│[39m
+[90m│[39m    [36mmonorepo-architecture[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing monorepo structure, organizing packages, or migrating to monorepo architecture with architectural patterns for managing dependencies and scalable workspace configurations.[22m
+[90m│[39m
+[90m│[39m    [36mmonorepo-tooling[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up monorepo tooling, optimizing builds, or migrating between tools with Turborepo, Nx, Bazel, Lerna for efficient task running, caching, and code generation.[22m
+[90m│[39m
+[90m│[39m    [36mmonorepo-workflows[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up CI/CD, implementing versioning, optimizing workflows, or managing releases with monorepo development workflows including version management, publishing, and team collaboration practices.[22m
+[90m│[39m
+[90m│[39m    [36mnestjs-dependency-injection[39m
+[90m│[39m
+[90m│[39m      [2mUse when nestJS dependency injection with providers, modules, and decorators. Use when building modular NestJS applications.[22m
+[90m│[39m
+[90m│[39m    [36mnestjs-guards-interceptors[39m
+[90m│[39m
+[90m│[39m      [2mUse when nestJS guards and interceptors for auth, logging, and transformation. Use when implementing cross-cutting concerns.[22m
+[90m│[39m
+[90m│[39m    [36mnestjs-testing[39m
+[90m│[39m
+[90m│[39m      [2mUse when nestJS testing with unit tests, integration tests, and e2e tests. Use when building well-tested NestJS applications.[22m
+[90m│[39m
+[90m│[39m    [36mnextjs-app-router[39m
+[90m│[39m
+[90m│[39m      [2mUse when next.js App Router with layouts, loading states, and streaming. Use when building modern Next.js 13+ applications.[22m
+[90m│[39m
+[90m│[39m    [36mnextjs-data-fetching[39m
+[90m│[39m
+[90m│[39m      [2mUse when next.js data fetching patterns including SSG, SSR, and ISR. Use when building data-driven Next.js applications.[22m
+[90m│[39m
+[90m│[39m    [36mnextjs-server-components[39m
+[90m│[39m
+[90m│[39m      [2mUse when next.js Server Components for optimal performance. Use when building data-intensive Next.js applications.[22m
+[90m│[39m
+[90m│[39m    [36mNim C Interop[39m
+[90m│[39m
+[90m│[39m      [2mUse when nim-C interoperability including calling C from Nim, wrapping C libraries, importc/exportc pragmas, header generation, FFI patterns, and building high-performance systems code integrating Nim with existing C codebases.[22m
+[90m│[39m
+[90m│[39m    [36mNim Memory Management[39m
+[90m│[39m
+[90m│[39m      [2mUse when nim's memory management including garbage collection strategies, manual memory control, destructors, move semantics, ref/ptr types, memory safety, and optimization techniques for performance-critical systems programming.[22m
+[90m│[39m
+[90m│[39m    [36mNim Metaprogramming[39m
+[90m│[39m
+[90m│[39m      [2mUse when nim's metaprogramming including macros, templates, compile-time evaluation, AST manipulation, code generation, DSL creation, and leveraging compile-time computation for performance and abstraction in systems programming.[22m
+[90m│[39m
+[90m│[39m    [36mcode-annotation-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when annotating code with structured metadata, tags, and markers for AI-assisted development workflows. Covers annotation formats, semantic tags, and integration with development tools.[22m
+[90m│[39m
+[90m│[39m    [36mdocumentation-linking[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating bidirectional links between code and documentation. Covers link patterns, documentation references, context preservation across artifacts, and maintaining synchronization between code and docs.[22m
+[90m│[39m
+[90m│[39m    [36mnotetaker-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when leaving structured notes, comments, and annotations in code. Covers AI note-taking patterns, TODO formats, context preservation, and development breadcrumbs for future AI assistants and human developers.[22m
+[90m│[39m
+[90m│[39m    [36mObjective-C ARC Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when automatic Reference Counting in Objective-C including strong/weak references, retain cycles, ownership qualifiers, bridging with Core Foundation, and patterns for memory-safe code without manual retain/release.[22m
+[90m│[39m
+[90m│[39m    [36mObjective-C Blocks and GCD[39m
+[90m│[39m
+[90m│[39m      [2mUse when blocks (closures) and Grand Central Dispatch in Objective-C for concurrent programming including block syntax, capture semantics, dispatch queues, dispatch groups, and patterns for thread-safe asynchronous code.[22m
+[90m│[39m
+[90m│[39m    [36mObjective-C Protocols and Categories[39m
+[90m│[39m
+[90m│[39m      [2mUse when objective-C protocols for defining interfaces and categories for extending classes, including formal protocols, optional methods, class extensions, and patterns for modular, reusable code design.[22m
+[90m│[39m
+[90m│[39m    [36moop-encapsulation[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying encapsulation and information hiding principles in object-oriented design. Use when controlling access to object state and behavior.[22m
+[90m│[39m
+[90m│[39m    [36moop-inheritance-composition[39m
+[90m│[39m
+[90m│[39m      [2mUse when deciding between inheritance and composition in object-oriented design. Use when creating class hierarchies or composing objects from smaller components.[22m
+[90m│[39m
+[90m│[39m    [36moop-polymorphism[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing polymorphism and interfaces in object-oriented design. Use when creating flexible, extensible systems with interchangeable components.[22m
+[90m│[39m
+[90m│[39m    [36mphoenix-controllers[39m
+[90m│[39m
+[90m│[39m      [2mHandle HTTP requests with Phoenix controllers including actions, parameters, rendering, flash messages, and redirects[22m
+[90m│[39m
+[90m│[39m    [36mphoenix-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Phoenix Framework best practices including context design, controller patterns, and application architecture. Use when building Phoenix applications.[22m
+[90m│[39m
+[90m│[39m    [36mphoenix-routing[39m
+[90m│[39m
+[90m│[39m      [2mDefine routes and URL helpers in Phoenix applications including resources, scopes, pipelines, and verified routes[22m
+[90m│[39m
+[90m│[39m    [36mphoenix-views-templates[39m
+[90m│[39m
+[90m│[39m      [2mRender views and templates in Phoenix using HEEx templates, function components, slots, and assigns[22m
+[90m│[39m
+[90m│[39m    [36mPHP Composer and Autoloading[39m
+[90m│[39m
+[90m│[39m      [2mUse when composer package management and PSR-4 autoloading including dependency management, autoload strategies, package creation, version constraints, and patterns for modern PHP project organization and distribution.[22m
+[90m│[39m
+[90m│[39m    [36mPHP Modern Features[39m
+[90m│[39m
+[90m│[39m      [2mUse when modern PHP features including typed properties, union types, match expressions, named arguments, attributes, enums, and patterns for writing type-safe, expressive PHP code with latest language improvements.[22m
+[90m│[39m
+[90m│[39m    [36mPHP Security Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when essential PHP security patterns including input validation, SQL injection prevention, XSS protection, CSRF tokens, password hashing, secure session management, and defense-in-depth strategies for building secure PHP applications.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-fixtures-and-hooks[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing test state and infrastructure with reusable Playwright fixtures and lifecycle hooks for efficient test setup and teardown.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-page-object-model[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating page objects or refactoring Playwright tests for better maintainability with Page Object Model patterns.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-test-architecture[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up Playwright test projects and organizing test suites with proper configuration and project structure.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-bdd-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Playwright BDD projects, setting up defineBddConfig(), configuring feature and step file paths, and integrating with Playwright config.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-bdd-gherkin-syntax[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing Gherkin feature files, using Scenario Outline with Examples, applying tags for test organization, and leveraging Background sections for shared setup.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-bdd-step-definitions[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating step definitions with Given, When, Then, using createBdd() for step functions, implementing Page Object Model patterns, and sharing fixtures between steps.[22m
+[90m│[39m
+[90m│[39m    [36mprettier-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when prettier configuration including options, config files, ignore patterns, and formatting rules.[22m
+[90m│[39m
+[90m│[39m    [36mprettier-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when prettier integration with editors, pre-commit hooks, ESLint, and CI/CD pipelines.[22m
+[90m│[39m
+[90m│[39m    [36mprettier-plugins[39m
+[90m│[39m
+[90m│[39m      [2mUse when prettier plugins including plugin ecosystem, custom parsers, and plugin development.[22m
+[90m│[39m
+[90m│[39m    [36mpulumi-basics[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing infrastructure-as-code with Pulumi using programming languages for cloud resource provisioning.[22m
+[90m│[39m
+[90m│[39m    [36mpulumi-components[39m
+[90m│[39m
+[90m│[39m      [2mUse when building reusable infrastructure components with Pulumi for modular, composable cloud resources.[22m
+[90m│[39m
+[90m│[39m    [36mpulumi-stacks[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing multiple environments with Pulumi stacks for development, staging, and production deployments.[22m
+[90m│[39m
+[90m│[39m    [36mpylint-checkers[39m
+[90m│[39m
+[90m│[39m      [2mUse when pylint checkers including built-in checkers, custom checkers, and checker development.[22m
+[90m│[39m
+[90m│[39m    [36mpylint-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when pylint configuration including pylintrc, message control, plugins, and scoring system.[22m
+[90m│[39m
+[90m│[39m    [36mpylint-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when pylint CI integration including plugins, editor integration, and performance tuning.[22m
+[90m│[39m
+[90m│[39m    [36mpytest-advanced[39m
+[90m│[39m
+[90m│[39m      [2mUse when advanced Pytest features including markers, custom assertions, hooks, and coverage configuration.[22m
+[90m│[39m
+[90m│[39m    [36mpytest-fixtures[39m
+[90m│[39m
+[90m│[39m      [2mUse when pytest fixtures, conftest files, parametrize decorators, and fixture scopes for comprehensive test setup.[22m
+[90m│[39m
+[90m│[39m    [36mpytest-plugins[39m
+[90m│[39m
+[90m│[39m      [2mUse when pytest plugin ecosystem including pytest-cov, pytest-mock, and custom plugin development.[22m
+[90m│[39m
+[90m│[39m    [36mpython-async-patterns[39m
+[90m│[39m
+[90m│[39m      [2mMaster Python asynchronous programming with asyncio, async/await, and concurrent.futures. Use for async code and concurrency patterns.[22m
+[90m│[39m
+[90m│[39m    [36mpython-data-classes[39m
+[90m│[39m
+[90m│[39m      [2mUse when Python data modeling with dataclasses, attrs, and Pydantic. Use when creating data structures and models.[22m

@@ -1,0 +1,600 @@
+﻿[90m│[39m      [2mCreate and manage Claude Code skills following Anthropic best practices. Use when creating new skills, modifying skill-rules.json, understanding trigger patterns, working with hooks, debugging skill activation, or implementing progressive disclosure. Covers skill structure, YAML frontmatter, trigger types (keywords, intent patterns, file paths, content patterns), enforcement levels (block, suggest, warn), hook mechanisms (UserPromptSubmit, PreToolUse), session tracking, and the 500-line rule.[22m
+[90m│[39m
+[90m│[39m    [36mskill-judge[39m
+[90m│[39m
+[90m│[39m      [2mEvaluate Agent Skill design quality against official specifications and best practices. Use when reviewing, auditing, or improving SKILL.md files and skill packages. Provides multi-dimensional scoring and actionable improvement suggestions.[22m
+[90m│[39m
+[90m│[39m    [36mWriting Hookify Rules[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create a hookify rule", "write a hook rule", "configure hookify", "add a hookify rule", or needs guidance on hookify rule syntax and patterns.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-database[39m
+[90m│[39m
+[90m│[39m      [2mAdd official Railway database services (Postgres, Redis, MySQL, MongoDB). Use when user wants to add a database, says "add postgres", "add redis", "add database", "connect to database", or "wire up the database". For other templates (Ghost, Strapi, n8n), use the railway-templates skill.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-deploy[39m
+[90m│[39m
+[90m│[39m      [2mDeploy code to Railway using "railway up". Use when user wants to push code, says "railway up", "deploy", "ship", or "push". For initial setup or creating services, use railway-new skill. For Docker images, use railway-environment skill.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-deployment[39m
+[90m│[39m
+[90m│[39m      [2mManage Railway deployments - view logs, redeploy, restart, or remove deployments. Use for deployment lifecycle (remove, stop, redeploy, restart), deployment visibility (list, status, history), and troubleshooting (logs, errors, failures, crashes). NOT for deleting services - use railway-environment skill with isDeleted for that.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-domain[39m
+[90m│[39m
+[90m│[39m      [2mAdd, view, or remove domains for Railway services. Use when user wants to add a domain, generate a railway domain, check current domains, get the URL for a service, or remove a domain.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-environment[39m
+[90m│[39m
+[90m│[39m      [2mQuery, stage, and apply configuration changes for Railway environments. Use for ANY variable or env var operations, service configuration (source, build settings, deploy settings), lifecycle (delete service), and applying changes. Prefer over railway-status skill for any configuration or variable queries.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-metrics[39m
+[90m│[39m
+[90m│[39m      [2mQuery resource usage metrics for Railway services. Use when user asks about resource usage, CPU, memory, network, disk, or service performance like "how much memory is my service using" or "is my service slow".[22m
+[90m│[39m
+[90m│[39m    [36mrailway-new[39m
+[90m│[39m
+[90m│[39m      [2mCreate Railway projects, services, and databases with proper configuration. Use when user says "setup", "deploy to railway", "initialize", "create project", "create service", or wants to deploy from GitHub. Handles initial setup AND adding services to existing projects. For databases, use railway-railway-database skill instead.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-projects[39m
+[90m│[39m
+[90m│[39m      [2mList, switch, and configure Railway projects. Use when user wants to list all projects, switch projects, rename a project, enable/disable PR deploys, make a project public/private, or modify project settings.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-docs[39m
+[90m│[39m
+[90m│[39m      [2mFetch up-to-date Railway documentation to answer questions accurately. Use when user asks about Railway features, how Railway works, or shares a docs.railway.com URL.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-service[39m
+[90m│[39m
+[90m│[39m      [2mCheck service status, rename services, change service icons, link services, or create services with Docker images. For creating services with local code, prefer railway-new skill. For GitHub repo sources, use railway-new skill to create empty service then railway-environment skill to configure source.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-status[39m
+[90m│[39m
+[90m│[39m      [2mCheck current Railway project status for this directory. Use when user asks "railway status", "is it running", "what's deployed", "deployment status", or about uptime. NOT for variables or configuration queries - use railway-environment skill for those.[22m
+[90m│[39m
+[90m│[39m    [36mrailway-templates[39m
+[90m│[39m
+[90m│[39m      [2mSearch and deploy services from Railway's template marketplace. Use when user wants to add a service from a template, find templates for a specific use case, or deploy tools like Ghost, Strapi, n8n, Minio, Uptime Kuma, etc. For databases (Postgres, Redis, MySQL, MongoDB), prefer the railway-database skill.[22m
+[90m│[39m
+[90m│[39m    [36madaptyv[39m
+[90m│[39m
+[90m│[39m      [2mCloud laboratory platform for automated protein testing and validation. Use when designing proteins and needing experimental validation including binding assays, expression testing, thermostability measurements, enzyme activity assays, or protein sequence optimization. Also use for submitting experiments via API, tracking experiment status, downloading results, optimizing protein sequences for better expression using computational tools (NetSolP, SoluProt, SolubleMPNN, ESM), or managing protein design workflows with wet-lab validation.[22m
+[90m│[39m
+[90m│[39m    [36maeon[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used for time series machine learning tasks including classification, regression, clustering, forecasting, anomaly detection, segmentation, and similarity search. Use when working with temporal data, sequential patterns, or time-indexed observations requiring specialized algorithms beyond standard ML approaches. Particularly suited for univariate and multivariate time series analysis with scikit-learn compatible APIs.[22m
+[90m│[39m
+[90m│[39m    [36malphafold-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess AlphaFold's 200M+ AI-predicted protein structures. Retrieve structures by UniProt ID, download PDB/mmCIF files, analyze confidence metrics (pLDDT, PAE), for drug discovery and structural biology.[22m
+[90m│[39m
+[90m│[39m    [36manndata[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with annotated data matrices in Python, particularly for single-cell genomics analysis, managing experimental measurements with metadata, or handling large-scale biological datasets. Use when tasks involve AnnData objects, h5ad files, single-cell RNA-seq data, or integration with scanpy/scverse tools.[22m
+[90m│[39m
+[90m│[39m    [36marboreto[39m
+[90m│[39m
+[90m│[39m      [2mInfer gene regulatory networks (GRNs) from gene expression data using scalable algorithms (GRNBoost2, GENIE3). Use when analyzing transcriptomics data (bulk RNA-seq, single-cell RNA-seq) to identify transcription factor-target gene relationships and regulatory interactions. Supports distributed computation for large-scale datasets.[22m
+[90m│[39m
+[90m│[39m    [36mastropy[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive Python library for astronomy and astrophysics. This skill should be used when working with astronomical data including celestial coordinates, physical units, FITS files, cosmological calculations, time systems, tables, world coordinate systems (WCS), and astronomical data analysis. Use when tasks involve coordinate transformations, unit conversions, FITS file manipulation, cosmological distance calculations, time scale conversions, or astronomical data processing.[22m
+[90m│[39m
+[90m│[39m    [36mbenchling-integration[39m
+[90m│[39m
+[90m│[39m      [2mBenchling R&D platform integration. Access registry (DNA, proteins), inventory, ELN entries, workflows via API, build Benchling Apps, query Data Warehouse, for lab data management automation.[22m
+[90m│[39m
+[90m│[39m    [36mbiomni[39m
+[90m│[39m
+[90m│[39m      [2mAutonomous biomedical AI agent framework for executing complex research tasks across genomics, drug discovery, molecular biology, and clinical analysis. Use this skill when conducting multi-step biomedical research including CRISPR screening design, single-cell RNA-seq analysis, ADMET prediction, GWAS interpretation, rare disease diagnosis, or lab protocol optimization. Leverages LLM reasoning with code execution and integrated biomedical databases.[22m
+[90m│[39m
+[90m│[39m    [36mbiopython[39m
+[90m│[39m
+[90m│[39m      [2mPrimary Python toolkit for molecular biology. Preferred for Python-based PubMed/NCBI queries (Bio.Entrez), sequence manipulation, file parsing (FASTA, GenBank, FASTQ, PDB), advanced BLAST workflows, structures, phylogenetics. For quick BLAST, use gget. For direct REST API, use pubmed-database.[22m
+[90m│[39m
+[90m│[39m    [36mbiorxiv-database[39m
+[90m│[39m
+[90m│[39m      [2mEfficient database search tool for bioRxiv preprint server. Use this skill when searching for life sciences preprints by keywords, authors, date ranges, or categories, retrieving paper metadata, downloading PDFs, or conducting literature reviews.[22m
+[90m│[39m
+[90m│[39m    [36mbioservices[39m
+[90m│[39m
+[90m│[39m      [2mPrimary Python tool for 40+ bioinformatics services. Preferred for multi-database workflows: UniProt, KEGG, ChEMBL, PubChem, Reactome, QuickGO. Unified API for queries, ID mapping, pathway analysis. For direct REST control, use individual database skills (uniprot-database, kegg-database).[22m
+[90m│[39m
+[90m│[39m    [36mbrenda-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess BRENDA enzyme database via SOAP API. Retrieve kinetic parameters (Km, kcat), reaction equations, organism data, and substrate-specific enzyme information for biochemical research and metabolic pathway analysis.[22m
+[90m│[39m
+[90m│[39m    [36mcellxgene-census[39m
+[90m│[39m
+[90m│[39m      [2mQuery CZ CELLxGENE Census (61M+ cells). Filter by cell type/tissue/disease, retrieve expression data, integrate with scanpy/PyTorch, for population-scale single-cell analysis.[22m
+[90m│[39m
+[90m│[39m    [36mchembl-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery ChEMBL's bioactive molecules and drug discovery data. Search compounds by structure/properties, retrieve bioactivity data (IC50, Ki), find inhibitors, perform SAR studies, for medicinal chemistry.[22m
+[90m│[39m
+[90m│[39m    [36mcirq[39m
+[90m│[39m
+[90m│[39m      [2mQuantum computing framework for building, simulating, optimizing, and executing quantum circuits. Use this skill when working with quantum algorithms, quantum circuit design, quantum simulation (noiseless or noisy), running on quantum hardware (Google, IonQ, AQT, Pasqal), circuit optimization and compilation, noise modeling and characterization, or quantum experiments and benchmarking (VQE, QAOA, QPE, randomized benchmarking).[22m
+[90m│[39m
+[90m│[39m    [36mcitation-management[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive citation management for academic research. Search Google Scholar and PubMed for papers, extract accurate metadata, validate citations, and generate properly formatted BibTeX entries. This skill should be used when you need to find papers, verify citation information, convert DOIs to BibTeX, or ensure reference accuracy in scientific writing.[22m
+[90m│[39m
+[90m│[39m    [36mclinical-decision-support[39m
+[90m│[39m
+[90m│[39m      [2mGenerate professional clinical decision support (CDS) documents for pharmaceutical and clinical research settings, including patient cohort analyses (biomarker-stratified with outcomes) and treatment recommendation reports (evidence-based guidelines with decision algorithms). Supports GRADE evidence grading, statistical analysis (hazard ratios, survival curves, waterfall plots), biomarker integration, and regulatory compliance. Outputs publication-ready LaTeX/PDF format optimized for drug development, clinical research, and evidence synthesis.[22m
+[90m│[39m
+[90m│[39m    [36mclinical-reports[39m
+[90m│[39m
+[90m│[39m      [2mWrite comprehensive clinical reports including case reports (CARE guidelines), diagnostic reports (radiology/pathology/lab), clinical trial reports (ICH-E3, SAE, CSR), and patient documentation (SOAP, H&P, discharge summaries). Full support with templates, regulatory compliance (HIPAA, FDA, ICH-GCP), and validation tools.[22m
+[90m│[39m
+[90m│[39m    [36mclinicaltrials-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery ClinicalTrials.gov via API v2. Search trials by condition, drug, location, status, or phase. Retrieve trial details by NCT ID, export data, for clinical research and patient matching.[22m
+[90m│[39m
+[90m│[39m    [36mclinpgx-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess ClinPGx pharmacogenomics data (successor to PharmGKB). Query gene-drug interactions, CPIC guidelines, allele functions, for precision medicine and genotype-guided dosing decisions.[22m
+[90m│[39m
+[90m│[39m    [36mclinvar-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery NCBI ClinVar for variant clinical significance. Search by gene/position, interpret pathogenicity classifications, access via E-utilities API or FTP, annotate VCFs, for genomic medicine.[22m
+[90m│[39m
+[90m│[39m    [36mcobrapy[39m
+[90m│[39m
+[90m│[39m      [2mConstraint-based metabolic modeling (COBRA). FBA, FVA, gene knockouts, flux sampling, SBML models, for systems biology and metabolic engineering analysis.[22m
+[90m│[39m
+[90m│[39m    [36mcosmic-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess COSMIC cancer mutation database. Query somatic mutations, Cancer Gene Census, mutational signatures, gene fusions, for cancer research and precision oncology. Requires authentication.[22m
+[90m│[39m
+[90m│[39m    [36mdask[39m
+[90m│[39m
+[90m│[39m      [2mParallel/distributed computing. Scale pandas/NumPy beyond memory, parallel DataFrames/Arrays, multi-file processing, task graphs, for larger-than-RAM datasets and parallel workflows.[22m
+[90m│[39m
+[90m│[39m    [36mdatacommons-client[39m
+[90m│[39m
+[90m│[39m      [2mWork with Data Commons, a platform providing programmatic access to public statistical data from global sources. Use this skill when working with demographic data, economic indicators, health statistics, environmental data, or any public datasets available through Data Commons. Applicable for querying population statistics, GDP figures, unemployment rates, disease prevalence, geographic entity resolution, and exploring relationships between statistical entities.[22m
+[90m│[39m
+[90m│[39m    [36mdatamol[39m
+[90m│[39m
+[90m│[39m      [2mPythonic wrapper around RDKit with simplified interface and sensible defaults. Preferred for standard drug discovery: SMILES parsing, standardization, descriptors, fingerprints, clustering, 3D conformers, parallel processing. Returns native rdkit.Chem.Mol objects. For advanced control or custom parameters, use rdkit directly.[22m
+[90m│[39m
+[90m│[39m    [36mdeepchem[39m
+[90m│[39m
+[90m│[39m      [2mMolecular machine learning toolkit. Property prediction (ADMET, toxicity), GNNs (GCN, MPNN), MoleculeNet benchmarks, pretrained models, featurization, for drug discovery ML.[22m
+[90m│[39m
+[90m│[39m    [36mdeeptools[39m
+[90m│[39m
+[90m│[39m      [2mNGS analysis toolkit. BAM to bigWig conversion, QC (correlation, PCA, fingerprints), heatmaps/profiles (TSS, peaks), for ChIP-seq, RNA-seq, ATAC-seq visualization.[22m
+[90m│[39m
+[90m│[39m    [36mdenario[39m
+[90m│[39m
+[90m│[39m      [2mMultiagent AI system for scientific research assistance that automates research workflows from data analysis to publication. This skill should be used when generating research ideas from datasets, developing research methodologies, executing computational experiments, performing literature searches, or generating publication-ready papers in LaTeX format. Supports end-to-end research pipelines with customizable agent orchestration.[22m
+[90m│[39m
+[90m│[39m    [36mdiffdock[39m
+[90m│[39m
+[90m│[39m      [2mDiffusion-based molecular docking. Predict protein-ligand binding poses from PDB/SMILES, confidence scores, virtual screening, for structure-based drug design. Not for affinity prediction.[22m
+[90m│[39m
+[90m│[39m    [36mdnanexus-integration[39m
+[90m│[39m
+[90m│[39m      [2mDNAnexus cloud genomics platform. Build apps/applets, manage data (upload/download), dxpy Python SDK, run workflows, FASTQ/BAM/VCF, for genomics pipeline development and execution.[22m
+[90m│[39m
+[90m│[39m    [36mdrugbank-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess and analyze comprehensive drug information from the DrugBank database including drug properties, interactions, targets, pathways, chemical structures, and pharmacology data. This skill should be used when working with pharmaceutical data, drug discovery research, pharmacology studies, drug-drug interaction analysis, target identification, chemical similarity searches, ADMET predictions, or any task requiring detailed drug and drug target information from DrugBank.[22m
+[90m│[39m
+[90m│[39m    [36mena-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess European Nucleotide Archive via API/FTP. Retrieve DNA/RNA sequences, raw reads (FASTQ), genome assemblies by accession, for genomics and bioinformatics pipelines. Supports multiple formats.[22m
+[90m│[39m
+[90m│[39m    [36mensembl-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery Ensembl genome database REST API for 250+ species. Gene lookups, sequence retrieval, variant analysis, comparative genomics, orthologs, VEP predictions, for genomic research.[22m
+[90m│[39m
+[90m│[39m    [36mesm[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive toolkit for protein language models including ESM3 (generative multimodal protein design across sequence, structure, and function) and ESM C (efficient protein embeddings and representations). Use this skill when working with protein sequences, structures, or function prediction; designing novel proteins; generating protein embeddings; performing inverse folding; or conducting protein engineering tasks. Supports both local model usage and cloud-based Forge API for scalable inference.[22m
+[90m│[39m
+[90m│[39m    [36metetoolkit[39m
+[90m│[39m
+[90m│[39m      [2mPhylogenetic tree toolkit (ETE). Tree manipulation (Newick/NHX), evolutionary event detection, orthology/paralogy, NCBI taxonomy, visualization (PDF/SVG), for phylogenomics.[22m
+[90m│[39m
+[90m│[39m    [36mexploratory-data-analysis[39m
+[90m│[39m
+[90m│[39m      [2mPerform comprehensive exploratory data analysis on scientific data files across 200+ file formats. This skill should be used when analyzing any scientific data file to understand its structure, content, quality, and characteristics. Automatically detects file type and generates detailed markdown reports with format-specific analysis, quality metrics, and downstream analysis recommendations. Covers chemistry, bioinformatics, microscopy, spectroscopy, proteomics, metabolomics, and general scientific data formats.[22m
+[90m│[39m
+[90m│[39m    [36mfda-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery openFDA API for drugs, devices, adverse events, recalls, regulatory submissions (510k, PMA), substance identification (UNII), for FDA regulatory data analysis and safety research.[22m
+[90m│[39m
+[90m│[39m    [36mflowio[39m
+[90m│[39m
+[90m│[39m      [2mParse FCS (Flow Cytometry Standard) files v2.0-3.1. Extract events as NumPy arrays, read metadata/channels, convert to CSV/DataFrame, for flow cytometry data preprocessing.[22m
+[90m│[39m
+[90m│[39m    [36mfluidsim[39m
+[90m│[39m
+[90m│[39m      [2mFramework for computational fluid dynamics simulations using Python. Use when running fluid dynamics simulations including Navier-Stokes equations (2D/3D), shallow water equations, stratified flows, or when analyzing turbulence, vortex dynamics, or geophysical flows. Provides pseudospectral methods with FFT, HPC support, and comprehensive output analysis.[22m
+[90m│[39m
+[90m│[39m    [36mgene-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery NCBI Gene via E-utilities/Datasets API. Search by symbol/ID, retrieve gene info (RefSeqs, GO, locations, phenotypes), batch lookups, for gene annotation and functional analysis.[22m
+[90m│[39m
+[90m│[39m    [36mgenerate-image[39m
+[90m│[39m
+[90m│[39m      [2mGenerate or edit images using AI models (FLUX, Gemini). Use for general-purpose image generation including photos, illustrations, artwork, visual assets, concept art, and any image that isn't a technical diagram or schematic. For flowcharts, circuits, pathways, and technical diagrams, use the scientific-schematics skill instead.[22m
+[90m│[39m
+[90m│[39m    [36mgeniml[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with genomic interval data (BED files) for machine learning tasks. Use for training region embeddings (Region2Vec, BEDspace), single-cell ATAC-seq analysis (scEmbed), building consensus peaks (universes), or any ML-based analysis of genomic regions. Applies to BED file collections, scATAC-seq data, chromatin accessibility datasets, and region-based genomic feature learning.[22m
+[90m│[39m
+[90m│[39m    [36mgeo-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess NCBI GEO for gene expression/genomics data. Search/download microarray and RNA-seq datasets (GSE, GSM, GPL), retrieve SOFT/Matrix files, for transcriptomics and expression analysis.[22m
+[90m│[39m
+[90m│[39m    [36mgeopandas[39m
+[90m│[39m
+[90m│[39m      [2mPython library for working with geospatial vector data including shapefiles, GeoJSON, and GeoPackage files. Use when working with geographic data for spatial analysis, geometric operations, coordinate transformations, spatial joins, overlay operations, choropleth mapping, or any task involving reading/writing/analyzing vector geographic data. Supports PostGIS databases, interactive maps, and integration with matplotlib/folium/cartopy. Use for tasks like buffer analysis, spatial joins between datasets, dissolving boundaries, clipping data, calculating areas/distances, reprojecting coordinate systems, creating maps, or converting between spatial file formats.[22m
+[90m│[39m
+[90m│[39m    [36mget-available-resources[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used at the start of any computationally intensive scientific task to detect and report available system resources (CPU cores, GPUs, memory, disk space). It creates a JSON file with resource information and strategic recommendations that inform computational approach decisions such as whether to use parallel processing (joblib, multiprocessing), out-of-core computing (Dask, Zarr), GPU acceleration (PyTorch, JAX), or memory-efficient strategies. Use this skill before running analyses, training models, processing large datasets, or any task where resource constraints matter.[22m
+[90m│[39m
+[90m│[39m    [36mgget[39m
+[90m│[39m
+[90m│[39m      [2mCLI/Python toolkit for rapid bioinformatics queries. Preferred for quick BLAST searches. Access to 20+ databases: gene info (Ensembl/UniProt), AlphaFold, ARCHS4, Enrichr, OpenTargets, COSMIC, genome downloads. For advanced BLAST/batch processing, use biopython. For multi-database integration, use bioservices.[22m
+[90m│[39m
+[90m│[39m    [36mgtars[39m
+[90m│[39m
+[90m│[39m      [2mHigh-performance toolkit for genomic interval analysis in Rust with Python bindings. Use when working with genomic regions, BED files, coverage tracks, overlap detection, tokenization for ML models, or fragment analysis in computational genomics and machine learning applications.[22m
+[90m│[39m
+[90m│[39m    [36mgwas-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery NHGRI-EBI GWAS Catalog for SNP-trait associations. Search variants by rs ID, disease/trait, gene, retrieve p-values and summary statistics, for genetic epidemiology and polygenic risk scores.[22m
+[90m│[39m
+[90m│[39m    [36mhistolab[39m
+[90m│[39m
+[90m│[39m      [2mDigital pathology image processing toolkit for whole slide images (WSI). Use this skill when working with histopathology slides, processing H&E or IHC stained tissue images, extracting tiles from gigapixel pathology images, detecting tissue regions, segmenting tissue masks, or preparing datasets for computational pathology deep learning pipelines. Applies to WSI formats (SVS, TIFF, NDPI), tile-based analysis, and histological image preprocessing workflows.[22m
+[90m│[39m
+[90m│[39m    [36mhmdb-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess Human Metabolome Database (220K+ metabolites). Search by name/ID/structure, retrieve chemical properties, biomarker data, NMR/MS spectra, pathways, for metabolomics and identification.[22m
+[90m│[39m
+[90m│[39m    [36mhypogenic[39m
+[90m│[39m
+[90m│[39m      [2mAutomated hypothesis generation and testing using large language models. Use this skill when generating scientific hypotheses from datasets, combining literature insights with empirical data, testing hypotheses against observational data, or conducting systematic hypothesis exploration for research discovery in domains like deception detection, AI content detection, mental health analysis, or other empirical research tasks.[22m
+[90m│[39m
+[90m│[39m    [36mhypothesis-generation[39m
+[90m│[39m
+[90m│[39m      [2mGenerate testable hypotheses. Formulate from observations, design experiments, explore competing explanations, develop predictions, propose mechanisms, for scientific inquiry across domains.[22m
+[90m│[39m
+[90m│[39m    [36mkegg-database[39m
+[90m│[39m
+[90m│[39m      [2mDirect REST API access to KEGG (academic use only). Pathway analysis, gene-pathway mapping, metabolic pathways, drug interactions, ID conversion. For Python workflows with multiple databases, prefer bioservices. Use this for direct HTTP/REST work or KEGG-specific control.[22m
+[90m│[39m
+[90m│[39m    [36mlabarchive-integration[39m
+[90m│[39m
+[90m│[39m      [2mElectronic lab notebook API integration. Access notebooks, manage entries/attachments, backup notebooks, integrate with Protocols.io/Jupyter/REDCap, for programmatic ELN workflows.[22m
+[90m│[39m
+[90m│[39m    [36mlamindb[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with LaminDB, an open-source data framework for biology that makes data queryable, traceable, reproducible, and FAIR. Use when managing biological datasets (scRNA-seq, spatial, flow cytometry, etc.), tracking computational workflows, curating and validating data with biological ontologies, building data lakehouses, or ensuring data lineage and reproducibility in biological research. Covers data management, annotation, ontologies (genes, cell types, diseases, tissues), schema validation, integrations with workflow managers (Nextflow, Snakemake) and MLOps platforms (W&B, MLflow), and deployment strategies.[22m
+[90m│[39m
+[90m│[39m    [36mlatchbio-integration[39m
+[90m│[39m
+[90m│[39m      [2mLatch platform for bioinformatics workflows. Build pipelines with Latch SDK, @workflow/@task decorators, deploy serverless workflows, LatchFile/LatchDir, Nextflow/Snakemake integration.[22m
+[90m│[39m
+[90m│[39m    [36mlatex-posters[39m
+[90m│[39m
+[90m│[39m      [2mCreate professional research posters in LaTeX using beamerposter, tikzposter, or baposter. Support for conference presentations, academic posters, and scientific communication. Includes layout design, color schemes, multi-column formats, figure integration, and poster-specific best practices for visual communication.[22m
+[90m│[39m
+[90m│[39m    [36mliterature-review[39m
+[90m│[39m
+[90m│[39m      [2mConduct comprehensive, systematic literature reviews using multiple academic databases (PubMed, arXiv, bioRxiv, Semantic Scholar, etc.). This skill should be used when conducting systematic literature reviews, meta-analyses, research synthesis, or comprehensive literature searches across biomedical, scientific, and technical domains. Creates professionally formatted markdown documents and PDFs with verified citations in multiple citation styles (APA, Nature, Vancouver, etc.).[22m
+[90m│[39m
+[90m│[39m    [36mmarket-research-reports[39m
+[90m│[39m
+[90m│[39m      [2mGenerate comprehensive market research reports (50+ pages) in the style of top consulting firms (McKinsey, BCG, Gartner). Features professional LaTeX formatting, extensive visual generation with scientific-schematics and generate-image, deep integration with research-lookup for data gathering, and multi-framework strategic analysis including Porter's Five Forces, PESTLE, SWOT, TAM/SAM/SOM, and BCG Matrix.[22m
+[90m│[39m
+[90m│[39m    [36mmarkitdown[39m
+[90m│[39m
+[90m│[39m      [2mConvert files and office documents to Markdown. Supports PDF, DOCX, PPTX, XLSX, images (with OCR), audio (with transcription), HTML, CSV, JSON, XML, ZIP, YouTube URLs, EPubs and more.[22m
+[90m│[39m
+[90m│[39m    [36mmatchms[39m
+[90m│[39m
+[90m│[39m      [2mMass spectrometry analysis. Process mzML/MGF/MSP, spectral similarity (cosine, modified cosine), metadata harmonization, compound ID, for metabolomics and MS data processing.[22m
+[90m│[39m
+[90m│[39m    [36mmatplotlib[39m
+[90m│[39m
+[90m│[39m      [2mFoundational plotting library. Create line plots, scatter, bar, histograms, heatmaps, 3D, subplots, export PNG/PDF/SVG, for scientific visualization and publication figures.[22m
+[90m│[39m
+[90m│[39m    [36mmedchem[39m
+[90m│[39m
+[90m│[39m      [2mMedicinal chemistry filters. Apply drug-likeness rules (Lipinski, Veber), PAINS filters, structural alerts, complexity metrics, for compound prioritization and library filtering.[22m
+[90m│[39m
+[90m│[39m    [36mmetabolomics-workbench-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess NIH Metabolomics Workbench via REST API (4,200+ studies). Query metabolites, RefMet nomenclature, MS/NMR data, m/z searches, study metadata, for metabolomics and biomarker discovery.[22m
+[90m│[39m
+[90m│[39m    [36mmodal[39m
+[90m│[39m
+[90m│[39m      [2mRun Python code in the cloud with serverless containers, GPUs, and autoscaling. Use when deploying ML models, running batch processing jobs, scheduling compute-intensive tasks, or serving APIs that require GPU acceleration or dynamic scaling.[22m
+[90m│[39m
+[90m│[39m    [36mmolfeat[39m
+[90m│[39m
+[90m│[39m      [2mMolecular featurization for ML (100+ featurizers). ECFP, MACCS, descriptors, pretrained models (ChemBERTa), convert SMILES to features, for QSAR and molecular ML.[22m
+[90m│[39m
+[90m│[39m    [36mnetworkx[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive toolkit for creating, analyzing, and visualizing complex networks and graphs in Python. Use when working with network/graph data structures, analyzing relationships between entities, computing graph algorithms (shortest paths, centrality, clustering), detecting communities, generating synthetic networks, or visualizing network topologies. Applicable to social networks, biological networks, transportation systems, citation networks, and any domain involving pairwise relationships.[22m
+[90m│[39m
+[90m│[39m    [36mneurokit2[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive biosignal processing toolkit for analyzing physiological data including ECG, EEG, EDA, RSP, PPG, EMG, and EOG signals. Use this skill when processing cardiovascular signals, brain activity, electrodermal responses, respiratory patterns, muscle activity, or eye movements. Applicable for heart rate variability analysis, event-related potentials, complexity measures, autonomic nervous system assessment, psychophysiology research, and multi-modal physiological signal integration.[22m
+[90m│[39m
+[90m│[39m    [36mneuropixels-analysis[39m
+[90m│[39m
+[90m│[39m      [2mNeuropixels neural recording analysis. Load SpikeGLX/OpenEphys data, preprocess, motion correction, Kilosort4 spike sorting, quality metrics, Allen/IBL curation, AI-assisted visual analysis, for Neuropixels 1.0/2.0 extracellular electrophysiology. Use when working with neural recordings, spike sorting, extracellular electrophysiology, or when the user mentions Neuropixels, SpikeGLX, Open Ephys, Kilosort, quality metrics, or unit curation.[22m
+[90m│[39m
+[90m│[39m    [36momero-integration[39m
+[90m│[39m
+[90m│[39m      [2mMicroscopy data management platform. Access images via Python, retrieve datasets, analyze pixels, manage ROIs/annotations, batch processing, for high-content screening and microscopy workflows.[22m
+[90m│[39m
+[90m│[39m    [36mopenalex-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery and analyze scholarly literature using the OpenAlex database. This skill should be used when searching for academic papers, analyzing research trends, finding works by authors or institutions, tracking citations, discovering open access publications, or conducting bibliometric analysis across 240M+ scholarly works. Use for literature searches, research output analysis, citation analysis, and academic database queries.[22m
+[90m│[39m
+[90m│[39m    [36mopentargets-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery Open Targets Platform for target-disease associations, drug target discovery, tractability/safety data, genetics/omics evidence, known drugs, for therapeutic target identification.[22m
+[90m│[39m
+[90m│[39m    [36mopentrons-integration[39m
+[90m│[39m
+[90m│[39m      [2mLab automation platform for Flex/OT-2 robots. Write Protocol API v2 protocols, liquid handling, hardware modules (heater-shaker, thermocycler), labware management, for automated pipetting workflows.[22m
+[90m│[39m
+[90m│[39m    [36mpaper-2-web[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when converting academic papers into promotional and presentation formats including interactive websites (Paper2Web), presentation videos (Paper2Video), and conference posters (Paper2Poster). Use this skill for tasks involving paper dissemination, conference preparation, creating explorable academic homepages, generating video abstracts, or producing print-ready posters from LaTeX or PDF sources.[22m
+[90m│[39m
+[90m│[39m    [36mpathml[39m
+[90m│[39m
+[90m│[39m      [2mComputational pathology toolkit for analyzing whole-slide images (WSI) and multiparametric imaging data. Use this skill when working with histopathology slides, H&E stained images, multiplex immunofluorescence (CODEX, Vectra), spatial proteomics, nucleus detection/segmentation, tissue graph construction, or training ML models on pathology data. Supports 160+ slide formats including Aperio SVS, NDPI, DICOM, OME-TIFF for digital pathology workflows.[22m
+[90m│[39m
+[90m│[39m    [36mpdb-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess RCSB PDB for 3D protein/nucleic acid structures. Search by text/sequence/structure, download coordinates (PDB/mmCIF), retrieve metadata, for structural biology and drug discovery.[22m
+[90m│[39m
+[90m│[39m    [36mpeer-review[39m
+[90m│[39m
+[90m│[39m      [2mSystematic peer review toolkit. Evaluate methodology, statistics, design, reproducibility, ethics, figure integrity, reporting standards, for manuscript and grant review across disciplines.[22m
+[90m│[39m
+[90m│[39m    [36mpennylane[39m
+[90m│[39m
+[90m│[39m      [2mCross-platform Python library for quantum computing, quantum machine learning, and quantum chemistry. Enables building and training quantum circuits with automatic differentiation, seamless integration with PyTorch/JAX/TensorFlow, and device-independent execution across simulators and quantum hardware (IBM, Amazon Braket, Google, Rigetti, IonQ, etc.). Use when working with quantum circuits, variational quantum algorithms (VQE, QAOA), quantum neural networks, hybrid quantum-classical models, molecular simulations, quantum chemistry calculations, or any quantum computing tasks requiring gradient-based optimization, hardware-agnostic programming, or quantum machine learning workflows.[22m
+[90m│[39m
+[90m│[39m    [36mperplexity-search[39m
+[90m│[39m
+[90m│[39m      [2mPerform AI-powered web searches with real-time information using Perplexity models via LiteLLM and OpenRouter. This skill should be used when conducting web searches for current information, finding recent scientific literature, getting grounded answers with source citations, or accessing information beyond the model's knowledge cutoff. Provides access to multiple Perplexity models including Sonar Pro, Sonar Pro Search (advanced agentic search), and Sonar Reasoning Pro through a single OpenRouter API key.[22m
+[90m│[39m
+[90m│[39m    [36mplotly[39m
+[90m│[39m
+[90m│[39m      [2mInteractive scientific and statistical data visualization library for Python. Use when creating charts, plots, or visualizations including scatter plots, line charts, bar charts, heatmaps, 3D plots, geographic maps, statistical distributions, financial charts, and dashboards. Supports both quick visualizations (Plotly Express) and fine-grained customization (graph objects). Outputs interactive HTML or static images (PNG, PDF, SVG).[22m
+[90m│[39m
+[90m│[39m    [36mpolars[39m
+[90m│[39m
+[90m│[39m      [2mFast DataFrame library (Apache Arrow). Select, filter, group_by, joins, lazy evaluation, CSV/Parquet I/O, expression API, for high-performance data analysis workflows.[22m
+[90m│[39m
+[90m│[39m    [36mprotocolsio-integration[39m
+[90m│[39m
+[90m│[39m      [2mIntegration with protocols.io API for managing scientific protocols. This skill should be used when working with protocols.io to search, create, update, or publish protocols; manage protocol steps and materials; handle discussions and comments; organize workspaces; upload and manage files; or integrate protocols.io functionality into workflows. Applicable for protocol discovery, collaborative protocol development, experiment tracking, lab protocol management, and scientific documentation.[22m
+[90m│[39m
+[90m│[39m    [36mpubchem-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery PubChem via PUG-REST API/PubChemPy (110M+ compounds). Search by name/CID/SMILES, retrieve properties, similarity/substructure searches, bioactivity, for cheminformatics.[22m
+[90m│[39m
+[90m│[39m    [36mpubmed-database[39m
+[90m│[39m
+[90m│[39m      [2mDirect REST API access to PubMed. Advanced Boolean/MeSH queries, E-utilities API, batch processing, citation management. For Python workflows, prefer biopython (Bio.Entrez). Use this for direct HTTP/REST work or custom API implementations.[22m
+[90m│[39m
+[90m│[39m    [36mpufferlib[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with reinforcement learning tasks including high-performance RL training, custom environment development, vectorized parallel simulation, multi-agent systems, or integration with existing RL environments (Gymnasium, PettingZoo, Atari, Procgen, etc.). Use this skill for implementing PPO training, creating PufferEnv environments, optimizing RL performance, or developing policies with CNNs/LSTMs.[22m
+[90m│[39m
+[90m│[39m    [36mpydeseq2[39m
+[90m│[39m
+[90m│[39m      [2mDifferential gene expression analysis (Python DESeq2). Identify DE genes from bulk RNA-seq counts, Wald tests, FDR correction, volcano/MA plots, for RNA-seq analysis.[22m
+[90m│[39m
+[90m│[39m    [36mpydicom[39m
+[90m│[39m
+[90m│[39m      [2mPython library for working with DICOM (Digital Imaging and Communications in Medicine) files. Use this skill when reading, writing, or modifying medical imaging data in DICOM format, extracting pixel data from medical images (CT, MRI, X-ray, ultrasound), anonymizing DICOM files, working with DICOM metadata and tags, converting DICOM images to other formats, handling compressed DICOM data, or processing medical imaging datasets. Applies to tasks involving medical image analysis, PACS systems, radiology workflows, and healthcare imaging applications.[22m
+[90m│[39m
+[90m│[39m    [36mpyhealth[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive healthcare AI toolkit for developing, testing, and deploying machine learning models with clinical data. This skill should be used when working with electronic health records (EHR), clinical prediction tasks (mortality, readmission, drug recommendation), medical coding systems (ICD, NDC, ATC), physiological signals (EEG, ECG), healthcare datasets (MIMIC-III/IV, eICU, OMOP), or implementing deep learning models for healthcare applications (RETAIN, SafeDrug, Transformer, GNN).[22m
+[90m│[39m
+[90m│[39m    [36mpylabrobot[39m
+[90m│[39m
+[90m│[39m      [2mLaboratory automation toolkit for controlling liquid handlers, plate readers, pumps, heater shakers, incubators, centrifuges, and analytical equipment. Use this skill when automating laboratory workflows, programming liquid handling robots (Hamilton STAR, Opentrons OT-2, Tecan EVO), integrating lab equipment, managing deck layouts and resources (plates, tips, containers), reading plates, or creating reproducible laboratory protocols. Applicable for both simulated protocols and physical hardware control.[22m
+[90m│[39m
+[90m│[39m    [36mpymatgen[39m
+[90m│[39m
+[90m│[39m      [2mMaterials science toolkit. Crystal structures (CIF, POSCAR), phase diagrams, band structure, DOS, Materials Project integration, format conversion, for computational materials science.[22m
+[90m│[39m
+[90m│[39m    [36mpymc-bayesian-modeling[39m
+[90m│[39m
+[90m│[39m      [2mBayesian modeling with PyMC. Build hierarchical models, MCMC (NUTS), variational inference, LOO/WAIC comparison, posterior checks, for probabilistic programming and inference.[22m
+[90m│[39m
+[90m│[39m    [36mpymoo[39m
+[90m│[39m
+[90m│[39m      [2mMulti-objective optimization framework. NSGA-II, NSGA-III, MOEA/D, Pareto fronts, constraint handling, benchmarks (ZDT, DTLZ), for engineering design and optimization problems.[22m
+[90m│[39m
+[90m│[39m    [36mpyopenms[39m
+[90m│[39m
+[90m│[39m      [2mPython interface to OpenMS for mass spectrometry data analysis. Use for LC-MS/MS proteomics and metabolomics workflows including file handling (mzML, mzXML, mzTab, FASTA, pepXML, protXML, mzIdentML), signal processing, feature detection, peptide identification, and quantitative analysis. Apply when working with mass spectrometry data, analyzing proteomics experiments, or processing metabolomics datasets.[22m
+[90m│[39m
+[90m│[39m    [36mpysam[39m
+[90m│[39m
+[90m│[39m      [2mGenomic file toolkit. Read/write SAM/BAM/CRAM alignments, VCF/BCF variants, FASTA/FASTQ sequences, extract regions, calculate coverage, for NGS data processing pipelines.[22m
+[90m│[39m
+[90m│[39m    [36mpytdc[39m
+[90m│[39m
+[90m│[39m      [2mTherapeutics Data Commons. AI-ready drug discovery datasets (ADME, toxicity, DTI), benchmarks, scaffold splits, molecular oracles, for therapeutic ML and pharmacological prediction.[22m
+[90m│[39m
+[90m│[39m    [36mqiskit[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive quantum computing toolkit for building, optimizing, and executing quantum circuits. Use when working with quantum algorithms, simulations, or quantum hardware including (1) Building quantum circuits with gates and measurements, (2) Running quantum algorithms (VQE, QAOA, Grover), (3) Transpiling/optimizing circuits for hardware, (4) Executing on IBM Quantum or other providers, (5) Quantum chemistry and materials science, (6) Quantum machine learning, (7) Visualizing circuits and results, or (8) Any quantum computing development task.[22m
+[90m│[39m
+[90m│[39m    [36mqutip[39m
+[90m│[39m
+[90m│[39m      [2mQuantum mechanics simulations and analysis using QuTiP (Quantum Toolbox in Python). Use when working with quantum systems including: (1) quantum states (kets, bras, density matrices), (2) quantum operators and gates, (3) time evolution and dynamics (Schrödinger, master equations, Monte Carlo), (4) open quantum systems with dissipation, (5) quantum measurements and entanglement, (6) visualization (Bloch sphere, Wigner functions), (7) steady states and correlation functions, or (8) advanced methods (Floquet theory, HEOM, stochastic solvers). Handles both closed and open quantum systems across various domains including quantum optics, quantum computing, and condensed matter physics.[22m
+[90m│[39m
+[90m│[39m    [36mrdkit[39m
+[90m│[39m
+[90m│[39m      [2mCheminformatics toolkit for fine-grained molecular control. SMILES/SDF parsing, descriptors (MW, LogP, TPSA), fingerprints, substructure search, 2D/3D generation, similarity, reactions. For standard workflows with simpler interface, use datamol (wrapper around RDKit). Use rdkit for advanced control, custom sanitization, specialized algorithms.[22m
+[90m│[39m
+[90m│[39m    [36mreactome-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery Reactome REST API for pathway analysis, enrichment, gene-pathway mapping, disease pathways, molecular interactions, expression analysis, for systems biology studies.[22m
+[90m│[39m
+[90m│[39m    [36mresearch-grants[39m
+[90m│[39m
+[90m│[39m      [2mWrite competitive research proposals for NSF, NIH, DOE, and DARPA. Agency-specific formatting, review criteria, budget preparation, broader impacts, significance statements, innovation narratives, and compliance with submission requirements.[22m
+[90m│[39m
+[90m│[39m    [36mresearch-lookup[39m
+[90m│[39m
+[90m│[39m      [2mLook up current research information using Perplexity's Sonar Pro Search or Sonar Reasoning Pro models through OpenRouter. Automatically selects the best model based on query complexity. Search academic papers, recent studies, technical documentation, and general research information with citations.[22m
+[90m│[39m
+[90m│[39m    [36mscanpy[39m
+[90m│[39m
+[90m│[39m      [2mSingle-cell RNA-seq analysis. Load .h5ad/10X data, QC, normalization, PCA/UMAP/t-SNE, Leiden clustering, marker genes, cell type annotation, trajectory, for scRNA-seq analysis.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-brainstorming[39m
+[90m│[39m
+[90m│[39m      [2mResearch ideation partner. Generate hypotheses, explore interdisciplinary connections, challenge assumptions, develop methodologies, identify research gaps, for creative scientific problem-solving.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-critical-thinking[39m
+[90m│[39m
+[90m│[39m      [2mEvaluate research rigor. Assess methodology, experimental design, statistical validity, biases, confounding, evidence quality (GRADE, Cochrane ROB), for critical analysis of scientific claims.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-schematics[39m
+[90m│[39m
+[90m│[39m      [2mCreate publication-quality scientific diagrams using Nano Banana Pro AI with smart iterative refinement. Uses Gemini 3 Pro for quality review. Only regenerates if quality is below threshold for your document type. Specialized in neural network architectures, system diagrams, flowcharts, biological pathways, and complex scientific visualizations.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-slides[39m
+[90m│[39m
+[90m│[39m      [2mBuild slide decks and presentations for research talks. Use this for making PowerPoint slides, conference presentations, seminar talks, research presentations, thesis defense slides, or any scientific talk. Provides slide structure, design templates, timing guidance, and visual validation. Works with PowerPoint and LaTeX Beamer.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-visualization[39m
+[90m│[39m
+[90m│[39m      [2mCreate publication figures with matplotlib/seaborn/plotly. Multi-panel layouts, error bars, significance markers, colorblind-safe, export PDF/EPS/TIFF, for journal-ready scientific plots.[22m
+[90m│[39m
+[90m│[39m    [36mscientific-writing[39m
+[90m│[39m
+[90m│[39m      [2mCore skill for the deep research and writing tool. Write scientific manuscripts in full paragraphs (never bullet points). Use two-stage process: (1) create section outlines with key points using research-lookup, (2) convert to flowing prose. IMRAD structure, citations (APA/AMA/Vancouver), figures/tables, reporting guidelines (CONSORT/STROBE/PRISMA), for research papers and journal submissions.[22m
+[90m│[39m
+[90m│[39m    [36mscikit-bio[39m
+[90m│[39m
+[90m│[39m      [2mBiological data toolkit. Sequence analysis, alignments, phylogenetic trees, diversity metrics (alpha/beta, UniFrac), ordination (PCoA), PERMANOVA, FASTA/Newick I/O, for microbiome analysis.[22m
+[90m│[39m
+[90m│[39m    [36mscikit-learn[39m
+[90m│[39m
+[90m│[39m      [2mMachine learning in Python with scikit-learn. Use when working with supervised learning (classification, regression), unsupervised learning (clustering, dimensionality reduction), model evaluation, hyperparameter tuning, preprocessing, or building ML pipelines. Provides comprehensive reference documentation for algorithms, preprocessing techniques, pipelines, and best practices.[22m
+[90m│[39m
+[90m│[39m    [36mscikit-survival[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive toolkit for survival analysis and time-to-event modeling in Python using scikit-survival. Use this skill when working with censored survival data, performing time-to-event analysis, fitting Cox models, Random Survival Forests, Gradient Boosting models, or Survival SVMs, evaluating survival predictions with concordance index or Brier score, handling competing risks, or implementing any survival analysis workflow with the scikit-survival library.[22m
+[90m│[39m
+[90m│[39m    [36mscvi-tools[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with single-cell omics data analysis using scvi-tools, including scRNA-seq, scATAC-seq, CITE-seq, spatial transcriptomics, and other single-cell modalities. Use this skill for probabilistic modeling, batch correction, dimensionality reduction, differential expression, cell type annotation, multimodal integration, and spatial analysis tasks.[22m
+[90m│[39m
+[90m│[39m    [36mseaborn[39m
+[90m│[39m
+[90m│[39m      [2mStatistical visualization. Scatter, box, violin, heatmaps, pair plots, regression, correlation matrices, KDE, faceted plots, for exploratory analysis and publication figures.[22m
+[90m│[39m
+[90m│[39m    [36mshap[39m
+[90m│[39m
+[90m│[39m      [2mModel interpretability and explainability using SHAP (SHapley Additive exPlanations). Use this skill when explaining machine learning model predictions, computing feature importance, generating SHAP plots (waterfall, beeswarm, bar, scatter, force, heatmap), debugging models, analyzing model bias or fairness, comparing models, or implementing explainable AI. Works with tree-based models (XGBoost, LightGBM, Random Forest), deep learning (TensorFlow, PyTorch), linear models, and any black-box model.[22m
+[90m│[39m
+[90m│[39m    [36msimpy[39m
+[90m│[39m
+[90m│[39m      [2mProcess-based discrete-event simulation framework in Python. Use this skill when building simulations of systems with processes, queues, resources, and time-based events such as manufacturing systems, service operations, network traffic, logistics, or any system where entities interact with shared resources over time.[22m
+[90m│[39m
+[90m│[39m    [36mstable-baselines3[39m
+[90m│[39m
+[90m│[39m      [2mUse this skill for reinforcement learning tasks including training RL agents (PPO, SAC, DQN, TD3, DDPG, A2C, etc.), creating custom Gym environments, implementing callbacks for monitoring and control, using vectorized environments for parallel training, and integrating with deep RL workflows. This skill should be used when users request RL algorithm implementation, agent training, environment design, or RL experimentation.[22m
+[90m│[39m
+[90m│[39m    [36mstatistical-analysis[39m
+[90m│[39m
+[90m│[39m      [2mStatistical analysis toolkit. Hypothesis tests (t-test, ANOVA, chi-square), regression, correlation, Bayesian stats, power analysis, assumption checks, APA reporting, for academic research.[22m
+[90m│[39m
+[90m│[39m    [36mstatsmodels[39m
+[90m│[39m
+[90m│[39m      [2mStatistical modeling toolkit. OLS, GLM, logistic, ARIMA, time series, hypothesis tests, diagnostics, AIC/BIC, for rigorous statistical inference and econometric analysis.[22m
+[90m│[39m
+[90m│[39m    [36mstring-database[39m
+[90m│[39m
+[90m│[39m      [2mQuery STRING API for protein-protein interactions (59M proteins, 20B interactions). Network analysis, GO/KEGG enrichment, interaction discovery, 5000+ species, for systems biology.[22m
+[90m│[39m
+[90m│[39m    [36msympy[39m
+[90m│[39m
+[90m│[39m      [2mUse this skill when working with symbolic mathematics in Python. This skill should be used for symbolic computation tasks including solving equations algebraically, performing calculus operations (derivatives, integrals, limits), manipulating algebraic expressions, working with matrices symbolically, physics calculations, number theory problems, geometry computations, and generating executable code from mathematical expressions. Apply this skill when the user needs exact symbolic results rather than numerical approximations, or when working with mathematical formulas that contain variables and parameters.[22m
+[90m│[39m
+[90m│[39m    [36mtorchdrug[39m
+[90m│[39m
+[90m│[39m      [2mGraph-based drug discovery toolkit. Molecular property prediction (ADMET), protein modeling, knowledge graph reasoning, molecular generation, retrosynthesis, GNNs (GIN, GAT, SchNet), 40+ datasets, for PyTorch-based ML on molecules, proteins, and biomedical graphs.[22m
+[90m│[39m
+[90m│[39m    [36mtorch-geometric[39m
+[90m│[39m
+[90m│[39m      [2mGraph Neural Networks (PyG). Node/graph classification, link prediction, GCN, GAT, GraphSAGE, heterogeneous graphs, molecular property prediction, for geometric deep learning.[22m
+[90m│[39m
+[90m│[39m    [36mtransformers[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when working with pre-trained transformer models for natural language processing, computer vision, audio, or multimodal tasks. Use for text generation, classification, question answering, translation, summarization, image classification, object detection, speech recognition, and fine-tuning models on custom datasets.[22m
+[90m│[39m
+[90m│[39m    [36mtreatment-plans[39m
+[90m│[39m
+[90m│[39m      [2mGenerate concise (3-4 page), focused medical treatment plans in LaTeX/PDF format for all clinical specialties. Supports general medical treatment, rehabilitation therapy, mental health care, chronic disease management, perioperative care, and pain management. Includes SMART goal frameworks, evidence-based interventions with minimal text citations, regulatory compliance (HIPAA), and professional formatting. Prioritizes brevity and clinical actionability.[22m
+[90m│[39m
+[90m│[39m    [36mumap-learn[39m
+[90m│[39m
+[90m│[39m      [2mUMAP dimensionality reduction. Fast nonlinear manifold learning for 2D/3D visualization, clustering preprocessing (HDBSCAN), supervised/parametric UMAP, for high-dimensional data.[22m
+[90m│[39m
+[90m│[39m    [36muniprot-database[39m
+[90m│[39m
+[90m│[39m      [2mDirect REST API access to UniProt. Protein searches, FASTA retrieval, ID mapping, Swiss-Prot/TrEMBL. For Python workflows with multiple databases, prefer bioservices (unified interface to 40+ services). Use this for direct HTTP/REST work or UniProt-specific control.[22m
+[90m│[39m
+[90m│[39m    [36muspto-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess USPTO APIs for patent/trademark searches, examination history (PEDS), assignments, citations, office actions, TSDR, for IP analysis and prior art searches.[22m
+[90m│[39m
+[90m│[39m    [36mvaex[39m
+[90m│[39m
+[90m│[39m      [2mUse this skill for processing and analyzing large tabular datasets (billions of rows) that exceed available RAM. Vaex excels at out-of-core DataFrame operations, lazy evaluation, fast aggregations, efficient visualization of big data, and machine learning on large datasets. Apply when users need to work with large CSV/HDF5/Arrow/Parquet files, perform fast statistics on massive datasets, create visualizations of big data, or build ML pipelines that don't fit in memory.[22m
+[90m│[39m
+[90m│[39m    [36mvenue-templates[39m
+[90m│[39m
+[90m│[39m      [2mAccess comprehensive LaTeX templates, formatting requirements, and submission guidelines for major scientific publication venues (Nature, Science, PLOS, IEEE, ACM), academic conferences (NeurIPS, ICML, CVPR, CHI), research posters, and grant proposals (NSF, NIH, DOE, DARPA). This skill should be used when preparing manuscripts for journal submission, conference papers, research posters, or grant proposals and need venue-specific formatting requirements and templates.[22m
+[90m│[39m
+[90m│[39m    [36mzarr-python[39m
+[90m│[39m
+[90m│[39m      [2mChunked N-D arrays for cloud storage. Compressed arrays, parallel I/O, S3/GCS integration, NumPy/Dask/Xarray compatible, for large-scale scientific computing pipelines.[22m
+[90m│[39m
+[90m│[39m    [36mzinc-database[39m
+[90m│[39m
+[90m│[39m      [2mAccess ZINC (230M+ purchasable compounds). Search by ZINC ID/SMILES, similarity searches, 3D-ready structures for docking, analog discovery, for virtual screening and drug discovery.[22m
+[90m│[39m
+[90m│[39m    [36mActive Directory Attacks[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "attack Active Directory", "exploit AD", "Kerberoasting", "DCSync", "pass-the-hash", "BloodHound enumeration", "Golden Ticket", "Silver Ticket", "AS-REP roasting", "NTLM relay", or needs guidance on Windows domain penetration testing.[22m
+[90m│[39m
+[90m│[39m    [36mAPI Fuzzing for Bug Bounty[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "test API security", "fuzz APIs", "find IDOR vulnerabilities", "test REST API", "test GraphQL", "API penetration testing", "bug bounty API testing", or needs guidance on API security assessment techniques.[22m
+[90m│[39m
+[90m│[39m    [36mapi-security-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mImplement secure API design patterns including authentication, authorization, input validation, rate limiting, and protection against common API vulnerabilities[22m
+[90m│[39m
+[90m│[39m    [36mAWS Penetration Testing[39m
+[90m│[39m

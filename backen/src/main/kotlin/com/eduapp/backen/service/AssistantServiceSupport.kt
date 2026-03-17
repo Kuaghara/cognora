@@ -1,0 +1,339 @@
+package com.eduapp.backen.service
+
+import com.eduapp.backen.ai.orchestration.AgentAction
+import com.eduapp.backen.ai.orchestration.AgentExecutionTrace
+import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
+import com.eduapp.backen.dto.response.AssistantAction
+import com.eduapp.backen.dto.response.AssistantAgentTrace
+import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
+import com.eduapp.backen.integration.deepseek.DeepSeekErrorType
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
+
+internal data class StreamEventState(
+    var lastSeq: Long = 0
+) {
+    fun nextSeq(): Long {
+        lastSeq += 1
+        return lastSeq
+    }
+}
+
+internal enum class FallbackReason {
+    TIMEOUT,
+    AUTH,
+    NETWORK,
+    SERVICE_UNAVAILABLE,
+    LOW_QUALITY,
+    INVALID_INPUT,
+    UNKNOWN
+}
+
+internal class AssistantMetrics {
+    private val total = AtomicLong(0)
+    private val fallback = AtomicLong(0)
+    private val timeout = AtomicLong(0)
+    private val totalLatencyMs = AtomicLong(0)
+    private val recentLatency = ConcurrentLinkedQueue<Long>()
+    private val maxSamples = 512
+
+    fun record(durationMs: Long, fromFallback: Boolean, isTimeout: Boolean) {
+        val normalized = durationMs.coerceAtLeast(0)
+        total.incrementAndGet()
+        totalLatencyMs.addAndGet(normalized)
+        if (fromFallback) fallback.incrementAndGet()
+        if (isTimeout) timeout.incrementAndGet()
+        recentLatency.offer(normalized)
+        // 固定窗口采样，避免指标内存无限增长。
+        while (recentLatency.size > maxSamples) {
+            recentLatency.poll()
+        }
+    }
+
+    fun snapshot(): MetricsSnapshot {
+        val all = total.get().coerceAtLeast(1)
+        val fallbackCount = fallback.get()
+        val timeoutCount = timeout.get()
+        val successCount = (all - fallbackCount).coerceAtLeast(0)
+        val sample = recentLatency.toList().sorted()
+        val p95 = percentile(sample, 95)
+        return MetricsSnapshot(
+            successRate = successCount.toDouble() / all.toDouble(),
+            timeoutRate = timeoutCount.toDouble() / all.toDouble(),
+            avgLatencyMs = totalLatencyMs.get().toDouble() / all.toDouble(),
+            p95LatencyMs = p95
+        )
+    }
+
+    private fun percentile(sorted: List<Long>, p: Int): Double {
+        if (sorted.isEmpty()) return 0.0
+        val clamped = p.coerceIn(1, 100)
+        val rank = Math.ceil((clamped / 100.0) * sorted.size).toInt().coerceAtLeast(1)
+        return sorted[rank - 1].toDouble()
+    }
+}
+
+internal data class MetricsSnapshot(
+    val successRate: Double,
+    val timeoutRate: Double,
+    val avgLatencyMs: Double,
+    val p95LatencyMs: Double
+)
+
+internal fun buildAssistantSystemPromptText(personaProfile: AssistantPersonaProfile): String {
+    val planRule = if (personaProfile.proactivePlan) {
+        "在回答末尾主动补充 1 条 20 字以内的学习计划建议。"
+    } else {
+        "只有用户明确要求计划时才给计划建议。"
+    }
+    return """
+            你是中小学生学习助教，请用中文回答。
+            回答必须具体可执行，优先给出步骤，不要空泛鼓励。
+            如果是学科题目：按“思路 -> 步骤 -> 结论 -> 易错点”组织。
+            如果信息不足：明确缺少信息，并告诉学生下一步需要补充什么。
+            字数控制在 20~320 字。
+            你的助理名片：
+            - 名称：${personaProfile.assistantName}
+            - 语气风格：${personaProfile.tone}
+            - 回答风格：${personaProfile.responseStyle}
+            - 计划习惯：$planRule
+        """.trimIndent()
+}
+
+internal fun buildAssistantUserPromptText(
+    history: List<AssistantHistoryItemRequest>,
+    message: String,
+    context: String
+): String {
+    val historyText = history.joinToString(separator = "\n") { item ->
+        val role = if (item.role.equals("assistant", ignoreCase = true)) "助教" else "学生"
+        "$role: ${item.content}"
+    }.ifBlank { "无" }
+
+    return """
+            学生学习背景：$context
+            历史对话：
+            $historyText
+            本轮问题：$message
+        """.trimIndent()
+}
+
+internal fun normalizeAssistantReply(raw: String): String {
+    return raw
+        .removePrefix("```markdown")
+        .removePrefix("```text")
+        .removePrefix("```")
+        .removeSuffix("```")
+        .removePrefix("回复：")
+        .removePrefix("回复:")
+        .trim()
+        .replace("\r", "")
+        .take(520)
+}
+
+internal fun isLowQualityAssistantReply(text: String): Boolean {
+    if (text.isBlank() || text.length < 16) return true
+    val badPatterns = listOf(
+        "请稍后重试",
+        "我无法回答",
+        "作为AI",
+        "无法提供",
+        "不知道",
+        "系统繁忙"
+    )
+    return badPatterns.any { text.contains(it, ignoreCase = true) }
+}
+
+internal fun fallbackReasonFromResult(result: DeepSeekCallResult): FallbackReason {
+    return when (result.errorType) {
+        DeepSeekErrorType.TIMEOUT -> FallbackReason.TIMEOUT
+        DeepSeekErrorType.AUTH -> FallbackReason.AUTH
+        DeepSeekErrorType.NETWORK -> FallbackReason.NETWORK
+        DeepSeekErrorType.SERVICE_UNAVAILABLE -> FallbackReason.SERVICE_UNAVAILABLE
+        DeepSeekErrorType.UNKNOWN, null -> FallbackReason.UNKNOWN
+    }
+}
+
+internal fun fallbackReplyForReason(reason: FallbackReason): String {
+    return when (reason) {
+        FallbackReason.TIMEOUT -> "当前未获取到模型回复（请求超时），请稍后重试。"
+        FallbackReason.AUTH -> "当前未获取到模型回复（服务认证失败），请联系管理员。"
+        FallbackReason.NETWORK -> "当前未获取到模型回复（网络异常），请稍后重试。"
+        FallbackReason.SERVICE_UNAVAILABLE -> "当前未获取到模型回复（服务暂时不可用），请稍后重试。"
+        FallbackReason.LOW_QUALITY -> "当前回复质量不稳定，请补充题目细节后重试。"
+        FallbackReason.INVALID_INPUT -> "输入为空，请补充问题后重试。"
+        FallbackReason.UNKNOWN -> "当前未获取到模型回复，请稍后重试。"
+    }
+}
+
+internal fun emitInChunks(
+    text: String,
+    onDelta: (field: String, text: String) -> Unit,
+    isCancelled: () -> Boolean,
+    field: String
+) {
+    text.chunked(24).forEach { chunk ->
+        if (isCancelled()) throw CancellationException("client disconnected")
+        onDelta(field, chunk)
+    }
+}
+
+internal fun fallbackReasonFromError(error: Throwable): FallbackReason {
+    val message = error.message.orEmpty().lowercase()
+    return when {
+        message.contains("timeout") -> FallbackReason.TIMEOUT
+        message.contains("api key") || message.contains("auth") || message.contains("401") || message.contains("403") -> FallbackReason.AUTH
+        message.contains("network") || message.contains("connect") || message.contains("connection") -> FallbackReason.NETWORK
+        message.contains("429") || message.contains("500") || message.contains("502") || message.contains("503") ||
+            message.contains("504") || message.contains("unavailable") || message.contains("circuit") -> FallbackReason.SERVICE_UNAVAILABLE
+        else -> FallbackReason.UNKNOWN
+    }
+}
+
+internal fun mapAssistantActions(actions: List<AgentAction>): List<AssistantAction> {
+    return actions.map { action ->
+        AssistantAction(
+            type = action.type,
+            label = action.label
+        )
+    }
+}
+
+internal fun assistantInferActionsForMessage(message: String): List<AssistantAction> {
+    val normalized = message.lowercase()
+    val result = mutableListOf<AssistantAction>()
+    val hasPlanContext = normalized.contains("计划")
+
+    if (PHOTO_INTENT_KEYWORDS.any { normalized.contains(it) }) {
+        result += AssistantAction(type = "OPEN_PHOTO_SOLVER", label = "去拍照解析")
+    }
+    if (RECITE_INTENT_KEYWORDS.any { normalized.contains(it) }) {
+        result += AssistantAction(type = "OPEN_RECITE_CHECK", label = "去背诵检查")
+    }
+    if (WRONGBOOK_INTENT_KEYWORDS.any { normalized.contains(it) }) {
+        result += AssistantAction(type = "OPEN_WRONGBOOK", label = "查看错题本")
+    }
+    if (
+        PLAN_ADD_INTENT_KEYWORDS.any { normalized.contains(it) } ||
+        (hasPlanContext && PLAN_ADD_VERBS.any { normalized.contains(it) })
+    ) {
+        result += AssistantAction(type = "OPEN_PLAN_ADD", label = "去添加计划")
+    }
+    if (
+        PLAN_DELETE_INTENT_KEYWORDS.any { normalized.contains(it) } ||
+        (hasPlanContext && PLAN_DELETE_VERBS.any { normalized.contains(it) })
+    ) {
+        result += AssistantAction(type = "OPEN_PLAN_DELETE", label = "去删除计划")
+    }
+    if (TARGET_DATE_INTENT_KEYWORDS.any { normalized.contains(it) }) {
+        result += AssistantAction(type = "OPEN_TARGET_DATE_EDITOR", label = "去设置目标日")
+    }
+
+    return result.distinctBy { it.type }.take(6)
+}
+
+internal fun mergeAssistantActions(
+    primary: List<AssistantAction>,
+    fallback: List<AssistantAction>
+): List<AssistantAction> {
+    val merged = LinkedHashMap<String, AssistantAction>()
+    (primary + fallback).forEach { action ->
+        if (action.type.isNotBlank()) {
+            merged.putIfAbsent(action.type, action)
+        }
+    }
+    return merged.values.take(6)
+}
+
+internal fun mapAssistantTrace(traces: List<AgentExecutionTrace>): List<AssistantAgentTrace> {
+    return traces.map { trace ->
+        AssistantAgentTrace(
+            agent = trace.agent,
+            status = trace.status,
+            model = trace.model,
+            durationMs = trace.durationMs,
+            message = trace.message
+        )
+    }
+}
+
+internal fun appendPersonaTrace(
+    traces: List<AssistantAgentTrace>,
+    persona: AssistantPersonaProfile
+): List<AssistantAgentTrace> {
+    val marker = AssistantAgentTrace(
+        agent = "CustomAssistant",
+        status = "APPLIED",
+        message = "name=${persona.assistantName}, tone=${persona.tone}, style=${persona.responseStyle}, proactivePlan=${persona.proactivePlan}"
+    )
+    return traces + marker
+}
+
+private val PHOTO_INTENT_KEYWORDS = listOf(
+    "拍照搜题",
+    "拍题",
+    "拍照解题",
+    "拍照做题",
+    "题目拍照",
+    "题图",
+    "搜题",
+    "拍一下",
+    "拍照"
+)
+
+private val RECITE_INTENT_KEYWORDS = listOf(
+    "背诵检查",
+    "背诵",
+    "朗读检查",
+    "朗读",
+    "默写",
+    "背课文"
+)
+
+private val WRONGBOOK_INTENT_KEYWORDS = listOf(
+    "错题本",
+    "复习错题",
+    "错题复盘",
+    "错题复习",
+    "看错题",
+    "错题"
+)
+
+private val PLAN_ADD_INTENT_KEYWORDS = listOf(
+    "新增计划",
+    "添加计划",
+    "创建计划",
+    "安排计划",
+    "计划编排",
+    "加入计划"
+)
+
+private val PLAN_ADD_VERBS = listOf(
+    "新增",
+    "添加",
+    "创建",
+    "安排",
+    "编排"
+)
+
+private val PLAN_DELETE_INTENT_KEYWORDS = listOf(
+    "删除计划",
+    "移除计划",
+    "取消计划",
+    "删计划"
+)
+
+private val PLAN_DELETE_VERBS = listOf(
+    "删除",
+    "移除",
+    "取消",
+    "删"
+)
+
+private val TARGET_DATE_INTENT_KEYWORDS = listOf(
+    "目标日",
+    "目标日期",
+    "考试日",
+    "倒计时"
+)

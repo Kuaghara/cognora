@@ -1,0 +1,428 @@
+﻿[90m│[39m
+[90m│[39m    [36mpython-type-system[39m
+[90m│[39m
+[90m│[39m      [2mUse when Python's type system including type hints, mypy, Protocol, TypedDict, and Generics. Use when working with Python type annotations.[22m
+[90m│[39m
+[90m│[39m    [36mrails-action-controller-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when action Controller patterns including routing, filters, strong parameters, and REST conventions.[22m
+[90m│[39m
+[90m│[39m    [36mrails-active-record-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when active Record patterns including models, associations, queries, validations, and callbacks.[22m
+[90m│[39m
+[90m│[39m    [36mrails-hotwire[39m
+[90m│[39m
+[90m│[39m      [2mUse when hotwire (Turbo and Stimulus) for building modern reactive Rails applications without complex JavaScript frameworks.[22m
+[90m│[39m
+[90m│[39m    [36mreact-context-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when React Context patterns for state management. Use when sharing state across component trees without prop drilling.[22m
+[90m│[39m
+[90m│[39m    [36mreact-hooks-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when React Hooks patterns including useState, useEffect, useContext, useMemo, useCallback, and custom hooks. Use for modern React development.[22m
+[90m│[39m
+[90m│[39m    [36mreact-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when React performance optimization including memoization, lazy loading, and virtualization. Use when optimizing React applications.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-components[39m
+[90m│[39m
+[90m│[39m      [2mUse when building React Native UI components with core components, custom components, and component patterns. Covers View, Text, Image, ScrollView, FlatList, and component composition.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-native-modules[39m
+[90m│[39m
+[90m│[39m      [2mUse when building or integrating native modules in React Native. Covers creating native modules, Turbo Modules, bridging native code, and accessing platform-specific APIs.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-navigation[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing navigation in React Native apps with React Navigation. Covers stack, tab, drawer navigation, deep linking, and navigation patterns.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when optimizing React Native app performance. Covers FlatList optimization, memoization, image optimization, bundle size reduction, and profiling techniques.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-platform[39m
+[90m│[39m
+[90m│[39m      [2mUse when handling platform-specific code in React Native for iOS and Android. Covers Platform API, platform-specific components, native modules, and cross-platform best practices.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-styling[39m
+[90m│[39m
+[90m│[39m      [2mUse when styling React Native components with StyleSheet, Flexbox layout, responsive design, and theming. Covers platform-specific styling and design systems.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-web-core[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with React Native Web projects. Provides core concepts, components, and cross-platform patterns for building web applications with React Native.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-web-navigation[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing navigation in React Native Web projects. Provides patterns for React Navigation, deep linking, and web-specific routing.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-web-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when optimizing React Native Web performance. Provides patterns for code splitting, bundle optimization, memoization, and web-specific performance improvements.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-web-styling[39m
+[90m│[39m
+[90m│[39m      [2mUse when styling React Native Web components. Provides patterns for StyleSheet API, platform-specific styles, responsive design, and theming.[22m
+[90m│[39m
+[90m│[39m    [36mreact-native-web-testing[39m
+[90m│[39m
+[90m│[39m      [2mUse when testing React Native Web applications. Provides patterns for Jest, React Native Testing Library, component testing, and web-specific testing strategies.[22m
+[90m│[39m
+[90m│[39m    [36mreactflow-custom-nodes[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating custom React Flow nodes, edges, and handles. Covers custom node components, resizable nodes, toolbars, and advanced customization.[22m
+[90m│[39m
+[90m│[39m    [36mreactflow-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when building node-based UIs, flow diagrams, workflow editors, or interactive graphs with React Flow. Covers setup, nodes, edges, controls, and interactivity.[22m
+[90m│[39m
+[90m│[39m    [36msvelteflow-custom-nodes[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating custom Svelte Flow nodes, edges, and handles. Covers custom node components, resizable nodes, toolbars, and advanced customization.[22m
+[90m│[39m
+[90m│[39m    [36msvelteflow-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when building node-based UIs, flow diagrams, workflow editors, or interactive graphs with Svelte Flow. Covers setup, nodes, edges, controls, and interactivity.[22m
+[90m│[39m
+[90m│[39m    [36mrelay-fragments-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when relay fragment composition, data masking, colocation, and container patterns for React applications.[22m
+[90m│[39m
+[90m│[39m    [36mrelay-mutations-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when relay mutations with optimistic updates, connections, declarative mutations, and error handling.[22m
+[90m│[39m
+[90m│[39m    [36mrelay-pagination[39m
+[90m│[39m
+[90m│[39m      [2mUse when relay pagination with cursor-based pagination, infinite scroll, load more patterns, and connection protocols.[22m
+[90m│[39m
+[90m│[39m    [36mrspec-advanced[39m
+[90m│[39m
+[90m│[39m      [2mUse when advanced RSpec features including custom matchers, shared examples, metadata, and hooks.[22m
+[90m│[39m
+[90m│[39m    [36mrspec-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when rSpec fundamentals including describe, context, it blocks, let, and basic matchers for BDD testing.[22m
+[90m│[39m
+[90m│[39m    [36mrspec-mocking[39m
+[90m│[39m
+[90m│[39m      [2mUse when rSpec mocking with doubles, stubs, mocks, spies, and partial mocking strategies.[22m
+[90m│[39m
+[90m│[39m    [36mrubocop-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when ruboCop configuration including YAML config, departments, inheritance, and customization.[22m
+[90m│[39m
+[90m│[39m    [36mrubocop-cops[39m
+[90m│[39m
+[90m│[39m      [2mUse when ruboCop cops including built-in cops, configuration, auto-correction, and development.[22m
+[90m│[39m
+[90m│[39m    [36mrubocop-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when ruboCop CI integration including GitHub Actions, plugins, and performance optimization.[22m
+[90m│[39m
+[90m│[39m    [36mruby-blocks-procs-lambdas[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Ruby blocks, procs, lambdas, and functional programming patterns including closures and higher-order functions.[22m
+[90m│[39m
+[90m│[39m    [36mruby-gems-bundler[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Ruby gems, Bundler for dependency management, creating gemspecs, and publishing gems to RubyGems.[22m
+[90m│[39m
+[90m│[39m    [36mruby-metaprogramming[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Ruby metaprogramming features including dynamic method definition, method_missing, class_eval, define_method, and reflection.[22m
+[90m│[39m
+[90m│[39m    [36mruby-oop[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Ruby's object-oriented programming features including classes, modules, inheritance, mixins, and method visibility.[22m
+[90m│[39m
+[90m│[39m    [36mruby-standard-library[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Ruby's standard library including Enumerable, File I/O, Time/Date, Regular Expressions, and core classes.[22m
+[90m│[39m
+[90m│[39m    [36mrunbooks-incident-response[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating incident response procedures and on-call playbooks. Covers incident management, communication protocols, and post-mortem documentation.[22m
+[90m│[39m
+[90m│[39m    [36mrunbooks-structure[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating structured operational runbooks for human operators. Covers runbook organization, documentation patterns, and best practices for clear operational procedures.[22m
+[90m│[39m
+[90m│[39m    [36mrunbooks-troubleshooting-guides[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating troubleshooting guides and diagnostic procedures for operational issues. Covers problem diagnosis, root cause analysis, and systematic debugging.[22m
+[90m│[39m
+[90m│[39m    [36mrust-async-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Rust async programming with tokio, async/await, and futures. Use when writing asynchronous Rust code.[22m
+[90m│[39m
+[90m│[39m    [36mrust-error-handling[39m
+[90m│[39m
+[90m│[39m      [2mUse when Rust error handling with Result, Option, custom errors, thiserror, and anyhow. Use when handling errors in Rust applications.[22m
+[90m│[39m
+[90m│[39m    [36mrust-ownership-system[39m
+[90m│[39m
+[90m│[39m      [2mUse when Rust's ownership system including ownership rules, borrowing, lifetimes, and memory safety. Use when working with Rust memory management.[22m
+[90m│[39m
+[90m│[39m    [36mScala Collections[39m
+[90m│[39m
+[90m│[39m      [2mUse when scala collections including immutable/mutable variants, List, Vector, Set, Map operations, collection transformations, lazy evaluation with views, parallel collections, and custom collection builders for efficient data processing.[22m
+[90m│[39m
+[90m│[39m    [36mScala Functional Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when functional programming patterns in Scala including higher-order functions, immutability, pattern matching, algebraic data types, monads, for-comprehensions, and functional composition for building robust, type-safe applications.[22m
+[90m│[39m
+[90m│[39m    [36mScala Type System[39m
+[90m│[39m
+[90m│[39m      [2mUse when scala's advanced type system including generics, variance, type bounds, implicit conversions, type classes, higher-kinded types, path-dependent types, and abstract type members for building type-safe, flexible APIs.[22m
+[90m│[39m
+[90m│[39m    [36mscratch-workspace[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating temporary files, drafts, experiments, or any content that should not be committed to version control. Ensures proper placement in .claude/.scratch with gitignore configuration.[22m
+[90m│[39m
+[90m│[39m    [36msentry-alerts-issues[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Sentry alerts, managing issues, or setting up notifications. Covers alert rules, issue triage, and integrations.[22m
+[90m│[39m
+[90m│[39m    [36msentry-error-capturing[39m
+[90m│[39m
+[90m│[39m      [2mUse when capturing and reporting errors to Sentry, adding context, or handling exceptions. Covers error boundaries, context enrichment, and fingerprinting.[22m
+[90m│[39m
+[90m│[39m    [36msentry-performance-monitoring[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up performance monitoring, distributed tracing, or profiling with Sentry. Covers transactions, spans, and performance insights.[22m
+[90m│[39m
+[90m│[39m    [36msentry-release-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing Sentry releases, uploading source maps, or tracking deployments. Covers release health and commit association.[22m
+[90m│[39m
+[90m│[39m    [36msentry-sdk-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when initializing Sentry in applications, configuring SDK options, or setting up integrations across different frameworks and platforms.[22m
+[90m│[39m
+[90m│[39m    [36manalyze-performance[39m
+[90m│[39m
+[90m│[39m      [2mAnalyze performance metrics and identify slow transactions in Sentry[22m
+[90m│[39m
+[90m│[39m    [36mcheck-releases[39m
+[90m│[39m
+[90m│[39m      [2mCheck release health and compare error rates across deployments[22m
+[90m│[39m
+[90m│[39m    [36mincident-response[39m
+[90m│[39m
+[90m│[39m      [2mManage incident response workflow with Sentry alerts and issue tracking[22m
+[90m│[39m
+[90m│[39m    [36minvestigate-errors[39m
+[90m│[39m
+[90m│[39m      [2mInvestigate recent errors and exceptions in your Sentry projects[22m
+[90m│[39m
+[90m│[39m    [36mquery-events[39m
+[90m│[39m
+[90m│[39m      [2mRun custom queries on Sentry events and issues with advanced filtering[22m
+[90m│[39m
+[90m│[39m    [36mshell-error-handling[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing error handling, cleanup routines, or debugging in shell scripts. Covers traps, exit codes, and robust error patterns.[22m
+[90m│[39m
+[90m│[39m    [36mshell-portability[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing shell scripts that need to run across different systems, shells, or environments. Covers POSIX compatibility and platform differences.[22m
+[90m│[39m
+[90m│[39m    [36mshell-scripting-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing or modifying Bash/shell scripts. Covers script structure, variables, quoting, conditionals, and loops with modern best practices.[22m
+[90m│[39m
+[90m│[39m    [36mshell-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing shell scripts following modern best practices. Covers portable scripting, Bash patterns, error handling, and secure coding.[22m
+[90m│[39m
+[90m│[39m    [36mshfmt-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring shfmt for shell script formatting including .shfmt.toml setup, EditorConfig integration, and project-specific settings.[22m
+[90m│[39m
+[90m│[39m    [36mshfmt-formatting[39m
+[90m│[39m
+[90m│[39m      [2mUse when formatting shell scripts with shfmt. Covers consistent formatting patterns, shell dialect support, common issues, and editor integration.[22m
+[90m│[39m
+[90m│[39m    [36msip-authentication-security[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing SIP authentication, security mechanisms, and encryption. Use when securing SIP servers, clients, or proxies.[22m
+[90m│[39m
+[90m│[39m    [36msip-media-negotiation[39m
+[90m│[39m
+[90m│[39m      [2mUse when handling SDP offer/answer, codec negotiation, media capabilities, and RTP session setup in SIP applications.[22m
+[90m│[39m
+[90m│[39m    [36msip-protocol-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with SIP messages, methods, call flows, and protocol fundamentals for VoIP applications.[22m
+[90m│[39m
+[90m│[39m    [36msre-incident-response[39m
+[90m│[39m
+[90m│[39m      [2mUse when responding to production incidents following SRE principles and best practices.[22m
+[90m│[39m
+[90m│[39m    [36msre-monitoring-and-observability[39m
+[90m│[39m
+[90m│[39m      [2mUse when building comprehensive monitoring and observability systems.[22m
+[90m│[39m
+[90m│[39m    [36msre-reliability-engineering[39m
+[90m│[39m
+[90m│[39m      [2mUse when building reliable and scalable distributed systems.[22m
+[90m│[39m
+[90m│[39m    [36mstorybook-args-controls[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring interactive controls and args for Storybook stories. Helps create dynamic, explorable component demonstrations with proper type constraints.[22m
+[90m│[39m
+[90m│[39m    [36mstorybook-component-documentation[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or improving component documentation in Storybook. Helps generate comprehensive docs using MDX, autodocs, and JSDoc comments.[22m
+[90m│[39m
+[90m│[39m    [36mstorybook-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up or configuring Storybook for a project. Covers main configuration, addons, builders, and framework-specific setup.[22m
+[90m│[39m
+[90m│[39m    [36mstorybook-play-functions[39m
+[90m│[39m
+[90m│[39m      [2mUse when adding interaction testing to Storybook stories. Enables automated testing of component behavior, user interactions, and state changes directly in stories.[22m
+[90m│[39m
+[90m│[39m    [36mstorybook-story-writing[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or modifying Storybook stories for components. Ensures stories follow CSF3 format, properly showcase component variations, and build successfully.[22m
+[90m│[39m
+[90m│[39m    [36mSwift Concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when swift's modern concurrency model including async/await, actors, task groups, structured concurrency, and async sequences for building safe, performant concurrent code without data races or callback pyramids.[22m
+[90m│[39m
+[90m│[39m    [36mSwift Optionals Patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when swift's optional handling patterns including optional binding, chaining, nil coalescing, and modern approaches to safely working with optional values while avoiding common pitfalls and force unwrapping.[22m
+[90m│[39m
+[90m│[39m    [36mSwift Protocol-Oriented Programming[39m
+[90m│[39m
+[90m│[39m      [2mUse when protocol-oriented programming in Swift including protocol extensions, default implementations, protocol composition, associated types, and designing flexible, reusable abstractions that favor composition over inheritance.[22m
+[90m│[39m
+[90m│[39m    [36msyncpack-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up or configuring syncpack for a monorepo. Covers configuration files, workspace detection, and custom rule definitions for dependency version management.[22m
+[90m│[39m
+[90m│[39m    [36msyncpack-version-groups[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining version policies, banning dependencies, pinning versions, or creating partitioned version groups in syncpack. Covers advanced version management patterns.[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-components[39m
+[90m│[39m
+[90m│[39m      [2mUse when building reusable component patterns with Tailwind CSS. Covers component extraction, @apply directive, and composable design patterns.[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up or customizing Tailwind CSS configuration, theme customization, plugins, and build setup. Covers tailwind.config.js setup and content paths.[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when optimizing Tailwind CSS for production, reducing bundle size, and improving performance. Covers PurgeCSS, JIT mode, and build optimization.[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-responsive-design[39m
+[90m│[39m
+[90m│[39m      [2mUse when building responsive layouts and mobile-first designs with Tailwind CSS. Covers breakpoints, container queries, and responsive utilities.[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-utility-classes[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Tailwind CSS utility classes for layout, spacing, typography, colors, and visual effects. Covers utility-first CSS patterns and class composition.[22m
+[90m│[39m
+[90m│[39m    [36mtest-driven-development[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing new functions, adding features, fixing bugs, or refactoring by applying TDD principles - write failing tests before implementation code, make them pass, then refactor.[22m
+[90m│[39m
+[90m│[39m    [36mtensorflow-data-pipelines[39m
+[90m│[39m
+[90m│[39m      [2mCreate efficient data pipelines with tf.data[22m
+[90m│[39m
+[90m│[39m    [36mtensorflow-model-deployment[39m
+[90m│[39m
+[90m│[39m      [2mDeploy and serve TensorFlow models[22m
+[90m│[39m
+[90m│[39m    [36mtensorflow-neural-networks[39m
+[90m│[39m
+[90m│[39m      [2mBuild and train neural networks with TensorFlow[22m
+[90m│[39m
+[90m│[39m    [36mterraform-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing and organizing Terraform infrastructure-as-code configurations for cloud resource provisioning.[22m
+[90m│[39m
+[90m│[39m    [36mterraform-modules[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating and using reusable Terraform modules for organizing and sharing infrastructure code.[22m
+[90m│[39m
+[90m│[39m    [36mterraform-state[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing Terraform state files, remote backends, and state locking for infrastructure coordination.[22m
+[90m│[39m
+[90m│[39m    [36mtestng-data-driven[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing data-driven tests with TestNG DataProviders, factory methods, and parameterization patterns.[22m
+[90m│[39m
+[90m│[39m    [36mtestng-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with TestNG annotations, assertions, test lifecycle, and configuration for Java testing.[22m
+[90m│[39m
+[90m│[39m    [36mtestng-parallel[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring parallel test execution with TestNG including thread pools, suite configuration, and synchronization.[22m
+[90m│[39m
+[90m│[39m    [36mtypescript-async-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when typeScript async patterns including Promises, async/await, and async iterators with proper typing. Use when writing asynchronous TypeScript code.[22m
+[90m│[39m
+[90m│[39m    [36mtypescript-type-system[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with TypeScript's type system including strict mode, advanced types, generics, type guards, and compiler configuration.[22m
+[90m│[39m
+[90m│[39m    [36mtypescript-utility-types[39m
+[90m│[39m
+[90m│[39m      [2mUse when typeScript utility types, mapped types, and advanced type manipulation. Use when creating flexible, type-safe TypeScript code.[22m
+[90m│[39m
+[90m│[39m    [36mvitest-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when vitest configuration, Vite integration, workspace setup, and test environment configuration for modern testing.[22m
+[90m│[39m
+[90m│[39m    [36mvitest-performance[39m
+[90m│[39m
+[90m│[39m      [2mUse when vitest performance optimization including fast execution, watch mode, and parallelization strategies.[22m
+[90m│[39m
+[90m│[39m    [36mvitest-testing-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when vitest testing patterns including unit tests, mocks, spies, and browser mode testing.[22m
+[90m│[39m
+[90m│[39m    [36mvue-component-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Vue component patterns including props, emits, slots, and provide/inject. Use when building reusable Vue components.[22m
+[90m│[39m
+[90m│[39m    [36mvue-composition-api[39m
+[90m│[39m
+[90m│[39m      [2mUse when Vue 3 Composition API with reactive refs, computed, and composables. Use when building modern Vue 3 applications.[22m
+[90m│[39m
+[90m│[39m    [36mvue-reactivity-system[39m
+[90m│[39m
+[90m│[39m      [2mUse when Vue reactivity system with refs, reactive, computed, and watchers. Use when managing complex state in Vue applications.[22m
+[90m│[39m
+[90m│[39m    [36mzustand-advanced-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing advanced Zustand patterns including transient updates, subscriptions with selectors, store composition, and performance optimization techniques.[22m
+[90m│[39m
+[90m│[39m    [36mzustand-middleware[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing Zustand middleware for persistence, dev tools, immutability, and other enhanced store functionality. Covers persist, devtools, immer, and custom middleware.[22m
+[90m│[39m
+[90m│[39m    [36mzustand-store-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating and managing Zustand stores for React state management. Covers store creation, selectors, actions, and basic usage patterns.[22m
+[90m│[39m
+[90m│[39m    [36mzustand-typescript[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Zustand in TypeScript projects. Covers type-safe store creation, typed selectors, and advanced TypeScript patterns with Zustand.[22m
+
+[90m│[39m
+[90m└[39m  Use --skill <name> to install specific skills
+

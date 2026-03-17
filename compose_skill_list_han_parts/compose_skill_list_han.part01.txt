@@ -1,0 +1,600 @@
+﻿
+[38;5;250m███████╗██╗  ██╗██╗██╗     ██╗     ███████╗[0m
+[38;5;248m██╔════╝██║ ██╔╝██║██║     ██║     ██╔════╝[0m
+[38;5;245m███████╗█████╔╝ ██║██║     ██║     ███████╗[0m
+[38;5;243m╚════██║██╔═██╗ ██║██║     ██║     ╚════██║[0m
+[38;5;240m███████║██║  ██╗██║███████╗███████╗███████║[0m
+[38;5;238m╚══════╝╚═╝  ╚═╝╚═╝╚══════╝╚══════╝╚══════╝[0m
+
+[90m┌[39m  [46m[30m skills [39m[49m
+[90m│[39m
+[90m│[39m  [2mTip: use the --yes (-y) and --global (-g) flags to install without prompts.[22m
+[?25l[90m│[39m
+[32m◇[39m  Source: https://github.com/thebushidocollective/han.git
+[?25h[?25l[90m│[39m
+[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository..[999D[J[35m◐[39m  Cloning repository..[999D[J[35m◓[39m  Cloning repository..[999D[J[35m◑[39m  Cloning repository..[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository...[999D[J[35m◓[39m  Cloning repository...[999D[J[35m◑[39m  Cloning repository...[999D[J[35m◒[39m  Cloning repository...[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository[999D[J[35m◓[39m  Cloning repository[999D[J[35m◑[39m  Cloning repository[999D[J[35m◒[39m  Cloning repository[999D[J[35m◐[39m  Cloning repository.[999D[J[35m◓[39m  Cloning repository.[999D[J[35m◑[39m  Cloning repository.[999D[J[35m◒[39m  Cloning repository.[999D[J[35m◐[39m  Cloning repository.[999D[J[32m◇[39m  Repository cloned
+[?25h[?25l[90m│[39m
+[999D[J[35m◒[39m  Discovering skills[999D[J[35m◐[39m  Discovering skills[999D[J[35m◓[39m  Discovering skills[999D[J[35m◑[39m  Discovering skills[999D[J[35m◒[39m  Discovering skills[999D[J[35m◐[39m  Discovering skills[999D[J[35m◓[39m  Discovering skills[999D[J[35m◑[39m  Discovering skills[999D[J[35m◒[39m  Discovering skills.[999D[J[35m◐[39m  Discovering skills.[999D[J[35m◓[39m  Discovering skills.[999D[J[35m◑[39m  Discovering skills.[999D[J[35m◒[39m  Discovering skills.[999D[J[35m◐[39m  Discovering skills.[999D[J[32m◇[39m  Found [32m401[39m skills
+[?25h
+[90m│[39m
+[32m◇[39m  [1mAvailable Skills[22m
+[90m│[39m
+[90m│[39m    [36mabsinthe-resolvers[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing GraphQL resolvers with Absinthe. Covers resolver patterns, dataloader integration, batching, and error handling.[22m
+[90m│[39m
+[90m│[39m    [36mabsinthe-schema[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing GraphQL schemas with Absinthe. Covers type definitions, interfaces, unions, enums, and schema organization patterns.[22m
+[90m│[39m
+[90m│[39m    [36mabsinthe-subscriptions[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing real-time GraphQL subscriptions with Absinthe. Covers Phoenix channels, PubSub, and subscription patterns.[22m
+[90m│[39m
+[90m│[39m    [36mact-docker-setup[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Docker environments for act, selecting runner images, managing container resources, or troubleshooting Docker-related issues with local GitHub Actions testing.[22m
+[90m│[39m
+[90m│[39m    [36mact-local-testing[39m
+[90m│[39m
+[90m│[39m      [2mUse when testing GitHub Actions workflows locally with act. Covers act CLI usage, Docker configuration, debugging workflows, and troubleshooting common issues when running workflows on your local machine.[22m
+[90m│[39m
+[90m│[39m    [36mact-workflow-syntax[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or modifying GitHub Actions workflow files. Provides guidance on workflow syntax, triggers, jobs, steps, and expressions for creating valid GitHub Actions workflows that can be tested locally with act.[22m
+[90m│[39m
+[90m│[39m    [36mcreate-sop[39m
+[90m│[39m
+[90m│[39m      [2mCreate a new Standard Operating Procedure (SOP) file with proper structure[22m
+[90m│[39m
+[90m│[39m    [36msop-authoring[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing or creating new Standard Operating Procedures (SOPs) for AI agents. Covers effective SOP writing, clarity principles, and actionable instruction design.[22m
+[90m│[39m
+[90m│[39m    [36msop-maintenance[39m
+[90m│[39m
+[90m│[39m      [2mUse when updating, versioning, deprecating, or maintaining existing Standard Operating Procedures. Covers keeping SOPs accurate, relevant, and synchronized with implementation changes.[22m
+[90m│[39m
+[90m│[39m    [36msop-rfc2119[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing SOPs that require precise requirement levels using RFC 2119 constraint keywords (MUST, SHOULD, MAY). Covers proper usage of requirement keywords for deterministic agent behavior.[22m
+[90m│[39m
+[90m│[39m    [36msop-structure[39m
+[90m│[39m
+[90m│[39m      [2mUse when structuring Standard Operating Procedures with proper sections, organization, and markdown formatting. Covers SOP anatomy and section organization.[22m
+[90m│[39m
+[90m│[39m    [36mupdate-sop[39m
+[90m│[39m
+[90m│[39m      [2mUpdate an existing SOP to reflect changes in tools, processes, or best practices[22m
+[90m│[39m
+[90m│[39m    [36mameba-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Ameba rules and settings for Crystal projects including .ameba.yml setup, rule management, severity levels, and code quality enforcement.[22m
+[90m│[39m
+[90m│[39m    [36mameba-custom-rules[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating custom Ameba rules for Crystal code analysis including rule development, AST traversal, issue reporting, and rule testing.[22m
+[90m│[39m
+[90m│[39m    [36mameba-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when integrating Ameba into development workflows including CI/CD pipelines, pre-commit hooks, GitHub Actions, and automated code review processes.[22m
+[90m│[39m
+[90m│[39m    [36mandroid-architecture[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing MVVM, clean architecture, dependency injection with Hilt, or structuring Android app layers.[22m
+[90m│[39m
+[90m│[39m    [36mandroid-jetpack-compose[39m
+[90m│[39m
+[90m│[39m      [2mUse when building Android UIs with Jetpack Compose, managing state with remember/mutableStateOf, or implementing declarative UI patterns.[22m
+[90m│[39m
+[90m│[39m    [36mandroid-kotlin-coroutines[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing async operations with Kotlin coroutines, Flow, StateFlow, or managing concurrency in Android apps.[22m
+[90m│[39m
+[90m│[39m    [36mangular-dependency-injection[39m
+[90m│[39m
+[90m│[39m      [2mUse when building modular Angular applications requiring dependency injection with providers, injectors, and services.[22m
+[90m│[39m
+[90m│[39m    [36mangular-rxjs-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when handling async operations in Angular applications with observables, operators, and subjects.[22m
+[90m│[39m
+[90m│[39m    [36mangular-signals[39m
+[90m│[39m
+[90m│[39m      [2mUse when building Angular 16+ applications requiring fine-grained reactive state management and zone-less change detection.[22m
+[90m│[39m
+[90m│[39m    [36mansible-inventory[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing hosts and groups in Ansible inventory for organizing infrastructure and applying configurations across environments.[22m
+[90m│[39m
+[90m│[39m    [36mansible-playbooks[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing and organizing Ansible playbooks for automated configuration management and infrastructure orchestration.[22m
+[90m│[39m
+[90m│[39m    [36mansible-roles[39m
+[90m│[39m
+[90m│[39m      [2mUse when structuring and reusing code with Ansible roles for modular, maintainable automation and configuration management.[22m
+[90m│[39m
+[90m│[39m    [36mapollo-caching-strategies[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing Apollo caching strategies including cache policies, optimistic UI, cache updates, and normalization.[22m
+[90m│[39m
+[90m│[39m    [36mapollo-client-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing Apollo Client patterns for queries, mutations, cache management, and local state in React applications.[22m
+[90m│[39m
+[90m│[39m    [36mapollo-server-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when building GraphQL APIs with Apollo Server requiring resolvers, data sources, schema design, and federation.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-atoms[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating atomic-level UI components like buttons, inputs, labels, and icons. The smallest building blocks of a design system.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Atomic Design methodology to organize UI components into quarks, atoms, molecules, organisms, templates, and pages. Core principles and hierarchy.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when integrating Atomic Design methodology with React, Vue, Angular, or other frameworks. Framework-specific implementation patterns.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-molecules[39m
+[90m│[39m
+[90m│[39m      [2mUse when composing atoms into molecule components like form fields, search bars, and card headers. Molecules are functional groups of atoms.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-organisms[39m
+[90m│[39m
+[90m│[39m      [2mUse when building complex organisms from molecules and atoms like headers, footers, product cards, and sidebars. Organisms are distinct UI sections.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-quarks[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with design tokens, CSS custom properties, and primitive values that form the foundation below atoms. Quarks are the sub-atomic building blocks.[22m
+[90m│[39m
+[90m│[39m    [36matomic-design-templates[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating page layouts without real content. Templates define the skeletal structure of pages using organisms, molecules, and atoms.[22m
+[90m│[39m
+[90m│[39m    [36mbdd-collaboration[39m
+[90m│[39m
+[90m│[39m      [2mUse when facilitating BDD collaboration between developers, testers, and business stakeholders. Use when running discovery workshops and example mapping sessions.[22m
+[90m│[39m
+[90m│[39m    [36mbdd-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Behavior-Driven Development patterns including Given-When-Then structure, feature files, and acceptance criteria. Use when writing BDD-style tests and specifications.[22m
+[90m│[39m
+[90m│[39m    [36mbdd-principles[39m
+[90m│[39m
+[90m│[39m      [2mCore BDD concepts, philosophy, and the Three Amigos practice[22m
+[90m│[39m
+[90m│[39m    [36mbdd-scenarios[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing effective BDD scenarios including acceptance criteria, edge cases, and scenario organization. Use when defining behavior specifications.[22m
+[90m│[39m
+[90m│[39m    [36mbiome-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when biome configuration including biome.json setup, schema versions, VCS integration, and project organization.[22m
+[90m│[39m
+[90m│[39m    [36mbiome-formatting[39m
+[90m│[39m
+[90m│[39m      [2mUse when formatting JavaScript/TypeScript code with Biome's fast formatter including patterns, options, and code style management.[22m
+[90m│[39m
+[90m│[39m    [36mbiome-linting[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Biome's linting capabilities, rule categories, and code quality enforcement to JavaScript/TypeScript projects.[22m
+[90m│[39m
+[90m│[39m    [36mblueprints-maintenance[39m
+[90m│[39m
+[90m│[39m      [2mUse after modifying existing systems to update blueprint documentation. Read blueprints before changes, update after. Prevents documentation drift.[22m
+[90m│[39m
+[90m│[39m    [36mblueprints-organization[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing blueprints directory structure and avoiding duplication. Always search existing blueprints before creating to prevent duplicate documentation. Handles naming conventions and cross-references.[22m
+[90m│[39m
+[90m│[39m    [36mblueprints-writing[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or updating technical blueprint documentation for new features, API changes, or architectural modifications. Always search existing blueprints first to avoid duplication, then write with proper structure.[22m
+[90m│[39m
+[90m│[39m    [36mcreate-blueprint[39m
+[90m│[39m
+[90m│[39m      [2mResearch a specific system and create or update its blueprints/ documentation[22m
+[90m│[39m
+[90m│[39m    [36mgenerate-blueprints[39m
+[90m│[39m
+[90m│[39m      [2mDeeply research all systems and create or update blueprints/ documentation for the entire codebase[22m
+[90m│[39m
+[90m│[39m    [36mbun-bundler[39m
+[90m│[39m
+[90m│[39m      [2mUse when bundling JavaScript/TypeScript code with Bun's fast bundler. Covers building for different targets, tree-shaking, code splitting, and optimization strategies.[22m
+[90m│[39m
+[90m│[39m    [36mbun-package-manager[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing dependencies with Bun's package manager. Covers installing packages, workspaces, lockfiles, and migrating from npm/yarn/pnpm to Bun.[22m
+[90m│[39m
+[90m│[39m    [36mbun-runtime[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Bun's runtime APIs including file I/O, HTTP servers, and native APIs. Covers modern JavaScript/TypeScript execution in Bun's fast runtime environment.[22m
+[90m│[39m
+[90m│[39m    [36mbun-sqlite[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with SQLite databases in Bun. Covers Bun's built-in SQLite driver, database operations, prepared statements, and transactions with high performance.[22m
+[90m│[39m
+[90m│[39m    [36mbun-testing[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing tests with Bun's built-in test runner. Covers test organization, assertions, mocking, and snapshot testing using Bun's fast test infrastructure.[22m
+[90m│[39m
+[90m│[39m    [36mc-data-structures[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing data structures in C including arrays, linked lists, trees, and hash tables with manual memory management.[22m
+[90m│[39m
+[90m│[39m    [36mc-memory-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing memory in C programs with malloc/free, pointers, and avoiding common memory safety pitfalls.[22m
+[90m│[39m
+[90m│[39m    [36mc-systems-programming[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing low-level system software in C requiring file I/O, process management, signals, and system calls.[22m
+[90m│[39m
+[90m│[39m    [36mcheckstyle-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Checkstyle for Java projects with XML config, custom checks, properties, and module setup.[22m
+[90m│[39m
+[90m│[39m    [36mcheckstyle-custom[39m
+[90m│[39m
+[90m│[39m      [2mUse when developing custom Checkstyle checks, filters, and plugin integrations for project-specific Java code standards.[22m
+[90m│[39m
+[90m│[39m    [36mcheckstyle-rules[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Checkstyle built-in checks for Java code including naming conventions, code metrics, and suppressions.[22m
+[90m│[39m
+[90m│[39m    [36mclaude-agent-sdk-agent-creation[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or configuring Claude AI agents using the Agent SDK. Covers agent initialization, configuration, and basic setup patterns.[22m
+[90m│[39m
+[90m│[39m    [36mclaude-agent-sdk-context-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing agent context, memory, and conversation state in Claude AI agents using the Agent SDK.[22m
+[90m│[39m
+[90m│[39m    [36mclaude-agent-sdk-tool-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when integrating tools, permissions, and MCP servers with Claude AI agents using the Agent SDK.[22m
+[90m│[39m
+[90m│[39m    [36mcomment[39m
+[90m│[39m
+[90m│[39m      [2mAdd a comment to a ClickUp task[22m
+[90m│[39m
+[90m│[39m    [36mcomplete[39m
+[90m│[39m
+[90m│[39m      [2mMark a ClickUp task as complete after validating checklist[22m
+[90m│[39m
+[90m│[39m    [36mcreate[39m
+[90m│[39m
+[90m│[39m      [2mCreate a new ClickUp task interactively[22m
+[90m│[39m
+[90m│[39m    [36mmy-tasks[39m
+[90m│[39m
+[90m│[39m      [2mShow all ClickUp tasks assigned to you[22m
+[90m│[39m
+[90m│[39m    [36msearch[39m
+[90m│[39m
+[90m│[39m      [2mSearch for ClickUp tasks[22m
+[90m│[39m
+[90m│[39m    [36mstart[39m
+[90m│[39m
+[90m│[39m      [2mStart work on a ClickUp task (transition to In Progress)[22m
+[90m│[39m
+[90m│[39m    [36mtask[39m
+[90m│[39m
+[90m│[39m      [2mGet detailed information about a specific ClickUp task[22m
+[90m│[39m
+[90m│[39m    [36mvalidate[39m
+[90m│[39m
+[90m│[39m      [2mValidate checklist items for a ClickUp task without changing status[22m
+[90m│[39m
+[90m│[39m    [36mclippy-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Clippy for Rust projects with TOML config, lint groups, attributes, and workspace setup.[22m
+[90m│[39m
+[90m│[39m    [36mclippy-custom[39m
+[90m│[39m
+[90m│[39m      [2mUse when developing custom Clippy lints, implementing lint passes, and contributing to Clippy for Rust code standards.[22m
+[90m│[39m
+[90m│[39m    [36mclippy-lints[39m
+[90m│[39m
+[90m│[39m      [2mUse when applying Clippy lint categories for Rust code including correctness, performance, style, and custom lint configuration.[22m
+[90m│[39m
+[90m│[39m    [36mcocoapods-podspec-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating or modifying CocoaPods podspec files. Covers required attributes, file patterns, dependencies, and platform specifications for iOS, macOS, tvOS, watchOS, and visionOS projects.[22m
+[90m│[39m
+[90m│[39m    [36mcocoapods-privacy-manifests[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing iOS 17+ privacy manifests for CocoaPods libraries. Covers PrivacyInfo.xcprivacy file creation, required reasons API declarations, and proper resource bundle integration for App Store compliance.[22m
+[90m│[39m
+[90m│[39m    [36mcocoapods-publishing-workflow[39m
+[90m│[39m
+[90m│[39m      [2mUse when publishing CocoaPods libraries to CocoaPods Trunk. Covers pod trunk registration, podspec validation, version management, and publishing best practices for successful library distribution.[22m
+[90m│[39m
+[90m│[39m    [36mcocoapods-subspecs-organization[39m
+[90m│[39m
+[90m│[39m      [2mUse when organizing complex CocoaPods libraries into subspecs. Covers modular architecture, dependency management between subspecs, and default subspecs patterns for better code organization and optional features.[22m
+[90m│[39m
+[90m│[39m    [36mcocoapods-test-specs[39m
+[90m│[39m
+[90m│[39m      [2mUse when adding automated tests to CocoaPods libraries using test specs. Covers test spec configuration, app host requirements, and testing patterns that integrate with pod lib lint validation.[22m
+[90m│[39m
+[90m│[39m    [36marchitect[39m
+[90m│[39m
+[90m│[39m      [2mDesign system architecture and high-level technical strategy[22m
+[90m│[39m
+[90m│[39m    [36mbaseline-restorer[39m
+[90m│[39m
+[90m│[39m      [2mUse when multiple fix attempts fail and you need to systematically restore to a working baseline and reimplement instead of fixing broken code.[22m
+[90m│[39m
+[90m│[39m    [36mboy-scout-rule[39m
+[90m│[39m
+[90m│[39m      [2mUse when modifying existing files, refactoring, improving code quality, or touching legacy code by applying the Boy Scout Rule to leave code better than you found it.[22m
+[90m│[39m
+[90m│[39m    [36mcode-review[39m
+[90m│[39m
+[90m│[39m      [2mCode review a pull request[22m
+[90m│[39m
+[90m│[39m    [36mdebug[39m
+[90m│[39m
+[90m│[39m      [2mInvestigate and diagnose issues without necessarily fixing them[22m
+[90m│[39m
+[90m│[39m    [36mdevelop[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive 8-phase workflow for developing new features with quality enforcement[22m
+[90m│[39m
+[90m│[39m    [36mdocument[39m
+[90m│[39m
+[90m│[39m      [2mGenerate or update documentation for code, APIs, or systems[22m
+[90m│[39m
+[90m│[39m    [36mexplain[39m
+[90m│[39m
+[90m│[39m      [2mExplain code, concepts, or technical decisions in clear, understandable terms[22m
+[90m│[39m
+[90m│[39m    [36mfix[39m
+[90m│[39m
+[90m│[39m      [2mDebug and fix bugs, errors, or unexpected behavior[22m
+[90m│[39m
+[90m│[39m    [36mlegacy-code-safety[39m
+[90m│[39m
+[90m│[39m      [2mUse when modifying, removing, or refactoring code that lacks test coverage. Emphasizes the danger of untested changes and the RGR workflow to add characterization tests before modifications.[22m
+[90m│[39m
+[90m│[39m    [36moptimize[39m
+[90m│[39m
+[90m│[39m      [2mOptimize code for performance, readability, or efficiency[22m
+[90m│[39m
+[90m│[39m    [36morthogonality-principle[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing modules, APIs, and system architecture requiring independent, non-overlapping components where changes in one don't affect others.[22m
+[90m│[39m
+[90m│[39m    [36mplan[39m
+[90m│[39m
+[90m│[39m      [2mCreate tactical implementation plan for a feature or task[22m
+[90m│[39m
+[90m│[39m    [36mprofessional-honesty[39m
+[90m│[39m
+[90m│[39m      [2mUse when responding to questions or providing information requiring professional honesty and directness over excessive agreeableness.[22m
+[90m│[39m
+[90m│[39m    [36mproject-memory[39m
+[90m│[39m
+[90m│[39m      [2mUse when setting up or organizing Claude Code project memory (CLAUDE.md, .claude/rules/) for better context awareness, consistent behavior, and project-specific instructions.[22m
+[90m│[39m
+[90m│[39m    [36mproof-of-work[39m
+[90m│[39m
+[90m│[39m      [2mUse automatically during development workflows when making claims about tests, builds, verification, or code quality requiring concrete evidence to ensure trust through transparency.[22m
+[90m│[39m
+[90m│[39m    [36mrefactor[39m
+[90m│[39m
+[90m│[39m      [2mRestructure code to improve quality without changing behavior[22m
+[90m│[39m
+[90m│[39m    [36mreview[39m
+[90m│[39m
+[90m│[39m      [2mMulti-agent code review with confidence-based filtering[22m
+[90m│[39m
+[90m│[39m    [36msimplicity-principles[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing solutions, adding features, or refactoring by applying KISS, YAGNI, and Principle of Least Astonishment to write simple, predictable code.[22m
+[90m│[39m
+[90m│[39m    [36msolid-principles[39m
+[90m│[39m
+[90m│[39m      [2mUse during implementation when designing modules, functions, and components requiring SOLID principles for maintainable, flexible architecture.[22m
+[90m│[39m
+[90m│[39m    [36mstructural-design-principles[39m
+[90m│[39m
+[90m│[39m      [2mUse when designing modules and components requiring Composition Over Inheritance, Law of Demeter, Tell Don't Ask, and Encapsulation principles that transcend programming paradigms.[22m
+[90m│[39m
+[90m│[39m    [36mtest[39m
+[90m│[39m
+[90m│[39m      [2mWrite tests for code using test-driven development principles[22m
+[90m│[39m
+[90m│[39m    [36mcpp-modern-features[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with modern C++ codebases requiring features from C++11 to C++23 including lambdas, move semantics, ranges, and concepts.[22m
+[90m│[39m
+[90m│[39m    [36mcpp-smart-pointers[39m
+[90m│[39m
+[90m│[39m      [2mUse when managing memory safely in C++ with smart pointers including unique_ptr, shared_ptr, weak_ptr, and RAII patterns.[22m
+[90m│[39m
+[90m│[39m    [36mcpp-templates-metaprogramming[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating generic and type-safe C++ libraries with templates, SFINAE, concepts, and compile-time metaprogramming.[22m
+[90m│[39m
+[90m│[39m    [36mcredo-checks[39m
+[90m│[39m
+[90m│[39m      [2mUse when understanding and fixing common Credo check issues for Elixir code quality and consistency.[22m
+[90m│[39m
+[90m│[39m    [36mcredo-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Credo static analysis for Elixir projects requiring customized code quality rules and settings.[22m
+[90m│[39m
+[90m│[39m    [36mcredo-custom-checks[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating custom Credo checks for project-specific code quality rules and standards in Elixir.[22m
+[90m│[39m
+[90m│[39m    [36mcrystal-concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing concurrent programming in Crystal using fibers, channels, and parallel execution patterns for high-performance, non-blocking applications.[22m
+[90m│[39m
+[90m│[39m    [36mcrystal-engineer[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with Crystal language development including WebSocket communication, TLS/SSL configuration, HTTP frameworks, ORM operations, and high-performance concurrent systems.[22m
+[90m│[39m
+[90m│[39m    [36mcrystal-macros[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing compile-time metaprogramming in Crystal using macros for code generation, DSLs, compile-time computation, and abstract syntax tree manipulation.[22m
+[90m│[39m
+[90m│[39m    [36mcsharp-async-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when C# async/await patterns including Task, ValueTask, async streams, and cancellation. Use when writing asynchronous C# code.[22m
+[90m│[39m
+[90m│[39m    [36mcsharp-linq[39m
+[90m│[39m
+[90m│[39m      [2mUse when lINQ query and method syntax, deferred execution, and performance optimization. Use when querying collections in C#.[22m
+[90m│[39m
+[90m│[39m    [36mcsharp-nullable-types[39m
+[90m│[39m
+[90m│[39m      [2mUse when C# nullable reference types, null safety patterns, and migration strategies. Use when ensuring null safety in C# code.[22m
+[90m│[39m
+[90m│[39m    [36mcucumber-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mCucumber best practices, patterns, and anti-patterns[22m
+[90m│[39m
+[90m│[39m    [36mcucumber-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mCore Cucumber concepts, Gherkin syntax, and feature file structure[22m
+[90m│[39m
+[90m│[39m    [36mcucumber-step-definitions[39m
+[90m│[39m
+[90m│[39m      [2mWriting effective step definitions and organizing test code[22m
+[90m│[39m
+[90m│[39m    [36mcypress-advanced[39m
+[90m│[39m
+[90m│[39m      [2mUse when advanced Cypress features including custom commands, plugins, and network stubbing.[22m
+[90m│[39m
+[90m│[39m    [36mcypress-ci-cd[39m
+[90m│[39m
+[90m│[39m      [2mUse when cypress CI/CD integration including parallelization, test recording, and media capture.[22m
+[90m│[39m
+[90m│[39m    [36mcypress-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mUse when cypress fundamentals including commands, assertions, fixtures, and E2E testing patterns.[22m
+[90m│[39m
+[90m│[39m    [36mdialyzer-analysis[39m
+[90m│[39m
+[90m│[39m      [2mUse when analyzing and fixing Dialyzer warnings and type discrepancies in Erlang/Elixir code.[22m
+[90m│[39m
+[90m│[39m    [36mdialyzer-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring Dialyzer for Erlang/Elixir type checking and static analysis.[22m
+[90m│[39m
+[90m│[39m    [36mdialyzer-integration[39m
+[90m│[39m
+[90m│[39m      [2mUse when integrating Dialyzer into development workflows and CI/CD pipelines for Erlang/Elixir projects.[22m
+[90m│[39m
+[90m│[39m    [36mdjango-cbv-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Django Class-Based Views for building modular, reusable views. Use when creating CRUD operations and complex view logic.[22m
+[90m│[39m
+[90m│[39m    [36mdjango-orm-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Django ORM patterns with models, queries, and relationships. Use when building database-driven Django applications.[22m
+[90m│[39m
+[90m│[39m    [36mdjango-rest-framework[39m
+[90m│[39m
+[90m│[39m      [2mUse when Django REST Framework for building APIs with serializers, viewsets, and authentication. Use when creating RESTful APIs.[22m
+[90m│[39m
+[90m│[39m    [36mdocker-compose-basics[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining and running multi-container Docker applications with Docker Compose YAML configuration.[22m
+[90m│[39m
+[90m│[39m    [36mdocker-compose-networking[39m
+[90m│[39m
+[90m│[39m      [2mUse when configuring networks and service communication in Docker Compose including bridge networks, overlay networks, service discovery, and inter-service communication.[22m
+[90m│[39m
+[90m│[39m    [36mdocker-compose-production[39m
+[90m│[39m
+[90m│[39m      [2mUse when deploying Docker Compose applications to production including security hardening, resource management, health checks, logging, monitoring, and high-availability patterns.[22m
+[90m│[39m
+[90m│[39m    [36mecto-changesets[39m
+[90m│[39m
+[90m│[39m      [2mUse when validating and casting data with Ecto changesets including field validation, constraints, nested changesets, and data transformation. Use for ensuring data integrity before database operations.[22m
+[90m│[39m
+[90m│[39m    [36mecto-query-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when querying data with Ecto.Query DSL including where clauses, joins, aggregates, preloading, and query composition. Use for building flexible database queries in Elixir applications.[22m
+[90m│[39m
+[90m│[39m    [36mecto-schema-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining data structures using Ecto schemas including fields, associations, embedded schemas, and schema metadata. Use for modeling domain data in Elixir applications.[22m
+[90m│[39m
+[90m│[39m    [36mecto-schemas[39m
+[90m│[39m
+[90m│[39m      [2mUse when defining and working with Ecto schemas including field types, associations, and embedded schemas. Use when modeling database entities in Elixir.[22m
+[90m│[39m
+[90m│[39m    [36meffect-concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when Effect concurrency patterns including fibers, fork, join, parallel execution, and race conditions. Use for concurrent operations in Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36meffect-core-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Effect core patterns including Effect<A, E, R> type, succeed, fail, sync, promise, and Effect.gen for composing effects. Use for basic Effect operations.[22m
+[90m│[39m
+[90m│[39m    [36meffect-dependency-injection[39m
+[90m│[39m
+[90m│[39m      [2mUse when Effect dependency injection patterns including Context, Layer, service definitions, and dependency composition. Use for managing dependencies in Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36meffect-error-handling[39m
+[90m│[39m
+[90m│[39m      [2mUse when Effect error handling patterns including catchAll, catchTag, either, option, and typed errors. Use for handling expected errors in Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36meffect-resource-management[39m
+[90m│[39m
+[90m│[39m      [2mUse when Effect resource management patterns including Scope, addFinalizer, scoped effects, and automatic cleanup. Use for managing resources in Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36meffect-schema[39m
+[90m│[39m
+[90m│[39m      [2mUse when @effect/schema patterns including schema definition, validation, parsing, encoding, and transformations. Use for type-safe data validation in Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36meffect-testing[39m
+[90m│[39m
+[90m│[39m      [2mUse when testing Effect code including Effect.gen in tests, test layers, mocking services, and testing error scenarios. Use for writing tests for Effect applications.[22m
+[90m│[39m
+[90m│[39m    [36melixir-ecto-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Elixir Ecto patterns including schemas, changesets, queries, and transactions. Use when building database-driven Elixir applications.[22m
+[90m│[39m
+[90m│[39m    [36melixir-otp-patterns[39m
+[90m│[39m
+[90m│[39m      [2mUse when Elixir OTP patterns including GenServer, Supervisor, Agent, and Task. Use when building concurrent, fault-tolerant Elixir applications.[22m
+[90m│[39m
+[90m│[39m    [36melixir-pattern-matching[39m
+[90m│[39m
+[90m│[39m      [2mUse when Elixir pattern matching including function clauses, case statements, with statements, and destructuring. Use for elegant control flow.[22m
+[90m│[39m
+[90m│[39m    [36mErlang Concurrency[39m
+[90m│[39m
+[90m│[39m      [2mUse when erlang's concurrency model including lightweight processes, message passing, process links and monitors, error handling patterns, selective receive, and building massively concurrent systems on the BEAM VM.[22m
+[90m│[39m
+[90m│[39m    [36mErlang Distribution[39m
+[90m│[39m
+[90m│[39m      [2mUse when erlang distributed systems including node connectivity, distributed processes, global name registration, distributed supervision, network partitions, and building fault-tolerant multi-node applications on the BEAM VM.[22m
+[90m│[39m
+[90m│[39m    [36mErlang OTP Behaviors[39m
+[90m│[39m
+[90m│[39m      [2mUse when oTP behaviors including gen_server for stateful processes, gen_statem for state machines, supervisors for fault tolerance, gen_event for event handling, and building robust, production-ready Erlang applications with proven patterns.[22m
+[90m│[39m
+[90m│[39m    [36meslint-configuration[39m
+[90m│[39m
+[90m│[39m      [2mUse when eSLint configuration including config files, extends, plugins, and environment setup.[22m
+[90m│[39m
+[90m│[39m    [36meslint-custom[39m
+[90m│[39m
+[90m│[39m      [2mUse when custom ESLint rules and plugins including rule development, AST traversal, and publishing.[22m
+[90m│[39m
+[90m│[39m    [36meslint-rules[39m
+[90m│[39m
+[90m│[39m      [2mUse when eSLint built-in rules including rule configuration, severity levels, and disabling strategies.[22m

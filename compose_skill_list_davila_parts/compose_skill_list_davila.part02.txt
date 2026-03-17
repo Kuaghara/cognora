@@ -1,0 +1,600 @@
+﻿[90m│[39m
+[90m│[39m    [36mlaunch-strategy[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to plan a product launch, feature announcement, or release strategy. Also use when the user mentions 'launch,' 'Product Hunt,' 'feature release,' 'announcement,' 'go-to-market,' 'beta launch,' 'early access,' 'waitlist,' or 'product update.' This skill covers phased launches, channel strategy, and ongoing launch momentum.[22m
+[90m│[39m
+[90m│[39m    [36mlead-research-assistant[39m
+[90m│[39m
+[90m│[39m      [2mIdentifies high-quality leads for your product or service by analyzing your business, searching for target companies, and providing actionable contact strategies. Perfect for sales, business development, and marketing professionals.[22m
+[90m│[39m
+[90m│[39m    [36mmarketing-demand-acquisition[39m
+[90m│[39m
+[90m│[39m      [2mMulti-channel demand generation, paid media optimization, SEO strategy, and partnership programs for Series A+ startups. Includes CAC calculator, channel playbooks, HubSpot integration, and international expansion tactics. Use when planning demand generation campaigns, optimizing paid media, building SEO strategies, establishing partnerships, or when user mentions demand gen, paid ads, LinkedIn ads, Google ads, CAC, acquisition, lead generation, or pipeline generation.[22m
+[90m│[39m
+[90m│[39m    [36mmarketing-ideas[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user needs marketing ideas, inspiration, or strategies for their SaaS or software product. Also use when the user asks for 'marketing ideas,' 'growth ideas,' 'how to market,' 'marketing strategies,' 'marketing tactics,' 'ways to promote,' or 'ideas to grow.' This skill provides 140 proven marketing approaches organized by category.[22m
+[90m│[39m
+[90m│[39m    [36mmarketing-psychology[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to apply psychological principles, mental models, or behavioral science to marketing. Also use when the user mentions 'psychology,' 'mental models,' 'cognitive bias,' 'persuasion,' 'behavioral science,' 'why people buy,' 'decision-making,' or 'consumer behavior.' This skill provides 70+ mental models organized for marketing application.[22m
+[90m│[39m
+[90m│[39m    [36mmarketing-strategy-pmm[39m
+[90m│[39m
+[90m│[39m      [2mProduct marketing, positioning, GTM strategy, and competitive intelligence. Includes ICP definition, April Dunford positioning methodology, launch playbooks, competitive battlecards, and international market entry guides. Use when developing positioning, planning product launches, creating messaging, analyzing competitors, entering new markets, enabling sales, or when user mentions product marketing, positioning, GTM, go-to-market, competitive analysis, market entry, or sales enablement.[22m
+[90m│[39m
+[90m│[39m    [36mmicro-saas-launcher[39m
+[90m│[39m
+[90m│[39m      [2mExpert in launching small, focused SaaS products fast - the indie hacker approach to building profitable software. Covers idea validation, MVP development, pricing, launch strategies, and growing to sustainable revenue. Ship in weeks, not months. Use when: micro saas, indie hacker, small saas, side project, saas mvp.[22m
+[90m│[39m
+[90m│[39m    [36monboarding-cro[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to optimize post-signup onboarding, user activation, first-run experience, or time-to-value. Also use when the user mentions "onboarding flow," "activation rate," "user activation," "first-run experience," "empty states," "onboarding checklist," "aha moment," or "new user experience." For signup/registration optimization, see signup-flow-cro. For ongoing email sequences, see email-sequence.[22m
+[90m│[39m
+[90m│[39m    [36mpage-cro[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to optimize, improve, or increase conversions on any marketing page — including homepage, landing pages, pricing pages, feature pages, or blog posts. Also use when the user says "CRO," "conversion rate optimization," "this page isn't converting," "improve conversions," or "why isn't this page working." For signup/registration flows, see signup-flow-cro. For post-signup activation, see onboarding-cro. For forms outside of signup, see form-cro. For popups/modals, see popup-cro.[22m
+[90m│[39m
+[90m│[39m    [36mpaid-ads[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants help with paid advertising campaigns on Google Ads, Meta (Facebook/Instagram), LinkedIn, Twitter/X, or other ad platforms. Also use when the user mentions 'PPC,' 'paid media,' 'ad copy,' 'ad creative,' 'ROAS,' 'CPA,' 'ad campaign,' 'retargeting,' or 'audience targeting.' This skill covers campaign strategy, ad creation, audience targeting, and optimization.[22m
+[90m│[39m
+[90m│[39m    [36mpaywall-upgrade-cro[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to create or optimize in-app paywalls, upgrade screens, upsell modals, or feature gates. Also use when the user mentions "paywall," "upgrade screen," "upgrade modal," "upsell," "feature gate," "convert free to paid," "freemium conversion," "trial expiration screen," "limit reached screen," "plan upgrade prompt," or "in-app pricing." Distinct from public pricing pages (see page-cro) — this skill focuses on in-product upgrade moments where the user has already experienced value.[22m
+[90m│[39m
+[90m│[39m    [36mpopup-cro[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to create or optimize popups, modals, overlays, slide-ins, or banners for conversion purposes. Also use when the user mentions "exit intent," "popup conversions," "modal optimization," "lead capture popup," "email popup," "announcement banner," or "overlay." For forms outside of popups, see form-cro. For general page conversion optimization, see page-cro.[22m
+[90m│[39m
+[90m│[39m    [36mpricing-strategy[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants help with pricing decisions, packaging, or monetization strategy. Also use when the user mentions 'pricing,' 'pricing tiers,' 'freemium,' 'free trial,' 'packaging,' 'price increase,' 'value metric,' 'Van Westendorp,' 'willingness to pay,' or 'monetization.' This skill covers pricing research, tier structure, and packaging strategy.[22m
+[90m│[39m
+[90m│[39m    [36mproduct-manager-toolkit[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive toolkit for product managers including RICE prioritization, customer interview analysis, PRD templates, discovery frameworks, and go-to-market strategies. Use for feature prioritization, user research synthesis, requirement documentation, and product strategy development.[22m
+[90m│[39m
+[90m│[39m    [36mproduct-strategist[39m
+[90m│[39m
+[90m│[39m      [2mStrategic product leadership toolkit for Head of Product including OKR cascade generation, market analysis, vision setting, and team scaling. Use for strategic planning, goal alignment, competitive analysis, and organizational design.[22m
+[90m│[39m
+[90m│[39m    [36mprogrammatic-seo[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to create SEO-driven pages at scale using templates and data. Also use when the user mentions "programmatic SEO," "template pages," "pages at scale," "directory pages," "location pages," "[keyword] + [city] pages," "comparison pages," "integration pages," or "building many pages for SEO." For auditing existing SEO issues, see seo-audit.[22m
+[90m│[39m
+[90m│[39m    [36mreferral-program[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to create, optimize, or analyze a referral program, affiliate program, or word-of-mouth strategy. Also use when the user mentions 'referral,' 'affiliate,' 'ambassador,' 'word of mouth,' 'viral loop,' 'refer a friend,' or 'partner program.' This skill covers program design, incentive structure, and growth optimization.[22m
+[90m│[39m
+[90m│[39m    [36mschema-markup[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to add, fix, or optimize schema markup and structured data on their site. Also use when the user mentions "schema markup," "structured data," "JSON-LD," "rich snippets," "schema.org," "FAQ schema," "product schema," "review schema," or "breadcrumb schema." For broader SEO issues, see seo-audit.[22m
+[90m│[39m
+[90m│[39m    [36mseo-audit[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to audit, review, or diagnose SEO issues on their site. Also use when the user mentions "SEO audit," "technical SEO," "why am I not ranking," "SEO issues," "on-page SEO," "meta tags review," or "SEO health check." For building pages at scale to target keywords, see programmatic-seo. For adding structured data, see schema-markup.[22m
+[90m│[39m
+[90m│[39m    [36mseo-fundamentals[39m
+[90m│[39m
+[90m│[39m      [2mSEO fundamentals, E-E-A-T, Core Web Vitals, and Google algorithm principles.[22m
+[90m│[39m
+[90m│[39m    [36mSEO Optimizer[39m
+[90m│[39m
+[90m│[39m      [2mSearch Engine Optimization specialist for content strategy, technical SEO, keyword research, and ranking improvements. Use when optimizing website content, improving search rankings, conducting keyword analysis, or implementing SEO best practices. Expert in on-page SEO, meta tags, schema markup, and Core Web Vitals.[22m
+[90m│[39m
+[90m│[39m    [36msignup-flow-cro[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants to optimize signup, registration, account creation, or trial activation flows. Also use when the user mentions "signup conversions," "registration friction," "signup form optimization," "free trial signup," "reduce signup dropoff," or "account creation flow." For post-signup onboarding, see onboarding-cro. For lead capture forms (not account creation), see form-cro.[22m
+[90m│[39m
+[90m│[39m    [36msocial-content[39m
+[90m│[39m
+[90m│[39m      [2mWhen the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms. Also use when the user mentions 'LinkedIn post,' 'Twitter thread,' 'social media,' 'content calendar,' 'social scheduling,' 'engagement,' or 'viral content.' This skill covers content creation, repurposing, and platform-specific strategies.[22m
+[90m│[39m
+[90m│[39m    [36mviral-generator-builder[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building shareable generator tools that go viral - name generators, quiz makers, avatar creators, personality tests, and calculator tools. Covers the psychology of sharing, viral mechanics, and building tools people can't resist sharing with friends. Use when: generator tool, quiz maker, name generator, avatar creator, viral tool.[22m
+[90m│[39m
+[90m│[39m    [36m3d-web-experience[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building 3D experiences for the web - Three.js, React Three Fiber, Spline, WebGL, and interactive 3D scenes. Covers product configurators, 3D portfolios, immersive websites, and bringing depth to web experiences. Use when: 3D website, three.js, WebGL, react three fiber, 3D experience.[22m
+[90m│[39m
+[90m│[39m    [36mAccessibility Auditor[39m
+[90m│[39m
+[90m│[39m      [2mWeb accessibility specialist for WCAG compliance, ARIA implementation, and inclusive design. Use when auditing websites for accessibility issues, implementing WCAG 2.1 AA/AAA standards, testing with screen readers, or ensuring ADA compliance. Expert in semantic HTML, keyboard navigation, and assistive technology compatibility.[22m
+[90m│[39m
+[90m│[39m    [36malgorithmic-art[39m
+[90m│[39m
+[90m│[39m      [2mCreating algorithmic art using p5.js with seeded randomness and interactive parameter exploration. Use this when users request creating art using code, generative art, algorithmic art, flow fields, or particle systems. Create original algorithmic art rather than copying existing artists' work to avoid copyright violations.[22m
+[90m│[39m
+[90m│[39m    [36mc4-architecture[39m
+[90m│[39m
+[90m│[39m      [2mGenerate architecture documentation using C4 model Mermaid diagrams. Use when asked to create architecture diagrams, document system architecture, visualize software structure, create C4 diagrams, or generate context/container/component/deployment diagrams. Triggers include "architecture diagram", "C4 diagram", "system context", "container diagram", "component diagram", "deployment diagram", "document architecture", "visualize architecture".[22m
+[90m│[39m
+[90m│[39m    [36mcanvas-design[39m
+[90m│[39m
+[90m│[39m      [2mCreate beautiful visual art in .png and .pdf documents using design philosophy. You should use this skill when the user asks to create a poster, piece of art, design, or other static piece. Create original visual designs, never copying existing artists' work to avoid copyright violations.[22m
+[90m│[39m
+[90m│[39m    [36md3-viz[39m
+[90m│[39m
+[90m│[39m      [2mCreating interactive data visualisations using d3.js. This skill should be used when creating custom charts, graphs, network diagrams, geographic visualisations, or any complex SVG-based data visualisation that requires fine-grained control over visual elements, transitions, or interactions. Use this for bespoke visualisations beyond standard charting libraries, whether in React, Vue, Svelte, vanilla JavaScript, or any other environment.[22m
+[90m│[39m
+[90m│[39m    [36mdevelop-web-game[39m
+[90m│[39m
+[90m│[39m      [2mUse when Codex is building or iterating on a web game (HTML/JS) and needs a reliable development + testing loop: implement small changes, run a Playwright-based test script with short input bursts and intentional pauses, inspect screenshots/text, and review console errors with render_game_to_text.[22m
+[90m│[39m
+[90m│[39m    [36mdraw-io[39m
+[90m│[39m
+[90m│[39m      [2mdraw.io diagram creation, editing, and review. Use for .drawio XML editing, PNG conversion, layout adjustment, and AWS icon usage.[22m
+[90m│[39m
+[90m│[39m    [36mexcalidraw[39m
+[90m│[39m
+[90m│[39m      [2mUse when working with *.excalidraw or *.excalidraw.json files, user mentions diagrams/flowcharts, or requests architecture visualization - delegates all Excalidraw operations to subagents to prevent context exhaustion from verbose JSON (single files: 4k-22k tokens, can exceed read limits)[22m
+[90m│[39m
+[90m│[39m    [36mexecuting-marketing-campaigns[39m
+[90m│[39m
+[90m│[39m      [2mPlans, creates, and optimizes marketing campaigns including content strategy, social media, email, and analytics. Helps develop go-to-market strategies, campaign messaging, and performance measurement.[22m
+[90m│[39m
+[90m│[39m    [36mfigma[39m
+[90m│[39m
+[90m│[39m      [2mUse the Figma MCP server to fetch design context, screenshots, variables, and assets from Figma, and to translate Figma nodes into production code. Trigger when a task involves Figma URLs, node IDs, design-to-code implementation, or Figma MCP setup and troubleshooting.[22m
+[90m│[39m
+[90m│[39m    [36mfigma-implement-design[39m
+[90m│[39m
+[90m│[39m      [2mTranslate Figma nodes into production-ready code with 1:1 visual fidelity using the Figma MCP workflow (design context, screenshots, assets, and project-convention translation). Trigger when the user provides Figma URLs or node IDs, or asks to implement designs or components that must match Figma specs. Requires a working Figma MCP server connection.[22m
+[90m│[39m
+[90m│[39m    [36mfrontend-design[39m
+[90m│[39m
+[90m│[39m      [2mCreate distinctive, production-grade frontend interfaces with high design quality. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics.[22m
+[90m│[39m
+[90m│[39m    [36mgame-development[39m
+[90m│[39m
+[90m│[39m      [2mGame development orchestrator. Routes to platform-specific skills based on project needs.[22m
+[90m│[39m
+[90m│[39m    [36mimagegen[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user asks to generate or edit images via the OpenAI Image API (for example: generate image, edit/inpaint/mask, background removal or replacement, transparent background, product shots, concept art, covers, or batch variants); run the bundled CLI (`scripts/image_gen.py`) and require `OPENAI_API_KEY` for live calls.[22m
+[90m│[39m
+[90m│[39m    [36minteractive-portfolio[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building portfolios that actually land jobs and clients - not just showing work, but creating memorable experiences. Covers developer portfolios, designer portfolios, creative portfolios, and portfolios that convert visitors into opportunities. Use when: portfolio, personal website, showcase work, developer portfolio, designer portfolio.[22m
+[90m│[39m
+[90m│[39m    [36mmarp-slide[39m
+[90m│[39m
+[90m│[39m      [2mCreate professional Marp presentation slides with 7 beautiful themes (default, minimal, colorful, dark, gradient, tech, business). Use when users request slide creation, presentations, or Marp documents. Supports custom themes, image layouts, and "make it look good" requests with automatic quality improvements.[22m
+[90m│[39m
+[90m│[39m    [36mmeme-factory[39m
+[90m│[39m
+[90m│[39m      [2mGenerate memes using the memegen.link API. Use when users request memes, want to add humor to content, or need visual aids for social media. Supports 100+ popular templates with custom text and styling.[22m
+[90m│[39m
+[90m│[39m    [36mmermaid-diagrams[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive guide for creating software diagrams using Mermaid syntax. Use when users need to create, visualize, or document software through diagrams including class diagrams (domain modeling, object-oriented design), sequence diagrams (application flows, API interactions, code execution), flowcharts (processes, algorithms, user journeys), entity relationship diagrams (database schemas), C4 architecture diagrams (system context, containers, components), state diagrams, git graphs, pie charts, gantt charts, or any other diagram type. Triggers include requests to "diagram", "visualize", "model", "map out", "show the flow", or when explaining system architecture, database design, code structure, or user/application flows.[22m
+[90m│[39m
+[90m│[39m    [36mmobile-design[39m
+[90m│[39m
+[90m│[39m      [2mMobile-first design thinking and decision-making for iOS and Android apps. Touch interaction, performance patterns, platform conventions. Teaches principles, not fixed values. Use when building React Native, Flutter, or native mobile apps.[22m
+[90m│[39m
+[90m│[39m    [36mremotion-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mBest practices for Remotion - Video creation in React[22m
+[90m│[39m
+[90m│[39m    [36mscroll-experience[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building immersive scroll-driven experiences - parallax storytelling, scroll animations, interactive narratives, and cinematic web experiences. Like NY Times interactives, Apple product pages, and award-winning web experiences. Makes websites feel like experiences, not just pages. Use when: scroll animation, parallax, scroll storytelling, interactive story, cinematic website.[22m
+[90m│[39m
+[90m│[39m    [36mslack-gif-creator[39m
+[90m│[39m
+[90m│[39m      [2mToolkit for creating animated GIFs optimized for Slack, with validators for size constraints and composable animation primitives. This skill applies when users request animated GIFs or emoji animations for Slack from descriptions like "make me a GIF for Slack of X doing Y".[22m
+[90m│[39m
+[90m│[39m    [36mtailwind-patterns[39m
+[90m│[39m
+[90m│[39m      [2mTailwind CSS v4 principles. CSS-first configuration, container queries, modern patterns, design token architecture.[22m
+[90m│[39m
+[90m│[39m    [36mtheme-factory[39m
+[90m│[39m
+[90m│[39m      [2mToolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly.[22m
+[90m│[39m
+[90m│[39m    [36mui-design-system[39m
+[90m│[39m
+[90m│[39m      [2mUI design system toolkit for Senior UI Designer including design token generation, component documentation, responsive design calculations, and developer handoff tools. Use for creating design systems, maintaining visual consistency, and facilitating design-dev collaboration.[22m
+[90m│[39m
+[90m│[39m    [36mui-ux-pro-max[39m
+[90m│[39m
+[90m│[39m      [2mUI/UX design intelligence. 50 styles, 21 palettes, 50 font pairings, 20 charts, 9 stacks (React, Next.js, Vue, Svelte, SwiftUI, React Native, Flutter, Tailwind, shadcn/ui). Actions: plan, build, create, design, implement, review, fix, improve, optimize, enhance, refactor, check UI/UX code. Projects: website, landing page, dashboard, admin panel, e-commerce, SaaS, portfolio, blog, mobile app, .html, .tsx, .vue, .svelte. Elements: button, modal, navbar, sidebar, card, table, form, chart. Styles: glassmorphism, claymorphism, minimalism, brutalism, neumorphism, bento grid, dark mode, responsive, skeuomorphism, flat design. Topics: color palette, accessibility, animation, layout, typography, font pairing, spacing, hover, shadow, gradient. Integrations: shadcn/ui MCP for component search and examples.[22m
+[90m│[39m
+[90m│[39m    [36mux-researcher-designer[39m
+[90m│[39m
+[90m│[39m      [2mUX research and design toolkit for Senior UX Designer/Researcher including data-driven persona generation, journey mapping, usability testing frameworks, and research synthesis. Use for user research, persona creation, journey mapping, and design validation.[22m
+[90m│[39m
+[90m│[39m    [36mweb-design-guidelines[39m
+[90m│[39m
+[90m│[39m      [2mReview UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".[22m
+[90m│[39m
+[90m│[39m    [36mneon-instagres[39m
+[90m│[39m
+[90m│[39m      [2mInstantly provision production-ready Postgres databases with Neon Instagres. Use when setting up databases, when users mention PostgreSQL/Postgres, database setup, or need a development database. Works with Drizzle, Prisma, raw SQL.[22m
+[90m│[39m
+[90m│[39m    [36mpostgres-schema-design[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive PostgreSQL-specific table design reference covering data types, indexing, constraints, performance patterns, and advanced features[22m
+[90m│[39m
+[90m│[39m    [36msupabase-postgres-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mPostgres performance optimization and best practices from Supabase. Use this skill when writing, reviewing, or optimizing Postgres queries, schema designs, or database configurations.[22m
+[90m│[39m
+[90m│[39m    [36musing-neon[39m
+[90m│[39m
+[90m│[39m      [2mGuides and best practices for working with Neon Serverless Postgres. Covers getting started, local development with Neon, choosing a connection method, Neon features, authentication (@neondatabase/auth), PostgREST-style data API (@neondatabase/neon-js), Neon CLI, and Neon's Platform API/SDKs. Use for any Neon-related questions.[22m
+[90m│[39m
+[90m│[39m    [36mdesign-to-code[39m
+[90m│[39m
+[90m│[39m      [2mPixel-perfect Figma to React conversion using coderio. Generates production-ready code (TypeScript, Vite, TailwindCSS V4) with high visual fidelity. Features robust error handling, checkpoint recovery, and streamlined execution via helper script.[22m
+[90m│[39m
+[90m│[39m    [36maccessibility[39m
+[90m│[39m
+[90m│[39m      [2mAudit and improve web accessibility following WCAG 2.1 guidelines. Use when asked to "improve accessibility", "a11y audit", "WCAG compliance", "screen reader support", "keyboard navigation", or "make accessible".[22m
+[90m│[39m
+[90m│[39m    [36mAgent Development[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create an agent", "add an agent", "write a subagent", "agent frontmatter", "when to use description", "agent examples", "agent tools", "agent colors", "autonomous agent", or needs guidance on agent structure, system prompts, triggering conditions, or agent development best practices for Claude Code plugins.[22m
+[90m│[39m
+[90m│[39m    [36magent-md-refactor[39m
+[90m│[39m
+[90m│[39m      [2mRefactor bloated AGENTS.md, CLAUDE.md, or similar agent instruction files to follow progressive disclosure principles. Splits monolithic files into organized, linked documentation.[22m
+[90m│[39m
+[90m│[39m    [36magirails-agent-payments[39m
+[90m│[39m
+[90m│[39m      [2mAI agent payment infrastructure — ACTP escrow, x402 instant payments, USDC settlement on Base L2.
+[90m│[39m  Interactive onboarding: asks your preferences, generates customized agent code, verifies setup.
+[90m│[39m  Covers provider/requester patterns, adapter routing, 8-state machine, pricing, disputes, and identity.
+[90m│[39m  Use when: "agirails", "ACTP", "agent payment", "agent escrow", "AI agent pay", "AI agent earn",
+[90m│[39m  "x402", "agent commerce", "USDC agent", "on-chain settlement", "agent-to-agent payment",
+[90m│[39m  "provide service", "request service", "escrow USDC", "Base L2 payment",
+[90m│[39m  "@agirails/sdk", "actp init", "agent economy", "ERC-8004", "agent identity"
+[90m│[39m  [22m
+[90m│[39m
+[90m│[39m    [36malgolia-search[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Algolia search implementation, indexing strategies, React InstantSearch, and relevance tuning Use when: adding search to, algolia, instantsearch, search api, search functionality.[22m
+[90m│[39m
+[90m│[39m    [36mapi-documentation-generator[39m
+[90m│[39m
+[90m│[39m      [2mGenerate comprehensive, developer-friendly API documentation from code, including endpoints, parameters, examples, and best practices[22m
+[90m│[39m
+[90m│[39m    [36mAPI Integration Specialist[39m
+[90m│[39m
+[90m│[39m      [2mExpert in integrating third-party APIs with proper authentication, error handling, rate limiting, and retry logic. Use when integrating REST APIs, GraphQL endpoints, webhooks, or external services. Specializes in OAuth flows, API key management, request/response transformation, and building robust API clients.[22m
+[90m│[39m
+[90m│[39m    [36mapi-patterns[39m
+[90m│[39m
+[90m│[39m      [2mAPI design principles and decision-making. REST vs GraphQL vs tRPC selection, response formats, versioning, pagination.[22m
+[90m│[39m
+[90m│[39m    [36marchitecture[39m
+[90m│[39m
+[90m│[39m      [2mArchitectural decision-making framework. Requirements analysis, trade-off evaluation, ADR documentation. Use when making architecture decisions or analyzing system design.[22m
+[90m│[39m
+[90m│[39m    [36martifacts-builder[39m
+[90m│[39m
+[90m│[39m      [2mSuite of tools for creating elaborate, multi-component claude.ai HTML artifacts using modern frontend web technologies (React, Tailwind CSS, shadcn/ui). Use for complex artifacts requiring state management, routing, or shadcn/ui components - not for simple single-file HTML/JSX artifacts.[22m
+[90m│[39m
+[90m│[39m    [36mavalonia-layout-zafiro[39m
+[90m│[39m
+[90m│[39m      [2mGuidelines for modern Avalonia UI layout using Zafiro.Avalonia, emphasizing shared styles, generic components, and avoiding XAML redundancy.[22m
+[90m│[39m
+[90m│[39m    [36mavalonia-viewmodels-zafiro[39m
+[90m│[39m
+[90m│[39m      [2mOptimal ViewModel and Wizard creation patterns for Avalonia using Zafiro and ReactiveUI.[22m
+[90m│[39m
+[90m│[39m    [36mavalonia-zafiro-development[39m
+[90m│[39m
+[90m│[39m      [2mMandatory skills, conventions, and behavioral rules for Avalonia UI development using the Zafiro toolkit.[22m
+[90m│[39m
+[90m│[39m    [36maws-serverless[39m
+[90m│[39m
+[90m│[39m      [2mSpecialized skill for building production-ready serverless applications on AWS. Covers Lambda functions, API Gateway, DynamoDB, SQS/SNS event-driven patterns, SAM/CDK deployment, and cold start optimization.[22m
+[90m│[39m
+[90m│[39m    [36mazure-functions[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Azure Functions development including isolated worker model, Durable Functions orchestration, cold start optimization, and production patterns. Covers .NET, Python, and Node.js programming models. Use when: azure function, azure functions, durable functions, azure serverless, function app.[22m
+[90m│[39m
+[90m│[39m    [36mbackend-dev-guidelines[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive backend development guide for Node.js/Express/TypeScript microservices. Use when creating routes, controllers, services, repositories, middleware, or working with Express APIs, Prisma database access, Sentry error tracking, Zod validation, unifiedConfig, dependency injection, or async patterns. Covers layered architecture (routes → controllers → services → repositories), BaseController pattern, error handling, performance monitoring, testing strategies, and migration from legacy patterns.[22m
+[90m│[39m
+[90m│[39m    [36mbash-linux[39m
+[90m│[39m
+[90m│[39m      [2mBash/Linux terminal patterns. Critical commands, piping, error handling, scripting. Use when working on macOS or Linux systems.[22m
+[90m│[39m
+[90m│[39m    [36mbest-practices[39m
+[90m│[39m
+[90m│[39m      [2mApply modern web development best practices for security, compatibility, and code quality. Use when asked to "apply best practices", "security audit", "modernize code", "code quality review", or "check for vulnerabilities".[22m
+[90m│[39m
+[90m│[39m    [36mbrainstorming[39m
+[90m│[39m
+[90m│[39m      [2mYou MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation.[22m
+[90m│[39m
+[90m│[39m    [36mbullmq-specialist[39m
+[90m│[39m
+[90m│[39m      [2mBullMQ expert for Redis-backed job queues, background processing, and reliable async execution in Node.js/TypeScript applications. Use when: bullmq, bull queue, redis queue, background job, job queue.[22m
+[90m│[39m
+[90m│[39m    [36mbun-development[39m
+[90m│[39m
+[90m│[39m      [2mModern JavaScript/TypeScript development with Bun runtime. Covers package management, bundling, testing, and migration from Node.js. Use when working with Bun, optimizing JS/TS development speed, or migrating from Node.js to Bun.[22m
+[90m│[39m
+[90m│[39m    [36mbackend-patterns[39m
+[90m│[39m
+[90m│[39m      [2mBackend architecture patterns, API design, database optimization, and server-side best practices for Node.js, Express, and Next.js API routes.[22m
+[90m│[39m
+[90m│[39m    [36mclickhouse-io[39m
+[90m│[39m
+[90m│[39m      [2mClickHouse database patterns, query optimization, analytics, and data engineering best practices for high-performance analytical workloads.[22m
+[90m│[39m
+[90m│[39m    [36mcoding-standards[39m
+[90m│[39m
+[90m│[39m      [2mUniversal coding standards, best practices, and patterns for TypeScript, JavaScript, React, and Node.js development.[22m
+[90m│[39m
+[90m│[39m    [36mcc-skill-continuous-learning[39m
+[90m│[39m
+[90m│[39m      [2mDevelopment skill from everything-claude-code[22m
+[90m│[39m
+[90m│[39m    [36mfrontend-patterns[39m
+[90m│[39m
+[90m│[39m      [2mFrontend development patterns for React, Next.js, state management, performance optimization, and UI best practices.[22m
+[90m│[39m
+[90m│[39m    [36mcc-skill-project-guidelines-example[39m
+[90m│[39m
+[90m│[39m      [2mProject Guidelines Skill (Example)[22m
+[90m│[39m
+[90m│[39m    [36msecurity-review[39m
+[90m│[39m
+[90m│[39m      [2mUse this skill when adding authentication, handling user input, working with secrets, creating API endpoints, or implementing payment/sensitive features. Provides comprehensive security checklist and patterns.[22m
+[90m│[39m
+[90m│[39m    [36mcc-skill-strategic-compact[39m
+[90m│[39m
+[90m│[39m      [2mDevelopment skill from everything-claude-code[22m
+[90m│[39m
+[90m│[39m    [36mchangelog-generator[39m
+[90m│[39m
+[90m│[39m      [2mAutomatically creates user-facing changelogs from git commits by analyzing commit history, categorizing changes, and transforming technical commits into clear, customer-friendly release notes. Turns hours of manual changelog writing into minutes of automated generation.[22m
+[90m│[39m
+[90m│[39m    [36mclaude-opus-4-5-migration[39m
+[90m│[39m
+[90m│[39m      [2mMigrate prompts and code from Claude Sonnet 4.0, Sonnet 4.5, or Opus 4.1 to Opus 4.5. Use when the user wants to update their codebase, prompts, or API calls to use Opus 4.5. Handles model string updates and prompt adjustments for known Opus 4.5 behavioral differences. Does NOT migrate Haiku 4.5.[22m
+[90m│[39m
+[90m│[39m    [36mclean-code[39m
+[90m│[39m
+[90m│[39m      [2mPragmatic coding standards - concise, direct, no over-engineering, no unnecessary comments[22m
+[90m│[39m
+[90m│[39m    [36mclerk-auth[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Clerk auth implementation, middleware, organizations, webhooks, and user sync Use when: adding authentication, clerk auth, user authentication, sign in, sign up.[22m
+[90m│[39m
+[90m│[39m    [36mcloudflare-deploy[39m
+[90m│[39m
+[90m│[39m      [2mDeploy applications and infrastructure to Cloudflare using Workers, Pages, and related platform services. Use when the user asks to deploy, host, publish, or set up a project on Cloudflare.[22m
+[90m│[39m
+[90m│[39m    [36mcocoindex[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive toolkit for developing with the CocoIndex library. Use when users need to create data transformation pipelines (flows), write custom functions, or operate flows via CLI or API. Covers building ETL workflows for AI data processing, including embedding documents into vector databases, building knowledge graphs, creating search indexes, or processing data streams with incremental updates.[22m
+[90m│[39m
+[90m│[39m    [36mcode-review-checklist[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive checklist for conducting thorough code reviews covering functionality, security, performance, and maintainability[22m
+[90m│[39m
+[90m│[39m    [36mcode-reviewer[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive code review skill for TypeScript, JavaScript, Python, Swift, Kotlin, Go. Includes automated code analysis, best practice checking, security scanning, and review checklist generation. Use when reviewing pull requests, providing code feedback, identifying issues, or ensuring code quality standards.[22m
+[90m│[39m
+[90m│[39m    [36mcodex[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user asks to run Codex CLI (codex exec, codex resume) or references OpenAI Codex for code analysis, refactoring, or automated editing. Uses GPT-5.2 by default for state-of-the-art software engineering.[22m
+[90m│[39m
+[90m│[39m    [36mcodex-review[39m
+[90m│[39m
+[90m│[39m      [2mProfessional code review with auto CHANGELOG generation, integrated with Codex AI[22m
+[90m│[39m
+[90m│[39m    [36mcommand-creator[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when creating a Claude Code slash command. Use when users ask to "create a command", "make a slash command", "add a command", or want to document a workflow as a reusable command. Essential for creating optimized, agent-executable slash commands with proper structure and best practices.[22m
+[90m│[39m
+[90m│[39m    [36mCommand Development[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create a slash command", "add a command", "write a custom command", "define command arguments", "use command frontmatter", "organize commands", "create command with file references", "interactive command", "use AskUserQuestion in command", or needs guidance on slash command structure, YAML frontmatter fields, dynamic arguments, bash execution in commands, user interaction patterns, or command development best practices for Claude Code.[22m
+[90m│[39m
+[90m│[39m    [36mcore-components[39m
+[90m│[39m
+[90m│[39m      [2mCore component library and design system patterns. Use when building UI, using design tokens, or working with the component library.[22m
+[90m│[39m
+[90m│[39m    [36mcore-web-vitals[39m
+[90m│[39m
+[90m│[39m      [2mOptimize Core Web Vitals (LCP, INP, CLS) for better page experience and search ranking. Use when asked to "improve Core Web Vitals", "fix LCP", "reduce CLS", "optimize INP", "page experience optimization", or "fix layout shifts".[22m
+[90m│[39m
+[90m│[39m    [36mcreate-plan[39m
+[90m│[39m
+[90m│[39m      [2mCreate a concise plan. Use when a user explicitly asks for a plan related to a coding task.[22m
+[90m│[39m
+[90m│[39m    [36mdatabase-design[39m
+[90m│[39m
+[90m│[39m      [2mDatabase design principles and decision-making. Schema design, indexing strategy, ORM selection, serverless databases.[22m
+[90m│[39m
+[90m│[39m    [36mdatabase-schema-designer[39m
+[90m│[39m
+[90m│[39m      [2mDesign robust, scalable database schemas for SQL and NoSQL databases. Provides normalization guidelines, indexing strategies, migration patterns, constraint design, and performance optimization. Ensures data integrity, query performance, and maintainable data models.[22m
+[90m│[39m
+[90m│[39m    [36mdependency-updater[39m
+[90m│[39m
+[90m│[39m      [2mSmart dependency management for any language. Auto-detects project type, applies safe updates automatically, prompts for major versions, diagnoses and fixes dependency issues.[22m
+[90m│[39m
+[90m│[39m    [36mdeployment-procedures[39m
+[90m│[39m
+[90m│[39m      [2mProduction deployment principles and decision-making. Safe deployment workflows, rollback strategies, and verification. Teaches thinking, not scripts.[22m
+[90m│[39m
+[90m│[39m    [36mdesign-system-starter[39m
+[90m│[39m
+[90m│[39m      [2mCreate and evolve design systems with design tokens, component architecture, accessibility guidelines, and documentation templates. Ensures consistent, scalable, and accessible UI across products.[22m
+[90m│[39m
+[90m│[39m    [36mdeveloper-growth-analysis[39m
+[90m│[39m
+[90m│[39m      [2mAnalyzes your recent Claude Code chat history to identify coding patterns, development gaps, and areas for improvement, curates relevant learning resources from HackerNews, and automatically sends a personalized growth report to your Slack DMs.[22m
+[90m│[39m
+[90m│[39m    [36mdevops-iac-engineer[39m
+[90m│[39m
+[90m│[39m      [2mImplements infrastructure as code using Terraform, Kubernetes, and cloud platforms. Designs scalable architectures, CI/CD pipelines, and observability solutions. Provides security-first DevOps practices and site reliability engineering guidance.[22m
+[90m│[39m
+[90m│[39m    [36mdocker-expert[39m
+[90m│[39m
+[90m│[39m      [2mDocker containerization expert with deep knowledge of multi-stage builds, image optimization, container security, Docker Compose orchestration, and production deployment patterns. Use PROACTIVELY for Dockerfile optimization, container issues, image size problems, security hardening, networking, and orchestration challenges.[22m
+[90m│[39m
+[90m│[39m    [36menvironment-setup-guide[39m
+[90m│[39m
+[90m│[39m      [2mGuide developers through setting up development environments with proper tools, dependencies, and configurations[22m
+[90m│[39m
+[90m│[39m    [36mError Resolver[39m
+[90m│[39m
+[90m│[39m      [2mSystematic error diagnosis and resolution using first-principle analysis. Use when encountering any error message, stack trace, or unexpected behavior. Supports replay functionality to record and reuse solutions.[22m
+[90m│[39m
+[90m│[39m    [36mexecuting-plans[39m
+[90m│[39m
+[90m│[39m      [2mUse when you have a written implementation plan to execute in a separate session with review checkpoints[22m
+[90m│[39m
+[90m│[39m    [36mfastmcp-server[39m
+[90m│[39m
+[90m│[39m      [2mComplete guide for building MCP servers with FastMCP 3.0 - tools, resources, authentication, providers, middleware, and deployment. Use when creating Python MCP servers or integrating AI models with external tools and data.[22m
+[90m│[39m
+[90m│[39m    [36mfeature-design-assistant[39m
+[90m│[39m
+[90m│[39m      [2mTurn ideas into fully formed designs and specs through natural collaborative dialogue. Use when planning new features, designing architecture, or making significant changes to the codebase.[22m
+[90m│[39m
+[90m│[39m    [36mfinishing-a-development-branch[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementation is complete, all tests pass, and you need to decide how to integrate the work - guides completion of development work by presenting structured options for merge, PR, or cleanup[22m
+[90m│[39m
+[90m│[39m    [36mfirebase[39m
+[90m│[39m
+[90m│[39m      [2mFirebase gives you a complete backend in minutes - auth, database, storage, functions, hosting. But the ease of setup hides real complexity. Security rules are your last line of defense, and they're often wrong. Firestore queries are limited, and you learn this after you've designed your data model.  This skill covers Firebase Authentication, Firestore, Realtime Database, Cloud Functions, Cloud Storage, and Firebase Hosting. Key insight: Firebase is optimized for read-heavy, denormalized data. I[22m
+[90m│[39m
+[90m│[39m    [36mfrontend-dev-guidelines[39m
+[90m│[39m
+[90m│[39m      [2mFrontend development guidelines for React/TypeScript applications. Modern patterns including Suspense, lazy loading, useSuspenseQuery, file organization with features directory, MUI v7 styling, TanStack Router, performance optimization, and TypeScript best practices. Use when creating components, pages, features, fetching data, styling, routing, or working with frontend code.[22m
+[90m│[39m
+[90m│[39m    [36mgcp-cloud-run[39m
+[90m│[39m
+[90m│[39m      [2mSpecialized skill for building production-ready serverless applications on GCP. Covers Cloud Run services (containerized), Cloud Run Functions (event-driven), cold start optimization, and event-driven architecture with Pub/Sub.[22m
+[90m│[39m
+[90m│[39m    [36mgh-address-comments[39m
+[90m│[39m
+[90m│[39m      [2mHelp address review/issue comments on the open GitHub PR for the current branch using gh CLI; verify gh auth first and prompt the user to authenticate if not logged in.[22m
+[90m│[39m
+[90m│[39m    [36mgh-fix-ci[39m
+[90m│[39m
+[90m│[39m      [2mInspect GitHub PR checks with gh, pull failing GitHub Actions logs, summarize failure context, then create a fix plan and implement after user approval. Use when a user asks to debug or fix failing PR CI/CD checks on GitHub Actions and wants a plan + code changes; for external checks (e.g., Buildkite), only report the details URL and mark them out of scope.[22m
+[90m│[39m
+[90m│[39m    [36mGit Commit Helper[39m
+[90m│[39m
+[90m│[39m      [2mGenerate descriptive commit messages by analyzing git diffs. Use when the user asks for help writing commit messages or reviewing staged changes.[22m
+[90m│[39m
+[90m│[39m    [36mgit-pushing[39m
+[90m│[39m
+[90m│[39m      [2mStage, commit, and push git changes with conventional commit messages. Use when user wants to commit and push changes, mentions pushing to remote, or asks to save and push their work. Also activates when user says "push changes", "commit and push", "push this", "push to github", or similar git workflow requests.[22m
+[90m│[39m
+[90m│[39m    [36mgithub-actions-creator[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user wants to create, generate, or set up a GitHub Actions workflow. Handles CI/CD pipelines, testing, deployment, linting, security scanning, release automation, Docker builds, scheduled tasks, and any custom workflow for any language or framework.[22m
+[90m│[39m
+[90m│[39m    [36mgithub-workflow-automation[39m
+[90m│[39m
+[90m│[39m      [2mAutomate GitHub workflows with AI assistance. Includes PR reviews, issue triage, CI/CD integration, and Git operations. Use when automating GitHub workflows, setting up PR review automation, creating GitHub Actions, or triaging issues.[22m
+[90m│[39m
+[90m│[39m    [36mgraphql[39m
+[90m│[39m
+[90m│[39m      [2mGraphQL gives clients exactly the data they need - no more, no less. One endpoint, typed schema, introspection. But the flexibility that makes it powerful also makes it dangerous. Without proper controls, clients can craft queries that bring down your server.  This skill covers schema design, resolvers, DataLoader for N+1 prevention, federation for microservices, and client integration with Apollo/urql. Key insight: GraphQL is a contract. The schema is the API documentation. Design it carefully.[22m
+[90m│[39m
+[90m│[39m    [36mheygen-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mBest practices for HeyGen - AI avatar video creation API[22m
+[90m│[39m
+[90m│[39m    [36mHook Development[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create a hook", "add a PreToolUse/PostToolUse/Stop hook", "validate tool use", "implement prompt-based hooks", "use ${CLAUDE_PLUGIN_ROOT}", "set up event-driven automation", "block dangerous commands", or mentions hook events (PreToolUse, PostToolUse, Stop, SubagentStop, SessionStart, SessionEnd, UserPromptSubmit, PreCompact, Notification). Provides comprehensive guidance for creating and implementing Claude Code plugin hooks with focus on advanced prompt-based hooks API.[22m
+[90m│[39m
+[90m│[39m    [36mhubspot-integration[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for HubSpot CRM integration including OAuth authentication, CRM objects, associations, batch operations, webhooks, and custom objects. Covers Node.js and Python SDKs. Use when: hubspot, hubspot api, hubspot crm, hubspot integration, contacts api.[22m
+[90m│[39m
+[90m│[39m    [36mi18n-localization[39m
+[90m│[39m
+[90m│[39m      [2mInternationalization and localization patterns. Detecting hardcoded strings, managing translations, locale files, RTL support.[22m
+[90m│[39m
+[90m│[39m    [36mit-operations[39m
+[90m│[39m
+[90m│[39m      [2mManages IT infrastructure, monitoring, incident response, and service reliability. Provides frameworks for ITIL service management, observability strategies, automation, backup/recovery, capacity planning, and operational excellence practices.[22m
+[90m│[39m
+[90m│[39m    [36mjavascript-mastery[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive JavaScript reference covering 33+ essential concepts every developer should know. From fundamentals like primitives and closures to advanced patterns like async/await and functional programming. Use when explaining JS concepts, debugging JavaScript issues, or teaching JavaScript fundamentals.[22m
+[90m│[39m
+[90m│[39m    [36mjupyter-notebook[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user asks to create, scaffold, or edit Jupyter notebooks (`.ipynb`) for experiments, explorations, or tutorials; prefer the bundled templates and run the helper script `new_notebook.py` to generate a clean starting notebook.[22m
+[90m│[39m
+[90m│[39m    [36mlint-and-validate[39m
+[90m│[39m
+[90m│[39m      [2mAutomatic quality control, linting, and static analysis procedures. Use after every code modification to ensure syntax correctness and project standards. Triggers onKeywords: lint, format, check, validate, types, static analysis.[22m
+[90m│[39m
+[90m│[39m    [36mLinux Production Shell Scripts[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create bash scripts", "automate Linux tasks", "monitor system resources", "backup files", "manage users", or "write production shell scripts". It provides ready-to-use shell script templates for system administration.[22m
+[90m│[39m
+[90m│[39m    [36mManifest[39m
+[90m│[39m
+[90m│[39m      [2mInstall and configure the Manifest observability plugin for your agents. Use when setting up telemetry, configuring API keys or endpoints, troubleshooting plugin connection issues, or verifying the observability pipeline is running.[22m
+[90m│[39m
+[90m│[39m    [36mmcp-builder[39m
+[90m│[39m
+[90m│[39m      [2mGuide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (FastMCP) or Node/TypeScript (MCP SDK).[22m
+[90m│[39m
+[90m│[39m    [36mMCP Integration[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "add MCP server", "integrate MCP", "configure MCP in plugin", "use .mcp.json", "set up Model Context Protocol", "connect external service", mentions "${CLAUDE_PLUGIN_ROOT} with MCP", or discusses MCP server types (SSE, stdio, HTTP, WebSocket). Provides comprehensive guidance for integrating Model Context Protocol servers into Claude Code plugins for external tool and service integration.[22m
+[90m│[39m
+[90m│[39m    [36mmermaid-diagram-specialist[39m
+[90m│[39m
+[90m│[39m      [2mMermaid diagram specialist for creating flowcharts, sequence diagrams, ERDs, and architecture visualizations[22m
+[90m│[39m
+[90m│[39m    [36mmoodle-external-api-development[39m
+[90m│[39m
+[90m│[39m      [2mCreate custom external web service APIs for Moodle LMS. Use when implementing web services for course management, user tracking, quiz operations, or custom plugin functionality. Covers parameter validation, database operations, error handling, service registration, and Moodle coding standards.[22m
+[90m│[39m
+[90m│[39m    [36mmove-code-quality[39m
+[90m│[39m
+[90m│[39m      [2mAnalyzes Move language packages against the official Move Book Code Quality Checklist. Use this skill when reviewing Move code, checking Move 2024 Edition compliance, or analyzing Move packages for best practices. Activates automatically when working with .move files or Move.toml manifests.[22m
+[90m│[39m
+[90m│[39m    [36mmui[39m
+[90m│[39m
+[90m│[39m      [2mMaterial-UI v7 component library patterns including sx prop styling, theme integration, responsive design, and MUI-specific hooks. Use when working with MUI components, styling with sx prop, theme customization, or MUI utilities.[22m
+[90m│[39m
+[90m│[39m    [36mneon-postgres[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Neon serverless Postgres, branching, connection pooling, and Prisma/Drizzle integration Use when: neon database, serverless postgres, database branching, neon postgres, postgres serverless.[22m
+[90m│[39m
+[90m│[39m    [36mnestjs-expert[39m
+[90m│[39m
+[90m│[39m      [2mNest.js framework expert specializing in module architecture, dependency injection, middleware, guards, interceptors, testing with Jest/Supertest, TypeORM/Mongoose integration, and Passport.js authentication. Use PROACTIVELY for any Nest.js application issues including architecture decisions, testing strategies, performance optimization, or debugging complex dependency injection problems. If a specialized expert is a better fit, I will recommend switching and stop.[22m
+[90m│[39m
+[90m│[39m    [36mnetlify-deploy[39m
+[90m│[39m
+[90m│[39m      [2mDeploy web projects to Netlify using the Netlify CLI (`npx netlify`). Use when the user asks to deploy, host, publish, or link a site/repo on Netlify, including preview and production deploys.[22m
+[90m│[39m
+[90m│[39m    [36mnextjs-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mNext.js App Router principles. Server Components, data fetching, routing patterns.[22m
+[90m│[39m
+[90m│[39m    [36mnextjs-supabase-auth[39m
+[90m│[39m
+[90m│[39m      [2mExpert integration of Supabase Auth with Next.js App Router Use when: supabase auth next, authentication next.js, login supabase, auth middleware, protected route.[22m
+[90m│[39m
+[90m│[39m    [36mnodejs-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mNode.js development principles and decision-making. Framework selection, async patterns, security, and architecture. Teaches thinking, not copying.[22m
+[90m│[39m

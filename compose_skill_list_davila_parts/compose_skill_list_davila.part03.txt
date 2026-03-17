@@ -1,0 +1,600 @@
+﻿[90m│[39m    [36mnosql-expert[39m
+[90m│[39m
+[90m│[39m      [2mExpert guidance for distributed NoSQL databases (Cassandra, DynamoDB). Focuses on mental models, query-first modeling, single-table design, and avoiding hot partitions in high-scale systems.[22m
+[90m│[39m
+[90m│[39m    [36mopenapi-to-typescript[39m
+[90m│[39m
+[90m│[39m      [2mConverts OpenAPI 3.0 JSON/YAML to TypeScript interfaces and type guards. This skill should be used when the user asks to generate types from OpenAPI, convert schema to TS, create API interfaces, or generate TypeScript types from an API specification.[22m
+[90m│[39m
+[90m│[39m    [36mperformance[39m
+[90m│[39m
+[90m│[39m      [2mOptimize web performance for faster loading and better user experience. Use when asked to "speed up my site", "optimize performance", "reduce load time", "fix slow loading", "improve page speed", or "performance audit".[22m
+[90m│[39m
+[90m│[39m    [36mperformance-profiling[39m
+[90m│[39m
+[90m│[39m      [2mPerformance profiling principles. Measurement, analysis, and optimization techniques.[22m
+[90m│[39m
+[90m│[39m    [36mplaid-fintech[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Plaid API integration including Link token flows, transactions sync, identity verification, Auth for ACH, balance checks, webhook handling, and fintech compliance best practices. Use when: plaid, bank account linking, bank connection, ach, account aggregation.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright[39m
+[90m│[39m
+[90m│[39m      [2mUse when the task requires automating a real browser from the terminal (navigation, form filling, snapshots, screenshots, data extraction, UI-flow debugging) via `playwright-cli` or the bundled wrapper script.[22m
+[90m│[39m
+[90m│[39m    [36mplaywright-e2e-builder[39m
+[90m│[39m
+[90m│[39m      [2mPlan and build comprehensive Playwright E2E test suites with Page Object Model, authentication state persistence, custom fixtures, visual regression, and CI integration. Uses interview-driven planning to clarify critical user flows, auth strategy, test data approach, and parallelization before writing any tests.[22m
+[90m│[39m
+[90m│[39m    [36mplugin-forge[39m
+[90m│[39m
+[90m│[39m      [2mCreate and manage Claude Code plugins with proper structure, manifests, and marketplace integration. Use when creating plugins for a marketplace, adding plugin components (commands, agents, hooks), bumping plugin versions, or working with plugin.json/marketplace.json manifests.[22m
+[90m│[39m
+[90m│[39m    [36mPlugin Settings[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks about "plugin settings", "store plugin configuration", "user-configurable plugin", ".local.md files", "plugin state files", "read YAML frontmatter", "per-project plugin settings", or wants to make plugin behavior configurable. Documents the .claude/plugin-name.local.md pattern for storing plugin-specific configuration with YAML frontmatter and markdown content.[22m
+[90m│[39m
+[90m│[39m    [36mPlugin Structure[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create a plugin", "scaffold a plugin", "understand plugin structure", "organize plugin components", "set up plugin.json", "use ${CLAUDE_PLUGIN_ROOT}", "add commands/agents/skills/hooks", "configure auto-discovery", or needs guidance on plugin directory layout, manifest configuration, component organization, file naming conventions, or Claude Code plugin architecture best practices.[22m
+[90m│[39m
+[90m│[39m    [36mpowershell-windows[39m
+[90m│[39m
+[90m│[39m      [2mPowerShell Windows patterns. Critical pitfalls, operator syntax, error handling.[22m
+[90m│[39m
+[90m│[39m    [36mprisma-expert[39m
+[90m│[39m
+[90m│[39m      [2mPrisma ORM expert for schema design, migrations, query optimization, relations modeling, and database operations. Use PROACTIVELY for Prisma schema issues, migration problems, query performance, relation design, or database connection issues.[22m
+[90m│[39m
+[90m│[39m    [36mproduction-code-audit[39m
+[90m│[39m
+[90m│[39m      [2mAutonomously deep-scan entire codebase line-by-line, understand architecture and patterns, then systematically transform it to production-grade, corporate-level professional quality with optimizations[22m
+[90m│[39m
+[90m│[39m    [36mpython-patterns[39m
+[90m│[39m
+[90m│[39m      [2mPython development principles and decision-making. Framework selection, async patterns, type hints, project structure. Teaches thinking, not copying.[22m
+[90m│[39m
+[90m│[39m    [36mvercel-react-best-practices[39m
+[90m│[39m
+[90m│[39m      [2mReact and Next.js performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React/Next.js code to ensure optimal performance patterns. Triggers on tasks involving React components, Next.js pages, data fetching, bundle optimization, or performance improvements.[22m
+[90m│[39m
+[90m│[39m    [36mreact-dev[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when building React components with TypeScript, typing hooks, handling events, or when React TypeScript, React 19, Server Components are mentioned. Covers type-safe patterns for React 18-19 including generic components, proper event typing, and routing integration (TanStack Router, React Router).[22m
+[90m│[39m
+[90m│[39m    [36mreact-patterns[39m
+[90m│[39m
+[90m│[39m      [2mModern React patterns and principles. Hooks, composition, performance, TypeScript best practices.[22m
+[90m│[39m
+[90m│[39m    [36mreact-ui-patterns[39m
+[90m│[39m
+[90m│[39m      [2mModern React UI patterns for loading states, error handling, and data fetching. Use when building UI components, handling async data, or managing UI states.[22m
+[90m│[39m
+[90m│[39m    [36mreact-useeffect[39m
+[90m│[39m
+[90m│[39m      [2mReact useEffect best practices from official docs. Use when writing/reviewing useEffect, useState for derived values, data fetching, or state synchronization. Teaches when NOT to use Effect and better alternatives.[22m
+[90m│[39m
+[90m│[39m    [36mreceiving-code-review[39m
+[90m│[39m
+[90m│[39m      [2mUse when receiving code review feedback, before implementing suggestions, especially if feedback seems unclear or technically questionable - requires technical rigor and verification, not performative agreement or blind implementation[22m
+[90m│[39m
+[90m│[39m    [36mrender-deploy[39m
+[90m│[39m
+[90m│[39m      [2mDeploy applications to Render by analyzing codebases, generating render.yaml Blueprints, and providing Dashboard deeplinks. Use when the user wants to deploy, host, publish, or set up their application on Render's cloud platform.[22m
+[90m│[39m
+[90m│[39m    [36mrequesting-code-review[39m
+[90m│[39m
+[90m│[39m      [2mUse when completing tasks, implementing major features, or before merging to verify work meets requirements[22m
+[90m│[39m
+[90m│[39m    [36mrust-cli-builder[39m
+[90m│[39m
+[90m│[39m      [2mPlan and build production-ready Rust CLI tools using clap for argument parsing, with subcommands, config file support, colored output, and proper error handling. Uses interview-driven planning to clarify commands, input/output formats, and distribution strategy before writing any code.[22m
+[90m│[39m
+[90m│[39m    [36msalesforce-development[39m
+[90m│[39m
+[90m│[39m      [2mExpert patterns for Salesforce platform development including Lightning Web Components (LWC), Apex triggers and classes, REST/Bulk APIs, Connected Apps, and Salesforce DX with scratch orgs and 2nd generation packages (2GP). Use when: salesforce, sfdc, apex, lwc, lightning web components.[22m
+[90m│[39m
+[90m│[39m    [36mscreenshot-feature-extractor[39m
+[90m│[39m
+[90m│[39m      [2mAnalyze product screenshots to extract feature lists and generate development task checklists. Use when: (1) Analyzing competitor product screenshots for feature extraction, (2) Generating PRD/task lists from UI designs, (3) Batch analyzing multiple app screens, (4) Conducting competitive analysis from visual references.[22m
+[90m│[39m
+[90m│[39m    [36msecurity-compliance[39m
+[90m│[39m
+[90m│[39m      [2mGuides security professionals in implementing defense-in-depth security architectures, achieving compliance with industry frameworks (SOC2, ISO27001, GDPR, HIPAA), conducting threat modeling and risk assessments, managing security operations and incident response, and embedding security throughout the SDLC.[22m
+[90m│[39m
+[90m│[39m    [36msenior-architect[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive software architecture skill for designing scalable, maintainable systems using ReactJS, NextJS, NodeJS, Express, React Native, Swift, Kotlin, Flutter, Postgres, GraphQL, Go, Python. Includes architecture diagram generation, system design patterns, tech stack decision frameworks, and dependency analysis. Use when designing system architecture, making technical decisions, creating architecture diagrams, evaluating trade-offs, or defining integration patterns.[22m
+[90m│[39m
+[90m│[39m    [36msenior-backend[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive backend development skill for building scalable backend systems using NodeJS, Express, Go, Python, Postgres, GraphQL, REST APIs. Includes API scaffolding, database optimization, security implementation, and performance tuning. Use when designing APIs, optimizing database queries, implementing business logic, handling authentication/authorization, or reviewing backend code.[22m
+[90m│[39m
+[90m│[39m    [36msenior-computer-vision[39m
+[90m│[39m
+[90m│[39m      [2mWorld-class computer vision skill for image/video processing, object detection, segmentation, and visual AI systems. Expertise in PyTorch, OpenCV, YOLO, SAM, diffusion models, and vision transformers. Includes 3D vision, video analysis, real-time processing, and production deployment. Use when building vision AI systems, implementing object detection, training custom vision models, or optimizing inference pipelines.[22m
+[90m│[39m
+[90m│[39m    [36msenior-data-engineer[39m
+[90m│[39m
+[90m│[39m      [2mWorld-class data engineering skill for building scalable data pipelines, ETL/ELT systems, and data infrastructure. Expertise in Python, SQL, Spark, Airflow, dbt, Kafka, and modern data stack. Includes data modeling, pipeline orchestration, data quality, and DataOps. Use when designing data architectures, building data pipelines, optimizing data workflows, or implementing data governance.[22m
+[90m│[39m
+[90m│[39m    [36msenior-data-scientist[39m
+[90m│[39m
+[90m│[39m      [2mWorld-class data science skill for statistical modeling, experimentation, causal inference, and advanced analytics. Expertise in Python (NumPy, Pandas, Scikit-learn), R, SQL, statistical methods, A/B testing, time series, and business intelligence. Includes experiment design, feature engineering, model evaluation, and stakeholder communication. Use when designing experiments, building predictive models, performing causal analysis, or driving data-driven decisions.[22m
+[90m│[39m
+[90m│[39m    [36msenior-devops[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive DevOps skill for CI/CD, infrastructure automation, containerization, and cloud platforms (AWS, GCP, Azure). Includes pipeline setup, infrastructure as code, deployment automation, and monitoring. Use when setting up pipelines, deploying applications, managing infrastructure, implementing monitoring, or optimizing deployment processes.[22m
+[90m│[39m
+[90m│[39m    [36msenior-frontend[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive frontend development skill for building modern, performant web applications using ReactJS, NextJS, TypeScript, Tailwind CSS. Includes component scaffolding, performance optimization, bundle analysis, and UI best practices. Use when developing frontend features, optimizing performance, implementing UI/UX designs, managing state, or reviewing frontend code.[22m
+[90m│[39m
+[90m│[39m    [36msenior-fullstack[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive fullstack development skill for building complete web applications with React, Next.js, Node.js, GraphQL, and PostgreSQL. Includes project scaffolding, code quality analysis, architecture patterns, and complete tech stack guidance. Use when building new projects, analyzing code quality, implementing design patterns, or setting up development workflows.[22m
+[90m│[39m
+[90m│[39m    [36msenior-ml-engineer[39m
+[90m│[39m
+[90m│[39m      [2mWorld-class ML engineering skill for productionizing ML models, MLOps, and building scalable ML systems. Expertise in PyTorch, TensorFlow, model deployment, feature stores, model monitoring, and ML infrastructure. Includes LLM integration, fine-tuning, RAG systems, and agentic AI. Use when deploying ML models, building ML platforms, implementing MLOps, or integrating LLMs into production systems.[22m
+[90m│[39m
+[90m│[39m    [36msenior-prompt-engineer[39m
+[90m│[39m
+[90m│[39m      [2mWorld-class prompt engineering skill for LLM optimization, prompt patterns, structured outputs, and AI product development. Expertise in Claude, GPT-4, prompt design patterns, few-shot learning, chain-of-thought, and AI evaluation. Includes RAG optimization, agent design, and LLM system architecture. Use when building AI products, optimizing LLM performance, designing agentic systems, or implementing advanced prompting techniques.[22m
+[90m│[39m
+[90m│[39m    [36msenior-qa[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive QA and testing skill for quality assurance, test automation, and testing strategies for ReactJS, NextJS, NodeJS applications. Includes test suite generation, coverage analysis, E2E testing setup, and quality metrics. Use when designing test strategies, writing test cases, implementing test automation, performing manual testing, or analyzing test coverage.[22m
+[90m│[39m
+[90m│[39m    [36msenior-secops[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive SecOps skill for application security, vulnerability management, compliance, and secure development practices. Includes security scanning, vulnerability assessment, compliance checking, and security automation. Use when implementing security controls, conducting security audits, responding to vulnerabilities, or ensuring compliance requirements.[22m
+[90m│[39m
+[90m│[39m    [36msenior-security[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive security engineering skill for application security, penetration testing, security architecture, and compliance auditing. Includes security assessment tools, threat modeling, crypto implementation, and security automation. Use when designing security architecture, conducting penetration tests, implementing cryptography, or performing security audits.[22m
+[90m│[39m
+[90m│[39m    [36mseo[39m
+[90m│[39m
+[90m│[39m      [2mOptimize for search engine visibility and ranking. Use when asked to "improve SEO", "optimize for search", "fix meta tags", "add structured data", "sitemap optimization", or "search engine optimization".[22m
+[90m│[39m
+[90m│[39m    [36mserver-management[39m
+[90m│[39m
+[90m│[39m      [2mServer management principles and decision-making. Process management, monitoring strategy, and scaling decisions. Teaches thinking, not commands.[22m
+[90m│[39m
+[90m│[39m    [36mskill-creation-guide[39m
+[90m│[39m
+[90m│[39m      [2mGuide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Claude's capabilities with specialized knowledge, workflows, or tool integrations.[22m
+[90m│[39m
+[90m│[39m    [36mskill-creator[39m
+[90m│[39m
+[90m│[39m      [2mGuide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Claude's capabilities with specialized knowledge, workflows, or tool integrations.[22m
+[90m│[39m
+[90m│[39m    [36mSkill Development[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user wants to "create a skill", "add a skill to plugin", "write a new skill", "improve skill description", "organize skill content", or needs guidance on skill structure, progressive disclosure, or skill development best practices for Claude Code plugins.[22m
+[90m│[39m
+[90m│[39m    [36mskill-installer[39m
+[90m│[39m
+[90m│[39m      [2mInstall Codex skills into $CODEX_HOME/skills from a curated list or a GitHub repo path. Use when a user asks to list installable skills, install a curated skill, or install a skill from another repo (including private repos).[22m
+[90m│[39m
+[90m│[39m    [36msoftware-architecture[39m
+[90m│[39m
+[90m│[39m      [2mGuide for quality focused software architecture. This skill should be used when users want to write code, design architecture, analyze code, in any case that relates to software development.[22m
+[90m│[39m
+[90m│[39m    [36mstripe-integration[39m
+[90m│[39m
+[90m│[39m      [2mGet paid from day one. Payments, subscriptions, billing portal, webhooks, metered billing, Stripe Connect. The complete guide to implementing Stripe correctly, including all the edge cases that will bite you at 3am.  This isn't just API calls - it's the full payment system: handling failures, managing subscriptions, dealing with dunning, and keeping revenue flowing. Use when: stripe, payments, subscription, billing, checkout.[22m
+[90m│[39m
+[90m│[39m    [36msystematic-debugging[39m
+[90m│[39m
+[90m│[39m      [2mUse when encountering any bug, test failure, or unexpected behavior, before proposing fixes[22m
+[90m│[39m
+[90m│[39m    [36mtask-execution-engine[39m
+[90m│[39m
+[90m│[39m      [2mExecute implementation tasks from design documents using markdown checkboxes. Use when (1) implementing features from feature-design-assistant output, (2) resuming interrupted work, (3) batch executing tasks. Triggers on 'start implementation', 'run tasks', 'resume'.[22m
+[90m│[39m
+[90m│[39m    [36mtdd-workflow[39m
+[90m│[39m
+[90m│[39m      [2mTest-Driven Development workflow principles. RED-GREEN-REFACTOR cycle.[22m
+[90m│[39m
+[90m│[39m    [36mTelegram Bot Builder[39m
+[90m│[39m
+[90m│[39m      [2mThis skill should be used when the user asks to "create a Telegram bot", "build a Telegram chatbot", "set up a Telegram webhook", "add inline keyboards to a bot", "handle Telegram callback queries", "implement Telegram payments", "send media via Telegram bot", "configure Telegram bot commands", "deploy a Telegram bot", or mentions the Telegram Bot API, telegram bot tokens, getUpdates, setWebhook, or bot frameworks like node-telegram-bot-api, grammy, python-telegram-bot, or aiogram. Provides comprehensive guidance for building production-ready Telegram bots with Node.js and Python.[22m
+[90m│[39m
+[90m│[39m    [36mtest-detect[39m
+[90m│[39m
+[90m│[39m      [2mAuto-detect testing framework and run relevant tests. Identifies Jest, Vitest, Playwright, Cypress, pytest, Go test, and others. Can run all tests, specific file tests, or generate basic tests for new code. Usage - /test-detect, /test-detect src/auth/login.ts, /test-detect generate src/utils.ts[22m
+[90m│[39m
+[90m│[39m    [36mtest-driven-development[39m
+[90m│[39m
+[90m│[39m      [2mUse when implementing any feature or bugfix, before writing implementation code[22m
+[90m│[39m
+[90m│[39m    [36mtest-fixing[39m
+[90m│[39m
+[90m│[39m      [2mRun tests and systematically fix all failing tests using smart error grouping. Use when user asks to fix failing tests, mentions test failures, runs test suite and failures occur, or requests to make tests pass.[22m
+[90m│[39m
+[90m│[39m    [36mtesting-patterns[39m
+[90m│[39m
+[90m│[39m      [2mJest testing patterns, factory functions, mocking strategies, and TDD workflow. Use when writing unit tests, creating test factories, or following TDD red-green-refactor cycle.[22m
+[90m│[39m
+[90m│[39m    [36mtypescript-expert[39m
+[90m│[39m
+[90m│[39m      [2mTypeScript and JavaScript expert with deep knowledge of type-level programming, performance optimization, monorepo management, migration strategies, and modern tooling. Use PROACTIVELY for any TypeScript/JavaScript issues including complex type gymnastics, build performance, debugging, and architectural decisions. If a specialized expert is a better fit, I will recommend switching and stop.[22m
+[90m│[39m
+[90m│[39m    [36musing-git-worktrees[39m
+[90m│[39m
+[90m│[39m      [2mUse when starting feature work that needs isolation from current workspace or before executing implementation plans - creates isolated git worktrees with smart directory selection and safety verification[22m
+[90m│[39m
+[90m│[39m    [36musing-superpowers[39m
+[90m│[39m
+[90m│[39m      [2mUse when starting any conversation - establishes how to find and use skills, requiring Skill tool invocation before ANY response including clarifying questions[22m
+[90m│[39m
+[90m│[39m    [36mvercel-deploy[39m
+[90m│[39m
+[90m│[39m      [2mDeploy applications and websites to Vercel. Use when the user requests deployment actions like "deploy my app", "deploy and give me the link", "push this live", or "create a preview deployment".[22m
+[90m│[39m
+[90m│[39m    [36mvercel-deployment[39m
+[90m│[39m
+[90m│[39m      [2mExpert knowledge for deploying to Vercel with Next.js Use when: vercel, deploy, deployment, hosting, production.[22m
+[90m│[39m
+[90m│[39m    [36mverification-before-completion[39m
+[90m│[39m
+[90m│[39m      [2mUse when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always[22m
+[90m│[39m
+[90m│[39m    [36mweb-artifacts-builder[39m
+[90m│[39m
+[90m│[39m      [2mSuite of tools for creating elaborate, multi-component claude.ai HTML artifacts using modern frontend web technologies (React, Tailwind CSS, shadcn/ui). Use for complex artifacts requiring state management, routing, or shadcn/ui components - not for simple single-file HTML/JSX artifacts.[22m
+[90m│[39m
+[90m│[39m    [36mweb-quality-audit[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive web quality audit covering performance, accessibility, SEO, and best practices. Use when asked to "audit my site", "review web quality", "run lighthouse audit", "check page quality", or "optimize my website".[22m
+[90m│[39m
+[90m│[39m    [36mweb-to-markdown[39m
+[90m│[39m
+[90m│[39m      [2mUse ONLY when the user explicitly says: 'use the skill web-to-markdown ...' (or 'use a skill web-to-markdown ...'). Converts webpage URLs to clean Markdown by calling the local web2md CLI (Puppeteer + Readability), suitable for JS-rendered pages.[22m
+[90m│[39m
+[90m│[39m    [36mwebapp-testing[39m
+[90m│[39m
+[90m│[39m      [2mToolkit for interacting with and testing local web applications using Playwright. Supports verifying frontend functionality, debugging UI behavior, capturing browser screenshots, and viewing browser logs.[22m
+[90m│[39m
+[90m│[39m    [36mwriting-plans[39m
+[90m│[39m
+[90m│[39m      [2mUse when you have a spec or requirements for a multi-step task, before touching code[22m
+[90m│[39m
+[90m│[39m    [36mwriting-skills[39m
+[90m│[39m
+[90m│[39m      [2mUse when creating new skills, editing existing skills, or verifying skills work before deployment[22m
+[90m│[39m
+[90m│[39m    [36mzapier-workflows[39m
+[90m│[39m
+[90m│[39m      [2mManage and trigger pre-built Zapier workflows and MCP tool orchestration. Use when user mentions workflows, Zaps, automations, daily digest, research, search, lead tracking, expenses, or asks to "run" any process. Also handles Perplexity-based research and Google Sheets data tracking.[22m
+[90m│[39m
+[90m│[39m    [36mdoc[39m
+[90m│[39m
+[90m│[39m      [2mUse when the task involves reading, creating, or editing `.docx` documents, especially when formatting or layout fidelity matters; prefer `python-docx` plus the bundled `scripts/render_docx.py` for visual checks.[22m
+[90m│[39m
+[90m│[39m    [36mdocumentation-templates[39m
+[90m│[39m
+[90m│[39m      [2mDocumentation templates and structure guidelines. README, API docs, code comments, and AI-friendly documentation.[22m
+[90m│[39m
+[90m│[39m    [36mdocx[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. When Claude needs to work with professional documents (.docx files) for: (1) Creating new documents, (2) Modifying or editing content, (3) Working with tracked changes, (4) Adding comments, or any other document tasks[22m
+[90m│[39m
+[90m│[39m    [36mjson-canvas[39m
+[90m│[39m
+[90m│[39m      [2mCreate and edit JSON Canvas files (.canvas) with nodes, edges, groups, and connections. Use when working with .canvas files, creating visual canvases, mind maps, flowcharts, or when the user mentions Canvas files in Obsidian.[22m
+[90m│[39m
+[90m│[39m    [36mobsidian-bases[39m
+[90m│[39m
+[90m│[39m      [2mCreate and edit Obsidian Bases (.base files) with views, filters, formulas, and summaries. Use when working with .base files, creating database-like views of notes, or when the user mentions Bases, table views, card views, filters, or formulas in Obsidian.[22m
+[90m│[39m
+[90m│[39m    [36mobsidian-markdown[39m
+[90m│[39m
+[90m│[39m      [2mCreate and edit Obsidian Flavored Markdown with wikilinks, embeds, callouts, properties, and other Obsidian-specific syntax. Use when working with .md files in Obsidian, or when the user mentions wikilinks, callouts, frontmatter, tags, embeds, or Obsidian notes.[22m
+[90m│[39m
+[90m│[39m    [36mpdf[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive PDF manipulation toolkit for extracting text and tables, creating new PDFs, merging/splitting documents, and handling forms. When Claude needs to fill in a PDF form or programmatically process, generate, or analyze PDF documents at scale.[22m
+[90m│[39m
+[90m│[39m    [36mPDF Processing[39m
+[90m│[39m
+[90m│[39m      [2mExtract text and tables from PDF files, fill forms, merge documents. Use when working with PDF files or when the user mentions PDFs, forms, or document extraction.[22m
+[90m│[39m
+[90m│[39m    [36mPDF Processing Pro[39m
+[90m│[39m
+[90m│[39m      [2mProduction-ready PDF processing with forms, tables, OCR, validation, and batch operations. Use when working with complex PDF workflows in production environments, processing large volumes of PDFs, or requiring robust error handling and validation.[22m
+[90m│[39m
+[90m│[39m    [36mpptx[39m
+[90m│[39m
+[90m│[39m      [2mPresentation creation, editing, and analysis. When Claude needs to work with presentations (.pptx files) for: (1) Creating new presentations, (2) Modifying or editing content, (3) Working with layouts, (4) Adding comments or speaker notes, or any other presentation tasks[22m
+[90m│[39m
+[90m│[39m    [36mspreadsheet[39m
+[90m│[39m
+[90m│[39m      [2mUse when tasks involve creating, editing, analyzing, or formatting spreadsheets (`.xlsx`, `.csv`, `.tsv`) using Python (`openpyxl`, `pandas`), especially when formulas, references, and formatting need to be preserved and verified.[22m
+[90m│[39m
+[90m│[39m    [36mxlsx[39m
+[90m│[39m
+[90m│[39m      [2mComprehensive spreadsheet creation, editing, and analysis with support for formulas, formatting, data analysis, and visualization. When Claude needs to work with spreadsheets (.xlsx, .xlsm, .csv, .tsv, etc) for: (1) Creating new spreadsheets with formulas and formatting, (2) Reading or analyzing data, (3) Modify existing spreadsheets while preserving formulas, (4) Data analysis and visualization in spreadsheets, or (5) Recalculating formulas[22m
+[90m│[39m
+[90m│[39m    [36mbackend-to-frontend-handoff-docs[39m
+[90m│[39m
+[90m│[39m      [2mCreate API handoff documentation for frontend developers. Use when backend work is complete and needs to be documented for frontend integration, or user says 'create handoff', 'document API', 'frontend handoff', or 'API documentation'.[22m
+[90m│[39m
+[90m│[39m    [36mcapa-officer[39m
+[90m│[39m
+[90m│[39m      [2mSenior CAPA Officer specialist for managing Corrective and Preventive Actions within Quality Management Systems. Provides CAPA process management, root cause analysis, effectiveness verification, and continuous improvement coordination. Use for CAPA investigations, corrective action planning, preventive action implementation, and CAPA system optimization.[22m
+[90m│[39m
+[90m│[39m    [36mdaily-meeting-update[39m
+[90m│[39m
+[90m│[39m      [2mInteractive daily standup/meeting update generator. Use when user says 'daily', 'standup', 'scrum update', 'status update', 'what did I do yesterday', 'prepare for meeting', 'morning update', or 'team sync'. Pulls activity from GitHub, Jira, and Claude Code session history. Conducts 4-question interview (yesterday, today, blockers, discussion topics) and generates formatted Markdown update.[22m
+[90m│[39m
+[90m│[39m    [36mData Privacy Compliance[39m
+[90m│[39m
+[90m│[39m      [2mData privacy and regulatory compliance specialist for GDPR, CCPA, HIPAA, and international data protection laws. Use when implementing privacy controls, conducting data protection impact assessments, ensuring regulatory compliance, or managing data subject rights. Expert in consent management, data minimization, and privacy-by-design principles.[22m
+[90m│[39m
+[90m│[39m    [36mdifficult-workplace-conversations[39m
+[90m│[39m
+[90m│[39m      [2mStructured approach to workplace conflicts, performance discussions, and challenging feedback using preparation-delivery-followup framework. Use when preparing for tough conversations, addressing conflicts, giving critical feedback, or navigating sensitive workplace discussions.[22m
+[90m│[39m
+[90m│[39m    [36mdiscord-bot-architect[39m
+[90m│[39m
+[90m│[39m      [2mSpecialized skill for building production-ready Discord bots. Covers Discord.js (JavaScript) and Pycord (Python), gateway intents, slash commands, interactive components, rate limiting, and sharding.[22m
+[90m│[39m
+[90m│[39m    [36mEmail Composer[39m
+[90m│[39m
+[90m│[39m      [2mDraft professional emails for various contexts including business, technical, and customer communication. Use when the user needs help writing emails or composing professional messages.[22m
+[90m│[39m
+[90m│[39m    [36mExcel Analysis[39m
+[90m│[39m
+[90m│[39m      [2mAnalyze Excel spreadsheets, create pivot tables, generate charts, and perform data analysis. Use when analyzing Excel files, spreadsheets, tabular data, or .xlsx files.[22m
+[90m│[39m
+[90m│[39m    [36mfda-consultant-specialist[39m
+[90m│[39m
+[90m│[39m      [2mSenior FDA consultant and specialist for medical device companies including HIPAA compliance and requirement management. Provides FDA pathway expertise, QSR compliance, cybersecurity guidance, and regulatory submission support. Use for FDA submission planning, QSR compliance assessments, HIPAA evaluations, and FDA regulatory strategy development.[22m
+[90m│[39m
+[90m│[39m    [36mfeedback-mastery[39m
+[90m│[39m
+[90m│[39m      [2mNavigate difficult conversations and deliver constructive feedback using structured frameworks. Covers the Preparation-Delivery-Follow-up model and Situation-Behavior-Impact (SBI) feedback technique. Use when preparing for difficult conversations, giving feedback, or managing conflicts.[22m
+[90m│[39m
+[90m│[39m    [36mfrontend-to-backend-requirements[39m
+[90m│[39m
+[90m│[39m      [2mDocument frontend data needs for backend developers. Use when frontend needs to communicate API requirements to backend, or user says 'backend requirements', 'what data do I need', 'API requirements', or is describing data needs for a UI.[22m
+[90m│[39m
+[90m│[39m    [36mgdpr-dsgvo-expert[39m
+[90m│[39m
+[90m│[39m      [2mSenior GDPR/DSGVO expert and internal/external auditor for data protection compliance. Provides EU GDPR and German DSGVO expertise, privacy impact assessments, data protection auditing, and compliance verification. Use for GDPR compliance assessments, privacy audits, data protection planning, and regulatory compliance verification.[22m
+[90m│[39m
+[90m│[39m    [36minformation-security-manager-iso27001[39m
+[90m│[39m
+[90m│[39m      [2mSenior Information Security Manager specializing in ISO 27001 and ISO 27002 implementation for HealthTech and MedTech companies. Provides ISMS implementation, cybersecurity risk assessment, security controls management, and compliance oversight. Use for ISMS design, security risk assessments, control implementation, and ISO 27001 certification activities.[22m
+[90m│[39m
+[90m│[39m    [36minternal-comms[39m
+[90m│[39m
+[90m│[39m      [2mA set of resources to help me write all kinds of internal communications, using the formats that my company likes to use. Claude should use this skill whenever asked to write some sort of internal communications (status reports, leadership updates, 3P updates, company newsletters, FAQs, incident reports, project updates, etc.).[22m
+[90m│[39m
+[90m│[39m    [36misms-audit-expert[39m
+[90m│[39m
+[90m│[39m      [2mSenior ISMS Audit Expert for internal and external information security management system auditing. Provides ISO 27001 audit expertise, security audit program management, security control assessment, and compliance verification. Use for ISMS internal auditing, external audit preparation, security control testing, and ISO 27001 certification support.[22m
+[90m│[39m
+[90m│[39m    [36mmdr-745-specialist[39m
+[90m│[39m
+[90m│[39m      [2mEU MDR 2017/745 regulation specialist and consultant for medical device requirement management. Provides comprehensive MDR compliance expertise, gap analysis, technical documentation guidance, clinical evidence requirements, and post-market surveillance implementation. Use for MDR compliance assessment, classification decisions, technical file preparation, and regulatory requirement interpretation.[22m
+[90m│[39m
+[90m│[39m    [36mprofessional-communication[39m
+[90m│[39m
+[90m│[39m      [2mGuide technical communication for software developers. Covers email structure, team messaging etiquette, meeting agendas, and adapting messages for technical vs non-technical audiences. Use when drafting professional messages, preparing meeting communications, or improving written communication.[22m
+[90m│[39m
+[90m│[39m    [36mqms-audit-expert[39m
+[90m│[39m
+[90m│[39m      [2mSenior QMS Audit Expert for internal and external quality management system auditing. Provides ISO 13485 audit expertise, audit program management, nonconformity identification, and corrective action verification. Use for internal audit planning, external audit preparation, audit execution, and audit follow-up activities.[22m
+[90m│[39m
+[90m│[39m    [36mquality-documentation-manager[39m
+[90m│[39m
+[90m│[39m      [2mSenior Quality Documentation Manager for comprehensive documentation control and regulatory document review. Provides document management system design, change control, configuration management, and regulatory documentation oversight. Use for document control system implementation, regulatory document review, change management, and documentation compliance verification.[22m
+[90m│[39m
+[90m│[39m    [36mquality-manager-qmr[39m
+[90m│[39m
+[90m│[39m      [2mSenior Quality Manager Responsible Person (QMR) for HealthTech and MedTech companies. Provides overall quality system responsibility, regulatory compliance oversight, management accountability, and strategic quality leadership. Use for quality system governance, regulatory compliance oversight, management responsibility, and quality strategic planning.[22m
+[90m│[39m
+[90m│[39m    [36mquality-manager-qms-iso13485[39m
+[90m│[39m
+[90m│[39m      [2mISO 13485 Quality Management System specialist for medical device companies. Provides QMS implementation, maintenance, process optimization, and compliance expertise. Use for QMS design, documentation control, management review, internal auditing, corrective actions, and ISO 13485 certification activities.[22m
+[90m│[39m
+[90m│[39m    [36mregulatory-affairs-head[39m
+[90m│[39m
+[90m│[39m      [2mSenior Regulatory Affairs Manager expertise for HealthTech and MedTech companies. Provides strategic regulatory guidance, submission management, regulatory pathway analysis, global compliance coordination, and cross-functional team leadership. Use for regulatory strategy development, submission planning, regulatory risk assessment, and team coordination activities.[22m
+[90m│[39m
+[90m│[39m    [36mrisk-management-specialist[39m
+[90m│[39m
+[90m│[39m      [2mSenior Risk Management specialist for medical device companies implementing ISO 14971 risk management throughout product lifecycle. Provides risk analysis, risk evaluation, risk control, and post-production information analysis. Use for risk management planning, risk assessments, risk control verification, and risk management file maintenance.[22m
+[90m│[39m
+[90m│[39m    [36msession-handoff[39m
+[90m│[39m
+[90m│[39m      [2mCreates comprehensive handoff documents for seamless AI agent session transfers. Triggered when: (1) user requests handoff/memory/context save, (2) context window approaches capacity, (3) major task milestone completed, (4) work session ending, (5) user says 'save state', 'create handoff', 'I need to pause', 'context is getting full', (6) resuming work with 'load handoff', 'resume from', 'continue where we left off'. Proactively suggests handoffs after substantial work (multiple file edits, complex debugging, architecture decisions). Solves long-running agent context exhaustion by enabling fresh agents to continue with zero ambiguity.[22m
+[90m│[39m
+[90m│[39m    [36mslack-bot-builder[39m
+[90m│[39m
+[90m│[39m      [2mBuild Slack apps using the Bolt framework across Python, JavaScript, and Java. Covers Block Kit for rich UIs, interactive components, slash commands, event handling, OAuth installation flows, and Workflow Builder integration. Focus on best practices for production-ready Slack apps. Use when: slack bot, slack app, bolt framework, block kit, slash command.[22m
+[90m│[39m
+[90m│[39m    [36mtelegram-bot-builder[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building Telegram bots that solve real problems - from simple automation to complex AI-powered bots. Covers bot architecture, the Telegram Bot API, user experience, monetization strategies, and scaling bots to thousands of users. Use when: telegram bot, bot api, telegram automation, chat bot telegram, tg bot.[22m
+[90m│[39m
+[90m│[39m    [36mtelegram-mini-app[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building Telegram Mini Apps (TWA) - web apps that run inside Telegram with native-like experience. Covers the TON ecosystem, Telegram Web App API, payments, user authentication, and building viral mini apps that monetize. Use when: telegram mini app, TWA, telegram web app, TON app, mini app.[22m
+[90m│[39m
+[90m│[39m    [36mtwilio-communications[39m
+[90m│[39m
+[90m│[39m      [2mBuild communication features with Twilio: SMS messaging, voice calls, WhatsApp Business API, and user verification (2FA). Covers the full spectrum from simple notifications to complex IVR systems and multi-channel authentication. Critical focus on compliance, rate limits, and error handling. Use when: twilio, send SMS, text message, voice call, phone verification.[22m
+[90m│[39m
+[90m│[39m    [36mwriting-clearly-and-concisely[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing prose humans will read—documentation, commit messages, error messages, explanations, reports, or UI text. Applies Strunk's timeless rules for clearer, stronger, more professional writing.[22m
+[90m│[39m
+[90m│[39m    [36mcommit-smart[39m
+[90m│[39m
+[90m│[39m      [2mAnalyze staged/unstaged changes and create semantic conventional commits with context about WHY, not just WHAT. Auto-detects commit type and scope from the diff. Supports optional type/scope arguments. Usage - /commit-smart, /commit-smart fix, /commit-smart refactor api[22m
+[90m│[39m
+[90m│[39m    [36mgcc[39m
+[90m│[39m
+[90m│[39m      [2mGit Context Controller (GCC) - Manages agent memory as a versioned file system under .GCC/. This skill should be used when working on multi-step projects that benefit from structured memory persistence, milestone tracking, branching for alternative approaches, and cross-session context recovery. Triggers on /gcc commands or natural language like 'commit this progress', 'branch to try an alternative', 'merge results', 'recover context'.[22m
+[90m│[39m
+[90m│[39m    [36mgmod-addon-maker[39m
+[90m│[39m
+[90m│[39m      [2mA tool for creating and managing Garry's Mod addons, including Lua scripting, content creation, and addon packaging.
+[90m│[39m  Use when: developing new addons, writing Lua scripts for GMod, organizing addon files, or when user mentions Garry's Mod, GMod, Lua scripting, or addon development.
+[90m│[39m  [22m
+[90m│[39m
+[90m│[39m    [36mx-twitter-scraper[39m
+[90m│[39m
+[90m│[39m      [2mX API & Twitter scraper skill for AI coding agents. Builds integrations with the Xquik REST API, MCP server & webhooks: tweet search, user lookup, follower extraction, engagement metrics, giveaway contest draws, trending topics, account monitoring, reply/retweet/quote extraction, community & Space data, mutual follow checks. Works with Claude Code, Cursor, Codex, Copilot, Windsurf & 40+ agents.[22m
+[90m│[39m
+[90m│[39m    [36mimage-enhancer[39m
+[90m│[39m
+[90m│[39m      [2mImproves the quality of images, especially screenshots, by enhancing resolution, sharpness, and clarity. Perfect for preparing images for presentations, documentation, or social media posts.[22m
+[90m│[39m
+[90m│[39m    [36mscreenshot[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user explicitly asks for a desktop or system screenshot (full screen, specific app or window, or a pixel region), or when tool-specific capture capabilities are unavailable and an OS-level capture is needed.[22m
+[90m│[39m
+[90m│[39m    [36mspeech[39m
+[90m│[39m
+[90m│[39m      [2mUse when the user asks for text-to-speech narration or voiceover, accessibility reads, audio prompts, or batch speech generation via the OpenAI Audio API; run the bundled CLI (`scripts/text_to_speech.py`) with built-in voices and require `OPENAI_API_KEY` for live calls. Custom voice creation is out of scope.[22m
+[90m│[39m
+[90m│[39m    [36mtranscribe[39m
+[90m│[39m
+[90m│[39m      [2mTranscribe audio files to text with optional diarization and known-speaker hints. Use when a user asks to transcribe speech from audio/video, extract text from recordings, or label speakers in interviews or meetings.[22m
+[90m│[39m
+[90m│[39m    [36mvideo-downloader[39m
+[90m│[39m
+[90m│[39m      [2mDownloads videos from YouTube and other platforms for offline viewing, editing, or archival. Handles various formats and quality options.[22m
+[90m│[39m
+[90m│[39m    [36maddress-github-comments[39m
+[90m│[39m
+[90m│[39m      [2mUse when you need to address review or issue comments on an open GitHub Pull Request using the gh CLI.[22m
+[90m│[39m
+[90m│[39m    [36mcommit-work[39m
+[90m│[39m
+[90m│[39m      [2mCreate high-quality git commits: review/stage intended changes, split into logical commits, and write clear commit messages (including Conventional Commits). Use when the user asks to commit, craft a commit message, stage changes, or split work into multiple commits.[22m
+[90m│[39m
+[90m│[39m    [36mconcise-planning[39m
+[90m│[39m
+[90m│[39m      [2mUse when a user asks for a plan for a coding task, to generate a clear, actionable, and atomic checklist.[22m
+[90m│[39m
+[90m│[39m    [36mcrafting-effective-readmes[39m
+[90m│[39m
+[90m│[39m      [2mUse when writing or improving README files. Not all READMEs are the same — provides templates and guidance matched to your audience and project type.[22m
+[90m│[39m
+[90m│[39m    [36mdeadline-prep[39m
+[90m│[39m
+[90m│[39m      [2mGenerate a structured demo outline from your session's change log and git history. Reads .claude/critical_log_changes.csv and git log to produce presentation-ready talking points for end-of-day demos, standups, or delivery deadlines.[22m
+[90m│[39m
+[90m│[39m    [36mdoc-coauthoring[39m
+[90m│[39m
+[90m│[39m      [2mGuide users through a structured workflow for co-authoring documentation. Use when user wants to write documentation, proposals, technical specs, decision docs, or similar structured content. This workflow helps users efficiently transfer context, refine content through iteration, and verify the doc works for readers. Trigger when user mentions writing docs, creating proposals, drafting specs, or similar documentation tasks.[22m
+[90m│[39m
+[90m│[39m    [36mfile-organizer[39m
+[90m│[39m
+[90m│[39m      [2mIntelligently organizes files and folders by understanding context, finding duplicates, and suggesting better organizational structures. Use when user wants to clean up directories, organize downloads, remove duplicates, or restructure projects.[22m
+[90m│[39m
+[90m│[39m    [36mgame-changing-features[39m
+[90m│[39m
+[90m│[39m      [2mFind 10x product opportunities and high-leverage improvements. Use when user wants strategic product thinking, mentions '10x', wants to find high-impact features, or says 'what would make this 10x better', 'product strategy', or 'what should we build next'.[22m
+[90m│[39m
+[90m│[39m    [36mhumanizer[39m
+[90m│[39m
+[90m│[39m      [2mRemove signs of AI-generated writing from text. Use when editing or reviewing
+[90m│[39m  text to make it sound more natural and human-written. Based on Wikipedia's
+[90m│[39m  comprehensive "Signs of AI writing" guide. Detects and fixes patterns including:
+[90m│[39m  inflated symbolism, promotional language, superficial -ing analyses, vague
+[90m│[39m  attributions, em dash overuse, rule of three, AI vocabulary words, negative
+[90m│[39m  parallelisms, and excessive conjunctive phrases.
+[90m│[39m  
+[90m│[39m  Credits: Original skill by @blader - https://github.com/blader/humanizer
+[90m│[39m  [22m
+[90m│[39m
+[90m│[39m    [36minvoice-organizer[39m
+[90m│[39m
+[90m│[39m      [2mAutomatically organizes invoices and receipts for tax preparation by reading messy files, extracting key information, renaming them consistently, and sorting them into logical folders. Turns hours of manual bookkeeping into minutes of automated organization.[22m
+[90m│[39m
+[90m│[39m    [36mkaizen[39m
+[90m│[39m
+[90m│[39m      [2mGuide for continuous improvement, error proofing, and standardization. Use this skill when the user wants to improve code quality, refactor, or discuss process improvements.[22m
+[90m│[39m
+[90m│[39m    [36mlinear[39m
+[90m│[39m
+[90m│[39m      [2mManage issues, projects & team workflows in Linear. Use when the user wants to read, create or updates tickets in Linear.[22m
+[90m│[39m
+[90m│[39m    [36mmeeting-insights-analyzer[39m
+[90m│[39m
+[90m│[39m      [2mAnalyzes meeting transcripts and recordings to uncover behavioral patterns, communication insights, and actionable feedback. Identifies when you avoid conflict, use filler words, dominate conversations, or miss opportunities to listen. Perfect for professionals seeking to improve their communication and leadership skills.[22m
+[90m│[39m
+[90m│[39m    [36mnaming-analyzer[39m
+[90m│[39m
+[90m│[39m      [2mSuggest better variable, function, and class names based on context and conventions.[22m
+[90m│[39m
+[90m│[39m    [36mnotebooklm[39m
+[90m│[39m
+[90m│[39m      [2mUse this skill to query your Google NotebookLM notebooks directly from Claude Code for source-grounded, citation-backed answers from Gemini. Browser automation, library management, persistent auth. Drastically reduced hallucinations through document-only responses.[22m
+[90m│[39m
+[90m│[39m    [36mnotion-knowledge-capture[39m
+[90m│[39m
+[90m│[39m      [2mCapture conversations and decisions into structured Notion pages; use when turning chats/notes into wiki entries, how-tos, decisions, or FAQs with proper linking.[22m
+[90m│[39m
+[90m│[39m    [36mnotion-meeting-intelligence[39m
+[90m│[39m
+[90m│[39m      [2mPrepare meeting materials with Notion context and Codex research; use when gathering context, drafting agendas/pre-reads, and tailoring materials to attendees.[22m
+[90m│[39m
+[90m│[39m    [36mnotion-research-documentation[39m
+[90m│[39m
+[90m│[39m      [2mResearch across Notion and synthesize into structured documentation; use when gathering info from multiple Notion sources to produce briefs, comparisons, or reports with citations.[22m
+[90m│[39m
+[90m│[39m    [36mnotion-spec-to-implementation[39m
+[90m│[39m
+[90m│[39m      [2mTurn Notion specs into implementation plans, tasks, and progress tracking; use when implementing PRDs/feature specs and creating Notion plans + tasks from them.[22m
+[90m│[39m
+[90m│[39m    [36mnotion-template-business[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building and selling Notion templates as a business - not just making templates, but building a sustainable digital product business. Covers template design, pricing, marketplaces, marketing, and scaling to real revenue. Use when: notion template, sell templates, digital product, notion business, gumroad.[22m
+[90m│[39m
+[90m│[39m    [36mnowait-reasoning-optimizer[39m
+[90m│[39m
+[90m│[39m      [2mImplements the NOWAIT technique for efficient reasoning in R1-style LLMs. Use when optimizing inference of reasoning models (QwQ, DeepSeek-R1, Phi4-Reasoning, Qwen3, Kimi-VL, QvQ), reducing chain-of-thought token usage by 27-51% while preserving accuracy. Triggers on "optimize reasoning", "reduce thinking tokens", "efficient inference", "suppress reflection tokens", or when working with verbose CoT outputs.[22m
+[90m│[39m
+[90m│[39m    [36mobsidian-clipper-template-creator[39m
+[90m│[39m
+[90m│[39m      [2mGuide for creating templates for the Obsidian Web Clipper. Use when you want to create a new clipping template, understand available variables, or format clipped content.[22m
+[90m│[39m
+[90m│[39m    [36mpersonal-tool-builder[39m
+[90m│[39m
+[90m│[39m      [2mExpert in building custom tools that solve your own problems first. The best products often start as personal tools - scratch your own itch, build for yourself, then discover others have the same itch. Covers rapid prototyping, local-first apps, CLI tools, scripts that grow into products, and the art of dogfooding. Use when: build a tool, personal tool, scratch my itch, solve my problem, CLI tool.[22m
+[90m│[39m
+[90m│[39m    [36mplan-writing[39m
+[90m│[39m
+[90m│[39m      [2mStructured task planning with clear breakdowns, dependencies, and verification criteria. Use when implementing features, refactoring, or any multi-step work.[22m
+[90m│[39m
+[90m│[39m    [36mplanning-with-files[39m
+[90m│[39m
+[90m│[39m      [2mImplements Manus-style file-based planning for complex tasks. Creates task_plan.md, findings.md, and progress.md. Use when starting complex multi-step tasks, research projects, or any task requiring >5 tool calls.[22m
+[90m│[39m
+[90m│[39m    [36mraffle-winner-picker[39m
+[90m│[39m
+[90m│[39m      [2mPicks random winners from lists, spreadsheets, or Google Sheets for giveaways, raffles, and contests. Ensures fair, unbiased selection with transparency.[22m
+[90m│[39m
+[90m│[39m    [36mreducing-entropy[39m
+[90m│[39m
+[90m│[39m      [2mManual-only skill for minimizing total codebase size. Only activate when explicitly requested by user. Measures success by final code amount, not effort. Bias toward deletion.[22m
+[90m│[39m
+[90m│[39m    [36mrequirements-clarity[39m
+[90m│[39m
+[90m│[39m      [2mClarify ambiguous requirements through focused dialogue before implementation. Use when requirements are unclear, features are complex (>2 days), or involve cross-team coordination. Ask two core questions - Why? (YAGNI check) and Simpler? (KISS check) - to ensure clarity before coding.[22m
+[90m│[39m
+[90m│[39m    [36mship-learn-next[39m
+[90m│[39m
+[90m│[39m      [2mTransform learning content (like YouTube transcripts, articles, tutorials) into actionable implementation plans using the Ship-Learn-Next framework. Use when user wants to turn advice, lessons, or educational content into concrete action steps, reps, or a learning quest.[22m
+[90m│[39m
+[90m│[39m    [36mskill-developer[39m
+[90m│[39m

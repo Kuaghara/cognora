@@ -1,0 +1,62 @@
+package org.example.front.pages.assistant
+
+import org.example.front.model.AgentTraceItem
+import org.example.front.model.AssistantAction
+import org.example.front.pages.common.stream.StreamSessionState
+
+enum class AssistantRole {
+    User,
+    Assistant
+}
+
+data class AssistantUiMessage(
+    val id: Long,
+    val role: AssistantRole,
+    val content: String,
+    val actions: List<AssistantAction> = emptyList(),
+    val agentsTrace: List<AgentTraceItem> = emptyList(),
+    val traceExpanded: Boolean = false
+)
+
+data class QuickPrompt(
+    val label: String,
+    val content: String
+)
+
+enum class AssistantFlowState {
+    Idle,
+    Streaming,
+    Completed,
+    Failed,
+    Fallback
+}
+
+data class AssistantStageTraceItem(
+    val id: Long,
+    val title: String,
+    val detail: String? = null,
+    val elapsedMs: Long
+)
+
+data class AssistantAgentDialogLine(
+    val agentKey: String,
+    val agentId: String? = null,
+    val agentName: String,
+    val content: String = "",
+    val status: String? = null,
+    val durationMs: Long? = null,
+    val summary: String? = null
+)
+
+data class AssistantPageUiState(
+    val messages: List<AssistantUiMessage>,
+    val inputText: String,
+    val isSending: Boolean,
+    val flowState: AssistantFlowState = AssistantFlowState.Idle,
+    val stageTimeline: List<AssistantStageTraceItem> = emptyList(),
+    val agentDialogLines: List<AssistantAgentDialogLine> = emptyList(),
+    val isTimelineExpanded: Boolean = false,
+    val fallbackNotice: String? = null,
+    val streamState: StreamSessionState? = null,
+    val statusMessage: String?
+)
