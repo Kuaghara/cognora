@@ -1,4 +1,4 @@
-package com.eduapp.backen.service
+﻿package com.eduapp.backen.service
 
 import com.eduapp.backen.repository.ReciteRecordDetailRow
 import com.eduapp.backen.repository.ReciteRecordRepository
@@ -11,15 +11,18 @@ import kotlin.test.assertEquals
 
 class ReciteServiceTest {
     private val reciteRecordRepository = mockk<ReciteRecordRepository>()
-    private val reciteService = ReciteService(reciteRecordRepository)
+    private val learningSpaceService = mockk<LearningSpaceService>()
+    private val reciteService = ReciteService(reciteRecordRepository, learningSpaceService)
 
     @Test
     fun `should sort history by created time descending`() {
         val now = LocalDateTime.of(2026, 3, 3, 16, 20, 11)
-        every { reciteRecordRepository.findRecentByUser(2L, 20) } returns listOf(
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
+        every { reciteRecordRepository.findRecentByUser(2L, 10L, 20) } returns listOf(
             ReciteRecordDetailRow(
                 id = 101,
                 userId = 2L,
+                spaceId = 10L,
                 referenceText = "第一段文本",
                 accuracy = 70.12,
                 missingWords = listOf("词1"),
@@ -29,6 +32,7 @@ class ReciteServiceTest {
             ReciteRecordDetailRow(
                 id = 102,
                 userId = 2L,
+                spaceId = 10L,
                 referenceText = "第二段文本".repeat(10),
                 accuracy = 88.88,
                 missingWords = listOf("词2", "词3"),
@@ -49,10 +53,11 @@ class ReciteServiceTest {
 
     @Test
     fun `should cap limit to 50`() {
-        every { reciteRecordRepository.findRecentByUser(2L, 50) } returns emptyList()
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
+        every { reciteRecordRepository.findRecentByUser(2L, 10L, 50) } returns emptyList()
 
         reciteService.listHistory(2L, 100)
 
-        verify(exactly = 1) { reciteRecordRepository.findRecentByUser(2L, 50) }
+        verify(exactly = 1) { reciteRecordRepository.findRecentByUser(2L, 10L, 50) }
     }
 }

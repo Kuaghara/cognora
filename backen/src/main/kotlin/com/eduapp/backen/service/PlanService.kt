@@ -1,4 +1,4 @@
-package com.eduapp.backen.service
+﻿package com.eduapp.backen.service
 
 import com.eduapp.backen.dto.request.PlanCreateRequest
 import com.eduapp.backen.dto.request.PlanPatchRequest
@@ -21,6 +21,7 @@ import java.time.LocalDate
 @Service
 class PlanService(
     private val userRepository: UserRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val planRepository: PlanRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -28,10 +29,12 @@ class PlanService(
     fun create(request: PlanCreateRequest): StudyPlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(request.userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
 
         val normalized = normalizeCreateRequest(request)
         val row = planRepository.insert(
             userId = request.userId,
+            spaceId = activeSpaceId,
             planType = normalized.planType,
             title = normalized.title,
             startDate = normalized.startDate,
@@ -41,9 +44,10 @@ class PlanService(
             source = DEFAULT_SOURCE
         )
         log.info(
-            "plan_create requestId={} userId={} planId={} durationMs={}",
+            "plan_create requestId={} userId={} spaceId={} planId={} durationMs={}",
             RequestIdContext.get(),
             request.userId,
+            activeSpaceId,
             row.id,
             elapsedMs(startNs)
         )
@@ -52,16 +56,18 @@ class PlanService(
 
     fun listByDay(userId: Long, date: LocalDate): List<StudyPlanResponse> {
         userRepository.ensureUser(userId)
-        return planRepository.findByDay(userId, date).map(::toResponse)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        return planRepository.findByDay(userId, activeSpaceId, date).map(::toResponse)
     }
 
     fun listByWeek(userId: Long, weekStart: LocalDate): WeekPlansResponse {
         userRepository.ensureUser(userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
         if (weekStart.dayOfWeek != DayOfWeek.MONDAY) {
             throw BadRequestException("weekStart must be Monday")
         }
         val weekEnd = weekStart.plusDays(6)
-        val tasks = planRepository.findByWeekOverlap(userId, weekStart, weekEnd).map(::toResponse)
+        val tasks = planRepository.findByWeekOverlap(userId, activeSpaceId, weekStart, weekEnd).map(::toResponse)
         return WeekPlansResponse(
             weekStart = weekStart.toString(),
             weekEnd = weekEnd.toString(),
@@ -71,27 +77,30 @@ class PlanService(
 
     fun todaySummary(userId: Long, date: LocalDate): TodaySummaryResponse {
         userRepository.ensureUser(userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
         val weekStart = startOfWeek(date)
         val weekEnd = weekStart.plusDays(6)
         return TodaySummaryResponse(
-            todayTaskCount = planRepository.countTodayTask(userId, date),
-            activeLongTermCount = planRepository.countActiveLongTerm(userId, date),
-            weekPlannedCount = planRepository.countWeekPlanned(userId, weekStart, weekEnd),
-            todayCreatedCount = planRepository.countCreatedOnDate(userId, date)
+            todayTaskCount = planRepository.countTodayTask(userId, activeSpaceId, date),
+            activeLongTermCount = planRepository.countActiveLongTerm(userId, activeSpaceId, date),
+            weekPlannedCount = planRepository.countWeekPlanned(userId, activeSpaceId, weekStart, weekEnd),
+            todayCreatedCount = planRepository.countCreatedOnDate(userId, activeSpaceId, date)
         )
     }
 
     fun delete(userId: Long, planId: Long): DeletePlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(userId)
-        val deleted = planRepository.deleteByIdAndUser(planId, userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        val deleted = planRepository.deleteByIdAndUser(planId, userId, activeSpaceId)
         if (!deleted) {
             throw ResourceNotFoundException("计划不存在或无权限访问")
         }
         log.info(
-            "plan_delete requestId={} userId={} planId={} durationMs={}",
+            "plan_delete requestId={} userId={} spaceId={} planId={} durationMs={}",
             RequestIdContext.get(),
             userId,
+            activeSpaceId,
             planId,
             elapsedMs(startNs)
         )
@@ -101,12 +110,10 @@ class PlanService(
     fun patch(planId: Long, request: PlanPatchRequest): StudyPlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(request.userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
 
-        val existing = planRepository.findById(planId)
-            ?: throw ResourceNotFoundException("计划不存在：id=$planId")
-        if (existing.userId != request.userId) {
-            throw ResourceNotFoundException("计划不存在或无权限访问")
-        }
+        val existing = planRepository.findByIdAndUser(planId, request.userId, activeSpaceId)
+            ?: throw ResourceNotFoundException("计划不存在或无权限访问")
 
         val merged = mergePatch(existing, request)
         validateDateRange(merged.startDate, merged.endDate, merged.isLongTerm)
@@ -114,18 +121,20 @@ class PlanService(
         val updated = planRepository.updateByIdAndUser(
             id = planId,
             userId = request.userId,
+            spaceId = activeSpaceId,
             planType = merged.planType,
             title = merged.title,
             startDate = merged.startDate,
             endDate = merged.endDate,
             isLongTerm = merged.isLongTerm,
             status = merged.status
-        ) ?: throw ResourceNotFoundException("计划不存在：id=$planId")
+        ) ?: throw ResourceNotFoundException("计划不存在或无权限访问")
 
         log.info(
-            "plan_patch requestId={} userId={} planId={} durationMs={}",
+            "plan_patch requestId={} userId={} spaceId={} planId={} durationMs={}",
             RequestIdContext.get(),
             request.userId,
+            activeSpaceId,
             planId,
             elapsedMs(startNs)
         )

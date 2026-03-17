@@ -7,6 +7,21 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
  * 统一 SSE 事件格式，避免各控制器协议不一致。
  */
 object SseEventSender {
+    /**
+     * 统一协议发送入口：允许上层自定义事件名与完整数据结构。
+     */
+    fun sendEnvelopeEvent(
+        emitter: SseEmitter,
+        eventName: String,
+        data: Map<String, Any?>
+    ) {
+        sendJson(
+            emitter = emitter,
+            name = eventName,
+            payload = data
+        )
+    }
+
     fun sendMeta(
         emitter: SseEmitter,
         requestId: String,

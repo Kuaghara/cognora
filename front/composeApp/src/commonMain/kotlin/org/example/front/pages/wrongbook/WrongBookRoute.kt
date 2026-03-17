@@ -21,7 +21,8 @@ fun WrongBookRoute(
     userId: Long,
     apiClient: EduApiClient,
     onBack: () -> Unit,
-    initialTab: WrongBookTab = WrongBookTab.Records
+    initialTab: WrongBookTab = WrongBookTab.Records,
+    externalRefreshToken: Long = 0L
 ) {
     val stateHolder = remember(apiClient) { WrongBookStateHolder(apiClient) }
     val scope = rememberCoroutineScope()
@@ -47,7 +48,7 @@ fun WrongBookRoute(
         uiState = WrongBookUiState.Success(transform(success.snapshot))
     }
 
-    LaunchedEffect(userId, refreshToken) {
+    LaunchedEffect(userId, refreshToken, externalRefreshToken) {
         val keepContentDuringRefresh = refreshToken > 0 && uiState is WrongBookUiState.Success
         if (!keepContentDuringRefresh) {
             uiState = WrongBookUiState.Loading
@@ -59,6 +60,13 @@ fun WrongBookRoute(
         val loadedNotice = (loaded as? WrongBookUiState.Success)?.snapshot?.syncNotice
         if (!loadedNotice.isNullOrBlank()) {
             actionNotice = loadedNotice
+        }
+    }
+
+    LaunchedEffect(externalRefreshToken) {
+        if (externalRefreshToken > 0L) {
+            actionNotice = "已切换学习空间，错题数据已刷新"
+            selectedKnowledgeTags = emptySet()
         }
     }
 

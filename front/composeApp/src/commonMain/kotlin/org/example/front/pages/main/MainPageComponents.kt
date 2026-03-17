@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.example.front.pages.plan.PlanStore
 import org.example.front.pages.plan.PlanTask
@@ -123,22 +124,36 @@ internal fun MainPageErrorComponent(message: String, onRetry: () -> Unit) {
 @Composable
 internal fun MainPageSuccessComponent(
     dashboard: MainPageDashboard,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
     onRefresh: () -> Unit,
-    onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit,
-    onGoWrongBook: () -> Unit,
-    onGoPlan: () -> Unit,
-    onAskAssistant: () -> Unit
+    onOpenSpaceSwitcher: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(MainPageDimensions.SectionGap),
         contentPadding = PaddingValues(bottom = 108.dp)
     ) {
-        item { MainSummaryStrip(dashboard, onRefresh) }
-        item { LearningHeroCard(onGoPhoto, onGoRecite, onGoPlan) }
-        item { MixedSizeCards(dashboard, onGoWrongBook, onAskAssistant) }
-        item { QuickEntryGrid(onGoPhoto, onGoRecite, onGoWrongBook, onAskAssistant) }
+        item {
+            MainSummaryStrip(
+                dashboard = dashboard,
+                currentSpaceName = currentSpaceName,
+                currentSpaceDday = currentSpaceDday,
+                onRefresh = onRefresh,
+                onOpenSpaceSwitcher = onOpenSpaceSwitcher
+            )
+        }
+        item { LearningHeroCard() }
+        item {
+            MixedSizeCards(
+                dashboard = dashboard,
+                currentSpaceGoal = currentSpaceGoal,
+                currentSpaceTargetDate = currentSpaceTargetDate,
+                currentSpaceDday = currentSpaceDday
+            )
+        }
         item { WeakPointsCard(dashboard.weakPoints) }
         item { Text("今日推荐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
 
@@ -167,12 +182,23 @@ internal fun MainPageSuccessComponent(
 }
 
 @Composable
-private fun MainSummaryStrip(dashboard: MainPageDashboard, onRefresh: () -> Unit) {
+private fun MainSummaryStrip(
+    dashboard: MainPageDashboard,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    onRefresh: () -> Unit,
+    onOpenSpaceSwitcher: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MainPageDimensions.LargeRadius,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent)
     ) {
+        val today = remember {
+            Clock.System.now()
+                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .date
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -191,9 +217,28 @@ private fun MainSummaryStrip(dashboard: MainPageDashboard, onRefresh: () -> Unit
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(dashboard.greeting, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${today.year}年${today.month.ordinal + 1}月${today.day}日",
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
                     Text("本周 ${dashboard.weekRange}", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                    OutlinedButton(
+                        onClick = onOpenSpaceSwitcher,
+                        shape = MainPageDimensions.SmallRadius,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    ) {
+                        val dday = currentSpaceDday?.let { " · $it" }.orEmpty()
+                        Text(
+                            text = "空间：$currentSpaceName$dday",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 OutlinedButton(onClick = onRefresh) { Text("刷新") }
             }
@@ -203,9 +248,7 @@ private fun MainSummaryStrip(dashboard: MainPageDashboard, onRefresh: () -> Unit
 
 @Composable
 private fun LearningHeroCard(
-    onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit,
-    onGoPlan: () -> Unit
+    
 ) {
     val today = remember {
         Clock.System.now()
@@ -362,8 +405,9 @@ private fun SummaryMetric(modifier: Modifier = Modifier, label: String, value: S
 @Composable
 private fun MixedSizeCards(
     dashboard: MainPageDashboard,
-    onGoWrongBook: () -> Unit,
-    onAskAssistant: () -> Unit
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    currentSpaceDday: String?
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
@@ -377,11 +421,43 @@ private fun MixedSizeCards(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("高优先任务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                StatLine("待复习错题", "${dashboard.pendingWrongCount} 道")
-                StatLine("AI 推荐题", "${dashboard.aiRecommendationCount} 道")
-                OutlinedButton(onClick = onGoWrongBook) { Text("进入错题本") }
-                OutlinedButton(onClick = onAskAssistant) { Text("让助教帮我排计划") }
+                val countdownLabel = currentSpaceGoal?.trim()?.ifBlank { null } ?: "目标考试"
+                val countdownValue = resolveCountdownDays(currentSpaceDday)
+                val prefixText = if (currentSpaceDday?.startsWith("D+") == true) {
+                    "$countdownLabel 已过去"
+                } else {
+                    "距离${countdownLabel}还有"
+                }
+                Text(
+                    text = prefixText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Text(
+                        text = countdownValue,
+                        style = MaterialTheme.typography.displayLarge,
+                        fontSize = 86.sp,
+                        lineHeight = 86.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        text = "天",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
+                Text(
+                    text = currentSpaceTargetDate?.let { "目标日：$it" } ?: "请到学习空间 > 小功能 > 目标日设置 中添加",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -392,6 +468,16 @@ private fun MixedSizeCards(
             StatSmallCard(title = "拍题", value = "${dashboard.totalProblems}", desc = "本周提交")
             StatSmallCard(title = "背诵", value = "${dashboard.totalRecites}", desc = "本周次数")
         }
+    }
+}
+
+private fun resolveCountdownDays(currentSpaceDday: String?): String {
+    val raw = currentSpaceDday?.trim().orEmpty()
+    return when {
+        raw.startsWith("D-") -> raw.removePrefix("D-").ifBlank { "--" }
+        raw.equals("D-Day", ignoreCase = true) -> "0"
+        raw.startsWith("D+") -> raw.removePrefix("D+").ifBlank { "0" }
+        else -> "--"
     }
 }
 
@@ -428,13 +514,23 @@ private fun QuickEntryGrid(
     onGoPhoto: () -> Unit,
     onGoRecite: () -> Unit,
     onGoWrongBook: () -> Unit,
-    onAskAssistant: () -> Unit
+    onGoPlan: () -> Unit
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MiniEntryCard(modifier = Modifier.weight(1f), title = "拍题解析", desc = "拍照识别", onClick = onGoPhoto)
-        MiniEntryCard(modifier = Modifier.weight(1f), title = "背诵检查", desc = "语音评估", onClick = onGoRecite)
-        MiniEntryCard(modifier = Modifier.weight(1f), title = "错题本", desc = "错因回顾", onClick = onGoWrongBook)
-        MiniEntryCard(modifier = Modifier.weight(1f), title = "助教", desc = "智能答疑", onClick = onAskAssistant)
+        homeQuickEntries().forEach { entry ->
+            val onClick = when (entry.id) {
+                HomeQuickEntryId.Photo -> onGoPhoto
+                HomeQuickEntryId.Recite -> onGoRecite
+                HomeQuickEntryId.WrongBook -> onGoWrongBook
+                HomeQuickEntryId.Plan -> onGoPlan
+            }
+            MiniEntryCard(
+                modifier = Modifier.weight(1f),
+                title = entry.title,
+                desc = entry.description,
+                onClick = onClick
+            )
+        }
     }
 }
 

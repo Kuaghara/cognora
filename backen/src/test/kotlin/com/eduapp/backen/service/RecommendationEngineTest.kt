@@ -13,8 +13,8 @@ class RecommendationEngineTest {
     fun `should prioritize high error count`() {
         val now = LocalDateTime.now()
         val wrongItems = listOf(
-            WrongBookRow(1, "PHOTO", "q1", "wrong", "correct", "basic", 3, null, false, null, 2, now.minusDays(1)),
-            WrongBookRow(2, "PHOTO", "q2", "wrong", "correct", "equation", 3, null, false, null, 5, now)
+            WrongBookRow(1, 10L, "PHOTO", "q1", "wrong", "correct", "basic", 3, null, false, null, 2, now.minusDays(1)),
+            WrongBookRow(2, 10L, "PHOTO", "q2", "wrong", "correct", "equation", 3, null, false, null, 5, now)
         )
 
         val result = engine.build(userId = 1L, wrongItems = wrongItems)

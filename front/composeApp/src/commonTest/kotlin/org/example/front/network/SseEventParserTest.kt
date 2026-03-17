@@ -1,6 +1,10 @@
 package org.example.front.network
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,64 +16,174 @@ class SseEventParserTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `parse meta progress frame`() {
-        val event = SseEventParser.parse(
+    fun `parse start stage delta done events`() {
+        val start = SseEventParser.parse(
             json = json,
-            eventName = "meta",
-            rawData = """{"event":"meta","seq":1,"stage":"analyzing","progress":"正在分析"}"""
+            eventName = "start",
+            rawData = """{"event":"start","message":"begin"}"""
         )
-
-        assertEquals("meta", event.event)
-        assertEquals(1L, event.seq)
-        assertEquals("analyzing", event.stage)
-        assertEquals("正在分析", event.progress)
-        assertFalse(event.done)
-        assertFalse(event.isError)
-    }
-
-    @Test
-    fun `parse delta text with field`() {
-        val event = SseEventParser.parse(
+        val stage = SseEventParser.parse(
+            json = json,
+            eventName = "stage",
+            rawData = """{"event":"stage","stage":"router","progress":"step1"}"""
+        )
+        val delta = SseEventParser.parse(
             json = json,
             eventName = "delta",
-            rawData = """{"seq":2,"field":"content","text":"你好"}"""
+            rawData = """{"event":"delta","field":"content","text":"hello"}"""
+        )
+        val done = SseEventParser.parse(
+            json = json,
+            eventName = "done",
+            rawData = """{"event":"done","payload":{"reply":"ok"},"done":true}"""
         )
 
-        assertEquals("delta", event.event)
-        assertEquals(2L, event.seq)
-        assertEquals("content", event.field)
-        assertEquals("你好", event.delta)
-        assertFalse(event.done)
+        assertEquals("start", start.event)
+        assertEquals("stage", stage.event)
+        assertEquals("delta", delta.event)
+        assertEquals("content", delta.field)
+        assertEquals("hello", delta.delta)
+        assertEquals("done", done.event)
+        assertTrue(done.done)
+        assertNotNull(done.payload)
     }
 
     @Test
-    fun `parse final and done frames`() {
-        val finalEvent = SseEventParser.parse(
+    fun `parse old progress final and done markers`() {
+        val progress = SseEventParser.parse(
+            json = json,
+            eventName = "meta",
+            rawData = """{"event":"progress","status":"planning"}"""
+        )
+        val final = SseEventParser.parse(
             json = json,
             eventName = "final",
-            rawData = """{"event":"final","data":{"reply":"完成"}}"""
+            rawData = """{"event":"final","data":{"reply":"legacy"}}"""
         )
-        val doneEvent = SseEventParser.parse(
+        val doneMarker = SseEventParser.parse(
             json = json,
             eventName = "done",
             rawData = "[DONE]"
         )
 
-        assertTrue(finalEvent.done)
-        assertNotNull(finalEvent.payload)
-        assertTrue(doneEvent.done)
+        assertEquals("stage", progress.event)
+        assertEquals("planning", progress.progress)
+        assertEquals("done", final.event)
+        assertTrue(final.done)
+        assertNotNull(final.payload)
+        assertTrue(doneMarker.done)
     }
 
     @Test
-    fun `parse error frame`() {
+    fun `parse done payload with multiple nested shapes`() {
+        val payloadDirect = SseEventParser.parse(
+            json = json,
+            eventName = "done",
+            rawData = """{"event":"done","done":true,"payload":{"reply":"direct"}}"""
+        )
+        val payloadResult = SseEventParser.parse(
+            json = json,
+            eventName = "done",
+            rawData = """{"event":"done","done":true,"payload":{"result":{"reply":"payload-result"}}}"""
+        )
+        val payloadFinal = SseEventParser.parse(
+            json = json,
+            eventName = "done",
+            rawData = """{"event":"done","done":true,"payload":{"final":{"reply":"payload-final"}}}"""
+        )
+        val payloadDataResult = SseEventParser.parse(
+            json = json,
+            eventName = "done",
+            rawData = """{"event":"done","done":true,"payload":{"data":{"result":{"reply":"payload-data-result"}}}}"""
+        )
+
+        assertTrue(payloadDirect.done)
+        assertTrue(payloadResult.done)
+        assertTrue(payloadFinal.done)
+        assertTrue(payloadDataResult.done)
+        assertEquals("direct", nestedReply(payloadDirect.payload))
+        assertEquals("payload-result", nestedReply(payloadResult.payload))
+        assertEquals("payload-final", nestedReply(payloadFinal.payload))
+        assertEquals("payload-data-result", nestedReply(payloadDataResult.payload))
+    }
+
+    @Test
+    fun `parse error and keep message`() {
         val event = SseEventParser.parse(
             json = json,
             eventName = "error",
-            rawData = """{"event":"error","error":"服务异常","done":true}"""
+            rawData = """{"event":"error","error":"service broken","done":true}"""
         )
 
+        assertEquals("error", event.event)
         assertTrue(event.isError)
-        assertEquals("服务异常", event.error)
+        assertEquals("service broken", event.error)
         assertTrue(event.done)
+    }
+
+    @Test
+    fun `parse agent payload channel and text delta`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = "delta",
+            rawData = """
+                {
+                  "event":"delta",
+                  "payload":{
+                    "channel":"agent",
+                    "field":"content",
+                    "agentId":"solver-1",
+                    "agentName":"Solver",
+                    "text":"先分析题意"
+                  }
+                }
+            """.trimIndent()
+        )
+
+        assertEquals("delta", event.event)
+        assertEquals("agent", event.channel)
+        assertEquals("content", event.field)
+        assertEquals("solver-1", event.agentId)
+        assertEquals("Solver", event.agentName)
+        assertEquals("先分析题意", event.delta)
+    }
+
+    @Test
+    fun `fallback when raw text frame`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = "delta",
+            rawData = "plain text chunk"
+        )
+
+        assertEquals("delta", event.event)
+        assertEquals("plain text chunk", event.delta)
+        assertFalse(event.done)
+    }
+
+    @Test
+    fun `ignore control frame token from named stream event`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = "solver_stream",
+            rawData = "solver_stream"
+        )
+
+        assertEquals("stage", event.event)
+        assertEquals(null, event.delta)
+        assertEquals(null, event.message)
+        assertFalse(event.done)
+    }
+
+    private fun nestedReply(payload: JsonElement?): String? {
+        val root = payload as? JsonObject ?: return null
+        return root.stringValue("reply")
+            ?: (root["result"] as? JsonObject)?.stringValue("reply")
+            ?: (root["final"] as? JsonObject)?.stringValue("reply")
+            ?: ((root["data"] as? JsonObject)?.get("result") as? JsonObject)?.stringValue("reply")
+    }
+
+    private fun JsonObject.stringValue(key: String): String? {
+        return (this[key] as? JsonPrimitive)?.contentOrNull
     }
 }

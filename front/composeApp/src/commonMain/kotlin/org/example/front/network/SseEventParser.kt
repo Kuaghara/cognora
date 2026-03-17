@@ -28,49 +28,63 @@ object SseEventParser {
         val parsedElement = runCatching { json.parseToJsonElement(trimmedData) }.getOrNull()
         if (parsedElement is JsonObject) {
             val dataObject = parsedElement["data"] as? JsonObject
-
-            val resolvedEvent = parsedElement.stringValue("event")
-                ?: parsedElement.stringValue("type")
-                ?: eventName
-                ?: if (!stringValue(parsedElement, dataObject, "delta", "text").isNullOrBlank()) {
-                    "delta"
-                } else {
-                    "message"
-                }
-
-            val stage = stringValue(parsedElement, dataObject, "stage", "phase", "step")
-            val progress = stringValue(parsedElement, dataObject, "progress", "status", "statusMessage")
-            val field = stringValue(parsedElement, dataObject, "field")
+            val payloadObject = (parsedElement["payload"] as? JsonObject)
+                ?: (dataObject?.get("payload") as? JsonObject)
+            val scopes = listOfNotNull(parsedElement, dataObject, payloadObject)
+            val channel = stringValue(scopes, "channel")
+            val field = stringValue(scopes, "field") ?: channel
+            val agentId = stringValue(scopes, "agentId", "agent_id")
+            val agentName = stringValue(scopes, "agentName", "agent_name")
             val delta = stringValue(
-                parsedElement,
-                dataObject,
+                scopes,
                 "delta",
                 "text",
+                "content",
                 "contentDelta",
                 "textDelta",
                 "suggestionDelta",
                 "explanationDelta"
             )
-            val seq = longValue(parsedElement, dataObject, "seq")
-
-            val errorText = stringValue(parsedElement, dataObject, "error", "errorMessage")
-            val message = stringValue(parsedElement, dataObject, "message") ?: progress ?: errorText
-
-            val done = (booleanValue(parsedElement, dataObject, "done") == true) ||
-                resolvedEvent.equals("final", ignoreCase = true) ||
-                resolvedEvent.equals("done", ignoreCase = true) ||
-                resolvedEvent.equals("complete", ignoreCase = true)
-
-            val isError = (booleanValue(parsedElement, dataObject, "error") == true) ||
-                resolvedEvent.equals("error", ignoreCase = true) ||
+            val stage = stringValue(scopes, "stage", "phase", "step")
+            val progress = stringValue(scopes, "progress", "status", "statusMessage")
+            val seq = longValue(scopes, "seq")
+            val errorText = stringValue(scopes, "error", "errorMessage")
+            val message = stringValue(scopes, "message", "msg")
+                ?: progress
+                ?: stage
+                ?: errorText
+            val rawEventName = normalizeEventName(
+                stringValue(scopes, "event", "type")
+                    ?: eventName
+            )
+            val done = (booleanValue(scopes, "done") == true) ||
+                rawEventName == "done" ||
+                rawEventName == "complete" ||
+                rawEventName == "completed" ||
+                rawEventName == "final"
+            val isError = (booleanValue(scopes, "error") == true) ||
+                rawEventName == "error" ||
                 !errorText.isNullOrBlank()
-
-            val payload = resolvePayload(resolvedEvent, parsedElement)
+            val resolvedEvent = resolveEventName(
+                rawEventName = rawEventName,
+                hasDelta = !delta.isNullOrBlank(),
+                hasStage = !stage.isNullOrBlank() || !progress.isNullOrBlank(),
+                done = done,
+                isError = isError
+            )
+            val payload = resolvePayload(
+                event = resolvedEvent,
+                body = parsedElement,
+                dataObject = dataObject
+            )
 
             return SseStreamEvent(
                 event = resolvedEvent,
                 seq = seq,
+                channel = channel,
                 field = field,
+                agentId = agentId,
+                agentName = agentName,
                 stage = stage,
                 progress = progress,
                 delta = delta,
@@ -83,57 +97,159 @@ object SseEventParser {
             )
         }
 
+        val normalizedEventName = normalizeEventName(eventName)
+        val suppressRawDelta = shouldSuppressRawDelta(
+            normalizedEventName = normalizedEventName,
+            trimmedData = trimmedData
+        )
+        val fallbackEvent = if (suppressRawDelta) {
+            "stage"
+        } else {
+            resolveEventName(
+                rawEventName = normalizedEventName,
+                hasDelta = trimmedData.isNotBlank(),
+                hasStage = false,
+                done = false,
+                isError = false
+            )
+        }
+
         return SseStreamEvent(
-            event = eventName ?: "delta",
-            delta = trimmedData.takeIf { it.isNotBlank() },
-            message = trimmedData.takeIf { it.isNotBlank() },
+            event = fallbackEvent,
+            delta = trimmedData.takeIf {
+                !suppressRawDelta && fallbackEvent == "delta" && it.isNotBlank()
+            },
+            stage = trimmedData.takeIf {
+                !suppressRawDelta && fallbackEvent == "stage" && it.isNotBlank()
+            },
+            progress = trimmedData.takeIf {
+                !suppressRawDelta && fallbackEvent == "stage" && it.isNotBlank()
+            },
+            error = trimmedData.takeIf {
+                !suppressRawDelta && fallbackEvent == "error" && it.isNotBlank()
+            },
+            message = trimmedData.takeIf {
+                !suppressRawDelta && it.isNotBlank()
+            },
+            done = fallbackEvent == "done",
+            isError = fallbackEvent == "error",
             rawData = rawData
         )
     }
 
-    private fun resolvePayload(event: String, body: JsonObject): JsonElement? {
-        val explicitPayload = body["result"] ?: body["final"] ?: body["payload"]
+    private fun shouldSuppressRawDelta(
+        normalizedEventName: String?,
+        trimmedData: String
+    ): Boolean {
+        val safeEvent = normalizedEventName ?: return false
+        if (trimmedData.isBlank()) return false
+        val safeData = trimmedData.trim().lowercase()
+        if (safeEvent != safeData) return false
+        return safeEvent.endsWith("_stream") ||
+            safeEvent.endsWith("_meta") ||
+            safeEvent.endsWith("_status")
+    }
+
+    private fun resolvePayload(
+        event: String,
+        body: JsonObject,
+        dataObject: JsonObject?
+    ): JsonElement? {
+        val explicitPayload = body["result"]
+            ?: body["final"]
+            ?: dataObject?.get("result")
+            ?: dataObject?.get("final")
         if (explicitPayload != null) return explicitPayload
 
-        if (event.equals("final", ignoreCase = true) || event.equals("done", ignoreCase = true)) {
-            return body["data"]
+        val payloadCandidate = body["payload"] ?: dataObject?.get("payload")
+        if (payloadCandidate != null) {
+            if (event == "done" || event == "error") {
+                return payloadCandidate
+            }
+            if (payloadCandidate is JsonObject && payloadCandidate.containsAnyKey(
+                    "reply",
+                    "actions",
+                    "agentsTrace",
+                    "agents_trace",
+                    "fromFallback",
+                    "from_fallback"
+                )
+            ) {
+                return payloadCandidate
+            }
+        }
+
+        if (event == "done") {
+            return body["data"] ?: dataObject
         }
         return null
     }
 
+    private fun resolveEventName(
+        rawEventName: String?,
+        hasDelta: Boolean,
+        hasStage: Boolean,
+        done: Boolean,
+        isError: Boolean
+    ): String {
+        if (isError) return "error"
+        if (done) return "done"
+
+        return when (rawEventName) {
+            "start" -> "start"
+            "stage", "progress", "meta" -> "stage"
+            "delta", "chunk", "message" -> if (hasDelta) "delta" else "stage"
+            "done", "final", "complete", "completed" -> "done"
+            "error" -> "error"
+            else -> when {
+                hasDelta -> "delta"
+                hasStage -> "stage"
+                else -> rawEventName ?: "message"
+            }
+        }
+    }
+
+    private fun normalizeEventName(value: String?): String? {
+        return value?.trim()?.lowercase()?.ifBlank { null }
+    }
+
     private fun stringValue(
-        root: JsonObject,
-        nested: JsonObject?,
+        scopes: List<JsonObject>,
         vararg keys: String
     ): String? {
-        keys.forEach { key ->
-            (root[key] as? JsonPrimitive)?.contentOrNull?.let { return it }
-            (nested?.get(key) as? JsonPrimitive)?.contentOrNull?.let { return it }
+        scopes.forEach { scope ->
+            keys.forEach { key ->
+                (scope[key] as? JsonPrimitive)?.contentOrNull?.let { value ->
+                    if (value.isNotBlank()) return value
+                }
+            }
         }
         return null
     }
 
     private fun booleanValue(
-        root: JsonObject,
-        nested: JsonObject?,
+        scopes: List<JsonObject>,
         key: String
     ): Boolean? {
-        return (root[key] as? JsonPrimitive)?.booleanOrNull
-            ?: (nested?.get(key) as? JsonPrimitive)?.booleanOrNull
+        scopes.forEach { scope ->
+            (scope[key] as? JsonPrimitive)?.booleanOrNull?.let { return it }
+        }
+        return null
     }
 
     private fun longValue(
-        root: JsonObject,
-        nested: JsonObject?,
+        scopes: List<JsonObject>,
         key: String
     ): Long? {
-        return (root[key] as? JsonPrimitive)?.longOrNull
-            ?: (root[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
-            ?: (nested?.get(key) as? JsonPrimitive)?.longOrNull
-            ?: (nested?.get(key) as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        scopes.forEach { scope ->
+            val primitive = scope[key] as? JsonPrimitive ?: return@forEach
+            primitive.longOrNull?.let { return it }
+            primitive.contentOrNull?.toLongOrNull()?.let { return it }
+        }
+        return null
     }
 
-    private fun JsonObject.stringValue(key: String): String? {
-        return (this[key] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.containsAnyKey(vararg keys: String): Boolean {
+        return keys.any { containsKey(it) }
     }
 }

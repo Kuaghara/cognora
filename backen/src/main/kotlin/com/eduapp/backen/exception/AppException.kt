@@ -11,6 +11,8 @@ class UnauthorizedException(message: String) : AppException(4010, message)
 
 class ResourceNotFoundException(message: String) : AppException(4040, message)
 
+class NoActiveSpaceException(message: String) : AppException(4091, message)
+
 class ExternalServiceException(message: String) : AppException(5020, message)
 
 class ExternalTimeoutException(message: String) : AppException(5021, message)

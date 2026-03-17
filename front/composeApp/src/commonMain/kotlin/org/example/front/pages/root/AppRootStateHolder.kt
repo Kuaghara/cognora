@@ -7,10 +7,10 @@ import org.example.front.model.UserProfile
 import org.example.front.platform.LoginSessionStore
 
 enum class RootTab(val title: String) {
-    Learning("学习"),
-    Plan("计划"),
-    Assistant("助教"),
-    Profile("我的")
+    Learning("主页"),
+    Plan("学习空间"),
+    Assistant("AI助教团"),
+    Profile("我")
 }
 
 enum class LearningRoute {
@@ -27,10 +27,16 @@ enum class WrongBookEntry {
 
 enum class PendingAction {
     OpenPlan,
+    OpenPlanFeature,
     OpenAssistant,
     OpenPhoto,
     OpenRecite,
     OpenWrongBook
+}
+
+enum class PlanTabRoute {
+    Home,
+    PlanFeature
 }
 
 enum class AppPageType {
@@ -38,6 +44,7 @@ enum class AppPageType {
     LearningPhoto,
     LearningRecite,
     LearningWrongBook,
+    SpaceHome,
     Plan,
     Assistant,
     Profile
@@ -52,6 +59,7 @@ data class AppRootUiState(
     val currentUser: UserProfile? = null,
     val currentTab: RootTab = RootTab.Learning,
     val learningRoute: LearningRoute = LearningRoute.Home,
+    val planRoute: PlanTabRoute = PlanTabRoute.Home,
     val wrongBookEntry: WrongBookEntry = WrongBookEntry.Records,
     val showAuthPage: Boolean = false,
     val pendingAction: PendingAction? = null
@@ -96,7 +104,8 @@ class AppRootStateHolder {
                 } else {
                     uiState = uiState.copy(
                         currentTab = RootTab.Plan,
-                        learningRoute = LearningRoute.Home
+                        learningRoute = LearningRoute.Home,
+                        planRoute = PlanTabRoute.Home
                     )
                 }
             }
@@ -163,11 +172,12 @@ class AppRootStateHolder {
 
     fun goPlan() {
         if (uiState.currentUser == null) {
-            requestLogin(PendingAction.OpenPlan)
+            requestLogin(PendingAction.OpenPlanFeature)
         } else {
             uiState = uiState.copy(
                 currentTab = RootTab.Plan,
-                learningRoute = LearningRoute.Home
+                learningRoute = LearningRoute.Home,
+                planRoute = PlanTabRoute.PlanFeature
             )
         }
     }
@@ -204,7 +214,8 @@ class AppRootStateHolder {
     fun onPlanNeedLogin() {
         uiState = uiState.copy(
             currentTab = RootTab.Learning,
-            learningRoute = LearningRoute.Home
+            learningRoute = LearningRoute.Home,
+            planRoute = PlanTabRoute.Home
         )
         requestLogin(PendingAction.OpenPlan)
     }
@@ -227,14 +238,16 @@ class AppRootStateHolder {
         uiState = uiState.copy(
             currentUser = null,
             currentTab = RootTab.Learning,
-            learningRoute = LearningRoute.Home
+            learningRoute = LearningRoute.Home,
+            planRoute = PlanTabRoute.Home
         )
     }
 
     fun canSwipeRootTabs(): Boolean {
         return when (uiState.currentTab) {
             RootTab.Learning -> uiState.learningRoute == LearningRoute.Home
-            RootTab.Plan, RootTab.Assistant, RootTab.Profile -> true
+            RootTab.Plan -> uiState.planRoute == PlanTabRoute.Home
+            RootTab.Assistant, RootTab.Profile -> true
         }
     }
 
@@ -265,9 +278,13 @@ class AppRootStateHolder {
                 LearningRoute.WrongBook -> AppPage(AppPageType.LearningWrongBook, 3)
             }
 
-            RootTab.Plan -> AppPage(AppPageType.Plan, 4)
-            RootTab.Assistant -> AppPage(AppPageType.Assistant, 5)
-            RootTab.Profile -> AppPage(AppPageType.Profile, 6)
+            RootTab.Plan -> when (uiState.planRoute) {
+                PlanTabRoute.Home -> AppPage(AppPageType.SpaceHome, 4)
+                PlanTabRoute.PlanFeature -> AppPage(AppPageType.Plan, 5)
+            }
+
+            RootTab.Assistant -> AppPage(AppPageType.Assistant, 6)
+            RootTab.Profile -> AppPage(AppPageType.Profile, 7)
         }
     }
 
@@ -285,6 +302,16 @@ class AppRootStateHolder {
                 uiState = uiState.copy(
                     currentTab = RootTab.Plan,
                     learningRoute = LearningRoute.Home,
+                    planRoute = PlanTabRoute.Home,
+                    pendingAction = null
+                )
+            }
+
+            PendingAction.OpenPlanFeature -> {
+                uiState = uiState.copy(
+                    currentTab = RootTab.Plan,
+                    learningRoute = LearningRoute.Home,
+                    planRoute = PlanTabRoute.PlanFeature,
                     pendingAction = null
                 )
             }

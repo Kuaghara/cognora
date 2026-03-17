@@ -4,24 +4,46 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.JsonObject
+import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantChatRequest
+import org.example.front.model.AssistantAction
 import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.SseStreamEvent
 import org.example.front.network.EduApiClient
 import org.example.front.pages.common.stream.StreamSession
 import org.example.front.pages.common.stream.StreamSessionState
 import org.example.front.pages.common.stream.logStreamMetric
+import kotlin.time.TimeSource
+
+private const val ASSISTANT_THROTTLE_MS = 380L
+private val assistantClockOrigin = TimeSource.Monotonic.markNow()
 
 class AssistantStateHolder(
     private val userId: Long,
-    private val apiClient: EduApiClient
+    private val apiClient: EduApiClient,
+    private val loadAssistantHistory: suspend (Long) -> Result<List<AssistantHistoryItem>> = { id ->
+        apiClient.getAssistantHistory(id)
+    },
+    private val streamAssistantReply: suspend (
+        AssistantChatRequest,
+        suspend (SseStreamEvent) -> Unit
+    ) -> Result<Unit> = { request, onEvent ->
+        apiClient.streamAssistantChat(request, onEvent)
+    },
+    private val fallbackAssistantReply: suspend (AssistantChatRequest) -> Result<AssistantChatResult> = { request ->
+        apiClient.assistantChat(request)
+    }
 ) {
     private var messageIdSeed: Long = 1L
+    private var stageIdSeed: Long = 0L
     private var historyLoaded: Boolean = false
     private var historyLoading: Boolean = false
     private var streamSessionId: Long = 0L
+    private var sendStartedAtMs: Long = 0L
+    private var lastStageKey: String? = null
+    private var consumedSpaceRefreshToken: Long = 0L
     private val streamJson = Json { ignoreUnknownKeys = true }
 
     val quickPrompts: List<QuickPrompt> = listOf(
@@ -42,6 +64,8 @@ class AssistantStateHolder(
             ),
             inputText = "",
             isSending = false,
+            flowState = AssistantFlowState.Idle,
+            agentDialogLines = emptyList(),
             statusMessage = null
         )
     )
@@ -51,7 +75,7 @@ class AssistantStateHolder(
         if (historyLoaded || historyLoading) return
         historyLoading = true
 
-        val result = apiClient.getAssistantHistory(userId)
+        val result = loadAssistantHistory(userId)
         result.onSuccess { items ->
             applyHistory(items)
             historyLoaded = true
@@ -71,14 +95,79 @@ class AssistantStateHolder(
         uiState = uiState.copy(inputText = text, statusMessage = null)
     }
 
+    fun toggleMessageTraceExpanded(messageId: Long) {
+        uiState = uiState.copy(
+            messages = uiState.messages.map { message ->
+                if (message.id != messageId) {
+                    message
+                } else {
+                    message.copy(traceExpanded = !message.traceExpanded)
+                }
+            }
+        )
+    }
+
+    fun toggleTimelineExpanded() {
+        if (uiState.stageTimeline.isEmpty()) return
+        uiState = uiState.copy(isTimelineExpanded = !uiState.isTimelineExpanded)
+    }
+
     fun cancelStreaming() {
         streamSessionId += 1L
-        if (uiState.isSending) {
-            uiState = uiState.copy(
-                isSending = false,
-                streamState = StreamSessionState.Cancelled,
-                statusMessage = null
-            )
+        if (!uiState.isSending) return
+        uiState = uiState.copy(
+            isSending = false,
+            flowState = AssistantFlowState.Idle,
+            streamState = StreamSessionState.Cancelled,
+            statusMessage = "已取消本次协作"
+        )
+    }
+
+    fun consumeSpaceRefreshToken(refreshToken: Long): Boolean {
+        if (refreshToken <= 0L) return false
+        if (refreshToken == consumedSpaceRefreshToken) return false
+        consumedSpaceRefreshToken = refreshToken
+        return true
+    }
+
+    fun resetForSpaceChange() {
+        streamSessionId += 1L
+        historyLoaded = false
+        historyLoading = false
+        messageIdSeed = 1L
+        stageIdSeed = 0L
+        lastStageKey = null
+        sendStartedAtMs = 0L
+        uiState = AssistantPageUiState(
+            messages = listOf(
+                AssistantUiMessage(
+                    id = 1L,
+                    role = AssistantRole.Assistant,
+                    content = defaultWelcomeText
+                )
+            ),
+            inputText = "",
+            isSending = false,
+            flowState = AssistantFlowState.Idle,
+            agentDialogLines = emptyList(),
+            streamState = null,
+            statusMessage = "已切换学习空间，会话已刷新"
+        )
+    }
+
+    fun hasLatestSuccessfulToolMutation(): Boolean {
+        val latestAssistant = uiState.messages
+            .asReversed()
+            .firstOrNull { it.role == AssistantRole.Assistant }
+            ?: return false
+        return latestAssistant.agentsTrace.any { trace ->
+            val agent = trace.agentName.trim().lowercase()
+            val status = trace.status.trim().uppercase()
+            status == "SUCCESS" && (
+                agent.contains("plan_create_tool") ||
+                    agent.contains("plan_delete_tool") ||
+                    agent.contains("target_date_update_tool")
+                )
         }
     }
 
@@ -104,17 +193,24 @@ class AssistantStateHolder(
             content = ""
         )
 
+        val sessionId = ++streamSessionId
+        sendStartedAtMs = nowMs()
+        lastStageKey = null
         uiState = uiState.copy(
             messages = uiState.messages + userMessage + placeholderAssistant,
             inputText = "",
             isSending = true,
+            flowState = AssistantFlowState.Streaming,
             streamState = StreamSessionState.Connecting,
-            statusMessage = "助教正在生成回复..."
+            stageTimeline = emptyList(),
+            agentDialogLines = emptyList(),
+            isTimelineExpanded = false,
+            fallbackNotice = null,
+            statusMessage = "助教团已开始协作..."
         )
+        addTimeline("开始协作", "请求已发送至 Koog 编排服务", force = true)
 
-        val sessionId = ++streamSessionId
-
-        val streamSession = StreamSession(throttleWindowMs = 50L)
+        val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
         val streamResult = streamReply(
             sessionId = sessionId,
             outgoing = outgoing,
@@ -126,12 +222,11 @@ class AssistantStateHolder(
 
         if (streamResult.isSuccess) {
             logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
-            uiState = uiState.copy(isSending = false, streamState = StreamSessionState.Done)
             return
         }
 
         streamSession.markFallbackTriggered()
-        uiState = uiState.copy(streamState = StreamSessionState.Error)
+        addTimeline("流式失败", streamResult.exceptionOrNull()?.message ?: "流式链路异常", force = true)
         fallbackReply(
             sessionId = sessionId,
             outgoing = outgoing,
@@ -146,24 +241,34 @@ class AssistantStateHolder(
         outgoing: String,
         assistantMessageId: Long,
         streamSession: StreamSession
-    ): Result<Boolean> {
+    ): Result<Unit> {
         var finalReceived = false
         var finalFromFallback = false
         var doneWithoutFinal = false
 
-        val streamResult = apiClient.streamAssistantChat(
+        val streamResult = streamAssistantReply(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
                 history = emptyList()
-            )
-        ) { event ->
-            if (sessionId != streamSessionId) return@streamAssistantChat
-            val update = streamSession.consume(event)
+            ),
+            eventHandler@{ event ->
+            if (sessionId != streamSessionId) return@eventHandler
+            handleLifecycleEvent(event)
+            val isAgentEvent = isAssistantAgentChannel(event)
+            if (isAgentEvent) {
+                appendAgentDialogDelta(event)
+            }
+
+            val eventForSession = if (isAgentEvent) {
+                event.copy(delta = null, payload = null)
+            } else {
+                event
+            }
+            val update = streamSession.consume(eventForSession)
             if (update?.state == StreamSessionState.Error) {
                 throw IllegalStateException(update.errorMessage ?: "流式生成失败")
             }
-
             if (update?.state != null && update.state != uiState.streamState) {
                 uiState = uiState.copy(streamState = update.state)
             }
@@ -173,62 +278,93 @@ class AssistantStateHolder(
                 replaceAssistantMessage(assistantMessageId, routedContent)
             }
 
-            val final = decodeAssistantFinal(event.payload)
+            val final = decodeAssistantFinalPayload(event.payload, streamJson)?.let {
+                ensureAssistantActions(result = it, outgoing = outgoing)
+            }
             if (final != null) {
                 replaceAssistantMessage(
                     messageId = assistantMessageId,
                     content = final.reply.trim().ifBlank {
                         "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
-                    }
+                    },
+                    actions = final.actions,
+                    agentsTrace = final.agentsTrace,
+                    traceExpanded = false
                 )
+                mergeAgentDialogWithTrace(final.agentsTrace)
                 finalReceived = true
                 finalFromFallback = final.fromFallback
+                if (final.fromFallback) {
+                    uiState = uiState.copy(
+                        flowState = AssistantFlowState.Fallback,
+                        fallbackNotice = "当前结果来自兜底链路"
+                    )
+                }
             }
-            val progressText = update?.progressText
+
+            val progressText = when {
+                !event.message.isNullOrBlank() -> event.message
+                !event.progress.isNullOrBlank() -> event.progress
+                else -> assistantStateMessage(update?.state)
+            }
             if (!progressText.isNullOrBlank() && !event.done) {
                 uiState = uiState.copy(statusMessage = progressText)
-            } else {
-                val stateStatus = stateMessage(update?.state)
-                if (!stateStatus.isNullOrBlank()) {
-                    uiState = uiState.copy(statusMessage = stateStatus)
-                }
             }
 
             if (update?.doneWithoutFinal == true) {
                 doneWithoutFinal = true
             }
-        }
+        })
 
         if (streamResult.isFailure) {
             return Result.failure(streamResult.exceptionOrNull() ?: IllegalStateException("流式接口失败"))
         }
 
-        val flushed = streamSession.flushPending()
-        if (flushed != null) {
-            val routedContent = streamSession.fieldText("content")
-            if (routedContent.isNotBlank()) {
-                replaceAssistantMessage(assistantMessageId, routedContent)
-            }
+        streamSession.flushPending()
+        val flushedContent = streamSession.fieldText("content")
+        if (flushedContent.isNotBlank()) {
+            replaceAssistantMessage(assistantMessageId, flushedContent)
         }
 
-        val hasContent = assistantMessageContent(assistantMessageId).isNotBlank()
-        if (!hasContent) {
+        if (assistantMessageContent(assistantMessageId).isBlank()) {
             replaceAssistantMessage(
                 assistantMessageId,
                 "本次流式返回为空，请重试。"
             )
         }
 
+        attachInferredActionsIfMissing(
+            messageId = assistantMessageId,
+            outgoing = outgoing
+        )
+
+        val finalState = if (finalFromFallback) {
+            AssistantFlowState.Fallback
+        } else {
+            AssistantFlowState.Completed
+        }
+
         uiState = uiState.copy(
-            statusMessage = if (finalFromFallback) {
-                "当前返回为降级内容，建议稍后重试。"
-            } else if (doneWithoutFinal && !finalReceived) {
-                "本次无最终结构化结果，已按流式文本收尾。"
+            isSending = false,
+            flowState = finalState,
+            streamState = StreamSessionState.Done,
+            fallbackNotice = if (finalFromFallback) {
+                uiState.fallbackNotice ?: "当前结果来自兜底链路"
             } else {
                 null
+            },
+            statusMessage = when {
+                finalFromFallback -> "已完成（兜底结果）"
+                doneWithoutFinal && !finalReceived -> "流式已结束，本次无最终结构化结果"
+                else -> "协作完成"
             }
         )
-        return Result.success(true)
+        addTimeline(
+            title = if (finalFromFallback) "协作完成（兜底）" else "协作完成",
+            detail = if (doneWithoutFinal && !finalReceived) "无 final，按增量文本收尾" else null,
+            force = true
+        )
+        return Result.success(Unit)
     }
 
     private suspend fun fallbackReply(
@@ -237,7 +373,16 @@ class AssistantStateHolder(
         assistantMessageId: Long,
         streamErrorMessage: String?
     ) {
-        val fallbackResult = apiClient.assistantChat(
+        uiState = uiState.copy(
+            isSending = true,
+            flowState = AssistantFlowState.Fallback,
+            streamState = StreamSessionState.Error,
+            fallbackNotice = "流式异常，已切换兜底模式",
+            statusMessage = "流式异常，正在切换兜底模式..."
+        )
+        addTimeline("切换兜底模式", streamErrorMessage, force = true)
+
+        val fallbackResult = fallbackAssistantReply(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
@@ -248,21 +393,30 @@ class AssistantStateHolder(
         if (sessionId != streamSessionId) return
 
         fallbackResult.onSuccess { response ->
-            val reply = response.reply.trim().ifBlank {
+            val resolved = ensureAssistantActions(result = response, outgoing = outgoing)
+            val reply = resolved.reply.trim().ifBlank {
                 "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
             }
-            replaceAssistantMessage(assistantMessageId, reply)
+            replaceAssistantMessage(
+                messageId = assistantMessageId,
+                content = reply,
+                actions = resolved.actions,
+                agentsTrace = resolved.agentsTrace,
+                traceExpanded = false
+            )
+            mergeAgentDialogWithTrace(resolved.agentsTrace)
             uiState = uiState.copy(
                 isSending = false,
+                flowState = AssistantFlowState.Fallback,
                 streamState = StreamSessionState.Done,
-                statusMessage = if (response.fromFallback) {
-                    "当前返回为降级内容，建议稍后重试。"
-                } else if (!streamErrorMessage.isNullOrBlank()) {
-                    "流式不可用，已自动切换普通模式"
+                fallbackNotice = if (resolved.fromFallback) {
+                    "当前结果由后端兜底链路返回"
                 } else {
-                    null
-                }
+                    "流式不可用，已使用普通接口返回"
+                },
+                statusMessage = "已完成（兜底模式）"
             )
+            addTimeline("兜底完成", uiState.fallbackNotice, force = true)
         }.onFailure { error ->
             replaceAssistantMessage(
                 assistantMessageId,
@@ -270,29 +424,205 @@ class AssistantStateHolder(
             )
             uiState = uiState.copy(
                 isSending = false,
+                flowState = AssistantFlowState.Failed,
                 streamState = StreamSessionState.Error,
                 statusMessage = "发送失败：${error.message.orEmpty()}"
             )
+            addTimeline("协作失败", error.message.orEmpty(), force = true)
         }
     }
 
-    private fun decodeAssistantFinal(payload: JsonElement?): AssistantChatResult? {
-        if (payload == null) return null
-        return runCatching { streamJson.decodeFromJsonElement<AssistantChatResult>(payload) }.getOrNull()
-    }
+    private fun handleLifecycleEvent(event: SseStreamEvent) {
+        val normalized = normalizeAssistantStreamEvent(event)
+        when (normalized) {
+            "start" -> {
+                addTimeline(
+                    title = "开始协作",
+                    detail = event.message ?: event.progress ?: "Koog 已接收请求"
+                )
+                uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
+            }
 
-    private fun stateMessage(state: StreamSessionState?): String? {
-        return when (state) {
-            StreamSessionState.Connecting -> "正在连接流式服务..."
-            StreamSessionState.Finalizing -> "正在整理最终答案..."
-            else -> null
+            "stage" -> {
+                val stageTitle = event.stage ?: event.progress ?: event.message ?: "阶段推进"
+                val stageDetail = when {
+                    !event.message.isNullOrBlank() && event.message != stageTitle -> event.message
+                    !event.progress.isNullOrBlank() && event.progress != stageTitle -> event.progress
+                    else -> null
+                }
+                val stageKey = "${event.seq ?: -1}|$stageTitle|${stageDetail.orEmpty()}"
+                if (stageKey != lastStageKey) {
+                    addTimeline("阶段：$stageTitle", stageDetail)
+                    lastStageKey = stageKey
+                }
+                uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
+            }
+
+            "error" -> {
+                addTimeline(
+                    title = "阶段错误",
+                    detail = event.error ?: event.message ?: "服务返回 error 事件",
+                    force = true
+                )
+            }
+
+            "done" -> {
+                addTimeline(
+                    title = "流式结束",
+                    detail = event.message,
+                    force = true
+                )
+            }
         }
     }
 
-    private fun replaceAssistantMessage(messageId: Long, content: String) {
+    private fun addTimeline(
+        title: String,
+        detail: String? = null,
+        force: Boolean = false
+    ) {
+        val safeTitle = title.trim().ifBlank { return }
+        val safeDetail = detail?.trim()?.ifBlank { null }
+        val last = uiState.stageTimeline.lastOrNull()
+        if (!force && last != null && last.title == safeTitle && last.detail == safeDetail) return
+
+        val elapsed = (nowMs() - sendStartedAtMs).coerceAtLeast(0L)
+        val item = AssistantStageTraceItem(
+            id = nextStageId(),
+            title = safeTitle,
+            detail = safeDetail,
+            elapsedMs = elapsed
+        )
+        uiState = uiState.copy(
+            stageTimeline = uiState.stageTimeline + item
+        )
+    }
+
+    private fun attachInferredActionsIfMissing(messageId: Long, outgoing: String) {
+        val message = uiState.messages.firstOrNull { it.id == messageId } ?: return
+        if (message.actions.isNotEmpty()) return
+
+        val inferred = inferAssistantActionsFromOutgoing(outgoing)
+        if (inferred.isEmpty()) return
+
+        replaceAssistantMessage(
+            messageId = messageId,
+            content = message.content,
+            actions = inferred,
+            agentsTrace = message.agentsTrace,
+            traceExpanded = message.traceExpanded
+        )
+    }
+
+    private fun appendAgentDialogDelta(event: SseStreamEvent) {
+        val payload = event.payload as? JsonObject
+        val agentId = event.agentId ?: payload.stringValue("agentId", "agent_id")
+        val resolvedAgentName = event.agentName
+            ?: payload.stringValue("agentName", "agent_name")
+            ?: agentId
+            ?: "智能体"
+        val key = resolveAgentDialogKey(agentId, resolvedAgentName)
+
+        val status = payload.stringValue("status")
+            ?: event.stage
+            ?: event.progress
+            ?: event.field?.takeUnless {
+                it.equals("content", ignoreCase = true) || it.equals("text", ignoreCase = true)
+            }
+            ?: if (event.done) "DONE" else "STREAMING"
+        val durationMs = payload.longValue("durationMs", "duration", "elapsedMs")
+        val summary = payload.stringValue("summary") ?: event.message
+        val deltaText = event.delta.orEmpty()
+
+        uiState = uiState.copy(
+            agentDialogLines = upsertAgentDialog(
+                key = key,
+                agentId = agentId,
+                agentName = resolvedAgentName,
+                appendText = deltaText,
+                status = status,
+                durationMs = durationMs,
+                summary = summary
+            )
+        )
+    }
+
+    private fun mergeAgentDialogWithTrace(traces: List<AgentTraceItem>) {
+        if (traces.isEmpty()) return
+        var merged = uiState.agentDialogLines
+        traces.forEach { trace ->
+            val resolvedName = trace.agentName.ifBlank { "智能体" }
+            merged = upsertAgentDialog(
+                key = resolveAgentDialogKey(agentId = null, agentName = resolvedName),
+                agentId = null,
+                agentName = resolvedName,
+                appendText = "",
+                status = trace.status,
+                durationMs = trace.durationMs,
+                summary = trace.summary,
+                base = merged
+            )
+        }
+        uiState = uiState.copy(agentDialogLines = merged)
+    }
+
+    private fun upsertAgentDialog(
+        key: String,
+        agentId: String?,
+        agentName: String,
+        appendText: String,
+        status: String?,
+        durationMs: Long?,
+        summary: String?,
+        base: List<AssistantAgentDialogLine> = uiState.agentDialogLines
+    ): List<AssistantAgentDialogLine> {
+        val targetIndex = base.indexOfFirst { it.agentKey == key }
+        if (targetIndex >= 0) {
+            val current = base[targetIndex]
+            val updated = current.copy(
+                agentId = current.agentId ?: agentId,
+                agentName = if (current.agentName.isNotBlank()) current.agentName else agentName,
+                content = buildString {
+                    append(current.content)
+                    if (appendText.isNotBlank()) append(appendText)
+                },
+                status = status?.takeIf { it.isNotBlank() } ?: current.status,
+                durationMs = durationMs ?: current.durationMs,
+                summary = summary?.takeIf { it.isNotBlank() } ?: current.summary
+            )
+            return base.mapIndexed { index, item -> if (index == targetIndex) updated else item }
+        }
+
+        return base + AssistantAgentDialogLine(
+            agentKey = key,
+            agentId = agentId,
+            agentName = agentName,
+            content = appendText,
+            status = status?.takeIf { it.isNotBlank() },
+            durationMs = durationMs,
+            summary = summary?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    private fun replaceAssistantMessage(
+        messageId: Long,
+        content: String,
+        actions: List<AssistantAction>? = null,
+        agentsTrace: List<AgentTraceItem>? = null,
+        traceExpanded: Boolean? = null
+    ) {
         uiState = uiState.copy(
             messages = uiState.messages.map { message ->
-                if (message.id == messageId) message.copy(content = content) else message
+                if (message.id == messageId) {
+                    message.copy(
+                        content = content,
+                        actions = actions ?: message.actions,
+                        agentsTrace = agentsTrace ?: message.agentsTrace,
+                        traceExpanded = traceExpanded ?: message.traceExpanded
+                    )
+                } else {
+                    message
+                }
             }
         )
     }
@@ -318,7 +648,15 @@ class AssistantStateHolder(
                 )
             }
         if (loadedMessages.isNotEmpty()) {
-            uiState = uiState.copy(messages = loadedMessages, statusMessage = null)
+            uiState = uiState.copy(
+                messages = loadedMessages,
+                flowState = AssistantFlowState.Idle,
+                stageTimeline = emptyList(),
+                agentDialogLines = emptyList(),
+                isTimelineExpanded = false,
+                fallbackNotice = null,
+                statusMessage = null
+            )
             messageIdSeed = loadedMessages.last().id
         }
     }
@@ -326,6 +664,15 @@ class AssistantStateHolder(
     private fun nextId(): Long {
         messageIdSeed += 1L
         return messageIdSeed
+    }
+
+    private fun nextStageId(): Long {
+        stageIdSeed += 1L
+        return stageIdSeed
+    }
+
+    private fun nowMs(): Long {
+        return assistantClockOrigin.elapsedNow().inWholeMilliseconds
     }
 
     companion object {

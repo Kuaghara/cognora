@@ -139,8 +139,11 @@ class DeepSeekClient(
         }
     }
 
-    fun chatTextWithMeta(messages: List<DeepSeekMessage>): DeepSeekCallResult {
-        val model = properties.judgeModel
+    fun chatTextWithMeta(
+        messages: List<DeepSeekMessage>,
+        modelOverride: String? = null
+    ): DeepSeekCallResult {
+        val model = modelOverride?.trim().takeUnless { it.isNullOrBlank() } ?: properties.judgeModel
         val request = DeepSeekRequest(
             model = model,
             messages = messages,
@@ -599,52 +602,6 @@ class DeepSeekClient(
         }
     }
 
-    private fun parseSseEvents(buffer: StringBuilder, onPayload: (String) -> Unit) {
-        while (true) {
-            val separator = findEventSeparator(buffer)
-            if (separator.index < 0) break
-
-            val rawEvent = buffer.substring(0, separator.index)
-            buffer.delete(0, separator.index + separator.length)
-            extractPayloadFromEvent(rawEvent)?.let(onPayload)
-        }
-    }
-
-    private fun parseTrailingEvent(raw: String, onPayload: (String) -> Unit) {
-        extractPayloadFromEvent(raw)?.let(onPayload)
-    }
-
-    private fun findEventSeparator(buffer: StringBuilder): EventSeparator {
-        val raw = buffer.toString()
-        val candidates = listOf(
-            raw.indexOf("\r\n\r\n").takeIf { it >= 0 }?.let { EventSeparator(it, 4) },
-            raw.indexOf("\n\n").takeIf { it >= 0 }?.let { EventSeparator(it, 2) },
-            raw.indexOf("\r\r").takeIf { it >= 0 }?.let { EventSeparator(it, 2) }
-        ).filterNotNull()
-
-        return candidates.minByOrNull { it.index } ?: EventSeparator(-1, 0)
-    }
-
-    private fun extractPayloadFromEvent(rawEvent: String): String? {
-        if (rawEvent.isBlank()) return null
-        val dataLines = rawEvent
-            .lineSequence()
-            .map { it.trimEnd('\r') }
-            .filter { it.isNotBlank() }
-            .filterNot { it.startsWith(":") } // keep-alive/comment
-            .filter { it.startsWith("data:") }
-            .map { it.removePrefix("data:").trimStart() }
-            .toList()
-
-        val payload = if (dataLines.isEmpty()) {
-            // Some decoders emit already-unwrapped payload lines without the "data:" prefix.
-            rawEvent.trim()
-        } else {
-            dataLines.joinToString("\n").trim()
-        }
-        return payload.takeIf { it.isNotBlank() }
-    }
-
     private fun extractUpstreamError(payload: String): String? {
         return runCatching {
             val root = objectMapper.readTree(payload)
@@ -728,11 +685,6 @@ class DeepSeekClient(
         val type: DeepSeekErrorType,
         val retryable: Boolean,
         val message: String
-    )
-
-    private data class EventSeparator(
-        val index: Int,
-        val length: Int
     )
 
     private data class DeltaParts(

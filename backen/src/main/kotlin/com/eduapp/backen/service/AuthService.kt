@@ -7,16 +7,21 @@ import com.eduapp.backen.dto.response.AuthUserResponse
 import com.eduapp.backen.exception.BadRequestException
 import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.exception.UnauthorizedException
+import com.eduapp.backen.repository.LearningSpaceRepository
 import com.eduapp.backen.repository.UserAccountRow
 import com.eduapp.backen.repository.UserRepository
+import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 
 @Service
 class AuthService(
     private val userRepository: UserRepository,
-    private val passwordEncoder: PasswordEncoder
+    private val passwordEncoder: PasswordEncoder,
+    private val learningSpaceRepository: LearningSpaceRepository
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun register(request: RegisterRequest): AuthUserResponse {
         val username = request.username.trim()
         if (userRepository.findByUsername(username) != null) {
@@ -30,6 +35,12 @@ class AuthService(
             avatarKey = "book",
             grade = request.grade?.trim().orEmpty().ifBlank { null }
         )
+
+        // Hard guard: newly registered user must start with zero space.
+        val purged = learningSpaceRepository.hardDeleteByUser(created.id)
+        if (purged > 0) {
+            log.warn("register_space_guard purgedUnexpectedSpaces userId={} purged={}", created.id, purged)
+        }
         return created.toResponse()
     }
 
@@ -37,7 +48,8 @@ class AuthService(
         val username = request.username.trim()
         val user = userRepository.findByUsername(username)
             ?: throw UnauthorizedException("用户名或密码错误")
-        val hash = user.passwordHash ?: throw UnauthorizedException("该账号未设置密码，请重新注册")
+        val hash = user.passwordHash
+            ?: throw UnauthorizedException("该账号未设置密码，请重新注册")
 
         if (!passwordEncoder.matches(request.password, hash)) {
             throw UnauthorizedException("用户名或密码错误")

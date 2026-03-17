@@ -46,6 +46,89 @@ data class ProfileUpdateRequest(
     val newPassword: String? = null
 )
 
+@Serializable
+data class SpaceItem(
+    val id: Long = 0L,
+    val userId: Long = 0L,
+    val name: String = "",
+    val title: String? = null,
+    val description: String? = null,
+    val goal: String? = null,
+    val targetDate: String? = null,
+    val targetExamDate: String? = null,
+    val examDate: String? = null,
+    val isActive: Boolean? = null,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class SpaceCreateRequest(
+    val userId: Long,
+    val name: String,
+    val goal: String? = null,
+    val examDate: String? = null
+)
+
+@Serializable
+data class SpaceUpdateRequest(
+    val userId: Long,
+    val name: String? = null,
+    val goal: String? = null,
+    val examDate: String? = null
+)
+
+@Serializable
+data class SpaceActivateRequest(
+    val userId: Long
+)
+
+@Serializable
+data class SpaceAssistantPersona(
+    val id: Long = 0L,
+    val userId: Long = 0L,
+    val spaceId: Long = 0L,
+    val assistantName: String = "学习教练",
+    val assistantAvatarKey: String = "coach",
+    val tone: String = "鼓励型",
+    val responseStyle: String = "步骤清晰",
+    val proactivePlan: Boolean = true,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class SpaceAssistantPersonaUpdateRequest(
+    val userId: Long,
+    val assistantName: String,
+    val assistantAvatarKey: String,
+    val tone: String,
+    val responseStyle: String,
+    val proactivePlan: Boolean = true
+)
+
+@Serializable
+data class SpaceWorkspaceAssistantCard(
+    val title: String,
+    val assistantName: String,
+    val personaDescription: String,
+    val quickAskEnabled: Boolean
+)
+
+@Serializable
+data class SpaceWorkspaceConfig(
+    val spaceId: Long,
+    val primaryFeatures: List<String> = emptyList(),
+    val secondaryFeatures: List<String> = emptyList(),
+    val assistantCard: SpaceWorkspaceAssistantCard
+)
+
+@Serializable
+data class SpaceWorkspaceConfigUpdateRequest(
+    val userId: Long,
+    val secondaryFeatures: List<String> = emptyList()
+)
+
 // 拍题请求
 @Serializable
 data class PhotoAnalyzeRequest(
@@ -104,7 +187,10 @@ data class AssistantChatRequest(
 data class SseStreamEvent(
     val event: String,
     val seq: Long? = null,
+    val channel: String? = null,
     val field: String? = null,
+    val agentId: String? = null,
+    val agentName: String? = null,
     val stage: String? = null,
     val progress: String? = null,
     val delta: String? = null,
@@ -141,7 +227,23 @@ data class ReciteAnalyzeResult(
 @Serializable
 data class AssistantChatResult(
     val reply: String,
-    val fromFallback: Boolean
+    val fromFallback: Boolean = false,
+    val actions: List<AssistantAction> = emptyList(),
+    val agentsTrace: List<AgentTraceItem> = emptyList()
+)
+
+@Serializable
+data class AssistantAction(
+    val type: String,
+    val label: String? = null
+)
+
+@Serializable
+data class AgentTraceItem(
+    val agentName: String,
+    val status: String,
+    val durationMs: Long? = null,
+    val summary: String? = null
 )
 
 // 错题本条目

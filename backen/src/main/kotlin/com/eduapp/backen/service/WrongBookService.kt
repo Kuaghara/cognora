@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service
 @Service
 class WrongBookService(
     private val userRepository: UserRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val wrongBookRepository: WrongBookRepository,
     private val wrongBookTextCleanerService: WrongBookTextCleanerService,
     private val knowledgeTagRepository: KnowledgeTagRepository,
@@ -24,11 +25,13 @@ class WrongBookService(
 ) {
     fun list(userId: Long): List<WrongBookItemResponse> {
         userRepository.ensureUser(userId)
-        return wrongBookRepository.findByUser(userId).map(::toWrongBookItemResponse)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        return wrongBookRepository.findByUser(userId, activeSpaceId).map(::toWrongBookItemResponse)
     }
 
     fun addPhoto(request: WrongBookPhotoAddRequest): WrongBookPhotoAddResponse {
         userRepository.ensureUser(request.userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
 
         val cleaned = wrongBookTextCleanerService.clean(
             questionTextRaw = request.questionTextRaw,
@@ -51,7 +54,8 @@ class WrongBookService(
                 note = null,
                 cleanedByAi = cleaned.cleanedByAi,
                 cleanConfidence = cleaned.cleanConfidence
-            )
+            ),
+            spaceId = activeSpaceId
         )
 
         knowledgeTagRepository.increaseWrongCount(request.userId, listOf(knowledgeTag))
@@ -77,6 +81,7 @@ class WrongBookService(
         val patch = request ?: throw BadRequestException("patch body cannot be null")
         val userId = patch.userId ?: throw BadRequestException("userId cannot be null")
         userRepository.ensureUser(userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
         val knowledgeTag = patch.knowledgeTag?.trim()
         if (patch.hasKnowledgeTag && knowledgeTag.isNullOrBlank()) {
@@ -89,6 +94,7 @@ class WrongBookService(
         val saved = wrongBookRepository.updatePartial(
             id = id,
             userId = userId,
+            spaceId = activeSpaceId,
             updateKnowledgeTag = patch.hasKnowledgeTag,
             knowledgeTag = knowledgeTag,
             updatePriority = patch.hasPriority,
@@ -103,7 +109,8 @@ class WrongBookService(
 
     fun delete(id: Long, userId: Long): Boolean {
         userRepository.ensureUser(userId)
-        val deleted = wrongBookRepository.deleteByIdAndUser(id = id, userId = userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        val deleted = wrongBookRepository.deleteByIdAndUser(id = id, userId = userId, spaceId = activeSpaceId)
         if (!deleted) {
             throw ResourceNotFoundException("错题不存在或无权限访问")
         }

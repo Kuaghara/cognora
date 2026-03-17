@@ -19,6 +19,11 @@ deepseek:
   judge-model: ${DEEPSEEK_JUDGE_MODEL:deepseek-chat}
   cleaner-model: ${DEEPSEEK_CLEANER_MODEL:deepseek-chat}
   stream-model: ${DEEPSEEK_STREAM_MODEL:deepseek-chat}
+  assistant-primary-model: ${DEEPSEEK_ASSISTANT_PRIMARY_MODEL:deepseek-chat}
+  assistant-fallback-model: ${DEEPSEEK_ASSISTANT_FALLBACK_MODEL:deepseek-reasoner}
+  enable-koog-orchestrator: ${DEEPSEEK_ENABLE_KOOG_ORCHESTRATOR:true}
+  enable-a2a: ${DEEPSEEK_ENABLE_A2A:true}
+  enable-multi-agent: ${DEEPSEEK_ENABLE_MULTI_AGENT:false}
   stream-thinking-enabled: ${DEEPSEEK_STREAM_THINKING_ENABLED:false}
   stream-expose-reasoning: ${DEEPSEEK_STREAM_EXPOSE_REASONING:false}
   stream-idle-timeout-millis: ${DEEPSEEK_STREAM_IDLE_TIMEOUT_MILLIS:65000}

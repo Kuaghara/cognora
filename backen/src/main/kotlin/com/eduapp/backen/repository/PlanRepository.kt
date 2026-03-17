@@ -1,6 +1,8 @@
 package com.eduapp.backen.repository
 
 import com.eduapp.backen.repository.tables.StudyPlansTable
+import com.eduapp.backen.repository.tables.LearningSpacesTable
+import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -22,6 +24,7 @@ import java.time.LocalDateTime
 class PlanRepository(private val clock: Clock) {
     fun insert(
         userId: Long,
+        spaceId: Long,
         planType: String,
         title: String,
         startDate: LocalDate,
@@ -33,6 +36,7 @@ class PlanRepository(private val clock: Clock) {
         val now = LocalDateTime.now(clock)
         val id = (StudyPlansTable.insert {
             it[StudyPlansTable.userId] = userId
+            it[StudyPlansTable.spaceId] = EntityID(spaceId, LearningSpacesTable)
             it[StudyPlansTable.planType] = planType
             it[StudyPlansTable.title] = title
             it[StudyPlansTable.startDate] = startDate
@@ -49,18 +53,23 @@ class PlanRepository(private val clock: Clock) {
 
     fun findById(id: Long): StudyPlanRow? = transaction { findByIdInternal(id) }
 
-    fun findByIdAndUser(id: Long, userId: Long): StudyPlanRow? = transaction {
+    fun findByIdAndUser(id: Long, userId: Long, spaceId: Long): StudyPlanRow? = transaction {
         StudyPlansTable.selectAll()
-            .where { (StudyPlansTable.id eq id) and (StudyPlansTable.userId eq userId) }
+            .where {
+                (StudyPlansTable.id eq id) and
+                    (StudyPlansTable.userId eq userId) and
+                    (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable))
+            }
             .limit(1)
             .map(::toStudyPlanRow)
             .firstOrNull()
     }
 
-    fun findByDay(userId: Long, date: LocalDate): List<StudyPlanRow> = transaction {
+    fun findByDay(userId: Long, spaceId: Long, date: LocalDate): List<StudyPlanRow> = transaction {
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.startDate lessEq date) and
                         (StudyPlansTable.endDate greaterEq date)
             }
@@ -72,10 +81,11 @@ class PlanRepository(private val clock: Clock) {
             .map(::toStudyPlanRow)
     }
 
-    fun findByWeekOverlap(userId: Long, weekStart: LocalDate, weekEnd: LocalDate): List<StudyPlanRow> = transaction {
+    fun findByWeekOverlap(userId: Long, spaceId: Long, weekStart: LocalDate, weekEnd: LocalDate): List<StudyPlanRow> = transaction {
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.startDate lessEq weekEnd) and
                         (StudyPlansTable.endDate greaterEq weekStart)
             }
@@ -90,6 +100,7 @@ class PlanRepository(private val clock: Clock) {
     fun updateByIdAndUser(
         id: Long,
         userId: Long,
+        spaceId: Long,
         planType: String,
         title: String,
         startDate: LocalDate,
@@ -99,7 +110,9 @@ class PlanRepository(private val clock: Clock) {
     ): StudyPlanRow? = transaction {
         val now = LocalDateTime.now(clock)
         val affected = StudyPlansTable.update({
-            (StudyPlansTable.id eq id) and (StudyPlansTable.userId eq userId)
+            (StudyPlansTable.id eq id) and
+                (StudyPlansTable.userId eq userId) and
+                (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable))
         }) {
             it[StudyPlansTable.planType] = planType
             it[StudyPlansTable.title] = title
@@ -113,14 +126,19 @@ class PlanRepository(private val clock: Clock) {
         findByIdInternal(id)
     }
 
-    fun deleteByIdAndUser(id: Long, userId: Long): Boolean = transaction {
-        StudyPlansTable.deleteWhere { (StudyPlansTable.id eq id) and (StudyPlansTable.userId eq userId) } > 0
+    fun deleteByIdAndUser(id: Long, userId: Long, spaceId: Long): Boolean = transaction {
+        StudyPlansTable.deleteWhere {
+            (StudyPlansTable.id eq id) and
+                (StudyPlansTable.userId eq userId) and
+                (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable))
+        } > 0
     }
 
-    fun countTodayTask(userId: Long, date: LocalDate): Int = transaction {
+    fun countTodayTask(userId: Long, spaceId: Long, date: LocalDate): Int = transaction {
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.startDate lessEq date) and
                         (StudyPlansTable.endDate greaterEq date)
             }
@@ -128,10 +146,11 @@ class PlanRepository(private val clock: Clock) {
             .toInt()
     }
 
-    fun countActiveLongTerm(userId: Long, date: LocalDate): Int = transaction {
+    fun countActiveLongTerm(userId: Long, spaceId: Long, date: LocalDate): Int = transaction {
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.isLongTerm eq true) and
                         (StudyPlansTable.startDate lessEq date) and
                         (StudyPlansTable.endDate greaterEq date)
@@ -140,10 +159,11 @@ class PlanRepository(private val clock: Clock) {
             .toInt()
     }
 
-    fun countWeekPlanned(userId: Long, weekStart: LocalDate, weekEnd: LocalDate): Int = transaction {
+    fun countWeekPlanned(userId: Long, spaceId: Long, weekStart: LocalDate, weekEnd: LocalDate): Int = transaction {
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.startDate lessEq weekEnd) and
                         (StudyPlansTable.endDate greaterEq weekStart)
             }
@@ -151,12 +171,13 @@ class PlanRepository(private val clock: Clock) {
             .toInt()
     }
 
-    fun countCreatedOnDate(userId: Long, date: LocalDate): Int = transaction {
+    fun countCreatedOnDate(userId: Long, spaceId: Long, date: LocalDate): Int = transaction {
         val start = date.atStartOfDay()
         val end = date.plusDays(1).atStartOfDay()
         StudyPlansTable.selectAll()
             .where {
                 (StudyPlansTable.userId eq userId) and
+                        (StudyPlansTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
                         (StudyPlansTable.createdAt greaterEq start) and
                         (StudyPlansTable.createdAt less end)
             }
@@ -175,6 +196,7 @@ class PlanRepository(private val clock: Clock) {
     private fun toStudyPlanRow(row: ResultRow): StudyPlanRow = StudyPlanRow(
         id = row[StudyPlansTable.id].value,
         userId = row[StudyPlansTable.userId],
+        spaceId = row[StudyPlansTable.spaceId]?.value ?: 0L,
         planType = row[StudyPlansTable.planType],
         title = row[StudyPlansTable.title],
         startDate = row[StudyPlansTable.startDate],

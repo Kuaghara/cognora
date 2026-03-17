@@ -17,13 +17,13 @@ class ReportAggregatorTest {
         val weekEnd = LocalDate.of(2026, 2, 23)
 
         val problems = listOf(
-            ProblemRecordRow(1, 1, true, 95, LocalDateTime.of(2026, 2, 20, 10, 0)),
-            ProblemRecordRow(2, 1, false, 62, LocalDateTime.of(2026, 2, 21, 10, 0))
+            ProblemRecordRow(1, 1, 10L, true, 95, LocalDateTime.of(2026, 2, 20, 10, 0)),
+            ProblemRecordRow(2, 1, 10L, false, 62, LocalDateTime.of(2026, 2, 21, 10, 0))
         )
 
         val recites = listOf(
-            ReciteRecordRow(1, 1, 88.0, LocalDateTime.of(2026, 2, 21, 11, 0)),
-            ReciteRecordRow(2, 1, 92.0, LocalDateTime.of(2026, 2, 22, 11, 0))
+            ReciteRecordRow(1, 1, 10L, 88.0, LocalDateTime.of(2026, 2, 21, 11, 0)),
+            ReciteRecordRow(2, 1, 10L, 92.0, LocalDateTime.of(2026, 2, 22, 11, 0))
         )
 
         val result = aggregator.aggregate(weekStart, weekEnd, problems, recites)

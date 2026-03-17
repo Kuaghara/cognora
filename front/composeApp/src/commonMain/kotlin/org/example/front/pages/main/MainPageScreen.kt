@@ -8,13 +8,13 @@ import androidx.compose.ui.Modifier
 @Composable
 fun MainPageScreen(
     uiState: MainPageUiState,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
-    onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit,
-    onGoWrongBook: () -> Unit,
-    onGoPlan: () -> Unit,
-    onAskAssistant: () -> Unit
+    onOpenSpaceSwitcher: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when (uiState) {
@@ -22,12 +22,12 @@ fun MainPageScreen(
             is MainPageUiState.Error -> MainPageErrorComponent(uiState.message, onRetry)
             is MainPageUiState.Success -> MainPageSuccessComponent(
                 dashboard = uiState.dashboard,
+                currentSpaceName = currentSpaceName,
+                currentSpaceDday = currentSpaceDday,
+                currentSpaceGoal = currentSpaceGoal,
+                currentSpaceTargetDate = currentSpaceTargetDate,
                 onRefresh = onRefresh,
-                onGoPhoto = onGoPhoto,
-                onGoRecite = onGoRecite,
-                onGoWrongBook = onGoWrongBook,
-                onGoPlan = onGoPlan,
-                onAskAssistant = onAskAssistant
+                onOpenSpaceSwitcher = onOpenSpaceSwitcher
             )
         }
     }

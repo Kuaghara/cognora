@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 @Service
 class AnalyzeService(
     private val userRepository: UserRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val problemRecordRepository: ProblemRecordRepository,
     private val reciteRecordRepository: ReciteRecordRepository,
     private val wrongBookRepository: WrongBookRepository,
@@ -88,8 +89,10 @@ class AnalyzeService(
     }
 
     fun persistPhotoResult(request: PhotoAnalyzeRequest, response: PhotoAnalyzeResponse) {
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
         problemRecordRepository.insert(
             userId = request.userId,
+            spaceId = activeSpaceId,
             questionText = request.questionText,
             ocrText = request.ocrText,
             standardAnswer = response.standardAnswer.orEmpty(),
@@ -106,6 +109,7 @@ class AnalyzeService(
         persistResult: Boolean
     ): PhotoAnalyzeResponse {
         userRepository.ensureUser(request.userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
 
         val explicitStandardAnswer = request.standardAnswer?.trim().orEmpty()
 
@@ -120,6 +124,7 @@ class AnalyzeService(
             if (finalKoogWithStd != null) {
                 return buildPhotoResponse(
                     request = request,
+                    spaceId = activeSpaceId,
                     isCorrect = finalKoogWithStd.isCorrect,
                     score = finalKoogWithStd.score,
                     errorType = finalKoogWithStd.errorType,
@@ -137,6 +142,7 @@ class AnalyzeService(
             )
             return buildPhotoResponse(
                 request = request,
+                spaceId = activeSpaceId,
                 isCorrect = fallbackRule.isCorrect,
                 score = fallbackRule.score,
                 errorType = fallbackRule.errorType.name,
@@ -156,6 +162,7 @@ class AnalyzeService(
         if (finalDirect != null) {
             return buildPhotoResponse(
                 request = request,
+                spaceId = activeSpaceId,
                 isCorrect = finalDirect.isCorrect,
                 score = finalDirect.score,
                 errorType = finalDirect.errorType,
@@ -184,6 +191,7 @@ class AnalyzeService(
                 val explanation = buildDirectExplanation(solvedProcess, finalKoogBySolved.explanation)
                 return buildPhotoResponse(
                     request = request,
+                    spaceId = activeSpaceId,
                     isCorrect = finalKoogBySolved.isCorrect,
                     score = finalKoogBySolved.score,
                     errorType = finalKoogBySolved.errorType,
@@ -239,6 +247,7 @@ class AnalyzeService(
 
         return buildPhotoResponse(
             request = request,
+            spaceId = activeSpaceId,
             isCorrect = fallbackRule.isCorrect,
             score = fallbackRule.score,
             errorType = fallbackRule.errorType.name,
@@ -253,6 +262,7 @@ class AnalyzeService(
         val startNanos = System.nanoTime()
         return try {
             userRepository.ensureUser(request.userId)
+            val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
             validateReciteInput(request)
 
             val draft = buildReciteDraft(request)
@@ -266,7 +276,7 @@ class AnalyzeService(
                 ?: draft.suggestion
 
             val response = draft.copy(suggestion = suggestion)
-            persistReciteResult(request, response)
+            persistReciteResult(request, response, activeSpaceId)
 
             log.info(
                 "analyze_recite requestId={} userId={} durationMs={} accuracy={} missingCount={} wrongCount={} lowAccuracy={}",
@@ -312,9 +322,11 @@ class AnalyzeService(
         )
     }
 
-    fun persistReciteResult(request: ReciteAnalyzeRequest, response: ReciteAnalyzeResponse): Long {
+    fun persistReciteResult(request: ReciteAnalyzeRequest, response: ReciteAnalyzeResponse, spaceId: Long? = null): Long {
+        val activeSpaceId = spaceId ?: learningSpaceService.requireActiveSpaceId(request.userId)
         val recordId = reciteRecordRepository.insert(
             userId = request.userId,
+            spaceId = activeSpaceId,
             referenceText = request.standardText,
             recitedText = request.asrText,
             accuracy = response.accuracy,
@@ -334,7 +346,8 @@ class AnalyzeService(
                     correctAnswer = request.standardText,
                     knowledgeTag = "recite_dictation",
                     errorCount = 1
-                )
+                ),
+                spaceId = activeSpaceId
             )
             knowledgeTagRepository.increaseWrongCount(request.userId, listOf("recite_dictation"))
             recommendationService.refreshRecommendations(request.userId)
@@ -392,6 +405,7 @@ class AnalyzeService(
 
     private fun buildPhotoResponse(
         request: PhotoAnalyzeRequest,
+        spaceId: Long,
         isCorrect: Boolean,
         score: Int,
         errorType: String,
@@ -410,7 +424,18 @@ class AnalyzeService(
             knowledgeTags = knowledgeTags
         )
         if (persistResult) {
-            persistPhotoResult(request, response)
+            problemRecordRepository.insert(
+                userId = request.userId,
+                spaceId = spaceId,
+                questionText = request.questionText,
+                ocrText = request.ocrText,
+                standardAnswer = response.standardAnswer.orEmpty(),
+                isCorrect = response.isCorrect,
+                score = response.score,
+                errorType = response.errorType,
+                explanation = response.explanation,
+                knowledgeTags = response.knowledgeTags
+            )
         }
         return response
     }

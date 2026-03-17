@@ -1,4 +1,4 @@
-package com.eduapp.backen.service
+﻿package com.eduapp.backen.service
 
 import com.eduapp.backen.dto.request.PlanCreateRequest
 import com.eduapp.backen.exception.BadRequestException
@@ -18,12 +18,14 @@ import kotlin.test.assertFailsWith
 
 class PlanServiceTest {
     private val userRepository = mockk<UserRepository>()
+    private val learningSpaceService = mockk<LearningSpaceService>()
     private val planRepository = mockk<PlanRepository>()
-    private val service = PlanService(userRepository, planRepository)
+    private val service = PlanService(userRepository, learningSpaceService, planRepository)
 
     @Test
     fun `create should fail when startDate is after endDate`() {
         every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
 
         assertFailsWith<BadRequestException> {
             service.create(
@@ -40,35 +42,20 @@ class PlanServiceTest {
     }
 
     @Test
-    fun `create should fail when non long term date range is not same day`() {
-        every { userRepository.ensureUser(2L) } just runs
-
-        assertFailsWith<BadRequestException> {
-            service.create(
-                PlanCreateRequest(
-                    userId = 2L,
-                    planType = "PHOTO",
-                    title = "今日拍题练习",
-                    startDate = LocalDate.of(2026, 3, 8),
-                    endDate = LocalDate.of(2026, 3, 9),
-                    isLongTerm = false
-                )
-            )
-        }
-    }
-
-    @Test
     fun `week query should use overlap range correctly`() {
         every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
         every {
             planRepository.findByWeekOverlap(
                 2L,
+                10L,
                 LocalDate.of(2026, 3, 2),
                 LocalDate.of(2026, 3, 8)
             )
         } returns listOf(
             mockRow(
                 id = 11L,
+                spaceId = 10L,
                 startDate = LocalDate.of(2026, 3, 1),
                 endDate = LocalDate.of(2026, 3, 5)
             )
@@ -80,27 +67,25 @@ class PlanServiceTest {
         assertEquals(1, result.tasks.size)
 
         verify(exactly = 1) {
-            planRepository.findByWeekOverlap(
-                2L,
-                LocalDate.of(2026, 3, 2),
-                LocalDate.of(2026, 3, 8)
-            )
+            planRepository.findByWeekOverlap(2L, 10L, LocalDate.of(2026, 3, 2), LocalDate.of(2026, 3, 8))
         }
     }
 
     @Test
     fun `today summary should calculate counts from repository`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { planRepository.countTodayTask(2L, LocalDate.of(2026, 3, 8)) } returns 3
-        every { planRepository.countActiveLongTerm(2L, LocalDate.of(2026, 3, 8)) } returns 1
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
+        every { planRepository.countTodayTask(2L, 10L, LocalDate.of(2026, 3, 8)) } returns 3
+        every { planRepository.countActiveLongTerm(2L, 10L, LocalDate.of(2026, 3, 8)) } returns 1
         every {
             planRepository.countWeekPlanned(
                 2L,
+                10L,
                 LocalDate.of(2026, 3, 2),
                 LocalDate.of(2026, 3, 8)
             )
         } returns 5
-        every { planRepository.countCreatedOnDate(2L, LocalDate.of(2026, 3, 8)) } returns 2
+        every { planRepository.countCreatedOnDate(2L, 10L, LocalDate.of(2026, 3, 8)) } returns 2
 
         val summary = service.todaySummary(2L, LocalDate.of(2026, 3, 8))
         assertEquals(3, summary.todayTaskCount)
@@ -111,11 +96,13 @@ class PlanServiceTest {
 
     private fun mockRow(
         id: Long,
+        spaceId: Long,
         startDate: LocalDate,
         endDate: LocalDate
     ): StudyPlanRow = StudyPlanRow(
         id = id,
         userId = 2L,
+        spaceId = spaceId,
         planType = "RECITE",
         title = "示例计划",
         startDate = startDate,

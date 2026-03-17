@@ -17,6 +17,7 @@ class ReportService(
     private val problemRecordRepository: ProblemRecordRepository,
     private val reciteRecordRepository: ReciteRecordRepository,
     private val studyReportRepository: StudyReportRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val reportAggregator: ReportAggregator,
     private val clock: Clock
 ) {
@@ -27,9 +28,10 @@ class ReportService(
 
         val from = LocalDateTime.of(weekStart, LocalTime.MIN)
         val to = LocalDateTime.of(weekEnd, LocalTime.MAX)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
-        val problemRows = problemRecordRepository.findByUserAndRange(userId, from, to)
-        val reciteRows = reciteRecordRepository.findByUserAndRange(userId, from, to)
+        val problemRows = problemRecordRepository.findByUserAndRange(userId, activeSpaceId, from, to)
+        val reciteRows = reciteRecordRepository.findByUserAndRange(userId, activeSpaceId, from, to)
 
         val summary = reportAggregator.aggregate(weekStart, weekEnd, problemRows, reciteRows)
 

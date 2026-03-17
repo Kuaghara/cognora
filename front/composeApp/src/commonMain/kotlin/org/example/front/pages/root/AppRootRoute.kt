@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,25 +41,36 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_tab_assistant
-import front.composeapp.generated.resources.ic_tab_learning
-import front.composeapp.generated.resources.ic_tab_plan
+import front.composeapp.generated.resources.ic_tab_home
 import front.composeapp.generated.resources.ic_tab_profile
+import front.composeapp.generated.resources.ic_tab_space
 import org.example.front.model.LoginRequest
 import org.example.front.network.EduApiClient
 import org.example.front.pages.assistant.AssistantRoute
 import org.example.front.pages.assistant.AssistantStateHolder
 import org.example.front.pages.auth.AuthRoute
 import org.example.front.pages.main.MainPageRoute
+import org.example.front.pages.plan.LearningSpaceAiSettingsPage
+import org.example.front.pages.plan.LearningSpaceRoute
 import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
 import org.example.front.pages.profile.ProfilePage
 import org.example.front.pages.recite.ReciteRoute
+import org.example.front.pages.space.SpaceManagePage
+import org.example.front.pages.space.SpaceOnboardingPage
+import org.example.front.pages.space.SpaceStateHolder
+import org.example.front.pages.space.SpaceSwitcherBottomSheet
+import org.example.front.pages.space.dDayLabel
+import org.example.front.pages.space.displayNameText
+import org.example.front.pages.space.goalText
+import org.example.front.pages.space.targetExamDateText
 import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.pages.wrongbook.WrongBookRoute
 import org.example.front.platform.AppSettingsData
 import org.example.front.platform.LoginSessionStore
 import org.example.front.platform.PlatformSecrets
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private const val SWIPE_THRESHOLD_PX = 80f
@@ -71,8 +83,15 @@ fun AppRootRoute(
 ) {
     val apiClient = remember { EduApiClient(PlatformSecrets.backendBaseUrl) }
     val stateHolder = remember { AppRootStateHolder() }
+    val spaceStateHolder = remember(apiClient) { SpaceStateHolder(apiClient) }
+    val appScope = rememberCoroutineScope()
     val uiState = stateHolder.uiState
+    val spaceUiState = spaceStateHolder.uiState
     var isRestoringLogin by remember { mutableStateOf(true) }
+    var showSpaceSwitcher by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
+    var showSpaceManage by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
+    var showAiSettings by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
+    var openTargetDateEditorSignal by remember(uiState.currentUser?.userId) { mutableStateOf(0L) }
 
     val assistantStateHolder = remember(uiState.currentUser?.userId, apiClient) {
         uiState.currentUser?.let { user ->
@@ -126,6 +145,66 @@ fun AppRootRoute(
                 onClose = stateHolder::closeAuth
             )
         }
+        return
+    }
+
+    LaunchedEffect(uiState.currentUser?.userId) {
+        spaceStateHolder.bindUser(uiState.currentUser?.userId)
+        if (uiState.currentUser == null) {
+            showSpaceSwitcher = false
+            showSpaceManage = false
+            showAiSettings = false
+            openTargetDateEditorSignal = 0L
+        }
+    }
+
+    LaunchedEffect(spaceUiState.requiresOnboarding) {
+        if (spaceUiState.requiresOnboarding) {
+            showSpaceSwitcher = false
+            showSpaceManage = false
+        }
+    }
+
+    val currentSpaceName = spaceUiState.currentSpace?.displayNameText() ?: "未激活空间"
+    val currentSpaceDday = spaceUiState.currentSpace?.dDayLabel()
+    val currentSpaceGoal = spaceUiState.currentSpace?.goalText()
+    val currentSpaceTargetDate = spaceUiState.currentSpace?.targetExamDateText()
+
+    if (uiState.currentUser != null && !spaceUiState.hasSyncedOnce && spaceUiState.isLoading) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        )
+        return
+    }
+
+    if (uiState.currentUser != null && spaceUiState.requiresOnboarding) {
+        SpaceOnboardingPage(
+            uiState = spaceUiState,
+            onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
+            onActivateSpace = { id ->
+                appScope.launch {
+                    val result = spaceStateHolder.activateSpace(id)
+                    if (result.isSuccess) {
+                        showSpaceSwitcher = false
+                        showSpaceManage = false
+                    }
+                }
+            },
+            onCreateSpace = { name ->
+                appScope.launch {
+                    val result = spaceStateHolder.createSpace(
+                        name = name,
+                        activateAfterCreate = true
+                    )
+                    if (result.isSuccess) {
+                        showSpaceSwitcher = false
+                        showSpaceManage = false
+                    }
+                }
+            }
+        )
         return
     }
 
@@ -186,11 +265,12 @@ fun AppRootRoute(
                             apiClient = apiClient,
                             userId = homeUserId,
                             displayName = homeDisplayName,
-                            onGoPhoto = stateHolder::goPhoto,
-                            onGoRecite = stateHolder::goRecite,
-                            onGoWrongBook = stateHolder::goWrongBook,
-                            onGoPlan = stateHolder::goPlan,
-                            onAskAssistant = stateHolder::goAssistant
+                            currentSpaceName = currentSpaceName,
+                            currentSpaceDday = currentSpaceDday,
+                            currentSpaceGoal = currentSpaceGoal,
+                            currentSpaceTargetDate = currentSpaceTargetDate,
+                            onOpenSpaceSwitcher = { showSpaceSwitcher = true },
+                            externalRefreshToken = spaceUiState.spaceChangedToken
                         )
 
                         AppPageType.LearningPhoto -> {
@@ -239,7 +319,8 @@ fun AppRootRoute(
                                     initialTab = when (uiState.wrongBookEntry) {
                                         WrongBookEntry.Records -> WrongBookTab.Records
                                         WrongBookEntry.Recommendations -> WrongBookTab.Recommendations
-                                    }
+                                    },
+                                    externalRefreshToken = spaceUiState.spaceChangedToken
                                 )
                             }
                         }
@@ -253,7 +334,26 @@ fun AppRootRoute(
                             } else {
                                 val holder = assistantStateHolder
                                 if (holder != null) {
-                                    AssistantRoute(stateHolder = holder)
+                                    val currentPersona = spaceUiState.currentSpace
+                                        ?.id
+                                        ?.let { spaceId -> spaceUiState.assistantPersonaBySpace[spaceId] }
+                                    AssistantRoute(
+                                        stateHolder = holder,
+                                        refreshToken = spaceUiState.spaceChangedToken,
+                                        currentPersona = currentPersona,
+                                        onAfterToolMutation = {
+                                            appScope.launch { spaceStateHolder.refreshSpaces() }
+                                        },
+                                        onOpenPhotoSolver = stateHolder::goPhoto,
+                                        onOpenReciteCheck = stateHolder::goRecite,
+                                        onOpenWrongBook = stateHolder::goWrongBook,
+                                        onOpenPlanAdd = stateHolder::goPlan,
+                                        onOpenPlanDelete = stateHolder::goPlan,
+                                        onOpenTargetDateEditor = {
+                                            stateHolder.onTabClick(RootTab.Plan)
+                                            openTargetDateEditorSignal += 1L
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -270,7 +370,53 @@ fun AppRootRoute(
                                     apiClient = apiClient,
                                     onGoPhoto = stateHolder::goPhoto,
                                     onGoRecite = stateHolder::goRecite,
-                                    onGoWrongBook = stateHolder::goWrongBook
+                                    onGoWrongBook = stateHolder::goWrongBook,
+                                    externalRefreshToken = spaceUiState.spaceChangedToken
+                                )
+                            }
+                        }
+
+                        AppPageType.SpaceHome -> {
+                            val user = uiState.currentUser
+                            if (user == null) {
+                                LaunchedEffect(Unit) {
+                                    stateHolder.onPlanNeedLogin()
+                                }
+                            } else {
+                                val currentSpaceId = spaceUiState.currentSpace?.id
+                                val currentPersona = currentSpaceId
+                                    ?.let { spaceUiState.assistantPersonaBySpace[it] }
+                                val currentWorkspaceConfig = currentSpaceId
+                                    ?.let { spaceUiState.workspaceConfigBySpace[it] }
+                                LearningSpaceRoute(
+                                    userId = user.userId,
+                                    currentSpaceId = currentSpaceId,
+                                    currentSpaceName = currentSpaceName,
+                                    currentSpaceDday = currentSpaceDday,
+                                    currentSpaceGoal = currentSpaceGoal,
+                                    currentSpaceTargetDate = currentSpaceTargetDate,
+                                    currentPersona = currentPersona,
+                                    workspaceConfig = currentWorkspaceConfig,
+                                    apiClient = apiClient,
+                                    externalRefreshToken = spaceUiState.spaceChangedToken,
+                                    openTargetDateEditorSignal = openTargetDateEditorSignal,
+                                    onOpenPhoto = stateHolder::goPhoto,
+                                    onOpenRecite = stateHolder::goRecite,
+                                    onOpenWrongBook = stateHolder::goWrongBook,
+                                    onOpenWrongBookRecommendations = stateHolder::goWrongBookRecommendations,
+                                    onOpenPlan = stateHolder::goPlan,
+                                    onOpenSpaceManage = { showSpaceManage = true },
+                                    onOpenAiSettings = { showAiSettings = true },
+                                    onUpdateTargetPlan = { goal, targetDate ->
+                                        val spaceId = currentSpaceId ?: return@LearningSpaceRoute Result.failure(
+                                            IllegalStateException("当前没有激活空间")
+                                        )
+                                        spaceStateHolder.updateSpaceGoalAndTargetDate(
+                                            id = spaceId,
+                                            goal = goal,
+                                            targetDate = targetDate
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -298,6 +444,111 @@ fun AppRootRoute(
                     .navigationBarsPadding()
                     .padding(bottom = 8.dp)
             )
+        }
+
+        if (showSpaceSwitcher && uiState.currentUser != null) {
+            SpaceSwitcherBottomSheet(
+                uiState = spaceUiState,
+                onDismiss = { showSpaceSwitcher = false },
+                onActivateSpace = { id ->
+                    appScope.launch {
+                        val result = spaceStateHolder.activateSpace(id)
+                        if (result.isSuccess) {
+                            showSpaceSwitcher = false
+                        }
+                    }
+                },
+                onCreateSpace = { name ->
+                    appScope.launch {
+                        val result = spaceStateHolder.createSpace(
+                            name = name,
+                            activateAfterCreate = true
+                        )
+                        if (result.isSuccess) {
+                            showSpaceSwitcher = false
+                        }
+                    }
+                },
+                onOpenManage = {
+                    showSpaceSwitcher = false
+                    showSpaceManage = true
+                }
+            )
+        }
+
+        if (showSpaceManage && uiState.currentUser != null) {
+            SpaceManagePage(
+                uiState = spaceUiState,
+                onBack = {
+                    showSpaceManage = false
+                },
+                onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
+                onActivateSpace = { id ->
+                    appScope.launch {
+                        val result = spaceStateHolder.activateSpace(id)
+                        if (result.isSuccess) {
+                            showSpaceManage = false
+                        }
+                    }
+                },
+                onUpdateSpace = { id, name ->
+                    appScope.launch {
+                        spaceStateHolder.updateSpace(id = id, name = name)
+                    }
+                },
+                onUpdateAssistantPersona = { spaceId, name, avatarKey, tone, responseStyle, proactivePlan ->
+                    appScope.launch {
+                        spaceStateHolder.updateAssistantPersona(
+                            spaceId = spaceId,
+                            assistantName = name,
+                            assistantAvatarKey = avatarKey,
+                            tone = tone,
+                            responseStyle = responseStyle,
+                            proactivePlan = proactivePlan
+                        )
+                    }
+                },
+                onUpdateWorkspaceConfig = { spaceId, secondaryCodes ->
+                    appScope.launch {
+                        spaceStateHolder.updateWorkspaceConfig(
+                            spaceId = spaceId,
+                            secondaryFeatureCodes = secondaryCodes
+                        )
+                    }
+                },
+                onDeleteSpace = { id ->
+                    appScope.launch {
+                        spaceStateHolder.deleteSpace(id)
+                    }
+                }
+            )
+        }
+
+        if (showAiSettings && uiState.currentUser != null) {
+            val currentSpaceId = spaceUiState.currentSpace?.id
+            if (currentSpaceId != null) {
+                LearningSpaceAiSettingsPage(
+                    spaceName = currentSpaceName,
+                    persona = spaceUiState.assistantPersonaBySpace[currentSpaceId],
+                    isSaving = spaceUiState.isMutating && spaceUiState.pendingSpaceId == currentSpaceId,
+                    onBack = { showAiSettings = false },
+                    onSave = { assistantName, assistantAvatarKey, tone, responseStyle, proactivePlan ->
+                        appScope.launch {
+                            val result = spaceStateHolder.updateAssistantPersona(
+                                spaceId = currentSpaceId,
+                                assistantName = assistantName,
+                                assistantAvatarKey = assistantAvatarKey,
+                                tone = tone,
+                                responseStyle = responseStyle,
+                                proactivePlan = proactivePlan
+                            )
+                            if (result.isSuccess) {
+                                showAiSettings = false
+                            }
+                        }
+                    }
+                )
+            }
         }
     }
 }
@@ -350,8 +601,8 @@ private fun RootTabIcon(tab: RootTab, selected: Boolean) {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f)
     }
     val iconRes = when (tab) {
-        RootTab.Learning -> Res.drawable.ic_tab_learning
-        RootTab.Plan -> Res.drawable.ic_tab_plan
+        RootTab.Learning -> Res.drawable.ic_tab_home
+        RootTab.Plan -> Res.drawable.ic_tab_space
         RootTab.Assistant -> Res.drawable.ic_tab_assistant
         RootTab.Profile -> Res.drawable.ic_tab_profile
     }

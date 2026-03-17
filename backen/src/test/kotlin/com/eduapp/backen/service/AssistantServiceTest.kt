@@ -1,10 +1,14 @@
-package com.eduapp.backen.service
+﻿package com.eduapp.backen.service
 
+import com.eduapp.backen.ai.orchestration.AgentOutput
+import com.eduapp.backen.ai.orchestration.AgentAction
+import com.eduapp.backen.ai.orchestration.AgentExecutionTrace
+import com.eduapp.backen.ai.orchestration.AssistantKoogOrchestrator
+import com.eduapp.backen.ai.orchestration.AssistantOrchestrationResult
+import com.eduapp.backen.ai.orchestration.StreamEnvelopeEvent
 import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.dto.request.AssistantChatRequest
-import com.eduapp.backen.integration.ai.AiStreamingChunk
 import com.eduapp.backen.integration.ai.AiStreamingGateway
-import com.eduapp.backen.integration.ai.AiStreamingResult
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.repository.AssistantHistoryRepository
@@ -25,6 +29,9 @@ class AssistantServiceTest {
     private val userRepository = mockk<UserRepository>()
     private val deepSeekClient = mockk<DeepSeekClient>()
     private val aiStreamingGateway = mockk<AiStreamingGateway>()
+    private val assistantKoogOrchestrator = mockk<AssistantKoogOrchestrator>()
+    private val learningSpaceService = mockk<LearningSpaceService>()
+    private val spaceAssistantPersonaService = mockk<SpaceAssistantPersonaService>()
     private val wrongBookRepository = mockk<WrongBookRepository>()
     private val recommendationRepository = mockk<RecommendationRepository>()
     private val assistantHistoryRepository = mockk<AssistantHistoryRepository>()
@@ -35,7 +42,9 @@ class AssistantServiceTest {
         every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
         every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
 
-        val service = createService(apiKey = "")
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "", enableKoogOrchestrator = true)
+        )
         val response = service.chat(AssistantChatRequest(userId = 1L, message = "hello", history = emptyList()))
 
         assertTrue(response.fromFallback)
@@ -43,49 +52,150 @@ class AssistantServiceTest {
     }
 
     @Test
-    fun `should return deepseek reply successfully`() {
-        every { userRepository.ensureUser(any()) } just runs
-        every { wrongBookRepository.findByUser(any()) } returns emptyList()
-        every { recommendationRepository.findByUser(any()) } returns emptyList()
-        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
-        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
-        every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
-            content = "First review known conditions, then solve step by step and verify.",
-            model = "deepseek-chat",
-            retryCount = 0,
-            durationMs = 120
+    fun `should infer actions for natural intent phrases`() {
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
         )
 
-        val service = createService(apiKey = "demo-key")
-        val response = service.chat(AssistantChatRequest(userId = 2L, message = "how to solve", history = emptyList()))
+        val photo = service.inferActionsForMessage("我要拍照搜题")
+        val recite = service.inferActionsForMessage("我要背诵检查")
+        val wrongbook = service.inferActionsForMessage("我要复习错题")
 
-        assertFalse(response.fromFallback)
-        assertTrue(response.reply.isNotBlank())
-        verify(exactly = 1) { deepSeekClient.chatTextWithMeta(any()) }
+        assertTrue(photo.any { it.type == "OPEN_PHOTO_SOLVER" })
+        assertTrue(recite.any { it.type == "OPEN_RECITE_CHECK" })
+        assertTrue(wrongbook.any { it.type == "OPEN_WRONGBOOK" })
     }
 
     @Test
-    fun `should stream token delta from gateway`() {
-        every { userRepository.ensureUser(any()) } just runs
-        every { wrongBookRepository.findByUser(any()) } returns emptyList()
-        every { recommendationRepository.findByUser(any()) } returns emptyList()
-        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
-        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
-        every { aiStreamingGateway.streamText(any(), any(), any()) } answers {
-            val onChunk = arg<(AiStreamingChunk) -> Unit>(1)
-            onChunk(AiStreamingChunk(seq = 1, content = "First check known conditions, "))
-            onChunk(AiStreamingChunk(seq = 2, content = "then solve the equation step by step."))
-            AiStreamingResult(
-                content = "First check known conditions, then solve the equation step by step.",
-                reasoning = "",
-                model = "deepseek-chat",
+    fun `should infer plan add delete and target date actions`() {
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+
+        val planAdd = service.inferActionsForMessage("请帮我新增一个计划")
+        val planDelete = service.inferActionsForMessage("删除这个计划")
+        val targetDate = service.inferActionsForMessage("我要设置目标日")
+
+        assertTrue(planAdd.any { it.type == "OPEN_PLAN_ADD" })
+        assertTrue(planDelete.any { it.type == "OPEN_PLAN_DELETE" })
+        assertTrue(targetDate.any { it.type == "OPEN_TARGET_DATE_EDITOR" })
+    }
+
+    @Test
+    fun `should return orchestrator reply successfully`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "先审题并提取已知条件，再按步骤计算，最后回代验算避免粗心错误。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 120
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 2L, message = "how to solve", history = emptyList()))
+
+        assertFalse(response.fromFallback)
+        assertTrue(response.reply.contains("先审题并提取已知条件"))
+        verify(exactly = 1) { assistantKoogOrchestrator.runSync(any(), any()) }
+    }
+
+    @Test
+    fun `should merge inferred actions for recite and wrongbook in chat response`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "建议先明确目标，再执行并复盘薄弱环节。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 120,
+            actions = emptyList()
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val reciteResponse = service.chat(
+            AssistantChatRequest(userId = 2L, message = "我要背诵检查", history = emptyList())
+        )
+        val wrongbookResponse = service.chat(
+            AssistantChatRequest(userId = 2L, message = "我要复习错题", history = emptyList())
+        )
+
+        assertTrue(reciteResponse.actions.any { it.type == "OPEN_RECITE_CHECK" })
+        assertTrue(wrongbookResponse.actions.any { it.type == "OPEN_WRONGBOOK" })
+    }
+
+    @Test
+    fun `should expose actions and agents trace from orchestrator`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "建议先拍照定位题型，再针对错因复盘。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = true,
+            retryCount = 1,
+            firstTokenMs = null,
+            totalMs = 260,
+            actions = listOf(
+                AgentAction(type = "OPEN_PHOTO_SOLVER", label = "去拍照搜题"),
+                AgentAction(type = "OPEN_WRONGBOOK", label = "查看错题本")
+            ),
+            agentsTrace = listOf(
+                AgentExecutionTrace(agent = "Coordinator", status = "FALLBACK_SUCCESS", model = "deepseek-reasoner")
+            )
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true, enableA2A = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 8L, message = "我想拍照搜题", history = emptyList()))
+
+        assertTrue(response.fromFallback)
+        assertTrue(response.actions.any { it.type == "OPEN_PHOTO_SOLVER" })
+        assertTrue(response.actions.any { it.type == "OPEN_WRONGBOOK" })
+        assertTrue(response.agentsTrace.any { it.agent == "Coordinator" })
+    }
+
+    @Test
+    fun `should stream token delta from orchestrator`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runStream(any(), any(), any(), any()) } answers {
+            val emit = arg<(StreamEnvelopeEvent) -> Unit>(2)
+            emit(StreamEnvelopeEvent.start(seq = 1, stage = "init", message = "started"))
+            emit(StreamEnvelopeEvent.stage(seq = 2, stage = "route_model", message = "routing"))
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = 3,
+                    stage = "answer",
+                    delta = "First check known conditions, ",
+                    payload = mapOf("field" to "content", "text" to "First check known conditions, ")
+                )
+            )
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = 4,
+                    stage = "answer",
+                    delta = "then solve step by step.",
+                    payload = mapOf("field" to "content", "text" to "then solve step by step.")
+                )
+            )
+            AssistantOrchestrationResult(
+                output = AgentOutput(answer = "First check known conditions, then solve step by step."),
+                usedModel = "deepseek-chat",
+                fallbackOccurred = false,
                 retryCount = 0,
-                firstDeltaMs = 120,
+                firstTokenMs = 100,
                 totalMs = 800
             )
         }
 
-        val service = createService(apiKey = "demo-key")
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
         val deltas = mutableListOf<Pair<String, String>>()
         val response = service.chatStream(
             request = AssistantChatRequest(userId = 3L, message = "explain", history = emptyList()),
@@ -100,20 +210,48 @@ class AssistantServiceTest {
     }
 
     @Test
+    fun `should keep intent actions when orchestrator stream fallback triggered`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runStream(any(), any(), any(), any()) } throws RuntimeException("upstream timeout")
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true, enableA2A = true)
+        )
+        val events = mutableListOf<StreamEnvelopeEvent>()
+        val response = service.chatStreamWithEnvelope(
+            request = AssistantChatRequest(userId = 3L, message = "我想拍照搜题", history = emptyList()),
+            emit = { event -> events += event },
+            isCancelled = { false }
+        )
+
+        assertTrue(response.fromFallback)
+        assertTrue(response.actions.any { it.type == "OPEN_PHOTO_SOLVER" })
+        assertTrue(events.any { it.eventName == "delta" && it.stage == "fallback" })
+    }
+
+    @Test
     fun `should throw cancellation when client disconnected`() {
-        every { userRepository.ensureUser(any()) } just runs
-        every { wrongBookRepository.findByUser(any()) } returns emptyList()
-        every { recommendationRepository.findByUser(any()) } returns emptyList()
-        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
-        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
-        every { aiStreamingGateway.streamText(any(), any(), any()) } answers {
-            val onChunk = arg<(AiStreamingChunk) -> Unit>(1)
-            val isCancelled = arg<() -> Boolean>(2)
-            if (!isCancelled()) onChunk(AiStreamingChunk(seq = 1, content = "first chunk"))
+        stubCommon()
+        every { assistantKoogOrchestrator.runStream(any(), any(), any(), any()) } answers {
+            val emit = arg<(StreamEnvelopeEvent) -> Unit>(2)
+            val isCancelled = arg<() -> Boolean>(3)
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = 1,
+                    stage = "answer",
+                    delta = "first chunk",
+                    payload = mapOf("field" to "content", "text" to "first chunk")
+                )
+            )
+            if (isCancelled()) {
+                throw java.util.concurrent.CancellationException("client disconnected")
+            }
             throw RuntimeException("timeout")
         }
 
-        val service = createService(apiKey = "demo-key")
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
         val deltas = mutableListOf<Pair<String, String>>()
         var cancelled = false
         assertFailsWith<java.util.concurrent.CancellationException> {
@@ -129,16 +267,67 @@ class AssistantServiceTest {
         assertTrue(deltas.isNotEmpty())
     }
 
-    private fun createService(apiKey: String): AssistantService {
+    @Test
+    fun `should fallback to legacy deepseek path when orchestrator disabled`() {
+        every { userRepository.ensureUser(any()) } just runs
+        every { spaceAssistantPersonaService.getEffectiveForSpace(any(), any()) } returns AssistantPersonaProfile(
+            assistantName = "学习教练",
+            assistantAvatarKey = "coach",
+            tone = "鼓励型",
+            responseStyle = "步骤清晰",
+            proactivePlan = true
+        )
+        every { wrongBookRepository.findByUser(any()) } returns emptyList()
+        every { recommendationRepository.findByUser(any()) } returns emptyList()
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
+        every { deepSeekClient.chatTextWithMeta(any(), any()) } returns DeepSeekCallResult(
+            content = "先列出已知条件和未知量，再逐步计算并在最后进行结果校验。",
+            model = "deepseek-chat",
+            retryCount = 0,
+            durationMs = 120
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = false)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 5L, message = "legacy", history = emptyList()))
+
+        assertFalse(response.fromFallback)
+        assertTrue(response.reply.contains("先列出已知条件"))
+        verify(exactly = 1) { deepSeekClient.chatTextWithMeta(any(), any()) }
+    }
+
+    private fun stubCommon() {
+        every { userRepository.ensureUser(any()) } just runs
+        every { learningSpaceService.requireActiveSpaceId(any()) } returns 1L
+        every { spaceAssistantPersonaService.getEffectiveForSpace(any(), any()) } returns AssistantPersonaProfile(
+            assistantName = "学习教练",
+            assistantAvatarKey = "coach",
+            tone = "鼓励型",
+            responseStyle = "步骤清晰",
+            proactivePlan = true
+        )
+        every { wrongBookRepository.findByUser(any()) } returns emptyList()
+        every { wrongBookRepository.findByUser(any(), any()) } returns emptyList()
+        every { recommendationRepository.findByUser(any()) } returns emptyList()
+        every { recommendationRepository.findByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.findRecentByUser(any(), any()) } returns emptyList()
+        every { assistantHistoryRepository.saveTurn(any(), any(), any(), any()) } just runs
+    }
+
+    private fun createService(properties: DeepSeekProperties): AssistantService {
         return AssistantService(
             userRepository = userRepository,
             deepSeekClient = deepSeekClient,
             aiStreamingGateway = aiStreamingGateway,
-            deepSeekProperties = DeepSeekProperties(apiKey = apiKey),
+            assistantKoogOrchestrator = assistantKoogOrchestrator,
+            deepSeekProperties = properties,
+            learningSpaceService = learningSpaceService,
+            spaceAssistantPersonaService = spaceAssistantPersonaService,
             wrongBookRepository = wrongBookRepository,
             recommendationRepository = recommendationRepository,
             assistantHistoryRepository = assistantHistoryRepository
         )
     }
 }
-

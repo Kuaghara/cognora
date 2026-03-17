@@ -10,16 +10,18 @@ import kotlin.math.roundToInt
 
 @Service
 class ReciteService(
-    private val reciteRecordRepository: ReciteRecordRepository
+    private val reciteRecordRepository: ReciteRecordRepository,
+    private val learningSpaceService: LearningSpaceService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun listHistory(userId: Long, limit: Int): List<ReciteHistoryItemResponse> {
         val startNanos = System.nanoTime()
         val normalizedLimit = limit.coerceIn(1, MAX_LIMIT)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
         // Keep sorting in service layer to avoid unstable ordering when repository implementation changes.
-        val rows = reciteRecordRepository.findRecentByUser(userId, normalizedLimit)
+        val rows = reciteRecordRepository.findRecentByUser(userId, activeSpaceId, normalizedLimit)
             .sortedWith(compareByDescending<ReciteRecordDetailRow> { it.createdAt }.thenByDescending { it.id })
 
         val result = rows.map {

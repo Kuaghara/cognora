@@ -11,6 +11,7 @@ import org.springframework.web.HttpMediaTypeNotAcceptableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -23,6 +24,7 @@ class GlobalExceptionHandler {
             ex.errorCode in 4000..4009 -> HttpStatus.BAD_REQUEST
             ex.errorCode in 4010..4019 -> HttpStatus.UNAUTHORIZED
             ex.errorCode in 4040..4049 -> HttpStatus.NOT_FOUND
+            ex.errorCode in 4090..4099 -> HttpStatus.CONFLICT
             ex.errorCode == 5021 -> HttpStatus.GATEWAY_TIMEOUT
             ex.errorCode in listOf(5023, 5024) -> HttpStatus.SERVICE_UNAVAILABLE
             else -> HttpStatus.BAD_GATEWAY
@@ -61,6 +63,12 @@ class GlobalExceptionHandler {
                     "\u8bf7\u6c42\u7684 Accept \u7c7b\u578b\u4e0d\u53d7\u652f\u6301\uff0c\u8bf7\u4f7f\u7528 */* \u6216 text/event-stream"
                 )
             )
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException::class)
+    fun handleAsyncRequestClosed(ex: AsyncRequestNotUsableException): ResponseEntity<Void> {
+        log.info("Async request closed by client: {}", ex.message)
+        return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
     }
 
     @ExceptionHandler(Exception::class)

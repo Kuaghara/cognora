@@ -1,15 +1,21 @@
 ﻿package com.eduapp.backen.service
 
+import com.eduapp.backen.ai.orchestration.AgentInput
+import com.eduapp.backen.ai.orchestration.AssistantKoogOrchestrator
+import com.eduapp.backen.ai.orchestration.ModelPolicy
+import com.eduapp.backen.ai.orchestration.OrchestrationContext
+import com.eduapp.backen.ai.orchestration.StreamEnvelopeEvent
 import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
+import com.eduapp.backen.dto.response.AssistantAction
+import com.eduapp.backen.dto.response.AssistantAgentTrace
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.integration.ai.AiStreamingGateway
 import com.eduapp.backen.integration.ai.AiStreamingRequest
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
-import com.eduapp.backen.integration.deepseek.DeepSeekErrorType
 import com.eduapp.backen.integration.deepseek.DeepSeekMessage
 import com.eduapp.backen.repository.AssistantHistoryRepository
 import com.eduapp.backen.repository.RecommendationRepository
@@ -18,8 +24,6 @@ import com.eduapp.backen.repository.WrongBookRepository
 import com.eduapp.backen.util.RequestIdContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CancellationException
 
 @Service
@@ -27,7 +31,10 @@ class AssistantService(
     private val userRepository: UserRepository,
     private val deepSeekClient: DeepSeekClient,
     private val aiStreamingGateway: AiStreamingGateway,
+    private val assistantKoogOrchestrator: AssistantKoogOrchestrator,
     private val deepSeekProperties: DeepSeekProperties,
+    private val learningSpaceService: LearningSpaceService,
+    private val spaceAssistantPersonaService: SpaceAssistantPersonaService,
     private val wrongBookRepository: WrongBookRepository,
     private val recommendationRepository: RecommendationRepository,
     private val assistantHistoryRepository: AssistantHistoryRepository
@@ -41,8 +48,9 @@ class AssistantService(
         userRepository.ensureUser(request.userId)
 
         val sanitizedMessage = request.message.trim().take(800)
+        val intentActions = inferActionsForMessage(sanitizedMessage)
         if (sanitizedMessage.isBlank()) {
-            val response = AssistantChatResponse(reply = fallbackReply(FallbackReason.INVALID_INPUT), fromFallback = true)
+            val response = AssistantChatResponse(reply = fallbackReplyForReason(FallbackReason.INVALID_INPUT), fromFallback = true)
             recordAndLog(
                 request = request,
                 durationMs = elapsedMs(startNanos),
@@ -58,8 +66,9 @@ class AssistantService(
             val response = respondAndPersist(
                 userId = request.userId,
                 userMessage = sanitizedMessage,
-                reply = fallbackReply(FallbackReason.AUTH),
-                fromFallback = true
+                reply = fallbackReplyForReason(FallbackReason.AUTH),
+                fromFallback = true,
+                actions = intentActions
             )
             recordAndLog(
                 request = request,
@@ -74,63 +83,111 @@ class AssistantService(
 
         val history = loadPromptHistory(request.userId, request.history)
         val context = buildLearningContext(request.userId)
-        val messages = buildMessages(history, sanitizedMessage, context)
-        val result = deepSeekClient.chatTextWithMeta(messages)
+        val personaProfile = resolvePersonaProfile(request.userId)
+        val systemPrompt = buildAssistantSystemPromptText(personaProfile)
+        val userPrompt = buildAssistantUserPromptText(history, sanitizedMessage, context)
 
-        if (result.isSuccess) {
-            val normalized = normalizeReply(result.content.orEmpty())
-            if (isLowQualityReply(normalized)) {
+        if (deepSeekProperties.enableKoogOrchestrator) {
+            return runCatching {
+                val orchestrationResult = assistantKoogOrchestrator.runSync(
+                    context = buildOrchestrationContext(
+                        userId = request.userId,
+                        streamEnabled = false
+                    ),
+                    input = AgentInput(
+                        module = "assistant",
+                        systemPrompt = systemPrompt,
+                        userPrompt = userPrompt,
+                        metadata = mapOf(
+                            "messageLength" to sanitizedMessage.length,
+                            "rawMessage" to sanitizedMessage
+                        )
+                    )
+                )
+
+                val normalized = normalizeAssistantReply(orchestrationResult.output.answer)
+                if (isLowQualityAssistantReply(normalized)) {
+                    val response = respondAndPersist(
+                        userId = request.userId,
+                        userMessage = sanitizedMessage,
+                        reply = fallbackReplyForReason(FallbackReason.LOW_QUALITY),
+                        fromFallback = true,
+                        actions = mergeAssistantActions(mapAssistantActions(orchestrationResult.actions), intentActions),
+                        agentsTrace = appendPersonaTrace(
+                            traces = mapAssistantTrace(orchestrationResult.agentsTrace),
+                            persona = personaProfile
+                        )
+                    )
+                    recordAndLog(
+                        request = request,
+                        durationMs = orchestrationResult.totalMs,
+                        model = orchestrationResult.usedModel,
+                        retryCount = orchestrationResult.retryCount,
+                        fromFallback = true,
+                        reason = FallbackReason.LOW_QUALITY
+                    )
+                    response
+                } else {
+                    val response = respondAndPersist(
+                        userId = request.userId,
+                        userMessage = sanitizedMessage,
+                        reply = normalized,
+                        fromFallback = orchestrationResult.fallbackOccurred,
+                        actions = mergeAssistantActions(mapAssistantActions(orchestrationResult.actions), intentActions),
+                        agentsTrace = appendPersonaTrace(
+                            traces = mapAssistantTrace(orchestrationResult.agentsTrace),
+                            persona = personaProfile
+                        )
+                    )
+                    recordAndLog(
+                        request = request,
+                        durationMs = orchestrationResult.totalMs,
+                        model = orchestrationResult.usedModel,
+                        retryCount = orchestrationResult.retryCount,
+                        fromFallback = false,
+                        reason = null
+                    )
+                    response
+                }
+            }.getOrElse { error ->
+                val reason = fallbackReasonFromError(error)
                 val response = respondAndPersist(
                     userId = request.userId,
                     userMessage = sanitizedMessage,
-                    reply = fallbackReply(FallbackReason.LOW_QUALITY),
-                    fromFallback = true
+                    reply = fallbackReplyForReason(reason),
+                    fromFallback = true,
+                    actions = intentActions,
+                    agentsTrace = appendPersonaTrace(
+                        traces = listOf(
+                        AssistantAgentTrace(
+                            agent = "Coordinator",
+                            status = "FAILED",
+                            message = error.message ?: error.javaClass.simpleName
+                        )
+                        ),
+                        persona = personaProfile
+                    )
                 )
                 recordAndLog(
                     request = request,
-                    durationMs = result.durationMs,
-                    model = result.model,
-                    retryCount = result.retryCount,
+                    durationMs = elapsedMs(startNanos),
+                    model = deepSeekProperties.assistantPrimaryModel.ifBlank { deepSeekProperties.judgeModel },
+                    retryCount = 0,
                     fromFallback = true,
-                    reason = FallbackReason.LOW_QUALITY
+                    reason = reason
                 )
-                return response
+                response
             }
-
-            val response = respondAndPersist(
-                userId = request.userId,
-                userMessage = sanitizedMessage,
-                reply = normalized,
-                fromFallback = false
-            )
-            recordAndLog(
-                request = request,
-                durationMs = result.durationMs,
-                model = result.model,
-                retryCount = result.retryCount,
-                fromFallback = false,
-                reason = null
-            )
-            return response
         }
 
-        val reason = toFallbackReason(result)
-        val response = respondAndPersist(
-            userId = request.userId,
-            userMessage = sanitizedMessage,
-            reply = fallbackReply(reason),
-            fromFallback = true
-        )
-        recordAndLog(
+        val messages = buildMessages(history, sanitizedMessage, context, personaProfile)
+        val result = deepSeekClient.chatTextWithMeta(messages)
+        return toSyncResponse(
             request = request,
-            durationMs = result.durationMs,
-            model = result.model,
-            retryCount = result.retryCount,
-            fromFallback = true,
-            reason = reason,
-            deepSeekResult = result
+            sanitizedMessage = sanitizedMessage,
+            result = result,
+            actions = intentActions
         )
-        return response
     }
 
     fun getHistory(userId: Long): List<AssistantHistoryItemResponse> {
@@ -144,11 +201,6 @@ class AssistantService(
             }
     }
 
-    /**
-     * 助教真流式接口：
-     * - 直接透传上游 token 增量（非整段切片）；
-     * - 默认只对外输出 content，可按配置输出 reasoning。
-     */
     fun chatStream(
         request: AssistantChatRequest,
         onDelta: (field: String, text: String) -> Unit,
@@ -158,26 +210,265 @@ class AssistantService(
         userRepository.ensureUser(request.userId)
 
         val sanitizedMessage = request.message.trim().take(800)
+        val intentActions = inferActionsForMessage(sanitizedMessage)
         if (sanitizedMessage.isBlank()) {
-            return AssistantChatResponse(reply = fallbackReply(FallbackReason.INVALID_INPUT), fromFallback = true)
+            return AssistantChatResponse(reply = fallbackReplyForReason(FallbackReason.INVALID_INPUT), fromFallback = true)
         }
 
         if (deepSeekProperties.apiKey.isBlank()) {
             return respondAndPersist(
                 userId = request.userId,
                 userMessage = sanitizedMessage,
-                reply = fallbackReply(FallbackReason.AUTH),
-                fromFallback = true
+                reply = fallbackReplyForReason(FallbackReason.AUTH),
+                fromFallback = true,
+                actions = intentActions
+            )
+        }
+
+        return if (deepSeekProperties.enableKoogOrchestrator) {
+            val eventState = StreamEventState()
+            chatStreamWithEnvelope(
+                request = request,
+                emit = { event ->
+                    eventState.lastSeq = maxOf(eventState.lastSeq, event.seq)
+                    if (event.eventName == "delta") {
+                        val field = ((event.payload as? Map<*, *>)?.get("field") as? String) ?: "content"
+                        val text = event.delta.orEmpty()
+                        if (text.isNotBlank()) onDelta(field, text)
+                    }
+                },
+                isCancelled = isCancelled,
+                initialState = eventState,
+                userMessage = sanitizedMessage,
+                intentActions = intentActions
+            )
+        } else {
+            runLegacyStream(
+                request = request,
+                sanitizedMessage = sanitizedMessage,
+                onDelta = onDelta,
+                isCancelled = isCancelled,
+                actions = intentActions
+            )
+        }
+    }
+
+    fun chatStreamWithEnvelope(
+        request: AssistantChatRequest,
+        emit: (StreamEnvelopeEvent) -> Unit,
+        isCancelled: () -> Boolean
+    ): AssistantChatResponse {
+        val sanitizedMessage = request.message.trim().take(800)
+        val intentActions = inferActionsForMessage(sanitizedMessage)
+        val state = StreamEventState()
+        return chatStreamWithEnvelope(
+            request = request,
+            emit = emit,
+            isCancelled = isCancelled,
+            initialState = state,
+            userMessage = sanitizedMessage,
+            intentActions = intentActions
+        )
+    }
+
+    private fun chatStreamWithEnvelope(
+        request: AssistantChatRequest,
+        emit: (StreamEnvelopeEvent) -> Unit,
+        isCancelled: () -> Boolean,
+        initialState: StreamEventState,
+        userMessage: String,
+        intentActions: List<AssistantAction>
+    ): AssistantChatResponse {
+        if (isCancelled()) throw CancellationException("client disconnected")
+        userRepository.ensureUser(request.userId)
+
+        if (userMessage.isBlank()) {
+            emit(
+                StreamEnvelopeEvent.start(
+                    seq = initialState.nextSeq(),
+                    stage = "validate_input",
+                    message = "输入校验失败",
+                    payload = mapOf("requestId" to RequestIdContext.get(), "userId" to request.userId)
+                )
+            )
+            val fallback = fallbackReplyForReason(FallbackReason.INVALID_INPUT)
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = initialState.nextSeq(),
+                    stage = "fallback",
+                    delta = fallback,
+                    payload = mapOf("field" to "content", "text" to fallback)
+                )
+            )
+            return AssistantChatResponse(reply = fallback, fromFallback = true)
+        }
+
+        if (deepSeekProperties.apiKey.isBlank()) {
+            emit(
+                StreamEnvelopeEvent.start(
+                    seq = initialState.nextSeq(),
+                    stage = "auth_check",
+                    message = "模型服务未配置",
+                    payload = mapOf("requestId" to RequestIdContext.get(), "userId" to request.userId)
+                )
+            )
+            val fallback = fallbackReplyForReason(FallbackReason.AUTH)
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = initialState.nextSeq(),
+                    stage = "fallback",
+                    delta = fallback,
+                    payload = mapOf("field" to "content", "text" to fallback)
+                )
+            )
+            return respondAndPersist(
+                userId = request.userId,
+                userMessage = userMessage,
+                reply = fallback,
+                fromFallback = true,
+                actions = intentActions
             )
         }
 
         val history = loadPromptHistory(request.userId, request.history)
         val context = buildLearningContext(request.userId)
-        val systemPrompt = buildAssistantSystemPrompt()
-        val userPrompt = buildAssistantUserPrompt(history, sanitizedMessage, context)
+        val personaProfile = resolvePersonaProfile(request.userId)
+        val systemPrompt = buildAssistantSystemPromptText(personaProfile)
+        val userPrompt = buildAssistantUserPromptText(history, userMessage, context)
+
+        return runCatching {
+            val streamResult = assistantKoogOrchestrator.runStream(
+                context = buildOrchestrationContext(
+                    userId = request.userId,
+                    streamEnabled = true
+                ),
+                input = AgentInput(
+                    module = "assistant",
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    metadata = mapOf(
+                        "messageLength" to userMessage.length,
+                        "rawMessage" to userMessage
+                    )
+                ),
+                emit = { event ->
+                    initialState.lastSeq = maxOf(initialState.lastSeq, event.seq)
+                    emit(event)
+                },
+                isCancelled = isCancelled
+            )
+            val normalized = normalizeAssistantReply(streamResult.output.answer)
+            val response = if (isLowQualityAssistantReply(normalized)) {
+                val fallback = fallbackReplyForReason(FallbackReason.LOW_QUALITY)
+                emit(
+                    StreamEnvelopeEvent.stage(
+                        seq = initialState.nextSeq(),
+                        stage = "fallback_quality",
+                        message = "回复质量不稳定，切换兜底文案"
+                    )
+                )
+                emit(
+                    StreamEnvelopeEvent.delta(
+                        seq = initialState.nextSeq(),
+                        stage = "fallback",
+                        delta = fallback,
+                        payload = mapOf("field" to "content", "text" to fallback)
+                    )
+                )
+                respondAndPersist(
+                    userId = request.userId,
+                    userMessage = userMessage,
+                    reply = fallback,
+                    fromFallback = true,
+                    actions = mergeAssistantActions(mapAssistantActions(streamResult.actions), intentActions),
+                    agentsTrace = appendPersonaTrace(
+                        traces = mapAssistantTrace(streamResult.agentsTrace),
+                        persona = personaProfile
+                    )
+                )
+            } else {
+                respondAndPersist(
+                    userId = request.userId,
+                    userMessage = userMessage,
+                    reply = normalized,
+                    fromFallback = streamResult.fallbackOccurred,
+                    actions = mergeAssistantActions(mapAssistantActions(streamResult.actions), intentActions),
+                    agentsTrace = appendPersonaTrace(
+                        traces = mapAssistantTrace(streamResult.agentsTrace),
+                        persona = personaProfile
+                    )
+                )
+            }
+            log.info(
+                "assistant_stream_core requestId={} userId={} model={} fallback={} firstTokenMs={} totalMs={}",
+                RequestIdContext.get(),
+                request.userId,
+                streamResult.usedModel,
+                streamResult.fallbackOccurred,
+                streamResult.firstTokenMs ?: -1,
+                streamResult.totalMs
+            )
+            response
+        }.getOrElse { ex ->
+            if (ex is CancellationException) throw ex
+            log.warn(
+                "assistant_stream_failed requestId={} userId={} errorType={} message={}",
+                RequestIdContext.get(),
+                request.userId,
+                ex.javaClass.simpleName,
+                ex.message
+            )
+            val fallbackReason = fallbackReasonFromError(ex)
+            val fallbackText = fallbackReplyForReason(fallbackReason)
+            emit(
+                StreamEnvelopeEvent.stage(
+                    seq = initialState.nextSeq(),
+                    stage = "fallback_error",
+                    message = "模型调用异常，切换兜底文案"
+                )
+            )
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = initialState.nextSeq(),
+                    stage = "fallback",
+                    delta = fallbackText,
+                    payload = mapOf("field" to "content", "text" to fallbackText)
+                )
+            )
+            respondAndPersist(
+                userId = request.userId,
+                userMessage = userMessage,
+                reply = fallbackText,
+                fromFallback = true,
+                actions = intentActions,
+                agentsTrace = appendPersonaTrace(
+                    traces = listOf(
+                    AssistantAgentTrace(
+                        agent = "Coordinator",
+                        status = "FAILED",
+                        message = ex.message ?: ex.javaClass.simpleName
+                    )
+                    ),
+                    persona = personaProfile
+                )
+            )
+        }
+    }
+
+    private fun runLegacyStream(
+        request: AssistantChatRequest,
+        sanitizedMessage: String,
+        onDelta: (field: String, text: String) -> Unit,
+        isCancelled: () -> Boolean,
+        actions: List<AssistantAction>
+    ): AssistantChatResponse {
+        val history = loadPromptHistory(request.userId, request.history)
+        val context = buildLearningContext(request.userId)
+        val personaProfile = resolvePersonaProfile(request.userId)
+        val systemPrompt = buildAssistantSystemPromptText(personaProfile)
+        val userPrompt = buildAssistantUserPromptText(history, sanitizedMessage, context)
         val streamModel = deepSeekProperties.streamModel.ifBlank { deepSeekProperties.judgeModel }
         val startNanos = System.nanoTime()
-
         return runCatching {
             val streamResult = aiStreamingGateway.streamText(
                 request = AiStreamingRequest(
@@ -197,13 +488,14 @@ class AssistantService(
                 isCancelled = isCancelled
             )
 
-            val normalized = normalizeReply(streamResult.content)
-            if (isLowQualityReply(normalized)) {
+            val normalized = normalizeAssistantReply(streamResult.content)
+            if (isLowQualityAssistantReply(normalized)) {
                 respondAndPersist(
                     userId = request.userId,
                     userMessage = sanitizedMessage,
-                    reply = fallbackReply(FallbackReason.LOW_QUALITY),
-                    fromFallback = true
+                    reply = fallbackReplyForReason(FallbackReason.LOW_QUALITY),
+                    fromFallback = true,
+                    actions = actions
                 )
             } else {
                 log.info(
@@ -215,12 +507,17 @@ class AssistantService(
                     streamResult.totalMs,
                     streamResult.retryCount
                 )
-                respondAndPersist(
-                    userId = request.userId,
-                    userMessage = sanitizedMessage,
-                    reply = normalized,
-                    fromFallback = false
+            respondAndPersist(
+                userId = request.userId,
+                userMessage = sanitizedMessage,
+                reply = normalized,
+                fromFallback = false,
+                actions = actions,
+                agentsTrace = appendPersonaTrace(
+                    traces = emptyList(),
+                    persona = personaProfile
                 )
+            )
             }
         }.getOrElse { ex ->
             log.warn(
@@ -230,8 +527,8 @@ class AssistantService(
                 ex.javaClass.simpleName,
                 ex.message
             )
-            val fallbackReason = toFallbackReason(ex)
-            val fallbackText = fallbackReply(fallbackReason)
+            val fallbackReason = fallbackReasonFromError(ex)
+            val fallbackText = fallbackReplyForReason(fallbackReason)
             runCatching {
                 emitInChunks(fallbackText, onDelta, isCancelled, field = "content")
             }.onFailure {
@@ -241,7 +538,18 @@ class AssistantService(
                 userId = request.userId,
                 userMessage = sanitizedMessage,
                 reply = fallbackText,
-                fromFallback = true
+                fromFallback = true,
+                actions = actions,
+                agentsTrace = appendPersonaTrace(
+                    traces = listOf(
+                        AssistantAgentTrace(
+                            agent = "Coordinator",
+                            status = "FALLBACK",
+                            message = "legacy stream fallback"
+                        )
+                    ),
+                    persona = personaProfile
+                )
             )
         }.also { response ->
             log.info(
@@ -256,197 +564,114 @@ class AssistantService(
         }
     }
 
+    private fun toSyncResponse(
+        request: AssistantChatRequest,
+        sanitizedMessage: String,
+        result: DeepSeekCallResult,
+        actions: List<AssistantAction>
+    ): AssistantChatResponse =
+        assistantToSyncResponse(
+            requestUserId = request.userId,
+            result = result,
+            actions = actions,
+            normalizeReply = ::normalizeAssistantReply,
+            isLowQualityReply = ::isLowQualityAssistantReply,
+            fallbackReplyForReason = ::fallbackReplyForReason,
+            fallbackReasonFromResult = ::fallbackReasonFromResult,
+            respondAndPersist = { reply, fromFallback, resolvedActions ->
+                respondAndPersist(
+                    userId = request.userId,
+                    userMessage = sanitizedMessage,
+                    reply = reply,
+                    fromFallback = fromFallback,
+                    actions = resolvedActions
+                )
+            },
+            recordAndLog = { durationMs, model, retryCount, fromFallback, reason, deepSeekResult ->
+                recordAndLog(
+                    request = request,
+                    durationMs = durationMs,
+                    model = model,
+                    retryCount = retryCount,
+                    fromFallback = fromFallback,
+                    reason = reason,
+                    deepSeekResult = deepSeekResult
+                )
+            }
+        )
+
+    private fun buildOrchestrationContext(
+        userId: Long,
+        streamEnabled: Boolean
+    ): OrchestrationContext =
+        assistantBuildOrchestrationContext(
+            userId = userId,
+            streamEnabled = streamEnabled,
+            learningSpaceService = learningSpaceService,
+            deepSeekProperties = deepSeekProperties
+        )
+
     private fun loadPromptHistory(
         userId: Long,
         requestHistory: List<AssistantHistoryItemRequest>
-    ): List<AssistantHistoryItemRequest> {
-        val stored = assistantHistoryRepository.findRecentByUser(userId, historyLimit)
-            .map {
-                AssistantHistoryItemRequest(
-                    role = it.role,
-                    content = it.content
-                )
-            }
-        if (stored.isNotEmpty()) return sanitizeHistory(stored)
-        return sanitizeHistory(requestHistory)
-    }
-
-    private fun sanitizeHistory(history: List<AssistantHistoryItemRequest>): List<AssistantHistoryItemRequest> {
-        return history
-            .takeLast(10)
-            .mapNotNull { item ->
-                val role = item.role.trim().lowercase()
-                val content = item.content.trim()
-                if (content.isBlank()) return@mapNotNull null
-                val normalizedRole = if (role == "assistant") "assistant" else "user"
-                AssistantHistoryItemRequest(role = normalizedRole, content = content.take(700))
-            }
-    }
+    ): List<AssistantHistoryItemRequest> =
+        assistantLoadPromptHistory(
+            userId = userId,
+            requestHistory = requestHistory,
+            historyLimit = historyLimit,
+            assistantHistoryRepository = assistantHistoryRepository
+        )
 
     private fun buildMessages(
         history: List<AssistantHistoryItemRequest>,
         message: String,
-        context: String
-    ): List<DeepSeekMessage> {
-        val baseSystem = """
-            你是中小学生学习助教，请用中文回答。
-            回答必须具体、可执行，优先给出步骤，不要空泛鼓励。
-            如果是学科题目：按“思路 -> 步骤 -> 结论 -> 易错点”组织。
-            如果信息不足：明确缺什么信息，并告诉学生下一步该补充什么。
-            字数控制在 20~320 字。
-        """.trimIndent()
-
-        val messages = mutableListOf<DeepSeekMessage>()
-        messages += DeepSeekMessage(role = "system", content = baseSystem)
-        messages += DeepSeekMessage(role = "system", content = "学生学习背景：$context")
-
-        history.forEach { item ->
-            messages += DeepSeekMessage(role = item.role, content = item.content)
-        }
-
-        messages += DeepSeekMessage(role = "user", content = message)
-        return messages
-    }
-
-    private fun buildAssistantSystemPrompt(): String {
-        return """
-            你是中小学生学习助教，请用中文回答。
-            回答必须具体可执行，优先给出步骤，不要空泛鼓励。
-            如果是学科题目：按“思路 -> 步骤 -> 结论 -> 易错点”组织。
-            如果信息不足：明确缺少信息，并告诉学生下一步需要补充什么。
-            字数控制在 20~320 字。
-        """.trimIndent()
-    }
-
-    private fun buildAssistantUserPrompt(
-        history: List<AssistantHistoryItemRequest>,
-        message: String,
-        context: String
-    ): String {
-        val historyText = history.joinToString(separator = "\n") { item ->
-            val role = if (item.role.equals("assistant", ignoreCase = true)) "助教" else "学生"
-            "$role: ${item.content}"
-        }.ifBlank { "无" }
-
-        return """
-            学生学习背景：$context
-            历史对话：
-            $historyText
-            本轮问题：$message
-        """.trimIndent()
-    }
-    private fun buildLearningContext(userId: Long): String {
-        val wrongRows = wrongBookRepository.findByUser(userId).take(5)
-        val recRows = recommendationRepository.findByUser(userId).take(3)
-
-        val wrongTags = wrongRows
-            .groupingBy { it.knowledgeTag }
-            .eachCount()
-            .entries
-            .sortedByDescending { it.value }
-            .take(3)
-            .joinToString("、") { "${it.key}(${it.value})" }
-            .ifBlank { "暂无" }
-
-        val recentWrong = wrongRows
-            .take(2)
-            .joinToString("；") { "${it.knowledgeTag}: ${it.questionText.take(26)}" }
-            .ifBlank { "暂无" }
-
-        val recSummary = recRows
-            .joinToString("；") { "${it.knowledgeTag}: ${it.questionText.take(26)}" }
-            .ifBlank { "暂无" }
-
-        return "高频错题标签=$wrongTags；最近错题=$recentWrong；当前推荐=$recSummary"
-    }
-    private fun normalizeReply(raw: String): String {
-        return raw
-            .removePrefix("```markdown")
-            .removePrefix("```text")
-            .removePrefix("```")
-            .removeSuffix("```")
-            .removePrefix("回复：")
-            .removePrefix("回复:")
-            .trim()
-            .replace("\r", "")
-            .take(520)
-    }
-    private fun isLowQualityReply(text: String): Boolean {
-        if (text.isBlank() || text.length < 16) return true
-        val badPatterns = listOf(
-            "请稍后重试",
-            "我无法回答",
-            "作为AI",
-            "无法提供",
-            "不知道",
-            "系统繁忙"
+        context: String,
+        personaProfile: AssistantPersonaProfile
+    ): List<DeepSeekMessage> =
+        assistantBuildMessages(
+            history = history,
+            message = message,
+            context = context,
+            personaProfile = personaProfile
         )
-        return badPatterns.any { text.contains(it, ignoreCase = true) }
-    }
-    private fun toFallbackReason(result: DeepSeekCallResult): FallbackReason {
-        return when (result.errorType) {
-            DeepSeekErrorType.TIMEOUT -> FallbackReason.TIMEOUT
-            DeepSeekErrorType.AUTH -> FallbackReason.AUTH
-            DeepSeekErrorType.NETWORK -> FallbackReason.NETWORK
-            DeepSeekErrorType.SERVICE_UNAVAILABLE -> FallbackReason.SERVICE_UNAVAILABLE
-            DeepSeekErrorType.UNKNOWN, null -> FallbackReason.UNKNOWN
-        }
-    }
 
-    private fun fallbackReply(reason: FallbackReason): String {
-        return when (reason) {
-            FallbackReason.TIMEOUT -> "当前未获取到模型回复（请求超时），请稍后重试。"
-            FallbackReason.AUTH -> "当前未获取到模型回复（服务认证失败），请联系管理员。"
-            FallbackReason.NETWORK -> "当前未获取到模型回复（网络异常），请稍后重试。"
-            FallbackReason.SERVICE_UNAVAILABLE -> "当前未获取到模型回复（服务暂时不可用），请稍后重试。"
-            FallbackReason.LOW_QUALITY -> "当前回复质量不稳定，请补充题目细节后重试。"
-            FallbackReason.INVALID_INPUT -> "输入为空，请补充问题后重试。"
-            FallbackReason.UNKNOWN -> "当前未获取到模型回复，请稍后重试。"
-        }
-    }
-    private fun emitInChunks(
-        text: String,
-        onDelta: (field: String, text: String) -> Unit,
-        isCancelled: () -> Boolean,
-        field: String
-    ) {
-        text.chunked(24).forEach { chunk ->
-            if (isCancelled()) throw CancellationException("client disconnected")
-            onDelta(field, chunk)
-        }
-    }
+    private fun resolvePersonaProfile(userId: Long): AssistantPersonaProfile =
+        assistantResolvePersonaProfile(
+            userId = userId,
+            learningSpaceService = learningSpaceService,
+            spaceAssistantPersonaService = spaceAssistantPersonaService
+        )
 
-    private fun toFallbackReason(error: Throwable): FallbackReason {
-        val message = error.message.orEmpty().lowercase()
-        return when {
-            message.contains("timeout") -> FallbackReason.TIMEOUT
-            message.contains("api key") || message.contains("auth") || message.contains("401") || message.contains("403") -> FallbackReason.AUTH
-            message.contains("network") || message.contains("connect") || message.contains("connection") -> FallbackReason.NETWORK
-            message.contains("429") || message.contains("500") || message.contains("502") || message.contains("503") ||
-                message.contains("504") || message.contains("unavailable") || message.contains("circuit") -> FallbackReason.SERVICE_UNAVAILABLE
-            else -> FallbackReason.UNKNOWN
-        }
-    }
+    private fun buildLearningContext(userId: Long): String =
+        assistantBuildLearningContext(
+            userId = userId,
+            learningSpaceService = learningSpaceService,
+            wrongBookRepository = wrongBookRepository,
+            recommendationRepository = recommendationRepository
+        )
 
     private fun respondAndPersist(
         userId: Long,
         userMessage: String,
         reply: String,
-        fromFallback: Boolean
-    ): AssistantChatResponse {
-        val response = AssistantChatResponse(reply = reply, fromFallback = fromFallback)
-        runCatching {
-            assistantHistoryRepository.saveTurn(
-                userId = userId,
-                userMessage = userMessage,
-                assistantMessage = reply,
-                maxMessages = historyLimit
-            )
-        }.onFailure { ex ->
-            log.warn("assistant history save failed, userId={}", userId, ex)
-        }
-        return response
-    }
+        fromFallback: Boolean,
+        actions: List<AssistantAction> = emptyList(),
+        agentsTrace: List<AssistantAgentTrace> = emptyList()
+    ): AssistantChatResponse =
+        assistantRespondAndPersist(
+            userId = userId,
+            userMessage = userMessage,
+            reply = reply,
+            fromFallback = fromFallback,
+            actions = actions,
+            agentsTrace = agentsTrace,
+            assistantHistoryRepository = assistantHistoryRepository,
+            historyLimit = historyLimit,
+            inferActionsForMessage = ::inferActionsForMessage,
+            log = log
+        )
+    fun inferActionsForMessage(message: String): List<AssistantAction> =
+        assistantInferActionsForMessage(message)
 
     private fun recordAndLog(
         request: AssistantChatRequest,
@@ -457,89 +682,18 @@ class AssistantService(
         reason: FallbackReason?,
         deepSeekResult: DeepSeekCallResult? = null
     ) {
-        metrics.record(durationMs, fromFallback, reason == FallbackReason.TIMEOUT)
-        val snapshot = metrics.snapshot()
-
-        // 结构化日志：便于按 requestId / 错误类型 / 重试次数检索。
-        log.info(
-            "assistant_chat requestId={} userId={} model={} durationMs={} retryCount={} fromFallback={} fallbackReason={} deepSeekErrorType={} successRate={} timeoutRate={} avgLatencyMs={} p95LatencyMs={}",
-            RequestIdContext.get(),
-            request.userId,
-            model,
-            durationMs,
-            retryCount,
-            fromFallback,
-            reason?.name ?: "NONE",
-            deepSeekResult?.errorType?.name ?: "NONE",
-            "%.4f".format(snapshot.successRate),
-            "%.4f".format(snapshot.timeoutRate),
-            "%.2f".format(snapshot.avgLatencyMs),
-            "%.2f".format(snapshot.p95LatencyMs)
+        assistantRecordAndLog(
+            requestUserId = request.userId,
+            durationMs = durationMs,
+            model = model,
+            retryCount = retryCount,
+            fromFallback = fromFallback,
+            reason = reason,
+            deepSeekResult = deepSeekResult,
+            metrics = metrics,
+            log = log
         )
     }
 
-    private fun elapsedMs(startNanos: Long): Long {
-        return (System.nanoTime() - startNanos) / 1_000_000
-    }
-
-    private enum class FallbackReason {
-        TIMEOUT,
-        AUTH,
-        NETWORK,
-        SERVICE_UNAVAILABLE,
-        LOW_QUALITY,
-        INVALID_INPUT,
-        UNKNOWN
-    }
-
-    private class AssistantMetrics {
-        private val total = AtomicLong(0)
-        private val fallback = AtomicLong(0)
-        private val timeout = AtomicLong(0)
-        private val totalLatencyMs = AtomicLong(0)
-        private val recentLatency = ConcurrentLinkedQueue<Long>()
-        private val maxSamples = 512
-
-        fun record(durationMs: Long, fromFallback: Boolean, isTimeout: Boolean) {
-            val normalized = durationMs.coerceAtLeast(0)
-            total.incrementAndGet()
-            totalLatencyMs.addAndGet(normalized)
-            if (fromFallback) fallback.incrementAndGet()
-            if (isTimeout) timeout.incrementAndGet()
-            recentLatency.offer(normalized)
-            // 固定窗口采样，避免指标内存无限增长。
-            while (recentLatency.size > maxSamples) {
-                recentLatency.poll()
-            }
-        }
-
-        fun snapshot(): MetricsSnapshot {
-            val all = total.get().coerceAtLeast(1)
-            val fallbackCount = fallback.get()
-            val timeoutCount = timeout.get()
-            val successCount = (all - fallbackCount).coerceAtLeast(0)
-            val sample = recentLatency.toList().sorted()
-            val p95 = percentile(sample, 95)
-            return MetricsSnapshot(
-                successRate = successCount.toDouble() / all.toDouble(),
-                timeoutRate = timeoutCount.toDouble() / all.toDouble(),
-                avgLatencyMs = totalLatencyMs.get().toDouble() / all.toDouble(),
-                p95LatencyMs = p95
-            )
-        }
-
-        private fun percentile(sorted: List<Long>, p: Int): Double {
-            if (sorted.isEmpty()) return 0.0
-            val clamped = p.coerceIn(1, 100)
-            val rank = Math.ceil((clamped / 100.0) * sorted.size).toInt().coerceAtLeast(1)
-            return sorted[rank - 1].toDouble()
-        }
-    }
-
-    private data class MetricsSnapshot(
-        val successRate: Double,
-        val timeoutRate: Double,
-        val avgLatencyMs: Double,
-        val p95LatencyMs: Double
-    )
+    private fun elapsedMs(startNanos: Long): Long = assistantElapsedMs(startNanos)
 }

@@ -12,6 +12,12 @@ data class DeepSeekProperties(
     var judgeModel: String = "deepseek-chat",
     var cleanerModel: String = "deepseek-chat",
     var streamModel: String = "deepseek-chat",
+    // 助教编排策略：支持主模型/回退模型与灰度开关。
+    var assistantPrimaryModel: String = "deepseek-chat",
+    var assistantFallbackModel: String = "deepseek-reasoner",
+    var enableKoogOrchestrator: Boolean = true,
+    var enableA2A: Boolean = true,
+    var enableMultiAgent: Boolean = false,
     var streamThinkingEnabled: Boolean = false,
     var streamExposeReasoning: Boolean = false,
     var streamIdleTimeoutMillis: Long = 65_000,

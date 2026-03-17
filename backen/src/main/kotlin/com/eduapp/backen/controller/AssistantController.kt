@@ -1,12 +1,12 @@
-package com.eduapp.backen.controller
+﻿package com.eduapp.backen.controller
 
+import com.eduapp.backen.ai.orchestration.StreamEnvelopeEvent
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.response.ApiResponse
 import com.eduapp.backen.dto.response.ApiResponseFactory
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.exception.AppException
-import com.eduapp.backen.service.AiStreamingOrchestrator
 import com.eduapp.backen.service.AssistantService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.util.RequestIdContext
@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
-import java.time.OffsetDateTime
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
@@ -37,7 +36,6 @@ import java.util.concurrent.atomic.AtomicLong
 class AssistantController(
     private val assistantService: AssistantService,
     private val requestAccessValidator: RequestAccessValidator,
-    private val aiStreamingOrchestrator: AiStreamingOrchestrator,
     @Qualifier("sseTaskExecutor")
     private val sseTaskExecutor: Executor
 ) {
@@ -75,7 +73,8 @@ class AssistantController(
         val emitter = SseEmitter(0L)
         val cancelled = AtomicBoolean(false)
         val eventCount = AtomicInteger(0)
-        val deltaSeq = AtomicLong(0)
+        val eventSeq = AtomicLong(0)
+        val hasDelta = AtomicBoolean(false)
         val startNanos = System.nanoTime()
         val requestId = RequestIdContext.get()
 
@@ -87,28 +86,16 @@ class AssistantController(
             RequestIdContext.set(requestId)
             MDC.put("requestId", requestId)
             try {
-                SseEventSender.sendMeta(
-                    emitter = emitter,
-                    requestId = requestId,
-                    module = "assistant",
-                    ts = OffsetDateTime.now().toString()
-                )
-                eventCount.incrementAndGet()
-
-                val result = aiStreamingOrchestrator.streamAssistant(
+                val result = assistantService.chatStreamWithEnvelope(
                     request = request,
-                    onProgress = { stage, message, percent ->
+                    emit = { event ->
                         if (cancelled.get()) throw CancellationException("client disconnected")
-                        SseEventSender.sendProgress(emitter, stage, message, percent)
-                        eventCount.incrementAndGet()
-                    },
-                    onDelta = { field, text ->
-                        if (cancelled.get()) throw CancellationException("client disconnected")
-                        SseEventSender.sendDelta(
+                        eventSeq.set(maxOf(eventSeq.get(), event.seq))
+                        if (event.eventName == "delta") hasDelta.set(true)
+                        SseEventSender.sendEnvelopeEvent(
                             emitter = emitter,
-                            field = field,
-                            text = text,
-                            seq = deltaSeq.incrementAndGet()
+                            eventName = event.eventName,
+                            data = event.toDataMap()
                         )
                         eventCount.incrementAndGet()
                     },
@@ -116,19 +103,42 @@ class AssistantController(
                 )
 
                 if (!cancelled.get()) {
-                    // 若上游未产生增量，补发一次 delta，避免前端无内容可渲染。
-                    if (eventCount.get() <= 1 && result.reply.isNotBlank()) {
-                        SseEventSender.sendDelta(
+                    // 兼容旧前端：若上游未发 delta，则补一条 content delta。
+                    if (!hasDelta.get() && result.reply.isNotBlank()) {
+                        val deltaEvent = StreamEnvelopeEvent.delta(
+                            seq = eventSeq.incrementAndGet(),
+                            stage = "answer",
+                            delta = result.reply,
+                            payload = mapOf(
+                                "field" to "content",
+                                "text" to result.reply
+                            )
+                        )
+                        SseEventSender.sendEnvelopeEvent(
                             emitter = emitter,
-                            field = "content",
-                            text = result.reply,
-                            seq = deltaSeq.incrementAndGet()
+                            eventName = deltaEvent.eventName,
+                            data = deltaEvent.toDataMap()
                         )
                         eventCount.incrementAndGet()
                     }
-                    SseEventSender.sendFinal(emitter, result)
-                    eventCount.incrementAndGet()
-                    SseEventSender.sendDone(emitter)
+
+                    log.info(
+                        "assistant_stream_done requestId={} userId={} actionTypes={} actionCount={} fromFallback={}",
+                        requestId,
+                        request.userId,
+                        result.actions.joinToString(",") { it.type },
+                        result.actions.size,
+                        result.fromFallback
+                    )
+                    val doneEvent = StreamEnvelopeEvent.done(
+                        seq = eventSeq.incrementAndGet(),
+                        payload = result
+                    )
+                    SseEventSender.sendEnvelopeEvent(
+                        emitter = emitter,
+                        eventName = doneEvent.eventName,
+                        data = doneEvent.toDataMap()
+                    )
                     eventCount.incrementAndGet()
                     emitter.complete()
                 }
@@ -142,27 +152,83 @@ class AssistantController(
                     result.fromFallback
                 )
             } catch (ex: Exception) {
-                val disconnected = cancelled.get() || ex is CancellationException
+                val disconnected = cancelled.get() || isClientDisconnect(ex)
                 if (!disconnected) {
                     runCatching {
                         val code = if (ex is AppException) ex.errorCode.toString() else "STREAM_ERROR"
                         val message = ex.message ?: "流式响应失败，请稍后重试"
-                        SseEventSender.sendError(emitter, code, message)
+                        val errorEvent = StreamEnvelopeEvent.error(
+                            seq = eventSeq.incrementAndGet(),
+                            code = code,
+                            message = message,
+                            payload = mapOf(
+                                "requestId" to requestId,
+                                "userId" to request.userId
+                            )
+                        )
+                        SseEventSender.sendEnvelopeEvent(
+                            emitter = emitter,
+                            eventName = errorEvent.eventName,
+                            data = errorEvent.toDataMap()
+                        )
                         eventCount.incrementAndGet()
-                        SseEventSender.sendDone(emitter)
+
+                        val errorResult = AssistantChatResponse(
+                            reply = "",
+                            fromFallback = true,
+                            actions = assistantService.inferActionsForMessage(request.message),
+                            agentsTrace = listOf(
+                                com.eduapp.backen.dto.response.AssistantAgentTrace(
+                                    agent = "Coordinator",
+                                    status = "FAILED",
+                                    message = message
+                                )
+                            )
+                        )
+                        log.info(
+                            "assistant_stream_done requestId={} userId={} actionTypes={} actionCount={} fromFallback={}",
+                            requestId,
+                            request.userId,
+                            errorResult.actions.joinToString(",") { it.type },
+                            errorResult.actions.size,
+                            errorResult.fromFallback
+                        )
+                        val doneEvent = StreamEnvelopeEvent.done(
+                            seq = eventSeq.incrementAndGet(),
+                            payload = errorResult
+                        )
+                        SseEventSender.sendEnvelopeEvent(
+                            emitter = emitter,
+                            eventName = doneEvent.eventName,
+                            data = doneEvent.toDataMap()
+                        )
                         eventCount.incrementAndGet()
                     }
                     emitter.complete()
+                } else {
+                    cancelled.set(true)
+                    runCatching { emitter.complete() }
                 }
 
-                log.warn(
-                    "assistant_stream requestId={} userId={} eventCount={} durationMs={} status=error exceptionType={}",
-                    requestId,
-                    request.userId,
-                    eventCount.get(),
-                    (System.nanoTime() - startNanos) / 1_000_000,
-                    ex.javaClass.simpleName
-                )
+                if (disconnected) {
+                    log.info(
+                        "assistant_stream requestId={} userId={} eventCount={} durationMs={} status=client_disconnected exceptionType={}",
+                        requestId,
+                        request.userId,
+                        eventCount.get(),
+                        (System.nanoTime() - startNanos) / 1_000_000,
+                        ex.javaClass.simpleName
+                    )
+                } else {
+                    log.warn(
+                        "assistant_stream requestId={} userId={} eventCount={} durationMs={} status=error exceptionType={}",
+                        requestId,
+                        request.userId,
+                        eventCount.get(),
+                        (System.nanoTime() - startNanos) / 1_000_000,
+                        ex.javaClass.simpleName
+                    )
+                }
             } finally {
                 MDC.remove("requestId")
                 RequestIdContext.clear()
@@ -171,5 +237,29 @@ class AssistantController(
 
         return emitter
     }
-}
 
+    private fun isClientDisconnect(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is CancellationException) return true
+            val typeName = current.javaClass.name
+            if (
+                typeName.contains("AsyncRequestNotUsableException") ||
+                typeName.contains("ClientAbortException")
+            ) {
+                return true
+            }
+            val message = current.message.orEmpty().lowercase()
+            if (
+                message.contains("connection reset by peer") ||
+                message.contains("connection reset") ||
+                message.contains("broken pipe") ||
+                message.contains("client disconnected")
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+}

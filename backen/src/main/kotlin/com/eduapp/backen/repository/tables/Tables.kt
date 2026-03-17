@@ -23,8 +23,62 @@ object UsersTable : Table("users") {
     }
 }
 
+object LearningSpacesTable : LongIdTable("learning_spaces") {
+    val userId = long("user_id")
+    val name = varchar("name", 128)
+    val goal = varchar("goal", 255).nullable()
+    val examDate = date("exam_date").nullable()
+    val isActive = bool("is_active").default(false)
+    val isDeleted = bool("is_deleted").default(false)
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(false, userId)
+        index(false, userId, isActive, isDeleted)
+        index(false, userId, createdAt)
+        index(false, userId, updatedAt)
+        index(false, userId, name)
+    }
+}
+
+object AssistantPersonasTable : LongIdTable("assistant_personas") {
+    val userId = long("user_id")
+    val spaceId = long("space_id")
+    val assistantName = varchar("assistant_name", 64)
+    val assistantAvatarKey = varchar("assistant_avatar_key", 64).default("coach")
+    val tone = varchar("tone", 32).default("鼓励型")
+    val responseStyle = varchar("response_style", 32).default("步骤清晰")
+    val proactivePlan = bool("proactive_plan").default(true)
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(true, userId, spaceId)
+        index(false, userId)
+        index(false, spaceId)
+        index(false, updatedAt)
+    }
+}
+
+object SpaceWorkspaceConfigsTable : LongIdTable("space_workspace_configs") {
+    val userId = long("user_id")
+    val spaceId = long("space_id")
+    val secondaryFeaturesJson = text("secondary_features_json")
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(true, userId, spaceId)
+        index(false, userId)
+        index(false, spaceId)
+        index(false, updatedAt)
+    }
+}
+
 object ProblemRecordsTable : LongIdTable("problem_records") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val questionText = text("question_text")
     val ocrText = text("ocr_text")
     val standardAnswer = text("standard_answer")
@@ -37,13 +91,15 @@ object ProblemRecordsTable : LongIdTable("problem_records") {
 
     init {
         index(false, userId)
+        index(false, spaceId)
         index(false, createdAt)
-        index(false, userId, createdAt)
+        index(false, userId, spaceId, createdAt)
     }
 }
 
 object ReciteRecordsTable : LongIdTable("recite_records") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val referenceText = text("reference_text")
     val recitedText = text("recited_text")
     val accuracy = double("accuracy")
@@ -54,8 +110,9 @@ object ReciteRecordsTable : LongIdTable("recite_records") {
 
     init {
         index(false, userId)
+        index(false, spaceId)
         index(false, createdAt)
-        index(false, userId, createdAt)
+        index(false, userId, spaceId, createdAt)
     }
 }
 
@@ -78,6 +135,7 @@ object ReciteArticlesTable : LongIdTable("recite_articles") {
 
 object WrongBookTable : LongIdTable("wrong_book") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val sourceType = varchar("source_type", 16)
     val sourceRecordId = long("source_record_id")
     val questionText = text("question_text")
@@ -94,9 +152,10 @@ object WrongBookTable : LongIdTable("wrong_book") {
 
     init {
         index(false, userId)
+        index(false, spaceId)
         index(false, knowledgeTag)
         index(false, createdAt)
-        index(false, userId, updatedAt)
+        index(false, userId, spaceId, updatedAt)
     }
 }
 
@@ -117,6 +176,7 @@ object KnowledgeTagsTable : LongIdTable("knowledge_tags") {
 
 object RecommendationsTable : LongIdTable("recommendations") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val questionText = text("question_text")
     val knowledgeTag = varchar("knowledge_tag", 64)
     val reason = text("reason")
@@ -128,9 +188,10 @@ object RecommendationsTable : LongIdTable("recommendations") {
 
     init {
         index(false, userId)
+        index(false, spaceId)
         index(false, knowledgeTag)
         index(false, createdAt)
-        index(false, userId, priority)
+        index(false, userId, spaceId, priority)
     }
 }
 
@@ -167,6 +228,7 @@ object StudyReportsTable : LongIdTable("study_reports") {
 
 object StudyPlansTable : LongIdTable("study_plans") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val planType = varchar("plan_type", 16)
     val title = varchar("title", 200)
     val startDate = date("start_date")
@@ -179,10 +241,11 @@ object StudyPlansTable : LongIdTable("study_plans") {
 
     init {
         index(false, userId)
-        index(false, userId, startDate)
-        index(false, userId, endDate)
-        index(false, userId, status)
-        index(false, userId, createdAt)
+        index(false, spaceId)
+        index(false, userId, spaceId, startDate)
+        index(false, userId, spaceId, endDate)
+        index(false, userId, spaceId, status)
+        index(false, userId, spaceId, createdAt)
     }
 }
 

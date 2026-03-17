@@ -14,9 +14,44 @@ data class UserAccountRow(
     val updatedAt: LocalDateTime
 )
 
+data class LearningSpaceRow(
+    val id: Long,
+    val userId: Long,
+    val name: String,
+    val goal: String?,
+    val examDate: LocalDate?,
+    val isActive: Boolean,
+    val isDeleted: Boolean,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
+data class AssistantPersonaRow(
+    val id: Long,
+    val userId: Long,
+    val spaceId: Long,
+    val assistantName: String,
+    val assistantAvatarKey: String,
+    val tone: String,
+    val responseStyle: String,
+    val proactivePlan: Boolean,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
+data class SpaceWorkspaceConfigRow(
+    val id: Long,
+    val userId: Long,
+    val spaceId: Long,
+    val secondaryFeatures: List<String>,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
 data class ProblemRecordRow(
     val id: Long,
     val userId: Long,
+    val spaceId: Long,
     val isCorrect: Boolean,
     val score: Int,
     val createdAt: LocalDateTime
@@ -25,6 +60,7 @@ data class ProblemRecordRow(
 data class ReciteRecordRow(
     val id: Long,
     val userId: Long,
+    val spaceId: Long,
     val accuracy: Double,
     val createdAt: LocalDateTime
 )
@@ -32,6 +68,7 @@ data class ReciteRecordRow(
 data class ReciteRecordDetailRow(
     val id: Long,
     val userId: Long,
+    val spaceId: Long,
     val referenceText: String,
     val accuracy: Double,
     val missingWords: List<String>,
@@ -53,6 +90,7 @@ data class ReciteArticleRow(
 
 data class WrongBookRow(
     val id: Long,
+    val spaceId: Long,
     val sourceType: String,
     val questionText: String,
     val wrongAnswer: String,
@@ -68,6 +106,7 @@ data class WrongBookRow(
 
 data class RecommendationRow(
     val id: Long,
+    val spaceId: Long,
     val questionText: String,
     val knowledgeTag: String,
     val reason: String,
@@ -98,6 +137,7 @@ data class StudyReportRow(
 data class StudyPlanRow(
     val id: Long,
     val userId: Long,
+    val spaceId: Long,
     val planType: String,
     val title: String,
     val startDate: LocalDate,

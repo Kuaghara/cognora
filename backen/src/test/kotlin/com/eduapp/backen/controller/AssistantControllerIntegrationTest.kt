@@ -1,10 +1,10 @@
-package com.eduapp.backen.controller
+﻿package com.eduapp.backen.controller
 
+import com.eduapp.backen.ai.orchestration.StreamEnvelopeEvent
 import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
 import com.eduapp.backen.dto.response.AssistantHistoryItemResponse
 import com.eduapp.backen.exception.UnauthorizedException
-import com.eduapp.backen.service.AiStreamingOrchestrator
 import com.eduapp.backen.service.AssistantService
 import com.eduapp.backen.service.RequestAccessValidator
 import org.junit.jupiter.api.BeforeEach
@@ -35,9 +35,6 @@ class AssistantControllerIntegrationTest {
 
     @MockBean
     private lateinit var requestAccessValidator: RequestAccessValidator
-
-    @MockBean
-    private lateinit var aiStreamingOrchestrator: AiStreamingOrchestrator
 
     @MockBean(name = "sseTaskExecutor")
     private lateinit var sseTaskExecutor: Executor
@@ -97,15 +94,38 @@ class AssistantControllerIntegrationTest {
     }
 
     @Test
-    fun `should stream true delta before final`() {
+    fun `should stream start stage delta done order`() {
         willAnswer { invocation ->
-            val onProgress = invocation.arguments[1] as (String, String, Int) -> Unit
-            val onDelta = invocation.arguments[2] as (String, String) -> Unit
-            onProgress("prepare_context", "准备上下文", 10)
-            onDelta("content", "part1 ")
-            onDelta("content", "part2")
-            AssistantChatResponse(reply = "part1 part2", fromFallback = false)
-        }.given(aiStreamingOrchestrator).streamAssistant(anyObject(), anyObject(), anyObject(), anyObject())
+            val emit = invocation.arguments[1] as (StreamEnvelopeEvent) -> Unit
+            emit(StreamEnvelopeEvent.start(seq = 1, stage = "init", message = "started"))
+            emit(StreamEnvelopeEvent.stage(seq = 2, stage = "route_model", message = "routing"))
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = 3,
+                    stage = "answer",
+                    delta = "part1 ",
+                    payload = mapOf("field" to "content", "text" to "part1 ")
+                )
+            )
+            emit(
+                StreamEnvelopeEvent.delta(
+                    seq = 4,
+                    stage = "answer",
+                    delta = "part2",
+                    payload = mapOf("field" to "content", "text" to "part2")
+                )
+            )
+            AssistantChatResponse(
+                reply = "part1 part2",
+                fromFallback = false,
+                actions = listOf(
+                    com.eduapp.backen.dto.response.AssistantAction(
+                        type = "OPEN_PHOTO_SOLVER",
+                        label = "去拍照解析"
+                    )
+                )
+            )
+        }.given(assistantService).chatStreamWithEnvelope(anyObject(), anyObject(), anyObject())
 
         val payload = """
             {
@@ -128,18 +148,20 @@ class AssistantControllerIntegrationTest {
         val content = String(dispatched.response.contentAsByteArray, Charsets.UTF_8)
         assertEquals(200, dispatched.response.status)
         assertTrue(dispatched.response.contentType.orEmpty().contains(MediaType.TEXT_EVENT_STREAM_VALUE))
-        assertEventOrder(content, listOf("meta", "progress", "delta", "final", "done"))
+        assertEventOrder(content, listOf("start", "stage", "delta", "done"))
         assertTrue(content.contains("\"field\":\"content\""))
+        assertTrue(content.contains("\"payload\":{\"reply\":\"part1 part2\""))
+        assertTrue(content.contains("\"OPEN_PHOTO_SOLVER\""))
+        assertTrue(!content.contains("\"result\":"))
         assertTrue(content.contains("\"seq\":1"))
-        assertTrue(content.contains("\"seq\":2"))
-        assertTrue(content.indexOf("event:delta") < content.indexOf("event:final"))
+        assertTrue(content.contains("\"seq\":4"))
     }
 
     @Test
     fun `should emit error and done when stream fails`() {
         willThrow(RuntimeException("stream failed"))
-            .given(aiStreamingOrchestrator)
-            .streamAssistant(anyObject(), anyObject(), anyObject(), anyObject())
+            .given(assistantService)
+            .chatStreamWithEnvelope(anyObject(), anyObject(), anyObject())
 
         val payload = """
             {
@@ -209,4 +231,3 @@ class AssistantControllerIntegrationTest {
         return 0L
     }
 }
-

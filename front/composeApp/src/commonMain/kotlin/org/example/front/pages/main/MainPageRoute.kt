@@ -14,29 +14,30 @@ fun MainPageRoute(
     apiClient: EduApiClient,
     userId: Long,
     displayName: String,
-    onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit,
-    onGoWrongBook: () -> Unit,
-    onGoPlan: () -> Unit,
-    onAskAssistant: () -> Unit
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    onOpenSpaceSwitcher: () -> Unit,
+    externalRefreshToken: Long
 ) {
     val stateHolder = remember(apiClient) { MainPageStateHolder(apiClient) }
     var uiState by remember(userId) { mutableStateOf<MainPageUiState>(MainPageUiState.Loading) }
     var refreshToken by remember(userId) { mutableIntStateOf(0) }
 
-    LaunchedEffect(userId, displayName, refreshToken) {
+    LaunchedEffect(userId, displayName, refreshToken, externalRefreshToken) {
         uiState = MainPageUiState.Loading
         uiState = stateHolder.load(userId, displayName)
     }
 
     MainPageScreen(
         uiState = uiState,
+        currentSpaceName = currentSpaceName,
+        currentSpaceDday = currentSpaceDday,
+        currentSpaceGoal = currentSpaceGoal,
+        currentSpaceTargetDate = currentSpaceTargetDate,
         onRefresh = { refreshToken++ },
         onRetry = { refreshToken++ },
-        onGoPhoto = onGoPhoto,
-        onGoRecite = onGoRecite,
-        onGoWrongBook = onGoWrongBook,
-        onGoPlan = onGoPlan,
-        onAskAssistant = onAskAssistant
+        onOpenSpaceSwitcher = onOpenSpaceSwitcher
     )
 }

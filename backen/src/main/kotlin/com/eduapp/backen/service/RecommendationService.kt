@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service
 @Service
 class RecommendationService(
     private val userRepository: UserRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val wrongBookRepository: WrongBookRepository,
     private val recommendationRepository: RecommendationRepository,
     private val deepSeekClient: DeepSeekClient,
@@ -31,21 +32,23 @@ class RecommendationService(
 
     fun refreshRecommendations(userId: Long): List<RecommendationDraft> {
         userRepository.ensureUser(userId)
-        val wrongItems = wrongBookRepository.findByUser(userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        val wrongItems = wrongBookRepository.findByUser(userId, activeSpaceId)
         val fallback = buildFallbackDrafts(
             userId = userId,
             selectedTags = wrongItems.flatMap { parseKnowledgeTags(it.knowledgeTag) }.ifEmpty { listOf(DEFAULT_TAG) },
             count = 3,
             wrongItems = wrongItems
         )
-        recommendationRepository.insertBatchForUser(userId, fallback)
-        recommendationRepository.trimOverflow(userId, MAX_HISTORY_ROWS)
+        recommendationRepository.insertBatchForUser(userId, activeSpaceId, fallback)
+        recommendationRepository.trimOverflow(userId, activeSpaceId, MAX_HISTORY_ROWS)
         return fallback
     }
 
     fun generateByTags(userId: Long, knowledgeTags: List<String>, count: Int): List<RecommendationResponse> {
         val startNs = System.nanoTime()
         userRepository.ensureUser(userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
         val selectedTags = knowledgeTags
             .map { it.trim() }
@@ -56,7 +59,7 @@ class RecommendationService(
         }
 
         val safeCount = count.coerceIn(1, 10)
-        val wrongItems = wrongBookRepository.findByUser(userId)
+        val wrongItems = wrongBookRepository.findByUser(userId, activeSpaceId)
         val (drafts, source) = generateAiFirstDrafts(
             userId = userId,
             selectedTags = selectedTags,
@@ -64,8 +67,8 @@ class RecommendationService(
             wrongItems = wrongItems
         )
 
-        val savedRows = recommendationRepository.insertBatchForUser(userId, drafts)
-        recommendationRepository.trimOverflow(userId, MAX_HISTORY_ROWS)
+        val savedRows = recommendationRepository.insertBatchForUser(userId, activeSpaceId, drafts)
+        recommendationRepository.trimOverflow(userId, activeSpaceId, MAX_HISTORY_ROWS)
 
         log.info(
             "recommendation_generate userId={} knowledgeTags={} source={} insertedCount={} durationMs={}",
@@ -81,7 +84,8 @@ class RecommendationService(
 
     fun deleteRecommendation(userId: Long, recommendationId: Long): Boolean {
         userRepository.ensureUser(userId)
-        val deleted = recommendationRepository.deleteByIdAndUser(recommendationId, userId)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        val deleted = recommendationRepository.deleteByIdAndUser(recommendationId, userId, activeSpaceId)
         if (!deleted) {
             throw ResourceNotFoundException("\u63a8\u8350\u9898\u4e0d\u5b58\u5728\u6216\u65e0\u6743\u9650\u8bbf\u95ee")
         }
@@ -90,7 +94,8 @@ class RecommendationService(
 
     fun list(userId: Long): List<RecommendationResponse> {
         userRepository.ensureUser(userId)
-        return recommendationRepository.findByUser(userId).map(::toResponse)
+        val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
+        return recommendationRepository.findByUser(userId, activeSpaceId).map(::toResponse)
     }
 
     private fun generateAiFirstDrafts(

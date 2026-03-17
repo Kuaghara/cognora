@@ -49,6 +49,14 @@ import org.example.front.model.ReciteArticleUpdateRequest
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RegisterRequest
+import org.example.front.model.SpaceActivateRequest
+import org.example.front.model.SpaceAssistantPersona
+import org.example.front.model.SpaceAssistantPersonaUpdateRequest
+import org.example.front.model.SpaceCreateRequest
+import org.example.front.model.SpaceItem
+import org.example.front.model.SpaceUpdateRequest
+import org.example.front.model.SpaceWorkspaceConfig
+import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.StudyPlanItem
 import org.example.front.model.UserProfile
@@ -175,6 +183,85 @@ class EduApiClient(private val baseUrl: String) {
 
     suspend fun updateProfile(request: ProfileUpdateRequest): Result<UserProfile> =
         patch(path = "/api/auth/profile", request = request)
+
+    suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> =
+        get("/api/spaces?userId=$userId")
+
+    suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> =
+        get("/api/spaces/current?userId=$userId")
+
+    suspend fun getSpaceAssistantPersona(spaceId: Long, userId: Long): Result<SpaceAssistantPersona> =
+        get("/api/spaces/$spaceId/assistant-persona?userId=$userId")
+
+    suspend fun updateSpaceAssistantPersona(
+        spaceId: Long,
+        request: SpaceAssistantPersonaUpdateRequest
+    ): Result<SpaceAssistantPersona> = put(
+        path = "/api/spaces/$spaceId/assistant-persona",
+        request = request
+    )
+
+    suspend fun getSpaceWorkspaceConfig(spaceId: Long, userId: Long): Result<SpaceWorkspaceConfig> =
+        get("/api/spaces/$spaceId/workspace-config?userId=$userId")
+
+    suspend fun updateSpaceWorkspaceConfig(
+        spaceId: Long,
+        request: SpaceWorkspaceConfigUpdateRequest
+    ): Result<SpaceWorkspaceConfig> = put(
+        path = "/api/spaces/$spaceId/workspace-config",
+        request = request
+    )
+
+    suspend fun createSpace(
+        userId: Long,
+        name: String,
+        goal: String? = null,
+        targetDate: String? = null
+    ): Result<SpaceItem> = createSpace(
+        SpaceCreateRequest(
+            userId = userId,
+            name = name,
+            goal = goal,
+            examDate = targetDate
+        )
+    )
+
+    suspend fun createSpace(request: SpaceCreateRequest): Result<SpaceItem> =
+        post("/api/spaces", request)
+
+    suspend fun updateSpace(
+        id: Long,
+        userId: Long,
+        name: String? = null,
+        goal: String? = null,
+        targetDate: String? = null
+    ): Result<SpaceItem> = updateSpace(
+        id = id,
+        request = SpaceUpdateRequest(
+            userId = userId,
+            name = name,
+            goal = goal,
+            examDate = targetDate
+        )
+    )
+
+    suspend fun updateSpace(id: Long, request: SpaceUpdateRequest): Result<SpaceItem> =
+        put("/api/spaces/$id", request)
+
+    suspend fun deleteSpace(id: Long, userId: Long): Result<Unit> =
+        delete("/api/spaces/$id?userId=$userId")
+
+    suspend fun clearSpaceCountdown(id: Long, userId: Long): Result<SpaceItem> =
+        deleteWithData("/api/spaces/$id/countdown?userId=$userId")
+
+    suspend fun activateSpace(id: Long, userId: Long): Result<Unit> =
+        post<SpaceActivateRequest, SpaceItem>(
+            path = "/api/spaces/$id/activate",
+            request = SpaceActivateRequest(userId = userId)
+        ).fold(
+            onSuccess = { Result.success(Unit) },
+            onFailure = { error -> Result.failure(error) }
+        )
 
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
         post("/api/assistant/chat", request)
@@ -313,7 +400,7 @@ class EduApiClient(private val baseUrl: String) {
                 val dataLines = mutableListOf<String>()
 
                 suspend fun emitFrame() {
-                    if (dataLines.isEmpty()) return
+                    if (dataLines.isEmpty() && eventName.isNullOrBlank()) return
                     val rawData = dataLines.joinToString("\n")
                     val event = SseEventParser.parse(
                         json = json,
@@ -351,6 +438,25 @@ class EduApiClient(private val baseUrl: String) {
                 throw IllegalStateException("流式响应为空或格式不正确")
             }
 
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(IllegalStateException(mapErrorMessage(error), error))
+        }
+    }
+
+    private suspend fun postWithoutData(
+        path: String,
+        requestTimeoutMillis: Long? = null
+    ): Result<Unit> {
+        return try {
+            val envelope = client.post(path) {
+                applyTimeout(requestTimeoutMillis)
+            }.body<ApiEnvelope<JsonElement>>()
+
+            if (envelope.code != 0) {
+                throw envelopeError(envelope)
+            }
             Result.success(Unit)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -406,5 +512,15 @@ class EduApiClient(private val baseUrl: String) {
             else -> error.message?.takeIf { it.isNotBlank() }
                 ?: "网络请求失败，请检查网络或后端服务"
         }
+    }
+
+    fun isNoActiveSpaceError(error: Throwable?): Boolean {
+        if (error == null) return false
+        val message = buildString {
+            append(error.message.orEmpty())
+            append(' ')
+            append(error.cause?.message.orEmpty())
+        }
+        return message.contains("NO_ACTIVE_SPACE", ignoreCase = true)
     }
 }
