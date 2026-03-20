@@ -1,7 +1,0 @@
-﻿# compose_skill_list_han.txt
-
-This file was split into chunks to keep each file under 700 lines.
-See:
-- compose_skill_list_han_parts/compose_skill_list_han.part01.txt
-- compose_skill_list_han_parts/compose_skill_list_han.part02.txt
-- compose_skill_list_han_parts/compose_skill_list_han.part03.txt

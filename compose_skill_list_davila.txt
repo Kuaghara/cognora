@@ -1,9 +1,0 @@
-﻿# compose_skill_list_davila.txt
-
-This file was split into chunks to keep each file under 700 lines.
-See:
-- compose_skill_list_davila_parts/compose_skill_list_davila.part01.txt
-- compose_skill_list_davila_parts/compose_skill_list_davila.part02.txt
-- compose_skill_list_davila_parts/compose_skill_list_davila.part03.txt
-- compose_skill_list_davila_parts/compose_skill_list_davila.part04.txt
-- compose_skill_list_davila_parts/compose_skill_list_davila.part05.txt
