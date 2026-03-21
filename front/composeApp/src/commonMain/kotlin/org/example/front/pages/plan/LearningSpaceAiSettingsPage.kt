@@ -21,7 +21,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,58 +43,25 @@ fun LearningSpaceAiSettingsPage(
     onSave: (
         assistantName: String,
         assistantAvatarKey: String,
-        tone: String,
-        responseStyle: String,
-        proactivePlan: Boolean
+        assistantBio: String
     ) -> Unit
 ) {
     var assistantName by remember(spaceName, persona?.assistantName) {
-        mutableStateOf(persona?.assistantName ?: "学习教练")
+        mutableStateOf(persona?.assistantName ?: DEFAULT_ASSISTANT_NAME)
     }
     var avatarKey by remember(spaceName, persona?.assistantAvatarKey) {
-        mutableStateOf(persona?.assistantAvatarKey ?: "coach")
+        mutableStateOf(persona?.assistantAvatarKey ?: DEFAULT_ASSISTANT_AVATAR)
     }
-    var tone by remember(spaceName, persona?.tone) {
-        mutableStateOf(persona?.tone ?: "鼓励型")
-    }
-    var responseStyle by remember(spaceName, persona?.responseStyle) {
-        mutableStateOf(persona?.responseStyle ?: "步骤清晰")
-    }
-    var proactivePlan by remember(spaceName, persona?.proactivePlan) {
-        mutableStateOf(persona?.proactivePlan ?: true)
-    }
-    val toneOptions = remember { listOf("鼓励型", "严格型", "伙伴型") }
-    val responseStyleOptions = remember { listOf("步骤清晰", "简洁结论", "启发提问") }
-    val avatarOptions = remember { listOf("coach", "star", "book") }
-    val safeAssistantName = assistantName.trim().ifBlank { "学习教练" }
-    val previewReply = remember(safeAssistantName, tone, responseStyle, proactivePlan) {
-        buildPreviewReply(
-            assistantName = safeAssistantName,
-            tone = tone,
-            responseStyle = responseStyle,
-            proactivePlan = proactivePlan
-        )
+    var assistantBio by remember(spaceName, persona?.assistantBio) {
+        mutableStateOf(persona?.assistantBio ?: DEFAULT_ASSISTANT_BIO)
     }
 
-    val capabilityTags = remember(tone, responseStyle, proactivePlan) {
-        buildList {
-            add("计划编排")
-            add("目标倒计时")
-            add("错题联动")
-            add("背诵巩固")
-            if (proactivePlan) add("主动提醒")
-            when (tone) {
-                "严格型" -> add("高强度督学")
-                "伙伴型" -> add("同伴陪练")
-                else -> add("节奏引导")
-            }
-            when (responseStyle) {
-                "简洁结论" -> add("结论优先")
-                "启发提问" -> add("提问引导")
-                else -> add("步骤拆解")
-            }
-        }
-    }
+    val avatarOptions = remember { listOf("coach", "star", "book") }
+    val normalizedName = assistantName.trim()
+    val normalizedBio = assistantBio.replace("\r\n", "\n").trim()
+    val nameError = validateAssistantNameInput(normalizedName)
+    val bioError = validateAssistantBioInput(normalizedBio)
+    val canSave = !isSaving && nameError == null && bioError == null
 
     Box(
         modifier = Modifier
@@ -113,9 +79,7 @@ fun LearningSpaceAiSettingsPage(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
-                    )
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -124,45 +88,23 @@ fun LearningSpaceAiSettingsPage(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(
-                            onClick = onBack,
-                            enabled = !isSaving
-                        ) { Text("返回") }
+                        TextButton(onClick = onBack, enabled = !isSaving) { Text("返回") }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "AI设定",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "空间：$spaceName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Text("专属AI设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("空间：$spaceName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         TextButton(
                             onClick = {
                                 onSave(
-                                    assistantName.trim(),
-                                    avatarKey.trim(),
-                                    tone.trim(),
-                                    responseStyle.trim(),
-                                    proactivePlan
+                                    normalizedName.ifBlank { DEFAULT_ASSISTANT_NAME },
+                                    avatarKey.trim().ifBlank { DEFAULT_ASSISTANT_AVATAR },
+                                    normalizedBio
                                 )
                             },
-                            enabled = !isSaving && assistantName.isNotBlank()
+                            enabled = canSave
                         ) { Text(if (isSaving) "保存中..." else "保存") }
                     }
                 }
-            }
-
-            item {
-                AiPersonaPreviewCard(
-                    assistantName = safeAssistantName,
-                    tone = tone,
-                    responseStyle = responseStyle,
-                    previewReply = previewReply
-                )
             }
 
             item {
@@ -175,23 +117,17 @@ fun LearningSpaceAiSettingsPage(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "基础设定",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("基础配置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = assistantName,
                             onValueChange = { assistantName = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("助教名称") }
+                            label = { Text("助教名称（2-16）") },
+                            isError = nameError != null,
+                            supportingText = { if (nameError != null) Text(nameError) }
                         )
-                        Text(
-                            text = "头像预设",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("头像预设", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(avatarOptions) { item ->
                                 FilterChip(
@@ -201,13 +137,6 @@ fun LearningSpaceAiSettingsPage(
                                 )
                             }
                         }
-                        OutlinedTextField(
-                            value = avatarKey,
-                            onValueChange = { avatarKey = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("头像Key（book/star/coach）") }
-                        )
                     }
                 }
             }
@@ -222,64 +151,23 @@ fun LearningSpaceAiSettingsPage(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "风格设定",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "语气风格",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(toneOptions) { item ->
-                                FilterChip(
-                                    selected = tone == item,
-                                    onClick = { tone = item },
-                                    label = { Text(item) }
-                                )
-                            }
-                        }
-                        Text(
-                            text = "回答风格",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(responseStyleOptions) { item ->
-                                FilterChip(
-                                    selected = responseStyle == item,
-                                    onClick = { responseStyle = item },
-                                    label = { Text(item) }
-                                )
-                            }
-                        }
-                        Row(
+                        Text("人物简介", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = assistantBio,
+                            onValueChange = { assistantBio = it },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "主动规划开关",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "开启后会主动给出可执行学习安排",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            minLines = 4,
+                            maxLines = 6,
+                            label = { Text("20-100 字，纯文字") },
+                            isError = bioError != null,
+                            supportingText = {
+                                if (bioError != null) {
+                                    Text(bioError)
+                                } else {
+                                    Text("当前 ${normalizedBio.length} 字")
+                                }
                             }
-                            Switch(
-                                checked = proactivePlan,
-                                onCheckedChange = { proactivePlan = it }
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -293,50 +181,12 @@ fun LearningSpaceAiSettingsPage(
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Text("卡片预览", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("名称：${normalizedName.ifBlank { DEFAULT_ASSISTANT_NAME }}", style = MaterialTheme.typography.bodySmall)
                         Text(
-                            text = "能力标签预览",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(capabilityTags) { tag ->
-                                Card(
-                                    shape = RoundedCornerShape(999.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = tag,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "工作台联动提示",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "当前设定将影响“学习空间-我的AI工作台”的建议文案与执行语气，不改变底层功能范围。",
+                            normalizedBio.ifBlank { DEFAULT_ASSISTANT_BIO },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -347,73 +197,3 @@ fun LearningSpaceAiSettingsPage(
     }
 }
 
-@Composable
-private fun AiPersonaPreviewCard(
-    assistantName: String,
-    tone: String,
-    responseStyle: String,
-    previewReply: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.68f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "助教预览",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "$assistantName · $tone · $responseStyle",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-            ) {
-                Text(
-                    text = previewReply,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-    }
-}
-
-private fun buildPreviewReply(
-    assistantName: String,
-    tone: String,
-    responseStyle: String,
-    proactivePlan: Boolean
-): String {
-    val tonePart = when (tone) {
-        "严格型" -> "今天按计划执行，不拖延。"
-        "伙伴型" -> "我们一起把今天的任务拿下。"
-        else -> "你做得不错，继续保持节奏。"
-    }
-    val stylePart = when (responseStyle) {
-        "简洁结论" -> "结论：先做错题回环，再做背诵巩固。"
-        "启发提问" -> "你觉得先解决哪类薄弱点收益最高？"
-        else -> "步骤：1) 查错题标签 2) 设30分钟复盘 3) 完成后自测。"
-    }
-    val proactivePart = if (proactivePlan) {
-        "我会主动给你下一步安排。"
-    } else {
-        "需要时你再叫我生成方案。"
-    }
-    return "$assistantName：$tonePart $stylePart $proactivePart"
-}

@@ -316,9 +316,7 @@ class SpaceStateHolder(
         spaceId: Long,
         assistantName: String,
         assistantAvatarKey: String,
-        tone: String,
-        responseStyle: String,
-        proactivePlan: Boolean
+        assistantBio: String
     ): Result<Unit> {
         val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
         uiState = uiState.copy(
@@ -333,9 +331,10 @@ class SpaceStateHolder(
                 userId = userId,
                 assistantName = assistantName.trim().ifBlank { "学习教练" },
                 assistantAvatarKey = assistantAvatarKey.trim().ifBlank { "coach" },
-                tone = tone.trim().ifBlank { "鼓励型" },
-                responseStyle = responseStyle.trim().ifBlank { "步骤清晰" },
-                proactivePlan = proactivePlan
+                assistantBio = assistantBio
+                    .replace("\r\n", "\n")
+                    .trim()
+                    .ifBlank { "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。" }
             )
         )
 
@@ -345,11 +344,8 @@ class SpaceStateHolder(
                 uiState.workspaceConfigBySpace[spaceId]?.copy(
                     assistantCard = uiState.workspaceConfigBySpace[spaceId]!!.assistantCard.copy(
                         assistantName = persona.assistantName,
-                        personaDescription = buildPersonaDescription(
-                            tone = persona.tone,
-                            responseStyle = persona.responseStyle
-                        ),
-                        quickAskEnabled = persona.proactivePlan
+                        personaDescription = buildPersonaDescription(persona.assistantBio),
+                        quickAskEnabled = true
                     )
                 )
             }
@@ -377,6 +373,27 @@ class SpaceStateHolder(
             )
             Result.failure(IllegalStateException(message))
         }
+    }
+
+    suspend fun updateAssistantPersona(
+        spaceId: Long,
+        assistantName: String,
+        assistantAvatarKey: String,
+        tone: String,
+        responseStyle: String,
+        proactivePlan: Boolean
+    ): Result<Unit> {
+        val legacyBio = buildLegacyAssistantBio(
+            tone = tone,
+            responseStyle = responseStyle,
+            proactivePlan = proactivePlan
+        )
+        return updateAssistantPersona(
+            spaceId = spaceId,
+            assistantName = assistantName,
+            assistantAvatarKey = assistantAvatarKey,
+            assistantBio = legacyBio
+        )
     }
 
     suspend fun updateWorkspaceConfig(
@@ -515,15 +532,24 @@ class SpaceStateHolder(
         val assistantName = config.assistantCard.assistantName.trim()
             .ifBlank { persona?.assistantName?.trim().orEmpty() }
             .ifBlank { "学习教练" }
+        /*
+            .ifBlank { "学习教练" }
         val tone = persona?.tone?.trim().orEmpty().ifBlank { "鼓励型" }
         val responseStyle = persona?.responseStyle?.trim().orEmpty().ifBlank { "步骤清晰" }
         val proactivePlan = persona?.proactivePlan ?: config.assistantCard.quickAskEnabled
+        */
+        val assistantBio = persona?.assistantBio
+            ?.replace("\r\n", "\n")
+            ?.trim()
+            .orEmpty()
+            .ifBlank { config.assistantCard.personaDescription.trim() }
+            .ifBlank { defaultAssistantBio() }
         return config.copy(
             secondaryFeatures = normalizedSecondary,
             assistantCard = config.assistantCard.copy(
                 assistantName = assistantName,
-                personaDescription = buildPersonaDescription(tone, responseStyle),
-                quickAskEnabled = proactivePlan
+                personaDescription = buildPersonaDescription(assistantBio),
+                quickAskEnabled = true
             )
         )
     }
@@ -536,9 +562,12 @@ class SpaceStateHolder(
             spaceId = spaceId,
             assistantName = "学习教练",
             assistantAvatarKey = "coach",
+            assistantBio = defaultAssistantBio()
+            /*
             tone = "鼓励型",
             responseStyle = "步骤清晰",
             proactivePlan = true
+            */
         )
         return SpaceWorkspaceConfig(
             spaceId = spaceId,
@@ -547,11 +576,15 @@ class SpaceStateHolder(
             assistantCard = SpaceWorkspaceAssistantCard(
                 title = "学习教练",
                 assistantName = safePersona.assistantName,
+                personaDescription = buildPersonaDescription(safePersona.assistantBio),
+                quickAskEnabled = true
+                /*
                 personaDescription = buildPersonaDescription(
                     tone = safePersona.tone,
                     responseStyle = safePersona.responseStyle
                 ),
                 quickAskEnabled = safePersona.proactivePlan
+                */
             )
         )
     }
@@ -561,6 +594,25 @@ class SpaceStateHolder(
         responseStyle: String
     ): String {
         return "语气：$tone；风格：$responseStyle"
+    }
+    private fun buildLegacyAssistantBio(
+        tone: String,
+        responseStyle: String,
+        proactivePlan: Boolean
+    ): String {
+        val proactiveText = if (proactivePlan) "主动提醒并给出下一步安排。" else "按需响应。"
+        return "语气：${tone.trim().ifBlank { "鼓励型" }}；风格：${responseStyle.trim().ifBlank { "步骤清晰" }}；$proactiveText"
+    }
+
+    private fun buildPersonaDescription(assistantBio: String): String {
+        return assistantBio
+            .replace("\r\n", "\n")
+            .trim()
+            .ifBlank { defaultAssistantBio() }
+    }
+
+    private fun defaultAssistantBio(): String {
+        return "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。"
     }
 }
 

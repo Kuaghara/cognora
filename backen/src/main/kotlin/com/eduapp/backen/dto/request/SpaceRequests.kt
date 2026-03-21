@@ -2,6 +2,7 @@ package com.eduapp.backen.dto.request
 
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
 import java.time.LocalDate
 
@@ -34,19 +35,17 @@ data class SpaceActivateRequest(
 data class SpaceAssistantPersonaUpdateRequest(
     @field:Min(1, message = "userId must be >= 1")
     val userId: Long,
-    @field:NotBlank(message = "assistantName cannot be blank")
-    @field:Size(max = 64, message = "assistantName length must be <= 64")
+    @field:Pattern(
+        regexp = "^[\\u4e00-\\u9fa5A-Za-z0-9]{2,16}$",
+        message = "assistantName must be 2-16 chars and contain only Chinese/English letters or digits"
+    )
     val assistantName: String,
     @field:NotBlank(message = "assistantAvatarKey cannot be blank")
     @field:Size(max = 64, message = "assistantAvatarKey length must be <= 64")
     val assistantAvatarKey: String,
-    @field:NotBlank(message = "tone cannot be blank")
-    @field:Size(max = 32, message = "tone length must be <= 32")
-    val tone: String,
-    @field:NotBlank(message = "responseStyle cannot be blank")
-    @field:Size(max = 32, message = "responseStyle length must be <= 32")
-    val responseStyle: String,
-    val proactivePlan: Boolean = true
+    @field:NotBlank(message = "assistantBio cannot be blank")
+    @field:Size(min = 20, max = 100, message = "assistantBio length must be in [20,100]")
+    val assistantBio: String
 )
 
 data class SpaceWorkspaceConfigUpdateRequest(

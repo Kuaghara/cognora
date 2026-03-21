@@ -265,7 +265,7 @@ internal fun appendPersonaTrace(
     val marker = AssistantAgentTrace(
         agent = "CustomAssistant",
         status = "APPLIED",
-        message = "name=${persona.assistantName}, tone=${persona.tone}, style=${persona.responseStyle}, proactivePlan=${persona.proactivePlan}"
+        message = "name=${persona.assistantName}, bio=${persona.assistantBio}"
     )
     return traces + marker
 }

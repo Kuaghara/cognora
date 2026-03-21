@@ -8,7 +8,6 @@ import com.eduapp.backen.exception.BadRequestException
 import com.eduapp.backen.exception.NoActiveSpaceException
 import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.repository.LearningSpaceRepository
-import com.eduapp.backen.repository.LearningSpaceRow
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.util.RequestIdContext
 import com.eduapp.backen.util.UtcDateTimeFormatter
@@ -27,11 +26,13 @@ class LearningSpaceService(
 
     fun list(userId: Long): List<LearningSpaceResponse> {
         userRepository.ensureUser(userId)
+        ensurePresetSpaces(userId)
         return learningSpaceRepository.listByUser(userId).map(::toResponse)
     }
 
     fun current(userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
+        ensurePresetSpaces(userId)
         val active = learningSpaceRepository.findActiveByUser(userId)
             ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
         return toResponse(active)
@@ -39,6 +40,7 @@ class LearningSpaceService(
 
     fun requireActiveSpaceId(userId: Long): Long {
         userRepository.ensureUser(userId)
+        ensurePresetSpaces(userId)
         return learningSpaceRepository.findActiveByUser(userId)?.id
             ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
     }
@@ -137,56 +139,50 @@ class LearningSpaceService(
     }
 
     /**
-     * 登录或注册后可调用：若用户没有可用空间，自动创建并激活默认空间。
+     * 登录或注册后可调用：确保用户至少有可用学习空间（并补齐两个预设空间）。
      */
     fun ensureDefaultSpace(userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
-        return toResponse(ensureDefaultSpaceInternal(userId))
+        ensurePresetSpaces(userId)
+        val active = learningSpaceRepository.findActiveByUser(userId)
+            ?: learningSpaceRepository.activateMostRecentlyUpdated(userId)
+            ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
+        return toResponse(active)
     }
 
-    private fun ensureDefaultSpaceInternal(userId: Long): LearningSpaceRow {
+    private fun ensurePresetSpaces(userId: Long) {
         val existing = learningSpaceRepository.listByUser(userId)
-        val active = existing.firstOrNull { it.isActive }
-        if (active != null) return active
+        val normalizedNames = existing.map { it.name.trim() }.toSet()
+        var shouldActivateNewSpace = existing.none { it.isActive }
 
-        if (existing.isNotEmpty()) {
-            val activated = learningSpaceRepository.activateMostRecentlyUpdated(userId)
-                ?: learningSpaceRepository.activate(existing.first().id, userId)
-            if (activated != null) return activated
-            return existing.first()
+        if (!normalizedNames.contains(PRESET_POSTGRAD_SPACE_NAME)) {
+            learningSpaceRepository.create(
+                userId = userId,
+                name = PRESET_POSTGRAD_SPACE_NAME,
+                goal = null,
+                examDate = null,
+                activate = shouldActivateNewSpace
+            )
+            shouldActivateNewSpace = false
         }
-
-        val defaultName = allocateDefaultName(userId)
-        val created = learningSpaceRepository.create(
-            userId = userId,
-            name = defaultName,
-            goal = null,
-            examDate = null,
-            activate = true
-        )
-        log.info(
-            "space_default_created requestId={} userId={} spaceId={}",
-            RequestIdContext.get(),
-            userId,
-            created.id
-        )
-        return created
+        if (!normalizedNames.contains(PRESET_CET_SPACE_NAME)) {
+            learningSpaceRepository.create(
+                userId = userId,
+                name = PRESET_CET_SPACE_NAME,
+                goal = null,
+                examDate = null,
+                activate = shouldActivateNewSpace
+            )
+            shouldActivateNewSpace = false
+        }
+        if (shouldActivateNewSpace) {
+            learningSpaceRepository.activateMostRecentlyUpdated(userId)
+        }
     }
 
     private fun validateUniqueName(userId: Long, name: String, excludeId: Long?) {
         if (learningSpaceRepository.existsByName(userId = userId, name = name, excludeId = excludeId)) {
             throw BadRequestException("同一用户下学习空间名称不能重复")
-        }
-    }
-
-    private fun allocateDefaultName(userId: Long): String {
-        var index = 1
-        while (true) {
-            val candidate = if (index == 1) DEFAULT_SPACE_NAME else "$DEFAULT_SPACE_NAME$index"
-            if (!learningSpaceRepository.existsByName(userId = userId, name = candidate, excludeId = null)) {
-                return candidate
-            }
-            index += 1
         }
     }
 
@@ -211,7 +207,7 @@ class LearningSpaceService(
         }
     }
 
-    private fun toResponse(row: LearningSpaceRow): LearningSpaceResponse {
+    private fun toResponse(row: com.eduapp.backen.repository.LearningSpaceRow): LearningSpaceResponse {
         val today = LocalDate.now(clock)
         val daysToExam = row.examDate?.toEpochDay()?.minus(today.toEpochDay())
         return LearningSpaceResponse(
@@ -228,6 +224,8 @@ class LearningSpaceService(
     }
 
     companion object {
-        private const val DEFAULT_SPACE_NAME = "默认学习空间"
+        private const val PRESET_POSTGRAD_SPACE_NAME = "考研冲刺空间"
+        private const val PRESET_CET_SPACE_NAME = "英语四六级冲刺空间"
     }
 }
+

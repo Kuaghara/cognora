@@ -6,6 +6,7 @@ import com.eduapp.backen.dto.response.SpaceWorkspaceConfigResponse
 import com.eduapp.backen.exception.BadRequestException
 import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.repository.LearningSpaceRepository
+import com.eduapp.backen.repository.LearningSpaceRow
 import com.eduapp.backen.repository.SpaceWorkspaceConfigRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.util.RequestIdContext
@@ -23,29 +24,32 @@ class SpaceWorkspaceConfigService(
 
     fun get(spaceId: Long, userId: Long): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(userId)
-        ensureSpaceOwner(spaceId, userId)
+        val space = requireSpaceOwner(spaceId = spaceId, userId = userId)
+        val preset = detectSpacePreset(space.name)
 
         val saved = spaceWorkspaceConfigRepository.findByUserAndSpace(userId, spaceId)
         val secondaryFeatures = normalizeStoredSecondaryFeatures(
-            saved?.secondaryFeatures ?: DEFAULT_SECONDARY_FEATURES
+            codes = saved?.secondaryFeatures ?: defaultSecondaryFeaturesByPreset(preset),
+            preset = preset
         )
         val persona = spaceAssistantPersonaService.get(spaceId = spaceId, userId = userId)
         return SpaceWorkspaceConfigResponse(
             spaceId = spaceId,
-            primaryFeatures = PRIMARY_FEATURES,
+            primaryFeatures = primaryFeaturesByPreset(preset),
             secondaryFeatures = secondaryFeatures,
             assistantCard = SpaceWorkspaceAssistantCardResponse(
-                title = ASSISTANT_CARD_TITLE,
+                title = "专属AI",
                 assistantName = sanitizeAssistantName(persona.assistantName),
-                personaDescription = "语气：${persona.tone}；风格：${persona.responseStyle}",
-                quickAskEnabled = persona.proactivePlan
+                personaDescription = persona.assistantBio,
+                quickAskEnabled = true
             )
         )
     }
 
     fun update(spaceId: Long, request: SpaceWorkspaceConfigUpdateRequest): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(request.userId)
-        ensureSpaceOwner(spaceId, request.userId)
+        val space = requireSpaceOwner(spaceId = spaceId, userId = request.userId)
+        val preset = detectSpacePreset(space.name)
         val normalizedSecondaryFeatures = validateSecondaryFeatures(request.secondaryFeatures)
 
         val saved = spaceWorkspaceConfigRepository.upsert(
@@ -63,22 +67,20 @@ class SpaceWorkspaceConfigService(
         )
         return SpaceWorkspaceConfigResponse(
             spaceId = spaceId,
-            primaryFeatures = PRIMARY_FEATURES,
-            secondaryFeatures = normalizeStoredSecondaryFeatures(saved.secondaryFeatures),
+            primaryFeatures = primaryFeaturesByPreset(preset),
+            secondaryFeatures = normalizeStoredSecondaryFeatures(saved.secondaryFeatures, preset),
             assistantCard = SpaceWorkspaceAssistantCardResponse(
-                title = ASSISTANT_CARD_TITLE,
+                title = "专属AI",
                 assistantName = sanitizeAssistantName(persona.assistantName),
-                personaDescription = "语气：${persona.tone}；风格：${persona.responseStyle}",
-                quickAskEnabled = persona.proactivePlan
+                personaDescription = persona.assistantBio,
+                quickAskEnabled = true
             )
         )
     }
 
-    private fun ensureSpaceOwner(spaceId: Long, userId: Long) {
-        val exists = learningSpaceRepository.findByIdAndUser(spaceId, userId)
-        if (exists == null) {
-            throw ResourceNotFoundException("学习空间不存在或无权访问")
-        }
+    private fun requireSpaceOwner(spaceId: Long, userId: Long): LearningSpaceRow {
+        return learningSpaceRepository.findByIdAndUser(spaceId, userId)
+            ?: throw ResourceNotFoundException("学习空间不存在或无权访问")
     }
 
     private fun validateSecondaryFeatures(codes: List<String>): List<String> {
@@ -103,7 +105,7 @@ class SpaceWorkspaceConfigService(
         return mapped
     }
 
-    private fun normalizeStoredSecondaryFeatures(codes: List<String>): List<String> {
+    private fun normalizeStoredSecondaryFeatures(codes: List<String>, preset: LearningSpacePreset): List<String> {
         val normalized = codes
             .map { it.trim() }
             .filter { it.isNotBlank() }
@@ -111,7 +113,7 @@ class SpaceWorkspaceConfigService(
             .filter { SECONDARY_FEATURE_WHITELIST.contains(it) }
             .distinct()
         return if (normalized.isEmpty()) {
-            DEFAULT_SECONDARY_FEATURES
+            defaultSecondaryFeaturesByPreset(preset)
         } else {
             normalized
         }
@@ -122,24 +124,86 @@ class SpaceWorkspaceConfigService(
     }
 
     private fun sanitizeAssistantName(name: String): String {
-        val normalized = name.replace("AI助理", "学习教练").trim()
-        return normalized.ifBlank { ASSISTANT_CARD_TITLE }
+        val normalized = name.trim()
+        return normalized.ifBlank { "专属AI" }
+    }
+
+    private fun defaultSecondaryFeaturesByPreset(preset: LearningSpacePreset): List<String> {
+        return when (preset) {
+            LearningSpacePreset.Postgrad -> listOf(
+                SecondaryFeaturePhotoSolve,
+                SecondaryFeatureWrongbookQuick,
+                SecondaryFeaturePostgradPastExamCheckin,
+                SecondaryFeaturePostgradMajorProgress
+            )
+
+            LearningSpacePreset.Cet -> listOf(
+                SecondaryFeatureCetVocabChallenge,
+                SecondaryFeatureCetListeningTimer,
+                SecondaryFeatureCetWritingTemplates,
+                SecondaryFeatureCetReadingTimer
+            )
+
+            LearningSpacePreset.Custom -> listOf(
+                SecondaryFeaturePhotoSolve,
+                SecondaryFeatureReciteImageCheck,
+                SecondaryFeatureWrongbookQuick,
+                SecondaryFeatureCommonResourceList
+            )
+        }
+    }
+
+    private fun primaryFeaturesByPreset(preset: LearningSpacePreset): List<String> {
+        return when (preset) {
+            LearningSpacePreset.Postgrad,
+            LearningSpacePreset.Cet -> listOf("plan", "wrongbook", "curated_library")
+
+            LearningSpacePreset.Custom -> listOf("plan", "wrongbook")
+        }
     }
 
     companion object {
-        private const val ASSISTANT_CARD_TITLE = "学习教练"
-        private const val MAX_SECONDARY_FEATURES = 8
-        private val PRIMARY_FEATURES = listOf("plan", "wrongbook")
-        private val DEFAULT_SECONDARY_FEATURES = listOf(
-            "photo_solve",
-            "recite_image_check",
-            "wrongbook_quick",
-            "reserved_slot"
-        )
+        private const val MAX_SECONDARY_FEATURES = 24
+
+        private const val SecondaryFeaturePhotoSolve = "photo_solve"
+        private const val SecondaryFeatureReciteImageCheck = "recite_image_check"
+        private const val SecondaryFeatureWrongbookQuick = "wrongbook_quick"
+
+        private const val SecondaryFeaturePostgradPastExamCheckin = "postgrad_past_exam_checkin"
+        private const val SecondaryFeaturePostgradMajorProgress = "postgrad_major_progress"
+        private const val SecondaryFeaturePostgradSchoolCard = "postgrad_school_card"
+        private const val SecondaryFeaturePostgradPoliticsChecklist = "postgrad_politics_checklist"
+
+        private const val SecondaryFeatureCetVocabChallenge = "cet_vocab_challenge"
+        private const val SecondaryFeatureCetListeningTimer = "cet_listening_timer"
+        private const val SecondaryFeatureCetWritingTemplates = "cet_writing_templates"
+        private const val SecondaryFeatureCetReadingTimer = "cet_reading_timer"
+
+        private const val SecondaryFeatureCommonPomodoro = "common_pomodoro"
+        private const val SecondaryFeatureCommonStudyCalendar = "common_study_calendar"
+        private const val SecondaryFeatureCommonResourceList = "common_resource_list"
+
         private val SECONDARY_FEATURE_ALIAS_MAP = mapOf(
-            "voice_recognition" to "wrongbook_quick",
-            "more_placeholder" to "reserved_slot"
+            "voice_recognition" to SecondaryFeatureWrongbookQuick,
+            "more_placeholder" to SecondaryFeatureCommonResourceList
         )
-        private val SECONDARY_FEATURE_WHITELIST = DEFAULT_SECONDARY_FEATURES.toSet()
+
+        private val SECONDARY_FEATURE_WHITELIST = setOf(
+            SecondaryFeaturePhotoSolve,
+            SecondaryFeatureReciteImageCheck,
+            SecondaryFeatureWrongbookQuick,
+            SecondaryFeaturePostgradPastExamCheckin,
+            SecondaryFeaturePostgradMajorProgress,
+            SecondaryFeaturePostgradSchoolCard,
+            SecondaryFeaturePostgradPoliticsChecklist,
+            SecondaryFeatureCetVocabChallenge,
+            SecondaryFeatureCetListeningTimer,
+            SecondaryFeatureCetWritingTemplates,
+            SecondaryFeatureCetReadingTimer,
+            SecondaryFeatureCommonPomodoro,
+            SecondaryFeatureCommonStudyCalendar,
+            SecondaryFeatureCommonResourceList
+        )
     }
 }
+

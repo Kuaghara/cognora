@@ -6,15 +6,28 @@ import kotlin.test.assertEquals
 class LearningSpaceFeatureConfigTest {
 
     @Test
-    fun `default visible secondary features should match approved order`() {
+    fun `default visible secondary features should match postgrad preset order`() {
         assertEquals(
             listOf(
                 "photo_solve",
-                "recite_image_check",
                 "wrongbook_quick",
-                "reserved_slot"
+                "postgrad_past_exam_checkin",
+                "postgrad_major_progress"
             ),
-            defaultVisibleSecondaryFeatureCodes()
+            defaultVisibleSecondaryFeatureCodes(LearningSpacePreset.Postgrad)
+        )
+    }
+
+    @Test
+    fun `default visible secondary features should match cet preset order`() {
+        assertEquals(
+            listOf(
+                "cet_vocab_challenge",
+                "cet_listening_timer",
+                "cet_writing_templates",
+                "cet_reading_timer"
+            ),
+            defaultVisibleSecondaryFeatureCodes(LearningSpacePreset.Cet)
         )
     }
 
@@ -23,9 +36,8 @@ class LearningSpaceFeatureConfigTest {
         val reordered = moveSecondaryFeatureCode(
             codes = listOf(
                 "photo_solve",
-                "recite_image_check",
                 "wrongbook_quick",
-                "reserved_slot"
+                "postgrad_past_exam_checkin"
             ),
             fromIndex = 0,
             toIndex = 2
@@ -33,10 +45,9 @@ class LearningSpaceFeatureConfigTest {
 
         assertEquals(
             listOf(
-                "recite_image_check",
                 "wrongbook_quick",
+                "postgrad_past_exam_checkin",
                 "photo_solve",
-                "reserved_slot"
             ),
             reordered
         )
@@ -58,14 +69,12 @@ class LearningSpaceFeatureConfigTest {
         assertEquals(
             listOf(
                 "photo_solve",
-                "recite_image_check",
                 "wrongbook_quick",
-                "reserved_slot"
+                "common_resource_list"
             ),
             toDisplaySecondaryFeatureCodes(
                 listOf(
                     "photo_solve",
-                    "recite_image_check",
                     "voice_recognition",
                     "more_placeholder"
                 )
@@ -78,18 +87,48 @@ class LearningSpaceFeatureConfigTest {
         assertEquals(
             listOf(
                 "photo_solve",
-                "recite_image_check",
                 "voice_recognition",
                 "more_placeholder"
             ),
             toApiSecondaryFeatureCodes(
                 listOf(
                     "photo_solve",
-                    "recite_image_check",
                     "wrongbook_quick",
-                    "reserved_slot"
+                    "common_resource_list"
                 )
             )
         )
+    }
+
+    @Test
+    fun `space preset should be detected by space name`() {
+        assertEquals(
+            LearningSpacePreset.Postgrad,
+            detectLearningSpacePreset("2026考研冲刺空间")
+        )
+        assertEquals(
+            LearningSpacePreset.Cet,
+            detectLearningSpacePreset("英语四六级冲刺空间")
+        )
+    }
+
+    @Test
+    fun `primary curated library title should vary by preset`() {
+        assertEquals(
+            "上岸经验库",
+            curatedLibraryTitle(LearningSpacePreset.Postgrad)
+        )
+        assertEquals(
+            "通关资料库",
+            curatedLibraryTitle(LearningSpacePreset.Cet)
+        )
+    }
+
+    @Test
+    fun `wrongbook quick feature should become ai recommendations`() {
+        val wrongbookFeature = secondaryFeatureMetaByCode(SecondaryFeatureWrongbookQuick)
+
+        assertEquals("AI推荐错题", wrongbookFeature?.title)
+        assertEquals("assistant", wrongbookFeature?.iconKey)
     }
 }

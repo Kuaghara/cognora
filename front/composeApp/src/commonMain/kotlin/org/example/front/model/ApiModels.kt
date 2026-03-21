@@ -90,9 +90,7 @@ data class SpaceAssistantPersona(
     val spaceId: Long = 0L,
     val assistantName: String = "学习教练",
     val assistantAvatarKey: String = "coach",
-    val tone: String = "鼓励型",
-    val responseStyle: String = "步骤清晰",
-    val proactivePlan: Boolean = true,
+    val assistantBio: String = "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。",
     val createdAt: String? = null,
     val updatedAt: String? = null
 )
@@ -102,9 +100,7 @@ data class SpaceAssistantPersonaUpdateRequest(
     val userId: Long,
     val assistantName: String,
     val assistantAvatarKey: String,
-    val tone: String,
-    val responseStyle: String,
-    val proactivePlan: Boolean = true
+    val assistantBio: String
 )
 
 @Serializable
@@ -127,6 +123,19 @@ data class SpaceWorkspaceConfig(
 data class SpaceWorkspaceConfigUpdateRequest(
     val userId: Long,
     val secondaryFeatures: List<String> = emptyList()
+)
+
+@Serializable
+data class SpaceCuratedContentItem(
+    val id: Long,
+    val spaceId: Long,
+    val category: String,
+    val title: String,
+    val summary: String? = null,
+    val content: String,
+    val tags: List<String> = emptyList(),
+    val sortOrder: Int = 0,
+    val updatedAt: String
 )
 
 // 拍题请求
@@ -307,6 +316,17 @@ data class PlanCreateRequest(
     val startDate: String,
     val endDate: String,
     val isLongTerm: Boolean = false
+)
+
+@Serializable
+data class PlanPatchRequest(
+    val userId: Long,
+    val planType: String? = null,
+    val title: String? = null,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val isLongTerm: Boolean? = null,
+    val status: String? = null
 )
 
 @Serializable

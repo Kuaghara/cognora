@@ -38,6 +38,7 @@ import org.example.front.model.AssistantHistoryItem
 import org.example.front.model.DeletePlanResponse
 import org.example.front.model.LoginRequest
 import org.example.front.model.PlanCreateRequest
+import org.example.front.model.PlanPatchRequest
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.ProfileUpdateRequest
@@ -52,6 +53,7 @@ import org.example.front.model.RegisterRequest
 import org.example.front.model.SpaceActivateRequest
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
+import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCreateRequest
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceUpdateRequest
@@ -201,6 +203,9 @@ class EduApiClient(private val baseUrl: String) {
         request = request
     )
 
+    suspend fun getSpaceCuratedContent(spaceId: Long, userId: Long): Result<List<SpaceCuratedContentItem>> =
+        get("/api/spaces/$spaceId/curated-content?userId=$userId")
+
     suspend fun getSpaceWorkspaceConfig(spaceId: Long, userId: Long): Result<SpaceWorkspaceConfig> =
         get("/api/spaces/$spaceId/workspace-config?userId=$userId")
 
@@ -303,6 +308,9 @@ class EduApiClient(private val baseUrl: String) {
 
     suspend fun createPlan(request: PlanCreateRequest): Result<StudyPlanItem> =
         post(path = "/api/plans", request = request)
+
+    suspend fun patchPlan(planId: Long, request: PlanPatchRequest): Result<StudyPlanItem> =
+        patch(path = "/api/plans/$planId", request = request)
 
     suspend fun deletePlan(userId: Long, planId: Long): Result<DeletePlanResponse> =
         deleteWithData(path = "/api/plans/$planId?userId=$userId")

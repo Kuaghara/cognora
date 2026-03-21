@@ -1,0 +1,76 @@
+package org.example.front.pages.plan
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PlanTaskSwipeBehaviorTest {
+
+    @Test
+    fun `right side should resolve as complete by middle split`() {
+        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = 1f)
+
+        assertEquals(PlanTaskSwipeEndAction.Complete, action)
+    }
+
+    @Test
+    fun `left side should resolve as delete by middle split`() {
+        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = -1f)
+
+        assertEquals(PlanTaskSwipeEndAction.RevealDelete, action)
+    }
+
+    @Test
+    fun `center should collapse`() {
+        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = 0f)
+
+        assertEquals(PlanTaskSwipeEndAction.Collapse, action)
+    }
+
+    @Test
+    fun `right swipe should hide delete action slot`() {
+        assertFalse(
+            shouldShowDeleteActionSlot(
+                animatedOffsetPx = 36f,
+                deleting = false
+            )
+        )
+    }
+
+    @Test
+    fun `left swipe should show delete action slot`() {
+        assertTrue(
+            shouldShowDeleteActionSlot(
+                animatedOffsetPx = -36f,
+                deleting = false
+            )
+        )
+    }
+
+    @Test
+    fun `completed status should be filtered out from active list`() {
+        val tasks = listOf(
+            PlanUiTask(
+                id = 1L,
+                type = PlanType.Review,
+                title = "pending",
+                startDate = parseIsoDate("2026-03-21")!!,
+                endDate = parseIsoDate("2026-03-21")!!,
+                isLongTerm = false,
+                status = "PENDING"
+            ),
+            PlanUiTask(
+                id = 2L,
+                type = PlanType.Review,
+                title = "done",
+                startDate = parseIsoDate("2026-03-21")!!,
+                endDate = parseIsoDate("2026-03-21")!!,
+                isLongTerm = false,
+                status = "COMPLETED"
+            )
+        )
+
+        assertEquals(listOf(1L), toActivePlanTasks(tasks).map { it.id })
+    }
+}

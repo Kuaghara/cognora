@@ -10,6 +10,7 @@ import com.eduapp.backen.exception.UnauthorizedException
 import com.eduapp.backen.service.LearningSpaceService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.SpaceAssistantPersonaService
+import com.eduapp.backen.service.SpaceCuratedContentService
 import com.eduapp.backen.service.SpaceWorkspaceConfigService
 import org.mockito.BDDMockito.willThrow
 import org.junit.jupiter.api.Test
@@ -37,6 +38,9 @@ class SpaceControllerIntegrationTest {
 
     @MockBean
     private lateinit var spaceAssistantPersonaService: SpaceAssistantPersonaService
+
+    @MockBean
+    private lateinit var spaceCuratedContentService: SpaceCuratedContentService
 
     @MockBean
     private lateinit var spaceWorkspaceConfigService: SpaceWorkspaceConfigService

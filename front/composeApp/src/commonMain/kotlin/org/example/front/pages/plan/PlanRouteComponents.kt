@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +55,32 @@ import kotlin.time.Clock
 private const val WEEK_SWIPE_THRESHOLD = 72f
 private const val TASK_REVEAL_THRESHOLD_RATIO = 0.5f
 private val TASK_ACTION_WIDTH = 84.dp
+
+internal enum class PlanTaskSwipeEndAction {
+    RevealDelete,
+    Complete,
+    Collapse
+}
+
+internal fun resolvePlanTaskSwipeEndAction(
+    dragOffsetPx: Float
+): PlanTaskSwipeEndAction {
+    if (dragOffsetPx < 0f) {
+        return PlanTaskSwipeEndAction.RevealDelete
+    }
+    if (dragOffsetPx > 0f) {
+        return PlanTaskSwipeEndAction.Complete
+    }
+
+    return PlanTaskSwipeEndAction.Collapse
+}
+
+internal fun shouldShowDeleteActionSlot(
+    animatedOffsetPx: Float,
+    deleting: Boolean
+): Boolean {
+    return deleting || animatedOffsetPx < -1f
+}
 
 @Composable
 internal fun MessageCard(text: String) {
@@ -207,15 +234,19 @@ internal fun SwipeRevealPlanTaskCard(
     task: PlanUiTask,
     revealed: Boolean,
     deleting: Boolean,
+    completing: Boolean,
     onReveal: () -> Unit,
     onCollapse: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onCompleteBySwipe: () -> Unit
 ) {
     val revealWidth = TASK_ACTION_WIDTH
     val revealWidthPx = with(LocalDensity.current) { revealWidth.toPx() }
     var dragOffsetPx by remember(task.id) { mutableFloatStateOf(0f) }
+    val busy = deleting || completing
 
-    LaunchedEffect(revealed, revealWidthPx) {
+    LaunchedEffect(revealed, revealWidthPx, completing) {
+        if (completing && dragOffsetPx > 0f) return@LaunchedEffect
         dragOffsetPx = if (revealed) {
             -revealWidthPx
         } else {
@@ -227,42 +258,76 @@ internal fun SwipeRevealPlanTaskCard(
         targetValue = dragOffsetPx,
         label = "plan-task-swipe"
     )
+    val showDeleteActionSlot = shouldShowDeleteActionSlot(
+        animatedOffsetPx = animatedOffsetPx,
+        deleting = deleting
+    )
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Box(
             modifier = Modifier
                 .matchParentSize()
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-            horizontalArrangement = Arrangement.End
+                .background(MaterialTheme.colorScheme.surfaceContainer)
         ) {
-            SwipeActionSlot(
-                label = if (deleting) "..." else "删除",
-                backgroundColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-                onClick = onDelete,
-                enabled = !deleting
-            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFF86BBFF),
+                                Color(0xFF2D7DFF)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = if (completing) "..." else "\u5b8c\u6210",
+                    modifier = Modifier.padding(start = 20.dp),
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (showDeleteActionSlot) {
+                Row(
+                    modifier = Modifier.matchParentSize(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    SwipeActionSlot(
+                        label = if (deleting) "..." else "\u5220\u9664",
+                        backgroundColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                        onClick = onDelete,
+                        enabled = !busy
+                    )
+                }
+            }
         }
 
         PlanTaskCard(
             task = task,
             modifier = Modifier
                 .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
-                .pointerInput(task.id, deleting, revealWidthPx) {
-                    if (deleting) return@pointerInput
+                .pointerInput(task.id, busy, revealWidthPx) {
+                    if (busy) return@pointerInput
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(-revealWidthPx, 0f)
+                            val maxRightPx = size.width.toFloat().coerceAtLeast(revealWidthPx)
+                            dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(-revealWidthPx, maxRightPx)
                         },
                         onDragEnd = {
-                            val shouldReveal =
-                                dragOffsetPx <= -revealWidthPx * TASK_REVEAL_THRESHOLD_RATIO
-                            if (shouldReveal) {
-                                onReveal()
-                            } else {
-                                onCollapse()
+                            when (resolvePlanTaskSwipeEndAction(dragOffsetPx = dragOffsetPx)) {
+                                PlanTaskSwipeEndAction.RevealDelete -> onReveal()
+                                PlanTaskSwipeEndAction.Complete -> {
+                                    dragOffsetPx = size.width.toFloat().coerceAtLeast(revealWidthPx)
+                                    onCompleteBySwipe()
+                                }
+                                PlanTaskSwipeEndAction.Collapse -> onCollapse()
                             }
                         },
                         onDragCancel = {

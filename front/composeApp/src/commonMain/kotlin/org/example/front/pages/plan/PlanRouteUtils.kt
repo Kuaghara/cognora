@@ -6,6 +6,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import org.example.front.model.StudyPlanItem
 
+private val COMPLETED_PLAN_STATUS = setOf("DONE", "COMPLETED", "FINISHED")
+
 internal fun planRouteStartOfWeek(date: LocalDate): LocalDate {
     val shift = planRouteDayIndex(date.dayOfWeek)
     return date.plus(-shift, DateTimeUnit.DAY)
@@ -61,4 +63,12 @@ internal fun StudyPlanItem.toUiTaskOrNull(): PlanUiTask? {
 
 internal fun parseIsoDate(value: String): LocalDate? {
     return runCatching { LocalDate.parse(value) }.getOrNull()
+}
+
+internal fun isCompletedPlanStatus(status: String): Boolean {
+    return status.trim().uppercase() in COMPLETED_PLAN_STATUS
+}
+
+internal fun toActivePlanTasks(tasks: List<PlanUiTask>): List<PlanUiTask> {
+    return tasks.filterNot { isCompletedPlanStatus(it.status) }
 }

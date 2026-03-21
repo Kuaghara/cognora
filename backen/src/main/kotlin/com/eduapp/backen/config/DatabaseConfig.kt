@@ -8,6 +8,7 @@ import com.eduapp.backen.repository.tables.ProblemRecordsTable
 import com.eduapp.backen.repository.tables.ReciteArticlesTable
 import com.eduapp.backen.repository.tables.ReciteRecordsTable
 import com.eduapp.backen.repository.tables.RecommendationsTable
+import com.eduapp.backen.repository.tables.SpaceCuratedContentTable
 import com.eduapp.backen.repository.tables.StudyReportsTable
 import com.eduapp.backen.repository.tables.StudyPlansTable
 import com.eduapp.backen.repository.tables.UsersTable
@@ -49,6 +50,7 @@ class DatabaseConfig(
                     LearningSpacesTable,
                     AssistantPersonasTable,
                     SpaceWorkspaceConfigsTable,
+                    SpaceCuratedContentTable,
                     ProblemRecordsTable,
                     ReciteRecordsTable,
                     ReciteArticlesTable,

@@ -32,9 +32,7 @@ data class AssistantPersonaRow(
     val spaceId: Long,
     val assistantName: String,
     val assistantAvatarKey: String,
-    val tone: String,
-    val responseStyle: String,
-    val proactivePlan: Boolean,
+    val assistantBio: String,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime
 )
@@ -45,6 +43,19 @@ data class SpaceWorkspaceConfigRow(
     val spaceId: Long,
     val secondaryFeatures: List<String>,
     val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
+data class SpaceCuratedContentRow(
+    val id: Long,
+    val spaceId: Long,
+    val category: String,
+    val title: String,
+    val summary: String?,
+    val content: String,
+    val tags: List<String>,
+    val sortOrder: Int,
+    val isEnabled: Boolean,
     val updatedAt: LocalDateTime
 )
 

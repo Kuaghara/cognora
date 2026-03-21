@@ -23,9 +23,7 @@ data class SpaceAssistantPersonaResponse(
     val spaceId: Long,
     val assistantName: String,
     val assistantAvatarKey: String,
-    val tone: String,
-    val responseStyle: String,
-    val proactivePlan: Boolean,
+    val assistantBio: String,
     val createdAt: String,
     val updatedAt: String
 )
@@ -42,4 +40,16 @@ data class SpaceWorkspaceAssistantCardResponse(
     val assistantName: String,
     val personaDescription: String,
     val quickAskEnabled: Boolean
+)
+
+data class SpaceCuratedContentItemResponse(
+    val id: Long,
+    val spaceId: Long,
+    val category: String,
+    val title: String,
+    val summary: String?,
+    val content: String,
+    val tags: List<String>,
+    val sortOrder: Int,
+    val updatedAt: String
 )

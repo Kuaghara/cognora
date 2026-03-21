@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.front.model.SpaceItem
+import org.example.front.model.proactivePlan
+import org.example.front.model.responseStyle
+import org.example.front.model.tone
 import org.example.front.pages.common.LearningUiStyle
 import org.example.front.pages.plan.defaultVisibleSecondaryFeatureCodes
 import org.example.front.pages.plan.normalizeSecondaryFeatureCodes
@@ -288,6 +291,7 @@ fun SpaceManagePage(
     onUpdateSpace: (Long, String) -> Unit,
     onUpdateAssistantPersona: (Long, String, String, String, String, Boolean) -> Unit,
     onUpdateWorkspaceConfig: (Long, List<String>) -> Unit,
+    onOpenAiSettings: () -> Unit,
     autoOpenAssistantSpaceId: Long? = null,
     onAssistantEditorOpened: () -> Unit = {},
     onDeleteSpace: (Long) -> Unit
@@ -298,6 +302,9 @@ fun SpaceManagePage(
     var editingPersonaSpaceId by remember(uiState.userId) { mutableLongStateOf(-1L) }
     var personaName by remember(uiState.userId) { mutableStateOf("学习教练") }
     var personaAvatarKey by remember(uiState.userId) { mutableStateOf("coach") }
+    var personaBio by remember(uiState.userId) {
+        mutableStateOf("我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。")
+    }
     var personaTone by remember(uiState.userId) { mutableStateOf("鼓励型") }
     var personaResponseStyle by remember(uiState.userId) { mutableStateOf("步骤清晰") }
     var personaProactivePlan by remember(uiState.userId) { mutableStateOf(true) }
@@ -313,6 +320,8 @@ fun SpaceManagePage(
         val persona = uiState.assistantPersonaBySpace[targetSpaceId]
         personaName = persona?.assistantName ?: "学习教练"
         personaAvatarKey = persona?.assistantAvatarKey ?: "coach"
+        personaBio = persona?.assistantBio
+            ?: "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。"
         personaTone = persona?.tone ?: "鼓励型"
         personaResponseStyle = persona?.responseStyle ?: "步骤清晰"
         personaProactivePlan = persona?.proactivePlan ?: true
@@ -407,10 +416,12 @@ fun SpaceManagePage(
                                 Text(if (uiState.currentSpace?.id == space.id) "当前空间" else "设为当前")
                             }
                             OutlinedButton(
-                                onClick = {
+                                onClick = onOpenAiSettings,
+                                /*
                                     editingSpaceId = space.id
                                     editingName = space.displayNameText()
                                 },
+                                */
                                 enabled = !uiState.isMutating,
                                 modifier = Modifier.weight(1f)
                             ) {

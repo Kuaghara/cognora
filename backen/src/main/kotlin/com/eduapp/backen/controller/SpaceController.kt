@@ -9,11 +9,13 @@ import com.eduapp.backen.dto.response.ApiResponse
 import com.eduapp.backen.dto.response.ApiResponseFactory
 import com.eduapp.backen.dto.response.LearningSpaceResponse
 import com.eduapp.backen.dto.response.SpaceAssistantPersonaResponse
+import com.eduapp.backen.dto.response.SpaceCuratedContentItemResponse
 import com.eduapp.backen.dto.response.SpaceDeleteResponse
 import com.eduapp.backen.dto.response.SpaceWorkspaceConfigResponse
 import com.eduapp.backen.service.LearningSpaceService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.SpaceAssistantPersonaService
+import com.eduapp.backen.service.SpaceCuratedContentService
 import com.eduapp.backen.service.SpaceWorkspaceConfigService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController
 class SpaceController(
     private val learningSpaceService: LearningSpaceService,
     private val spaceAssistantPersonaService: SpaceAssistantPersonaService,
+    private val spaceCuratedContentService: SpaceCuratedContentService,
     private val spaceWorkspaceConfigService: SpaceWorkspaceConfigService,
     private val requestAccessValidator: RequestAccessValidator
 ) {
@@ -123,6 +126,16 @@ class SpaceController(
     ): ApiResponse<SpaceAssistantPersonaResponse> {
         requestAccessValidator.validateUserAccess(request.userId, sessionToken)
         return ApiResponseFactory.success(spaceAssistantPersonaService.update(spaceId = id, request = request))
+    }
+
+    @GetMapping("/{id}/curated-content")
+    fun getCuratedContent(
+        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<List<SpaceCuratedContentItemResponse>> {
+        requestAccessValidator.validateUserAccess(userId, sessionToken)
+        return ApiResponseFactory.success(spaceCuratedContentService.list(spaceId = id, userId = userId))
     }
 
     @GetMapping("/{id}/workspace-config")

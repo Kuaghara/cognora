@@ -16,7 +16,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SpaceWorkspaceConfigServiceTest {
@@ -33,9 +32,9 @@ class SpaceWorkspaceConfigServiceTest {
     )
 
     @Test
-    fun `get should fallback to default secondary features when no saved config`() {
+    fun `get should fallback to custom default secondary features when no saved config`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow()
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
         every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 11L) } returns null
         every { spaceAssistantPersonaService.get(11L, 2L) } returns mockPersona(name = "AI助理小夏")
 
@@ -44,17 +43,17 @@ class SpaceWorkspaceConfigServiceTest {
         assertEquals(11L, response.spaceId)
         assertEquals(listOf("plan", "wrongbook"), response.primaryFeatures)
         assertEquals(
-            listOf("photo_solve", "recite_image_check", "wrongbook_quick", "reserved_slot"),
+            listOf("photo_solve", "recite_image_check", "wrongbook_quick", "common_resource_list"),
             response.secondaryFeatures
         )
-        assertEquals("学习教练", response.assistantCard.title)
-        assertFalse(response.assistantCard.assistantName.contains("AI助理"))
+        assertEquals("专属AI", response.assistantCard.title)
+        assertEquals("AI助理小夏", response.assistantCard.assistantName)
     }
 
     @Test
     fun `update should accept custom order secondary features`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow()
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
         every {
             spaceWorkspaceConfigRepository.upsert(
                 userId = 2L,
@@ -79,10 +78,7 @@ class SpaceWorkspaceConfigServiceTest {
             )
         )
 
-        assertEquals(
-            listOf("wrongbook_quick", "photo_solve"),
-            response.secondaryFeatures
-        )
+        assertEquals(listOf("wrongbook_quick", "photo_solve"), response.secondaryFeatures)
         verify(exactly = 1) {
             spaceWorkspaceConfigRepository.upsert(
                 userId = 2L,
@@ -93,51 +89,9 @@ class SpaceWorkspaceConfigServiceTest {
     }
 
     @Test
-    fun `update should persist validated secondary features`() {
-        every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow()
-        every {
-            spaceWorkspaceConfigRepository.upsert(
-                userId = 2L,
-                spaceId = 11L,
-                secondaryFeatures = listOf("photo_solve", "recite_image_check", "reserved_slot")
-            )
-        } returns SpaceWorkspaceConfigRow(
-            id = 1L,
-            userId = 2L,
-            spaceId = 11L,
-            secondaryFeatures = listOf("photo_solve", "recite_image_check", "reserved_slot"),
-            createdAt = LocalDateTime.of(2026, 3, 13, 9, 0),
-            updatedAt = LocalDateTime.of(2026, 3, 13, 9, 5)
-        )
-        every { spaceAssistantPersonaService.get(11L, 2L) } returns mockPersona(name = "小林教练")
-
-        val response = service.update(
-            spaceId = 11L,
-            request = SpaceWorkspaceConfigUpdateRequest(
-                userId = 2L,
-                secondaryFeatures = listOf("photo_solve", "recite_image_check", "reserved_slot")
-            )
-        )
-
-        assertEquals(
-            listOf("photo_solve", "recite_image_check", "reserved_slot"),
-            response.secondaryFeatures
-        )
-        assertTrue(response.assistantCard.quickAskEnabled)
-        verify(exactly = 1) {
-            spaceWorkspaceConfigRepository.upsert(
-                userId = 2L,
-                spaceId = 11L,
-                secondaryFeatures = listOf("photo_solve", "recite_image_check", "reserved_slot")
-            )
-        }
-    }
-
-    @Test
     fun `get should normalize legacy secondary feature codes`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow()
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
         every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 11L) } returns SpaceWorkspaceConfigRow(
             id = 1L,
             userId = 2L,
@@ -150,14 +104,33 @@ class SpaceWorkspaceConfigServiceTest {
 
         val response = service.get(spaceId = 11L, userId = 2L)
 
-        assertEquals(listOf("wrongbook_quick", "reserved_slot"), response.secondaryFeatures)
+        assertEquals(listOf("wrongbook_quick", "common_resource_list"), response.secondaryFeatures)
     }
 
-    private fun mockSpaceRow(): LearningSpaceRow {
+    @Test
+    fun `get should return curated library primary feature for preset space`() {
+        every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceRepository.findByIdAndUser(21L, 2L, false) } returns mockSpaceRow(
+            id = 21L,
+            name = "2027考研冲刺空间"
+        )
+        every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 21L) } returns null
+        every { spaceAssistantPersonaService.get(21L, 2L) } returns mockPersona(name = "研途教练")
+
+        val response = service.get(spaceId = 21L, userId = 2L)
+
+        assertEquals(listOf("plan", "wrongbook", "curated_library"), response.primaryFeatures)
+        assertTrue(response.secondaryFeatures.contains("postgrad_past_exam_checkin"))
+    }
+
+    private fun mockSpaceRow(
+        id: Long = 11L,
+        name: String
+    ): LearningSpaceRow {
         return LearningSpaceRow(
-            id = 11L,
+            id = id,
             userId = 2L,
-            name = "默认学习空间",
+            name = name,
             goal = null,
             examDate = LocalDate.of(2026, 6, 20),
             isActive = true,
@@ -174,9 +147,7 @@ class SpaceWorkspaceConfigServiceTest {
             spaceId = 11L,
             assistantName = name,
             assistantAvatarKey = "coach",
-            tone = "鼓励型",
-            responseStyle = "步骤清晰",
-            proactivePlan = true,
+            assistantBio = "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。",
             createdAt = "2026-03-13T01:00:00Z",
             updatedAt = "2026-03-13T01:00:00Z"
         )

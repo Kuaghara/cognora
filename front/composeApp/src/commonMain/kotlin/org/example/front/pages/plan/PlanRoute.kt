@@ -41,6 +41,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.example.front.model.PlanCreateRequest
+import org.example.front.model.PlanPatchRequest
 import org.example.front.model.StudyPlanItem
 import org.example.front.network.EduApiClient
 import org.example.front.pages.common.LearningUiStyle
@@ -88,6 +89,7 @@ fun PlanRoute(
     var refreshToken by remember(userId) { mutableIntStateOf(0) }
 
     var deletingTaskId by remember(userId) { mutableStateOf<Long?>(null) }
+    var completingTaskId by remember(userId) { mutableStateOf<Long?>(null) }
     var deletingCountdown by remember(userId) { mutableStateOf(false) }
     var creatingPlan by remember(userId) { mutableStateOf(false) }
     var updatingCountdown by remember(userId) { mutableStateOf(false) }
@@ -113,7 +115,7 @@ fun PlanRoute(
     }
 
     fun deleteTask(task: PlanUiTask) {
-        if (deletingTaskId != null || creatingPlan || updatingCountdown || deletingCountdown) return
+        if (deletingTaskId != null || completingTaskId != null || creatingPlan || updatingCountdown || deletingCountdown) return
         deletingTaskId = task.id
         scope.launch {
             val deleteResult = apiClient.deletePlan(userId = userId, planId = task.id)
@@ -130,8 +132,32 @@ fun PlanRoute(
         }
     }
 
+    fun completeTask(task: PlanUiTask) {
+        if (completingTaskId != null || deletingTaskId != null || creatingPlan || updatingCountdown || deletingCountdown) return
+        completingTaskId = task.id
+        if (openedSwipeKey == taskSwipeKey(task.id)) {
+            openedSwipeKey = null
+        }
+        scope.launch {
+            val result = apiClient.patchPlan(
+                planId = task.id,
+                request = PlanPatchRequest(
+                    userId = userId,
+                    status = "COMPLETED"
+                )
+            )
+            if (result.isSuccess) {
+                weekTasks = weekTasks.filterNot { it.id == task.id }
+                actionNotice = "\u4efb\u52a1\u5df2\u5b8c\u6210"
+            } else {
+                actionNotice = result.exceptionOrNull()?.message ?: "\u5b8c\u6210\u5931\u8d25\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5"
+            }
+            completingTaskId = null
+        }
+    }
+
     fun deleteCountdown() {
-        if (deletingCountdown || updatingCountdown || creatingPlan || deletingTaskId != null) return
+        if (deletingCountdown || updatingCountdown || creatingPlan || deletingTaskId != null || completingTaskId != null) return
         deletingCountdown = true
         scope.launch {
             val result = clearTargetDateFromPlan(
@@ -173,7 +199,7 @@ fun PlanRoute(
         val weekResult = apiClient.getWeekPlans(userId = userId, weekStart = currentWeekStart.toString())
         weekResult
             .onSuccess { response ->
-                weekTasks = response.tasks.mapNotNull { it.toUiTaskOrNull() }
+                weekTasks = toActivePlanTasks(response.tasks.mapNotNull { it.toUiTaskOrNull() })
                 if (actionNotice == null && weekTasks.isEmpty()) {
                     actionNotice = "当前周暂无计划"
                 }
@@ -310,13 +336,15 @@ fun PlanRoute(
                             task = task,
                             revealed = openedSwipeKey == taskSwipeKey(task.id),
                             deleting = deletingTaskId == task.id,
+                            completing = completingTaskId == task.id,
                             onReveal = { openedSwipeKey = taskSwipeKey(task.id) },
                             onCollapse = {
                                 if (openedSwipeKey == taskSwipeKey(task.id)) {
                                     openedSwipeKey = null
                                 }
                             },
-                            onDelete = { deleteTask(task) }
+                            onDelete = { deleteTask(task) },
+                            onCompleteBySwipe = { completeTask(task) }
                         )
                     }
                 }

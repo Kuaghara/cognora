@@ -32,9 +32,7 @@ class AssistantPersonaRepository(
         spaceId: Long,
         assistantName: String,
         assistantAvatarKey: String,
-        tone: String,
-        responseStyle: String,
-        proactivePlan: Boolean
+        assistantBio: String
     ): AssistantPersonaRow = transaction {
         val now = LocalDateTime.now(clock)
         val existing = AssistantPersonasTable.selectAll()
@@ -51,9 +49,7 @@ class AssistantPersonaRepository(
                 it[AssistantPersonasTable.spaceId] = spaceId
                 it[AssistantPersonasTable.assistantName] = assistantName
                 it[AssistantPersonasTable.assistantAvatarKey] = assistantAvatarKey
-                it[AssistantPersonasTable.tone] = tone
-                it[AssistantPersonasTable.responseStyle] = responseStyle
-                it[AssistantPersonasTable.proactivePlan] = proactivePlan
+                it[AssistantPersonasTable.assistantBio] = assistantBio
                 it[AssistantPersonasTable.createdAt] = now
                 it[AssistantPersonasTable.updatedAt] = now
             } get AssistantPersonasTable.id).value
@@ -62,9 +58,7 @@ class AssistantPersonaRepository(
             AssistantPersonasTable.update({ AssistantPersonasTable.id eq existing[AssistantPersonasTable.id] }) {
                 it[AssistantPersonasTable.assistantName] = assistantName
                 it[AssistantPersonasTable.assistantAvatarKey] = assistantAvatarKey
-                it[AssistantPersonasTable.tone] = tone
-                it[AssistantPersonasTable.responseStyle] = responseStyle
-                it[AssistantPersonasTable.proactivePlan] = proactivePlan
+                it[AssistantPersonasTable.assistantBio] = assistantBio
                 it[AssistantPersonasTable.updatedAt] = now
             }
             existingId
@@ -84,9 +78,7 @@ class AssistantPersonaRepository(
             spaceId = row[AssistantPersonasTable.spaceId],
             assistantName = row[AssistantPersonasTable.assistantName],
             assistantAvatarKey = row[AssistantPersonasTable.assistantAvatarKey],
-            tone = row[AssistantPersonasTable.tone],
-            responseStyle = row[AssistantPersonasTable.responseStyle],
-            proactivePlan = row[AssistantPersonasTable.proactivePlan],
+            assistantBio = row[AssistantPersonasTable.assistantBio],
             createdAt = row[AssistantPersonasTable.createdAt],
             updatedAt = row[AssistantPersonasTable.updatedAt]
         )

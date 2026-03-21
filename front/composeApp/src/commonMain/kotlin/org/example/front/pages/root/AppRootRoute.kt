@@ -516,6 +516,10 @@ fun AppRootRoute(
                         )
                     }
                 },
+                onOpenAiSettings = {
+                    showSpaceManage = false
+                    showAiSettings = true
+                },
                 onDeleteSpace = { id ->
                     appScope.launch {
                         spaceStateHolder.deleteSpace(id)
@@ -532,15 +536,13 @@ fun AppRootRoute(
                     persona = spaceUiState.assistantPersonaBySpace[currentSpaceId],
                     isSaving = spaceUiState.isMutating && spaceUiState.pendingSpaceId == currentSpaceId,
                     onBack = { showAiSettings = false },
-                    onSave = { assistantName, assistantAvatarKey, tone, responseStyle, proactivePlan ->
+                    onSave = { assistantName, assistantAvatarKey, assistantBio ->
                         appScope.launch {
                             val result = spaceStateHolder.updateAssistantPersona(
                                 spaceId = currentSpaceId,
                                 assistantName = assistantName,
                                 assistantAvatarKey = assistantAvatarKey,
-                                tone = tone,
-                                responseStyle = responseStyle,
-                                proactivePlan = proactivePlan
+                                assistantBio = assistantBio
                             )
                             if (result.isSuccess) {
                                 showAiSettings = false

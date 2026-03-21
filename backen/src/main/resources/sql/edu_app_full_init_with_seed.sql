@@ -1,4 +1,4 @@
-﻿-- ============================================================
+﻿﻿-- ============================================================
 -- EduApp Full Init SQL (Schema + Seed Data)
 -- Generated at: 2026-03-08
 -- ============================================================
@@ -11,6 +11,7 @@ DROP TABLE IF EXISTS study_reports;
 DROP TABLE IF EXISTS assistant_messages;
 DROP TABLE IF EXISTS assistant_personas;
 DROP TABLE IF EXISTS space_workspace_configs;
+DROP TABLE IF EXISTS space_curated_content;
 DROP TABLE IF EXISTS recommendations;
 DROP TABLE IF EXISTS knowledge_tags;
 DROP TABLE IF EXISTS wrong_book;
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS assistant_personas
     space_id             BIGINT      NOT NULL,
     assistant_name       VARCHAR(64) NOT NULL,
     assistant_avatar_key VARCHAR(64) NOT NULL DEFAULT 'coach',
+    assistant_bio        VARCHAR(200) NOT NULL DEFAULT '我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。',
     tone                 VARCHAR(32) NOT NULL DEFAULT '鼓励型',
     response_style       VARCHAR(32) NOT NULL DEFAULT '步骤清晰',
     proactive_plan       TINYINT(1)  NOT NULL DEFAULT 1,
@@ -90,6 +92,27 @@ CREATE TABLE IF NOT EXISTS space_workspace_configs
     INDEX idx_space_workspace_configs_updated_at (updated_at),
     CONSTRAINT fk_space_workspace_configs_user FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT fk_space_workspace_configs_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS space_curated_content
+(
+    id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+    space_id   BIGINT       NOT NULL,
+    category   VARCHAR(64)  NOT NULL,
+    title      VARCHAR(200) NOT NULL,
+    summary    VARCHAR(500) NULL,
+    content    TEXT         NOT NULL,
+    tags_json  TEXT         NOT NULL,
+    sort_order INT          NOT NULL DEFAULT 0,
+    is_enabled TINYINT(1)   NOT NULL DEFAULT 1,
+    updated_at DATETIME(6)  NOT NULL,
+    INDEX idx_space_curated_content_space_id (space_id),
+    INDEX idx_space_curated_content_category (category),
+    INDEX idx_space_curated_content_enabled (is_enabled),
+    INDEX idx_space_curated_content_sort (sort_order),
+    INDEX idx_space_curated_content_updated_at (updated_at),
+    CONSTRAINT fk_space_curated_content_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
 
@@ -292,10 +315,10 @@ VALUES
     (1, 1, '默认学习空间', NULL, NULL, 1, 0, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000'),
     (2, 2, '默认学习空间', NULL, NULL, 1, 0, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000');
 
-INSERT INTO assistant_personas (id, user_id, space_id, assistant_name, assistant_avatar_key, tone, response_style, proactive_plan, created_at, updated_at)
+INSERT INTO assistant_personas (id, user_id, space_id, assistant_name, assistant_avatar_key, assistant_bio, tone, response_style, proactive_plan, created_at, updated_at)
 VALUES
-    (1, 1, 1, '学习教练', 'coach', '鼓励型', '步骤清晰', 1, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000'),
-    (2, 2, 2, '学习教练', 'coach', '鼓励型', '步骤清晰', 1, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000');
+    (1, 1, 1, '学习教练', 'coach', '我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。', '鼓励型', '步骤清晰', 1, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000'),
+    (2, 2, 2, '学习教练', 'coach', '我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。', '鼓励型', '步骤清晰', 1, '2026-03-08 10:00:00.000000', '2026-03-08 10:00:00.000000');
 
 INSERT INTO problem_records (id, user_id, space_id, question_text, ocr_text, standard_answer, is_correct, score, error_type, explanation, knowledge_tags_json, created_at)
 VALUES

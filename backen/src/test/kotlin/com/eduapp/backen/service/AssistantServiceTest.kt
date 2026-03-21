@@ -273,6 +273,7 @@ class AssistantServiceTest {
         every { spaceAssistantPersonaService.getEffectiveForSpace(any(), any()) } returns AssistantPersonaProfile(
             assistantName = "学习教练",
             assistantAvatarKey = "coach",
+            assistantBio = "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。",
             tone = "鼓励型",
             responseStyle = "步骤清晰",
             proactivePlan = true
@@ -304,6 +305,7 @@ class AssistantServiceTest {
         every { spaceAssistantPersonaService.getEffectiveForSpace(any(), any()) } returns AssistantPersonaProfile(
             assistantName = "学习教练",
             assistantAvatarKey = "coach",
+            assistantBio = "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。",
             tone = "鼓励型",
             responseStyle = "步骤清晰",
             proactivePlan = true

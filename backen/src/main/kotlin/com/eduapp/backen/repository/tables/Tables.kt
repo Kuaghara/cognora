@@ -47,6 +47,7 @@ object AssistantPersonasTable : LongIdTable("assistant_personas") {
     val spaceId = long("space_id")
     val assistantName = varchar("assistant_name", 64)
     val assistantAvatarKey = varchar("assistant_avatar_key", 64).default("coach")
+    val assistantBio = varchar("assistant_bio", 200).default("我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。")
     val tone = varchar("tone", 32).default("鼓励型")
     val responseStyle = varchar("response_style", 32).default("步骤清晰")
     val proactivePlan = bool("proactive_plan").default(true)
@@ -72,6 +73,26 @@ object SpaceWorkspaceConfigsTable : LongIdTable("space_workspace_configs") {
         index(true, userId, spaceId)
         index(false, userId)
         index(false, spaceId)
+        index(false, updatedAt)
+    }
+}
+
+object SpaceCuratedContentTable : LongIdTable("space_curated_content") {
+    val spaceId = reference("space_id", LearningSpacesTable.id)
+    val category = varchar("category", 64)
+    val title = varchar("title", 200)
+    val summary = varchar("summary", 500).nullable()
+    val content = text("content")
+    val tagsJson = text("tags_json")
+    val sortOrder = integer("sort_order").default(0)
+    val isEnabled = bool("is_enabled").default(true)
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(false, spaceId)
+        index(false, category)
+        index(false, isEnabled)
+        index(false, sortOrder)
         index(false, updatedAt)
     }
 }
