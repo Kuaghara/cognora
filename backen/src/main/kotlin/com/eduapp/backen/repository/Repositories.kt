@@ -170,6 +170,7 @@ class LearningSpaceRepository(private val clock: Clock) {
     fun create(
         userId: Long,
         name: String,
+        presetType: String,
         goal: String?,
         examDate: java.time.LocalDate?,
         activate: Boolean
@@ -187,6 +188,7 @@ class LearningSpaceRepository(private val clock: Clock) {
         val id = (LearningSpacesTable.insert {
             it[LearningSpacesTable.userId] = userId
             it[LearningSpacesTable.name] = name
+            it[LearningSpacesTable.presetType] = presetType
             it[LearningSpacesTable.goal] = goal
             it[LearningSpacesTable.examDate] = examDate
             it[isActive] = activate
@@ -268,6 +270,7 @@ class LearningSpaceRepository(private val clock: Clock) {
             id = existing[LearningSpacesTable.id].value,
             userId = existing[LearningSpacesTable.userId],
             name = existing[LearningSpacesTable.name],
+            presetType = existing[LearningSpacesTable.presetType],
             goal = existing[LearningSpacesTable.goal],
             examDate = existing[LearningSpacesTable.examDate],
             isActive = existing[LearningSpacesTable.isActive],
@@ -326,6 +329,7 @@ class LearningSpaceRepository(private val clock: Clock) {
             id = row[LearningSpacesTable.id].value,
             userId = row[LearningSpacesTable.userId],
             name = row[LearningSpacesTable.name],
+            presetType = row[LearningSpacesTable.presetType],
             goal = row[LearningSpacesTable.goal],
             examDate = row[LearningSpacesTable.examDate],
             isActive = row[LearningSpacesTable.isActive],

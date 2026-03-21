@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.front.model.SpaceItem
+import org.example.front.model.SpaceTemplateOption
 import org.example.front.model.proactivePlan
 import org.example.front.model.responseStyle
 import org.example.front.model.tone
@@ -54,9 +55,18 @@ fun SpaceOnboardingPage(
     uiState: SpaceUiState,
     onRefresh: () -> Unit,
     onActivateSpace: (Long) -> Unit,
-    onCreateSpace: (String) -> Unit
+    onCreateSpace: (templateType: String, name: String) -> Unit
 ) {
+    val templateOptions = uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
+    val defaultTemplateCode = templateOptions.firstOrNull()?.code ?: SPACE_TEMPLATE_CUSTOM
     var draftName by remember(uiState.userId) { mutableStateOf("") }
+    var selectedTemplateCode by remember(uiState.userId, defaultTemplateCode) {
+        mutableStateOf(defaultTemplateCode)
+    }
+    val selectedTemplate = templateOptions.firstOrNull { it.code == selectedTemplateCode }
+        ?: templateOptions.first()
+    val customTemplate = selectedTemplate.code == SPACE_TEMPLATE_CUSTOM || !selectedTemplate.isPreset
+    val createEnabled = !uiState.isMutating && (!customTemplate || draftName.isNotBlank())
 
     Box(
         modifier = Modifier
@@ -126,6 +136,11 @@ fun SpaceOnboardingPage(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
+                        SpaceTemplateSelector(
+                            options = templateOptions,
+                            selectedCode = selectedTemplate.code,
+                            onSelected = { selectedTemplateCode = it }
+                        )
                         OutlinedTextField(
                             value = draftName,
                             onValueChange = { draftName = it },
@@ -133,9 +148,18 @@ fun SpaceOnboardingPage(
                             singleLine = true,
                             placeholder = { Text("例如：中考冲刺空间") }
                         )
+                        Text(
+                            text = if (customTemplate) {
+                                "自定义空间需要填写名称"
+                            } else {
+                                "可留空，默认名称：${selectedTemplate.defaultSpaceName}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Button(
-                            onClick = { onCreateSpace(draftName.trim()) },
-                            enabled = draftName.isNotBlank() && !uiState.isMutating,
+                            onClick = { onCreateSpace(selectedTemplate.code, draftName.trim()) },
+                            enabled = createEnabled,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("新建并进入")
@@ -185,10 +209,19 @@ fun SpaceSwitcherBottomSheet(
     uiState: SpaceUiState,
     onDismiss: () -> Unit,
     onActivateSpace: (Long) -> Unit,
-    onCreateSpace: (String) -> Unit,
+    onCreateSpace: (templateType: String, name: String) -> Unit,
     onOpenManage: () -> Unit
 ) {
+    val templateOptions = uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
+    val defaultTemplateCode = templateOptions.firstOrNull()?.code ?: SPACE_TEMPLATE_CUSTOM
     var draftName by remember(uiState.userId) { mutableStateOf("") }
+    var selectedTemplateCode by remember(uiState.userId, defaultTemplateCode) {
+        mutableStateOf(defaultTemplateCode)
+    }
+    val selectedTemplate = templateOptions.firstOrNull { it.code == selectedTemplateCode }
+        ?: templateOptions.first()
+    val customTemplate = selectedTemplate.code == SPACE_TEMPLATE_CUSTOM || !selectedTemplate.isPreset
+    val createEnabled = !uiState.isMutating && (!customTemplate || draftName.isNotBlank())
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -245,6 +278,37 @@ fun SpaceSwitcherBottomSheet(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Text("模板选择", fontWeight = FontWeight.SemiBold)
+                        SpaceTemplateSelector(
+                            options = templateOptions,
+                            selectedCode = selectedTemplate.code,
+                            onSelected = { selectedTemplateCode = it }
+                        )
+                        Text(
+                            text = if (customTemplate) {
+                                "当前为自定义模板，空间名必填"
+                            } else {
+                                "当前为预设模板，可留空使用默认空间名"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("新建空间", fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = draftName,
@@ -252,6 +316,15 @@ fun SpaceSwitcherBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             placeholder = { Text("输入空间名") }
+                        )
+                        Text(
+                            text = if (customTemplate) {
+                                "自定义模板请填写空间名称"
+                            } else {
+                                "预设模板可留空名称"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
@@ -261,8 +334,8 @@ fun SpaceSwitcherBottomSheet(
                                 Text("管理空间")
                             }
                             Button(
-                                onClick = { onCreateSpace(draftName.trim()) },
-                                enabled = draftName.isNotBlank() && !uiState.isMutating,
+                                onClick = { onCreateSpace(selectedTemplate.code, draftName.trim()) },
+                                enabled = createEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("新建")
@@ -619,6 +692,51 @@ fun SpaceManagePage(
                 editingWorkspaceSpaceId = -1L
             }
         )
+    }
+}
+
+@Composable
+private fun SpaceTemplateSelector(
+    options: List<SpaceTemplateOption>,
+    selectedCode: String,
+    onSelected: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { option ->
+            val selected = option.code == selectedCode
+            OutlinedButton(
+                onClick = { onSelected(option.code) },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(
+                    width = if (selected) 1.2.dp else 1.dp,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                    }
+                )
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                    Text(
+                        text = option.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -9,9 +9,13 @@ import java.time.LocalDate
 data class SpaceCreateRequest(
     @field:Min(1, message = "userId must be >= 1")
     val userId: Long,
-    @field:NotBlank(message = "name cannot be blank")
     @field:Size(max = 128, message = "name length must be <= 128")
-    val name: String,
+    val name: String? = null,
+    @field:Pattern(
+        regexp = "(?i)^(POSTGRAD|CET|CUSTOM)$",
+        message = "templateType must be one of POSTGRAD/CET/CUSTOM"
+    )
+    val templateType: String? = null,
     @field:Size(max = 255, message = "goal length must be <= 255")
     val goal: String? = null,
     val examDate: LocalDate? = null

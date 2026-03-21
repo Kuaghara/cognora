@@ -12,6 +12,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceItem
+import org.example.front.model.SpaceTemplateOption
 import org.example.front.model.SpaceWorkspaceAssistantCard
 import org.example.front.model.SpaceWorkspaceConfig
 import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
@@ -23,6 +24,34 @@ import org.example.front.pages.plan.toDisplaySecondaryFeatureCodes
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
 
+internal const val SPACE_TEMPLATE_POSTGRAD = "POSTGRAD"
+internal const val SPACE_TEMPLATE_CET = "CET"
+internal const val SPACE_TEMPLATE_CUSTOM = "CUSTOM"
+
+internal fun defaultSpaceTemplateOptions(): List<SpaceTemplateOption> = listOf(
+    SpaceTemplateOption(
+        code = SPACE_TEMPLATE_POSTGRAD,
+        label = "考研冲刺",
+        defaultSpaceName = "考研冲刺空间",
+        description = "预置考研学习模块和内容入口",
+        isPreset = true
+    ),
+    SpaceTemplateOption(
+        code = SPACE_TEMPLATE_CET,
+        label = "英语四六级",
+        defaultSpaceName = "四六级冲刺空间",
+        description = "预置词汇、听力、写作相关学习模块",
+        isPreset = true
+    ),
+    SpaceTemplateOption(
+        code = SPACE_TEMPLATE_CUSTOM,
+        label = "自定义空间",
+        defaultSpaceName = "自定义学习空间",
+        description = "手动命名并按你的需求自由配置",
+        isPreset = false
+    )
+)
+
 data class SpaceUiState(
     val userId: Long? = null,
     val currentSpace: SpaceItem? = null,
@@ -32,6 +61,7 @@ data class SpaceUiState(
     val pendingSpaceId: Long? = null,
     val hasSyncedOnce: Boolean = false,
     val requiresOnboarding: Boolean = false,
+    val templateOptions: List<SpaceTemplateOption> = defaultSpaceTemplateOptions(),
     val assistantPersonaBySpace: Map<Long, SpaceAssistantPersona> = emptyMap(),
     val workspaceConfigBySpace: Map<Long, SpaceWorkspaceConfig> = emptyMap(),
     val errorMessage: String? = null,
@@ -94,14 +124,20 @@ class SpaceStateHolder(
     }
 
     suspend fun createSpace(
-        name: String,
+        name: String?,
+        templateType: String? = null,
         goal: String? = null,
         targetDate: String? = null,
         activateAfterCreate: Boolean = false
     ): Result<Unit> {
         val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
-        val safeName = name.trim()
-        if (safeName.isBlank()) {
+        val normalizedTemplateType = templateType
+            ?.trim()
+            ?.uppercase()
+            .orEmpty()
+            .ifBlank { SPACE_TEMPLATE_CUSTOM }
+        val safeName = name?.trim()?.ifBlank { null }
+        if (normalizedTemplateType == SPACE_TEMPLATE_CUSTOM && safeName.isNullOrBlank()) {
             return Result.failure(IllegalStateException("空间名称不能为空"))
         }
 
@@ -113,6 +149,7 @@ class SpaceStateHolder(
         val createResult = apiClient.createSpace(
             userId = userId,
             name = safeName,
+            templateType = normalizedTemplateType,
             goal = goal?.trim()?.ifBlank { null },
             targetDate = targetDate?.trim()?.ifBlank { null }
         )
@@ -452,9 +489,11 @@ class SpaceStateHolder(
 
         val spacesDeferred = async { apiClient.getSpaces(userId) }
         val currentDeferred = async { apiClient.getCurrentSpace(userId) }
+        val templatesDeferred = async { apiClient.getSpaceTemplates(userId) }
 
         val spacesResult = spacesDeferred.await()
         val currentResult = currentDeferred.await()
+        val templatesResult = templatesDeferred.await()
         val currentError = currentResult.exceptionOrNull()
         val noActiveSpace = apiClient.isNoActiveSpaceError(currentError)
 
@@ -483,6 +522,11 @@ class SpaceStateHolder(
             )
         }
 
+        val templateOptions = templatesResult
+            .getOrNull()
+            ?.ifEmpty { defaultSpaceTemplateOptions() }
+            ?: uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
+
         val errorMessage = when {
             noActiveSpace -> null
             currentResult.isFailure -> currentError?.message
@@ -505,6 +549,7 @@ class SpaceStateHolder(
             isLoading = false,
             hasSyncedOnce = true,
             requiresOnboarding = nowRequiresOnboarding,
+            templateOptions = templateOptions,
             assistantPersonaBySpace = personaMap,
             workspaceConfigBySpace = workspaceConfigMap,
             errorMessage = errorMessage,

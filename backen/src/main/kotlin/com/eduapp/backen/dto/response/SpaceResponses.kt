@@ -4,6 +4,7 @@ data class LearningSpaceResponse(
     val id: Long,
     val userId: Long,
     val name: String,
+    val templateType: String,
     val goal: String?,
     val examDate: String?,
     val daysToExam: Long?,
@@ -15,6 +16,14 @@ data class LearningSpaceResponse(
 data class SpaceDeleteResponse(
     val deleted: Boolean,
     val id: Long
+)
+
+data class SpaceTemplateOptionResponse(
+    val code: String,
+    val label: String,
+    val defaultSpaceName: String,
+    val description: String,
+    val isPreset: Boolean
 )
 
 data class SpaceAssistantPersonaResponse(

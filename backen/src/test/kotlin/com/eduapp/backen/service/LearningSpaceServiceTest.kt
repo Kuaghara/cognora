@@ -37,6 +37,7 @@ class LearningSpaceServiceTest {
             learningSpaceRepository.create(
                 userId = 2L,
                 name = "中考冲刺",
+                presetType = "CUSTOM",
                 goal = "数学提分",
                 examDate = LocalDate.of(2026, 6, 20),
                 activate = true
@@ -53,7 +54,70 @@ class LearningSpaceServiceTest {
         )
 
         assertEquals(11L, created.id)
+        assertEquals("CUSTOM", created.templateType)
         assertTrue(created.isActive)
+    }
+
+    @Test
+    fun `create preset template should auto use default name when name missing`() {
+        every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceRepository.existsByName(2L, "考研冲刺空间", null) } returns false
+        every { learningSpaceRepository.findActiveByUser(2L) } returns mockRow(id = 9L, isActive = true)
+        every {
+            learningSpaceRepository.create(
+                userId = 2L,
+                name = "考研冲刺空间",
+                presetType = "POSTGRAD",
+                goal = null,
+                examDate = null,
+                activate = false
+            )
+        } returns mockRow(id = 12L, isActive = false, presetType = "POSTGRAD", name = "考研冲刺空间")
+
+        val created = service.create(
+            SpaceCreateRequest(
+                userId = 2L,
+                name = null,
+                templateType = "POSTGRAD"
+            )
+        )
+
+        assertEquals(12L, created.id)
+        assertEquals("POSTGRAD", created.templateType)
+        assertEquals("考研冲刺空间", created.name)
+    }
+
+    @Test
+    fun `create preset template should append suffix when default name exists`() {
+        every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceRepository.existsByName(2L, "英语四六级冲刺空间", null) } returns true
+        every { learningSpaceRepository.existsByName(2L, "英语四六级冲刺空间 2", null) } returns false
+        every { learningSpaceRepository.findActiveByUser(2L) } returns null
+        every {
+            learningSpaceRepository.create(
+                userId = 2L,
+                name = "英语四六级冲刺空间 2",
+                presetType = "CET",
+                goal = null,
+                examDate = null,
+                activate = true
+            )
+        } returns mockRow(
+            id = 13L,
+            isActive = true,
+            presetType = "CET",
+            name = "英语四六级冲刺空间 2"
+        )
+
+        val created = service.create(
+            SpaceCreateRequest(
+                userId = 2L,
+                templateType = "CET"
+            )
+        )
+
+        assertEquals("英语四六级冲刺空间 2", created.name)
+        assertEquals("CET", created.templateType)
     }
 
     @Test
@@ -152,10 +216,16 @@ class LearningSpaceServiceTest {
         }
     }
 
-    private fun mockRow(id: Long, isActive: Boolean): LearningSpaceRow = LearningSpaceRow(
+    private fun mockRow(
+        id: Long,
+        isActive: Boolean,
+        presetType: String = "CUSTOM",
+        name: String = "默认学习空间"
+    ): LearningSpaceRow = LearningSpaceRow(
         id = id,
         userId = 2L,
-        name = "默认学习空间",
+        name = name,
+        presetType = presetType,
         goal = "数学提升",
         examDate = LocalDate.of(2026, 6, 20),
         isActive = isActive,

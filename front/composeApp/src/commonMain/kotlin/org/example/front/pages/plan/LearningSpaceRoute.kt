@@ -46,12 +46,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.ic_feature_assistant
+import front.composeapp.generated.resources.ic_feature_bookmark
+import front.composeapp.generated.resources.ic_feature_calendar
+import front.composeapp.generated.resources.ic_feature_checklist
+import front.composeapp.generated.resources.ic_feature_mic
+import front.composeapp.generated.resources.ic_feature_photo
+import front.composeapp.generated.resources.ic_feature_pomodoro
+import front.composeapp.generated.resources.ic_feature_progress
+import front.composeapp.generated.resources.ic_feature_reading
+import front.composeapp.generated.resources.ic_feature_resource
+import front.composeapp.generated.resources.ic_feature_school
+import front.composeapp.generated.resources.ic_feature_template
+import front.composeapp.generated.resources.ic_feature_timer
+import front.composeapp.generated.resources.ic_feature_vocab
 import front.composeapp.generated.resources.Res
-import front.composeapp.generated.resources.ic_tab_assistant
 import front.composeapp.generated.resources.ic_tab_home
-import front.composeapp.generated.resources.ic_tab_learning
-import front.composeapp.generated.resources.ic_tab_plan
-import front.composeapp.generated.resources.ic_tab_space
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -898,7 +908,7 @@ private fun SmallFeatureCard(iconKey: String?, title: String, onClick: () -> Uni
                     painter = painterResource(featureIconDrawable(iconKey)),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -978,7 +988,7 @@ private fun ArrangeFeatureCard(
                     painter = painterResource(featureIconDrawable(iconKey)),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(24.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -1171,10 +1181,20 @@ private fun featureIcon(iconKey: String): String {
 
 private fun featureIconDrawable(iconKey: String): DrawableResource {
     return when (iconKey) {
-        "assistant" -> Res.drawable.ic_tab_assistant
-        "photo", "mic", "vocab", "template", "reading", "resource" -> Res.drawable.ic_tab_learning
-        "plan", "checklist", "progress", "timer", "pomodoro", "calendar" -> Res.drawable.ic_tab_plan
-        "school", "bookmark" -> Res.drawable.ic_tab_space
+        "assistant" -> Res.drawable.ic_feature_assistant
+        "photo" -> Res.drawable.ic_feature_photo
+        "mic" -> Res.drawable.ic_feature_mic
+        "checklist" -> Res.drawable.ic_feature_checklist
+        "progress" -> Res.drawable.ic_feature_progress
+        "school" -> Res.drawable.ic_feature_school
+        "bookmark" -> Res.drawable.ic_feature_bookmark
+        "vocab" -> Res.drawable.ic_feature_vocab
+        "timer" -> Res.drawable.ic_feature_timer
+        "template" -> Res.drawable.ic_feature_template
+        "reading" -> Res.drawable.ic_feature_reading
+        "pomodoro" -> Res.drawable.ic_feature_pomodoro
+        "calendar" -> Res.drawable.ic_feature_calendar
+        "resource" -> Res.drawable.ic_feature_resource
         else -> Res.drawable.ic_tab_home
     }
 }

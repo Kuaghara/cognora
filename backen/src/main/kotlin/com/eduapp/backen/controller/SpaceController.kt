@@ -11,6 +11,7 @@ import com.eduapp.backen.dto.response.LearningSpaceResponse
 import com.eduapp.backen.dto.response.SpaceAssistantPersonaResponse
 import com.eduapp.backen.dto.response.SpaceCuratedContentItemResponse
 import com.eduapp.backen.dto.response.SpaceDeleteResponse
+import com.eduapp.backen.dto.response.SpaceTemplateOptionResponse
 import com.eduapp.backen.dto.response.SpaceWorkspaceConfigResponse
 import com.eduapp.backen.service.LearningSpaceService
 import com.eduapp.backen.service.RequestAccessValidator
@@ -57,6 +58,15 @@ class SpaceController(
     ): ApiResponse<LearningSpaceResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.current(userId))
+    }
+
+    @GetMapping("/templates")
+    fun templates(
+        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<List<SpaceTemplateOptionResponse>> {
+        requestAccessValidator.validateUserAccess(userId, sessionToken)
+        return ApiResponseFactory.success(learningSpaceService.listTemplates(userId))
     }
 
     @PostMapping

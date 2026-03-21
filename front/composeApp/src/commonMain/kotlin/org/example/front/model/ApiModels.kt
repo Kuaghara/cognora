@@ -51,6 +51,7 @@ data class SpaceItem(
     val id: Long = 0L,
     val userId: Long = 0L,
     val name: String = "",
+    val templateType: String? = null,
     val title: String? = null,
     val description: String? = null,
     val goal: String? = null,
@@ -63,9 +64,19 @@ data class SpaceItem(
 )
 
 @Serializable
+data class SpaceTemplateOption(
+    val code: String,
+    val label: String,
+    val defaultSpaceName: String,
+    val description: String,
+    val isPreset: Boolean
+)
+
+@Serializable
 data class SpaceCreateRequest(
     val userId: Long,
-    val name: String,
+    val name: String? = null,
+    val templateType: String? = null,
     val goal: String? = null,
     val examDate: String? = null
 )

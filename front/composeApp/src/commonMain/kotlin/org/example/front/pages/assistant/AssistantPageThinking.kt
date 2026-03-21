@@ -200,7 +200,10 @@ internal data class CollaborationLine(
     val durationMs: Long?
 )
 
-internal fun buildCollaborationLines(uiState: AssistantPageUiState): List<CollaborationLine> {
+internal fun buildCollaborationLines(
+    uiState: AssistantPageUiState,
+    assistantDisplayName: String? = null
+): List<CollaborationLine> {
     if (uiState.agentDialogLines.isNotEmpty()) {
         return uiState.agentDialogLines.map { line ->
             val statusText = line.status?.let(::agentStatusLabel).orEmpty()
@@ -214,7 +217,10 @@ internal fun buildCollaborationLines(uiState: AssistantPageUiState): List<Collab
                 }
             }
             CollaborationLine(
-                speaker = agentNameLabel(line.agentName),
+                speaker = agentNameLabel(
+                    agentName = line.agentName,
+                    customAssistantName = assistantDisplayName
+                ),
                 text = localizeAssistantMetaText(line.content).ifBlank {
                     localizeAssistantMetaText(line.summary).ifBlank { fallbackText }
                 },
@@ -237,7 +243,10 @@ internal fun buildCollaborationLines(uiState: AssistantPageUiState): List<Collab
                 trace.durationMs?.let { append("，耗时 ${it.toDurationLabel()}") }
             }
             CollaborationLine(
-                speaker = agentNameLabel(trace.agentName),
+                speaker = agentNameLabel(
+                    agentName = trace.agentName,
+                    customAssistantName = assistantDisplayName
+                ),
                 text = localizeAssistantMetaText(trace.summary).ifBlank { fallbackText },
                 status = trace.status,
                 durationMs = trace.durationMs
@@ -247,7 +256,10 @@ internal fun buildCollaborationLines(uiState: AssistantPageUiState): List<Collab
 
     return uiState.stageTimeline.takeLast(8).map { stage ->
         CollaborationLine(
-            speaker = inferStageSpeaker(stage.title),
+            speaker = inferStageSpeaker(
+                title = stage.title,
+                assistantDisplayName = assistantDisplayName
+            ),
             text = localizeAssistantMetaText(stage.detail ?: stage.title),
             status = "STAGE",
             durationMs = stage.elapsedMs
@@ -255,13 +267,20 @@ internal fun buildCollaborationLines(uiState: AssistantPageUiState): List<Collab
     }
 }
 
-private fun inferStageSpeaker(title: String): String {
+private fun inferStageSpeaker(
+    title: String,
+    assistantDisplayName: String?
+): String {
     val normalized = localizeAssistantMetaText(title)
+    val resolvedAssistantName = assistantDisplayName
+        ?.trim()
+        .orEmpty()
+        .ifBlank { "学习教练" }
     return when {
         normalized.contains("协调") || normalized.contains("路由") -> "协调员"
         normalized.contains("解题") || normalized.contains("答案") -> "解题员"
         normalized.contains("反思") || normalized.contains("校验") -> "反思员"
-        normalized.contains("教练") -> "学习教练"
+        normalized.contains("教练") || normalized.contains("助教") -> resolvedAssistantName
         else -> "协作系统"
     }
 }

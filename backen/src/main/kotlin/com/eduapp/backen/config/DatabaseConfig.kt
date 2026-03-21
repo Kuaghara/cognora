@@ -64,6 +64,7 @@ class DatabaseConfig(
             }
 
             migrateLearningSpaceColumns()
+            migrateLearningSpacePresetType()
 
             val (schemaName, recommendationsExists) = transaction {
                 val schema = TransactionManager.current().exec("SELECT DATABASE()") { rs ->
@@ -260,6 +261,36 @@ class DatabaseConfig(
                     "ALTER TABLE study_plans ADD CONSTRAINT fk_study_plans_space FOREIGN KEY (space_id) REFERENCES learning_spaces(id)"
                 )
             }
+        }
+    }
+
+    /**
+     * 学习空间模板类型迁移：
+     * 1) 补 learning_spaces.preset_type 列（默认 CUSTOM）；
+     * 2) 按历史空间名回填 POSTGRAD/CET；
+     * 3) 兜底未知值为 CUSTOM。
+     */
+    private fun migrateLearningSpacePresetType() {
+        transaction {
+            runCatching {
+                TransactionManager.current().exec(
+                    "ALTER TABLE learning_spaces ADD COLUMN preset_type VARCHAR(16) NOT NULL DEFAULT 'CUSTOM'"
+                )
+            }
+
+            TransactionManager.current().exec(
+                """
+                UPDATE learning_spaces
+                SET preset_type = CASE
+                  WHEN name LIKE '%考研%' THEN 'POSTGRAD'
+                  WHEN name LIKE '%四六级%' OR name LIKE '%四级%' OR name LIKE '%六级%' OR UPPER(name) LIKE '%CET%' THEN 'CET'
+                  ELSE 'CUSTOM'
+                END
+                WHERE preset_type IS NULL
+                   OR TRIM(preset_type) = ''
+                   OR UPPER(TRIM(preset_type)) NOT IN ('POSTGRAD', 'CET', 'CUSTOM')
+                """.trimIndent()
+            )
         }
     }
 }

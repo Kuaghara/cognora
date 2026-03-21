@@ -56,6 +56,7 @@ import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCreateRequest
 import org.example.front.model.SpaceItem
+import org.example.front.model.SpaceTemplateOption
 import org.example.front.model.SpaceUpdateRequest
 import org.example.front.model.SpaceWorkspaceConfig
 import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
@@ -192,6 +193,9 @@ class EduApiClient(private val baseUrl: String) {
     suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> =
         get("/api/spaces/current?userId=$userId")
 
+    suspend fun getSpaceTemplates(userId: Long): Result<List<SpaceTemplateOption>> =
+        get("/api/spaces/templates?userId=$userId")
+
     suspend fun getSpaceAssistantPersona(spaceId: Long, userId: Long): Result<SpaceAssistantPersona> =
         get("/api/spaces/$spaceId/assistant-persona?userId=$userId")
 
@@ -219,13 +223,15 @@ class EduApiClient(private val baseUrl: String) {
 
     suspend fun createSpace(
         userId: Long,
-        name: String,
+        name: String? = null,
+        templateType: String? = null,
         goal: String? = null,
         targetDate: String? = null
     ): Result<SpaceItem> = createSpace(
         SpaceCreateRequest(
             userId = userId,
             name = name,
+            templateType = templateType,
             goal = goal,
             examDate = targetDate
         )

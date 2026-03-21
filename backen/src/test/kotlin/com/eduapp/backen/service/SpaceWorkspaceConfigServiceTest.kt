@@ -34,7 +34,10 @@ class SpaceWorkspaceConfigServiceTest {
     @Test
     fun `get should fallback to custom default secondary features when no saved config`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(
+            name = "我的自定义空间",
+            presetType = "CUSTOM"
+        )
         every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 11L) } returns null
         every { spaceAssistantPersonaService.get(11L, 2L) } returns mockPersona(name = "AI助理小夏")
 
@@ -53,7 +56,10 @@ class SpaceWorkspaceConfigServiceTest {
     @Test
     fun `update should accept custom order secondary features`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(
+            name = "我的自定义空间",
+            presetType = "CUSTOM"
+        )
         every {
             spaceWorkspaceConfigRepository.upsert(
                 userId = 2L,
@@ -91,7 +97,10 @@ class SpaceWorkspaceConfigServiceTest {
     @Test
     fun `get should normalize legacy secondary feature codes`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(name = "我的自定义空间")
+        every { learningSpaceRepository.findByIdAndUser(11L, 2L, false) } returns mockSpaceRow(
+            name = "我的自定义空间",
+            presetType = "CUSTOM"
+        )
         every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 11L) } returns SpaceWorkspaceConfigRow(
             id = 1L,
             userId = 2L,
@@ -112,7 +121,8 @@ class SpaceWorkspaceConfigServiceTest {
         every { userRepository.ensureUser(2L) } just runs
         every { learningSpaceRepository.findByIdAndUser(21L, 2L, false) } returns mockSpaceRow(
             id = 21L,
-            name = "2027考研冲刺空间"
+            name = "我的空间",
+            presetType = "POSTGRAD"
         )
         every { spaceWorkspaceConfigRepository.findByUserAndSpace(2L, 21L) } returns null
         every { spaceAssistantPersonaService.get(21L, 2L) } returns mockPersona(name = "研途教练")
@@ -125,12 +135,14 @@ class SpaceWorkspaceConfigServiceTest {
 
     private fun mockSpaceRow(
         id: Long = 11L,
-        name: String
+        name: String,
+        presetType: String
     ): LearningSpaceRow {
         return LearningSpaceRow(
             id = id,
             userId = 2L,
             name = name,
+            presetType = presetType,
             goal = null,
             examDate = LocalDate.of(2026, 6, 20),
             isActive = true,

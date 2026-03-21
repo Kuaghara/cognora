@@ -18,16 +18,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +34,11 @@ import androidx.compose.ui.unit.dp
 import org.example.front.model.AssistantAction
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.pages.common.LearningUiStyle
+
+internal fun shouldAutoScrollAssistant(
+    isSending: Boolean,
+    messageCount: Int
+): Boolean = isSending && messageCount > 0
 
 @Composable
 fun AssistantPage(
@@ -48,11 +52,19 @@ fun AssistantPage(
     onActionClick: (AssistantAction) -> Unit,
     onToggleMessageTrace: (Long) -> Unit
 ) {
-    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val listState = rememberLazyListState()
     val hasUserMessage = uiState.messages.any { it.role == AssistantRole.User }
     val latestAssistantMessage = uiState.messages.lastOrNull { it.role == AssistantRole.Assistant }
-    val collaborationLines = remember(uiState.agentDialogLines, uiState.messages, uiState.stageTimeline) {
-        buildCollaborationLines(uiState)
+    val collaborationLines = remember(
+        uiState.agentDialogLines,
+        uiState.messages,
+        uiState.stageTimeline,
+        assistantPersona?.assistantName
+    ) {
+        buildCollaborationLines(
+            uiState = uiState,
+            assistantDisplayName = assistantPersona?.assistantName
+        )
     }
     val showTypingBubble = uiState.isSending && latestAssistantMessage?.content.isNullOrBlank()
     val statusTone = remember(uiState.flowState, uiState.statusMessage) {
@@ -69,12 +81,25 @@ fun AssistantPage(
         label = "thinking-panel-handle-offset"
     )
 
-    LaunchedEffect(uiState.messages.size, uiState.isSending, uiState.messages.lastOrNull()?.content) {
+    LaunchedEffect(uiState.messages.size, showTypingBubble) {
+        val extra = if (showTypingBubble) 1 else 0
+        val targetIndex = uiState.messages.size + extra - 1
+        if (targetIndex >= 0) {
+            listState.scrollToItem(targetIndex)
+        }
+    }
+
+    LaunchedEffect(
+        uiState.messages.size,
+        uiState.isSending,
+        if (uiState.isSending) uiState.messages.lastOrNull()?.content else null
+    ) {
+        if (!shouldAutoScrollAssistant(uiState.isSending, uiState.messages.size)) {
+            return@LaunchedEffect
+        }
         val extra = if (showTypingBubble) 1 else 0
         val targetIndex = (uiState.messages.size + extra - 1).coerceAtLeast(0)
-        if (uiState.messages.isNotEmpty() || uiState.isSending) {
-            listState.animateScrollToItem(targetIndex)
-        }
+        listState.animateScrollToItem(targetIndex)
     }
 
     Box(
@@ -100,7 +125,7 @@ fun AssistantPage(
                     .padding(horizontal = 2.dp),
                 state = listState,
                 contentPadding = PaddingValues(bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp, alignment = Alignment.Bottom)
             ) {
                 items(uiState.messages, key = { it.id }) { message ->
                     if (
@@ -111,10 +136,11 @@ fun AssistantPage(
                     ) {
                         return@items
                     }
-                    AnimatedChatBubble(
+                    ChatBubble(
                         message = message,
                         onActionClick = onActionClick,
-                        onToggleMessageTrace = onToggleMessageTrace
+                        onToggleMessageTrace = onToggleMessageTrace,
+                        assistantDisplayName = assistantPersona?.assistantName
                     )
                 }
                 if (showTypingBubble) {

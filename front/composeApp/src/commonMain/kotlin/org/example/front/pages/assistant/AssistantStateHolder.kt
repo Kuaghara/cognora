@@ -208,7 +208,7 @@ class AssistantStateHolder(
             fallbackNotice = null,
             statusMessage = "助教团已开始协作..."
         )
-        addTimeline("开始协作", "请求已发送至 Koog 编排服务", force = true)
+        addTimeline("开始协作", "请求已发送至编排服务", force = true)
 
         val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
         val streamResult = streamReply(
@@ -361,7 +361,7 @@ class AssistantStateHolder(
         )
         addTimeline(
             title = if (finalFromFallback) "协作完成（兜底）" else "协作完成",
-            detail = if (doneWithoutFinal && !finalReceived) "无 final，按增量文本收尾" else null,
+            detail = if (doneWithoutFinal && !finalReceived) "无最终结构化结果，按增量文本收尾" else null,
             force = true
         )
         return Result.success(Unit)
@@ -438,7 +438,7 @@ class AssistantStateHolder(
             "start" -> {
                 addTimeline(
                     title = "开始协作",
-                    detail = event.message ?: event.progress ?: "Koog 已接收请求"
+                    detail = event.message ?: event.progress ?: "编排服务已接收请求"
                 )
                 uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
             }
@@ -461,7 +461,7 @@ class AssistantStateHolder(
             "error" -> {
                 addTimeline(
                     title = "阶段错误",
-                    detail = event.error ?: event.message ?: "服务返回 error 事件",
+                    detail = event.error ?: event.message ?: "服务返回错误事件",
                     force = true
                 )
             }

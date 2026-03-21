@@ -18,6 +18,7 @@ data class LearningSpaceRow(
     val id: Long,
     val userId: Long,
     val name: String,
+    val presetType: String,
     val goal: String?,
     val examDate: LocalDate?,
     val isActive: Boolean,

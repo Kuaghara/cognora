@@ -26,6 +26,7 @@ object UsersTable : Table("users") {
 object LearningSpacesTable : LongIdTable("learning_spaces") {
     val userId = long("user_id")
     val name = varchar("name", 128)
+    val presetType = varchar("preset_type", 16).default("CUSTOM")
     val goal = varchar("goal", 255).nullable()
     val examDate = date("exam_date").nullable()
     val isActive = bool("is_active").default(false)
@@ -39,6 +40,7 @@ object LearningSpacesTable : LongIdTable("learning_spaces") {
         index(false, userId, createdAt)
         index(false, userId, updatedAt)
         index(false, userId, name)
+        index(false, userId, presetType)
     }
 }
 

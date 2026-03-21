@@ -3,6 +3,7 @@ package com.eduapp.backen.controller
 import com.eduapp.backen.dto.request.SpaceWorkspaceConfigUpdateRequest
 import com.eduapp.backen.dto.response.LearningSpaceResponse
 import com.eduapp.backen.dto.response.SpaceDeleteResponse
+import com.eduapp.backen.dto.response.SpaceTemplateOptionResponse
 import com.eduapp.backen.dto.response.SpaceWorkspaceAssistantCardResponse
 import com.eduapp.backen.dto.response.SpaceWorkspaceConfigResponse
 import com.eduapp.backen.exception.NoActiveSpaceException
@@ -12,9 +13,9 @@ import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.SpaceAssistantPersonaService
 import com.eduapp.backen.service.SpaceCuratedContentService
 import com.eduapp.backen.service.SpaceWorkspaceConfigService
-import org.mockito.BDDMockito.willThrow
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
+import org.mockito.BDDMockito.willThrow
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
 import org.springframework.boot.test.mock.mockito.MockBean
@@ -53,6 +54,7 @@ class SpaceControllerIntegrationTest {
                     id = 11L,
                     userId = 2L,
                     name = "默认学习空间",
+                    templateType = "CUSTOM",
                     goal = null,
                     examDate = null,
                     daysToExam = null,
@@ -68,6 +70,35 @@ class SpaceControllerIntegrationTest {
             jsonPath("$.code") { value(0) }
             jsonPath("$.data[0].id") { value(11) }
             jsonPath("$.data[0].isActive") { value(true) }
+        }
+    }
+
+    @Test
+    fun `should list space templates`() {
+        given(learningSpaceService.listTemplates(2L)).willReturn(
+            listOf(
+                SpaceTemplateOptionResponse(
+                    code = "POSTGRAD",
+                    label = "考研模板",
+                    defaultSpaceName = "考研冲刺空间",
+                    description = "考研冲刺模板",
+                    isPreset = true
+                ),
+                SpaceTemplateOptionResponse(
+                    code = "CET",
+                    label = "四六级模板",
+                    defaultSpaceName = "英语四六级冲刺空间",
+                    description = "四六级冲刺模板",
+                    isPreset = true
+                )
+            )
+        )
+
+        mockMvc.get("/api/spaces/templates?userId=2").andExpect {
+            status { isOk() }
+            jsonPath("$.code") { value(0) }
+            jsonPath("$.data[0].code") { value("POSTGRAD") }
+            jsonPath("$.data[1].code") { value("CET") }
         }
     }
 
@@ -89,6 +120,7 @@ class SpaceControllerIntegrationTest {
                 id = 12L,
                 userId = 2L,
                 name = "冲刺空间",
+                templateType = "CUSTOM",
                 goal = "数学提分",
                 examDate = "2026-06-20",
                 daysToExam = 101,
@@ -129,7 +161,8 @@ class SpaceControllerIntegrationTest {
                 LearningSpaceResponse(
                     id = 12L,
                     userId = 2L,
-                    name = "鍐插埡绌洪棿",
+                    name = "冲刺空间",
+                    templateType = "CUSTOM",
                     goal = null,
                     examDate = null,
                     daysToExam = null,
@@ -156,7 +189,7 @@ class SpaceControllerIntegrationTest {
                 assistantCard = SpaceWorkspaceAssistantCardResponse(
                     title = "学习教练",
                     assistantName = "小林教练",
-                    personaDescription = "语气：鼓励型；风格：步骤清晰",
+                    personaDescription = "务实且清晰",
                     quickAskEnabled = true
                 )
             )
@@ -189,7 +222,7 @@ class SpaceControllerIntegrationTest {
                 assistantCard = SpaceWorkspaceAssistantCardResponse(
                     title = "学习教练",
                     assistantName = "小林教练",
-                    personaDescription = "语气：鼓励型；风格：步骤清晰",
+                    personaDescription = "务实且清晰",
                     quickAskEnabled = true
                 )
             )

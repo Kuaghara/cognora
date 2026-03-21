@@ -192,10 +192,11 @@ fun AppRootRoute(
                     }
                 }
             },
-            onCreateSpace = { name ->
+            onCreateSpace = { templateType, name ->
                 appScope.launch {
                     val result = spaceStateHolder.createSpace(
                         name = name,
+                        templateType = templateType,
                         activateAfterCreate = true
                     )
                     if (result.isSuccess) {
@@ -458,10 +459,11 @@ fun AppRootRoute(
                         }
                     }
                 },
-                onCreateSpace = { name ->
+                onCreateSpace = { templateType, name ->
                     appScope.launch {
                         val result = spaceStateHolder.createSpace(
                             name = name,
+                            templateType = templateType,
                             activateAfterCreate = true
                         )
                         if (result.isSuccess) {

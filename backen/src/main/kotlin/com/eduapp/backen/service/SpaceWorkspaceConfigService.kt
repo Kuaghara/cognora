@@ -25,7 +25,7 @@ class SpaceWorkspaceConfigService(
     fun get(spaceId: Long, userId: Long): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(userId)
         val space = requireSpaceOwner(spaceId = spaceId, userId = userId)
-        val preset = detectSpacePreset(space.name)
+        val preset = resolveSpacePreset(space)
 
         val saved = spaceWorkspaceConfigRepository.findByUserAndSpace(userId, spaceId)
         val secondaryFeatures = normalizeStoredSecondaryFeatures(
@@ -49,7 +49,7 @@ class SpaceWorkspaceConfigService(
     fun update(spaceId: Long, request: SpaceWorkspaceConfigUpdateRequest): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(request.userId)
         val space = requireSpaceOwner(spaceId = spaceId, userId = request.userId)
-        val preset = detectSpacePreset(space.name)
+        val preset = resolveSpacePreset(space)
         val normalizedSecondaryFeatures = validateSecondaryFeatures(request.secondaryFeatures)
 
         val saved = spaceWorkspaceConfigRepository.upsert(
@@ -81,6 +81,10 @@ class SpaceWorkspaceConfigService(
     private fun requireSpaceOwner(spaceId: Long, userId: Long): LearningSpaceRow {
         return learningSpaceRepository.findByIdAndUser(spaceId, userId)
             ?: throw ResourceNotFoundException("学习空间不存在或无权访问")
+    }
+
+    private fun resolveSpacePreset(space: LearningSpaceRow): LearningSpacePreset {
+        return LearningSpacePreset.fromCode(space.presetType) ?: detectSpacePreset(space.name)
     }
 
     private fun validateSecondaryFeatures(codes: List<String>): List<String> {
@@ -206,4 +210,3 @@ class SpaceWorkspaceConfigService(
         )
     }
 }
-

@@ -1,7 +1,6 @@
 package org.example.front.pages.assistant
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,11 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -114,36 +108,11 @@ internal fun StatusBar(
 }
 
 @Composable
-internal fun AnimatedChatBubble(
+internal fun ChatBubble(
     message: AssistantUiMessage,
     onActionClick: (AssistantAction) -> Unit,
-    onToggleMessageTrace: (Long) -> Unit
-) {
-    var visible by remember(message.id) { mutableStateOf(false) }
-
-    LaunchedEffect(message.id) {
-        visible = true
-    }
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-            slideInVertically(animationSpec = tween(260), initialOffsetY = { it / 4 }),
-        exit = fadeOut(animationSpec = tween(120))
-    ) {
-        ChatBubble(
-            message = message,
-            onActionClick = onActionClick,
-            onToggleMessageTrace = onToggleMessageTrace
-        )
-    }
-}
-
-@Composable
-private fun ChatBubble(
-    message: AssistantUiMessage,
-    onActionClick: (AssistantAction) -> Unit,
-    onToggleMessageTrace: (Long) -> Unit
+    onToggleMessageTrace: (Long) -> Unit,
+    assistantDisplayName: String? = null
 ) {
     val isAssistant = message.role == AssistantRole.Assistant
     val alignment = if (isAssistant) Alignment.CenterStart else Alignment.CenterEnd
@@ -201,7 +170,10 @@ private fun ChatBubble(
                         enter = fadeIn(animationSpec = tween(160)),
                         exit = fadeOut(animationSpec = tween(90))
                     ) {
-                        AssistantTraceDetails(traces = message.agentsTrace)
+                        AssistantTraceDetails(
+                            traces = message.agentsTrace,
+                            assistantDisplayName = assistantDisplayName
+                        )
                     }
                 }
 
@@ -253,7 +225,10 @@ private fun AssistantActionButtons(
 }
 
 @Composable
-private fun AssistantTraceDetails(traces: List<AgentTraceItem>) {
+private fun AssistantTraceDetails(
+    traces: List<AgentTraceItem>,
+    assistantDisplayName: String? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
@@ -270,7 +245,7 @@ private fun AssistantTraceDetails(traces: List<AgentTraceItem>) {
             traces.forEach { trace ->
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
-                        text = "${agentNameLabel(trace.agentName)} | ${agentStatusLabel(trace.status)} | ${trace.durationMs.toDurationLabel()}",
+                        text = "${agentNameLabel(trace.agentName, customAssistantName = assistantDisplayName)} | ${agentStatusLabel(trace.status)} | ${trace.durationMs.toDurationLabel()}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
