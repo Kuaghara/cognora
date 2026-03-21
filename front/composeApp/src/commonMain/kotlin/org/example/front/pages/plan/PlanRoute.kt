@@ -58,9 +58,6 @@ private fun taskSwipeKey(taskId: Long): String = "task:$taskId"
 fun PlanRoute(
     userId: Long,
     apiClient: EduApiClient,
-    onGoPhoto: () -> Unit,
-    onGoRecite: () -> Unit,
-    onGoWrongBook: () -> Unit,
     externalRefreshToken: Long = 0L
 ) {
     val today = remember {
@@ -484,8 +481,6 @@ fun PlanRoute(
         )
     }
 
-    // Keep callback references to avoid removing navigation contracts at this stage.
-    remember(onGoPhoto, onGoRecite, onGoWrongBook) { Unit }
 }
 
 private suspend fun upsertTargetDateFromPlan(

@@ -50,7 +50,6 @@ fun AssistantRoute(
         quickPrompts = stateHolder.quickPrompts,
         onInputChange = stateHolder::onInputChange,
         onSelectPrompt = stateHolder::onSelectPrompt,
-        onToggleTimeline = stateHolder::toggleTimelineExpanded,
         onToggleMessageTrace = stateHolder::toggleMessageTraceExpanded,
         onActionClick = { action ->
             handleAssistantAction(

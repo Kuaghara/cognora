@@ -55,7 +55,6 @@ data class AssistantPageUiState(
     val flowState: AssistantFlowState = AssistantFlowState.Idle,
     val stageTimeline: List<AssistantStageTraceItem> = emptyList(),
     val agentDialogLines: List<AssistantAgentDialogLine> = emptyList(),
-    val isTimelineExpanded: Boolean = false,
     val fallbackNotice: String? = null,
     val streamState: StreamSessionState? = null,
     val statusMessage: String?

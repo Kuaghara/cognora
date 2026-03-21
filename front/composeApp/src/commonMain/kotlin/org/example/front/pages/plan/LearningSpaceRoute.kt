@@ -1159,26 +1159,6 @@ private fun SummaryLegendChip(color: Color, label: String) {
     }
 }
 
-private fun featureIcon(iconKey: String): String {
-    return when (iconKey) {
-        "photo" -> "📷"
-        "mic" -> "🎧"
-        "plan" -> "🗂"
-        "checklist" -> "✅"
-        "progress" -> "📈"
-        "school" -> "🏫"
-        "bookmark" -> "📌"
-        "vocab" -> "🧠"
-        "timer" -> "⏱"
-        "template" -> "📝"
-        "reading" -> "📖"
-        "pomodoro" -> "🍅"
-        "calendar" -> "📅"
-        "resource" -> "📚"
-        else -> "•"
-    }
-}
-
 private fun featureIconDrawable(iconKey: String): DrawableResource {
     return when (iconKey) {
         "assistant" -> Res.drawable.ic_feature_assistant

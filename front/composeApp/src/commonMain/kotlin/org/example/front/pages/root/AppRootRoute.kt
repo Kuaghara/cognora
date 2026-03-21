@@ -169,6 +169,20 @@ fun AppRootRoute(
     val currentSpaceDday = spaceUiState.currentSpace?.dDayLabel()
     val currentSpaceGoal = spaceUiState.currentSpace?.goalText()
     val currentSpaceTargetDate = spaceUiState.currentSpace?.targetExamDateText()
+    fun closeAllSpacePanels() {
+        showSpaceSwitcher = false
+        showSpaceManage = false
+    }
+    fun launchSpaceMutation(
+        onSuccess: () -> Unit = {},
+        action: suspend () -> Result<Unit>
+    ) {
+        appScope.launch {
+            if (action().isSuccess) {
+                onSuccess()
+            }
+        }
+    }
 
     if (uiState.currentUser != null && !spaceUiState.hasSyncedOnce && spaceUiState.isLoading) {
         Box(
@@ -184,25 +198,21 @@ fun AppRootRoute(
             uiState = spaceUiState,
             onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
             onActivateSpace = { id ->
-                appScope.launch {
-                    val result = spaceStateHolder.activateSpace(id)
-                    if (result.isSuccess) {
-                        showSpaceSwitcher = false
-                        showSpaceManage = false
-                    }
+                launchSpaceMutation(
+                    onSuccess = ::closeAllSpacePanels
+                ) {
+                    spaceStateHolder.activateSpace(id)
                 }
             },
             onCreateSpace = { templateType, name ->
-                appScope.launch {
-                    val result = spaceStateHolder.createSpace(
+                launchSpaceMutation(
+                    onSuccess = ::closeAllSpacePanels
+                ) {
+                    spaceStateHolder.createSpace(
                         name = name,
                         templateType = templateType,
                         activateAfterCreate = true
                     )
-                    if (result.isSuccess) {
-                        showSpaceSwitcher = false
-                        showSpaceManage = false
-                    }
                 }
             }
         )
@@ -369,9 +379,6 @@ fun AppRootRoute(
                                 PlanRoute(
                                     userId = user.userId,
                                     apiClient = apiClient,
-                                    onGoPhoto = stateHolder::goPhoto,
-                                    onGoRecite = stateHolder::goRecite,
-                                    onGoWrongBook = stateHolder::goWrongBook,
                                     externalRefreshToken = spaceUiState.spaceChangedToken
                                 )
                             }
@@ -452,23 +459,21 @@ fun AppRootRoute(
                 uiState = spaceUiState,
                 onDismiss = { showSpaceSwitcher = false },
                 onActivateSpace = { id ->
-                    appScope.launch {
-                        val result = spaceStateHolder.activateSpace(id)
-                        if (result.isSuccess) {
-                            showSpaceSwitcher = false
-                        }
+                    launchSpaceMutation(
+                        onSuccess = { showSpaceSwitcher = false }
+                    ) {
+                        spaceStateHolder.activateSpace(id)
                     }
                 },
                 onCreateSpace = { templateType, name ->
-                    appScope.launch {
-                        val result = spaceStateHolder.createSpace(
+                    launchSpaceMutation(
+                        onSuccess = { showSpaceSwitcher = false }
+                    ) {
+                        spaceStateHolder.createSpace(
                             name = name,
                             templateType = templateType,
                             activateAfterCreate = true
                         )
-                        if (result.isSuccess) {
-                            showSpaceSwitcher = false
-                        }
                     }
                 },
                 onOpenManage = {
@@ -486,27 +491,19 @@ fun AppRootRoute(
                 },
                 onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
                 onActivateSpace = { id ->
-                    appScope.launch {
-                        val result = spaceStateHolder.activateSpace(id)
-                        if (result.isSuccess) {
-                            showSpaceManage = false
-                        }
+                    launchSpaceMutation(
+                        onSuccess = { showSpaceManage = false }
+                    ) {
+                        spaceStateHolder.activateSpace(id)
                     }
                 },
-                onUpdateSpace = { id, name ->
-                    appScope.launch {
-                        spaceStateHolder.updateSpace(id = id, name = name)
-                    }
-                },
-                onUpdateAssistantPersona = { spaceId, name, avatarKey, tone, responseStyle, proactivePlan ->
+                onUpdateAssistantPersona = { spaceId, name, avatarKey, assistantBio ->
                     appScope.launch {
                         spaceStateHolder.updateAssistantPersona(
                             spaceId = spaceId,
                             assistantName = name,
                             assistantAvatarKey = avatarKey,
-                            tone = tone,
-                            responseStyle = responseStyle,
-                            proactivePlan = proactivePlan
+                            assistantBio = assistantBio
                         )
                     }
                 },

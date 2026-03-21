@@ -48,7 +48,6 @@ fun AssistantPage(
     onInputChange: (String) -> Unit,
     onSelectPrompt: (String) -> Unit,
     onSend: () -> Unit,
-    onToggleTimeline: () -> Unit,
     onActionClick: (AssistantAction) -> Unit,
     onToggleMessageTrace: (Long) -> Unit
 ) {
@@ -207,7 +206,4 @@ fun AssistantPage(
             )
         }
     }
-
-    // Keep callback reference to avoid contract churn during refactor-only split.
-    remember(onToggleTimeline) { Unit }
 }

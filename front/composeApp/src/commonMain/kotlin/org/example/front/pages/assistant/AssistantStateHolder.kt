@@ -107,11 +107,6 @@ class AssistantStateHolder(
         )
     }
 
-    fun toggleTimelineExpanded() {
-        if (uiState.stageTimeline.isEmpty()) return
-        uiState = uiState.copy(isTimelineExpanded = !uiState.isTimelineExpanded)
-    }
-
     fun cancelStreaming() {
         streamSessionId += 1L
         if (!uiState.isSending) return
@@ -204,7 +199,6 @@ class AssistantStateHolder(
             streamState = StreamSessionState.Connecting,
             stageTimeline = emptyList(),
             agentDialogLines = emptyList(),
-            isTimelineExpanded = false,
             fallbackNotice = null,
             statusMessage = "助教团已开始协作..."
         )
@@ -653,7 +647,6 @@ class AssistantStateHolder(
                 flowState = AssistantFlowState.Idle,
                 stageTimeline = emptyList(),
                 agentDialogLines = emptyList(),
-                isTimelineExpanded = false,
                 fallbackNotice = null,
                 statusMessage = null
             )

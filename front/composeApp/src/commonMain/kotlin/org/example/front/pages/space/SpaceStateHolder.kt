@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -17,6 +18,10 @@ import org.example.front.model.SpaceWorkspaceAssistantCard
 import org.example.front.model.SpaceWorkspaceConfig
 import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
 import org.example.front.network.EduApiClient
+import org.example.front.pages.plan.detectLearningSpacePreset
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_AVATAR
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_BIO
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_NAME
 import org.example.front.pages.plan.defaultVisibleSecondaryFeatureCodes
 import org.example.front.pages.plan.normalizeSecondaryFeatureCodes
 import org.example.front.pages.plan.toApiSecondaryFeatureCodes
@@ -71,6 +76,12 @@ data class SpaceUiState(
 class SpaceStateHolder(
     private val apiClient: EduApiClient
 ) {
+    private data class SpaceDetailsSnapshot(
+        val space: SpaceItem,
+        val persona: SpaceAssistantPersona?,
+        val workspaceConfig: SpaceWorkspaceConfig?
+    )
+
     private var boundUserId: Long? = null
 
     var uiState by mutableStateOf(SpaceUiState())
@@ -178,46 +189,6 @@ class SpaceStateHolder(
             pendingSpaceId = null
         )
         return nextResult
-    }
-
-    suspend fun updateSpace(
-        id: Long,
-        name: String
-    ): Result<Unit> {
-        val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
-        val safeName = name.trim()
-        if (safeName.isBlank()) {
-            return Result.failure(IllegalStateException("空间名称不能为空"))
-        }
-
-        uiState = uiState.copy(
-            isMutating = true,
-            pendingSpaceId = id,
-            errorMessage = null
-        )
-        val updateResult = apiClient.updateSpace(
-            id = id,
-            userId = userId,
-            name = safeName
-        )
-
-        if (updateResult.isFailure) {
-            val message = updateResult.exceptionOrNull()?.message ?: "更新空间失败"
-            uiState = uiState.copy(
-                isMutating = false,
-                pendingSpaceId = null,
-                errorMessage = message
-            )
-            return Result.failure(IllegalStateException(message))
-        }
-
-        val emitChange = uiState.currentSpace?.id == id
-        val refreshed = refreshInternal(emitSpaceChanged = emitChange)
-        uiState = uiState.copy(
-            isMutating = false,
-            pendingSpaceId = null
-        )
-        return refreshed
     }
 
     suspend fun updateSpaceTargetDate(
@@ -366,25 +337,28 @@ class SpaceStateHolder(
             spaceId = spaceId,
             request = SpaceAssistantPersonaUpdateRequest(
                 userId = userId,
-                assistantName = assistantName.trim().ifBlank { "学习教练" },
-                assistantAvatarKey = assistantAvatarKey.trim().ifBlank { "coach" },
+                assistantName = assistantName.trim().ifBlank { DEFAULT_ASSISTANT_NAME },
+                assistantAvatarKey = assistantAvatarKey.trim().ifBlank { DEFAULT_ASSISTANT_AVATAR },
                 assistantBio = assistantBio
                     .replace("\r\n", "\n")
                     .trim()
-                    .ifBlank { "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。" }
+                    .ifBlank { DEFAULT_ASSISTANT_BIO }
             )
         )
 
         return if (result.isSuccess) {
             val saved = result.getOrNull()
-            val updatedWorkspace = saved?.let { persona ->
-                uiState.workspaceConfigBySpace[spaceId]?.copy(
-                    assistantCard = uiState.workspaceConfigBySpace[spaceId]!!.assistantCard.copy(
-                        assistantName = persona.assistantName,
-                        personaDescription = buildPersonaDescription(persona.assistantBio),
+            val currentWorkspace = uiState.workspaceConfigBySpace[spaceId]
+            val updatedWorkspace = if (saved != null && currentWorkspace != null) {
+                currentWorkspace.copy(
+                    assistantCard = currentWorkspace.assistantCard.copy(
+                        assistantName = saved.assistantName,
+                        personaDescription = buildPersonaDescription(saved.assistantBio),
                         quickAskEnabled = true
                     )
                 )
+            } else {
+                null
             }
             uiState = uiState.copy(
                 isMutating = false,
@@ -412,33 +386,17 @@ class SpaceStateHolder(
         }
     }
 
-    suspend fun updateAssistantPersona(
-        spaceId: Long,
-        assistantName: String,
-        assistantAvatarKey: String,
-        tone: String,
-        responseStyle: String,
-        proactivePlan: Boolean
-    ): Result<Unit> {
-        val legacyBio = buildLegacyAssistantBio(
-            tone = tone,
-            responseStyle = responseStyle,
-            proactivePlan = proactivePlan
-        )
-        return updateAssistantPersona(
-            spaceId = spaceId,
-            assistantName = assistantName,
-            assistantAvatarKey = assistantAvatarKey,
-            assistantBio = legacyBio
-        )
-    }
-
     suspend fun updateWorkspaceConfig(
         spaceId: Long,
         secondaryFeatureCodes: List<String>
     ): Result<Unit> {
         val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
-        val normalizedDisplayCodes = normalizeSecondaryFeatureCodes(secondaryFeatureCodes)
+        val targetSpace = uiState.spaces.firstOrNull { it.id == spaceId }
+        val preset = detectLearningSpacePreset(targetSpace?.displayNameText().orEmpty())
+        val normalizedDisplayCodes = normalizeSecondaryFeatureCodes(
+            codes = secondaryFeatureCodes,
+            preset = preset
+        )
 
         uiState = uiState.copy(
             isMutating = true,
@@ -458,6 +416,7 @@ class SpaceStateHolder(
             val persona = uiState.assistantPersonaBySpace[spaceId]
             val savedConfig = normalizeWorkspaceConfig(
                 spaceId = spaceId,
+                spaceName = targetSpace?.displayNameText().orEmpty(),
                 config = result.getOrNull(),
                 persona = persona
             )
@@ -506,19 +465,32 @@ class SpaceStateHolder(
             else -> fetchedSpaces
         }
 
-        val personaMap = spaces.mapNotNull { space ->
-            apiClient.getSpaceAssistantPersona(spaceId = space.id, userId = userId)
-                .getOrNull()
-                ?.let { persona -> space.id to persona }
+        val snapshots = spaces.map { space ->
+            async {
+                val personaDeferred = async {
+                    apiClient.getSpaceAssistantPersona(spaceId = space.id, userId = userId).getOrNull()
+                }
+                val workspaceConfigDeferred = async {
+                    apiClient.getSpaceWorkspaceConfig(spaceId = space.id, userId = userId).getOrNull()
+                }
+                SpaceDetailsSnapshot(
+                    space = space,
+                    persona = personaDeferred.await(),
+                    workspaceConfig = workspaceConfigDeferred.await()
+                )
+            }
+        }.awaitAll()
+
+        val personaMap = snapshots.mapNotNull { snapshot ->
+            snapshot.persona?.let { persona -> snapshot.space.id to persona }
         }.toMap()
 
-        val workspaceConfigMap = spaces.associate { space ->
-            val config = apiClient.getSpaceWorkspaceConfig(spaceId = space.id, userId = userId).getOrNull()
-            val persona = personaMap[space.id]
-            space.id to normalizeWorkspaceConfig(
-                spaceId = space.id,
-                config = config,
-                persona = persona
+        val workspaceConfigMap = snapshots.associate { snapshot ->
+            snapshot.space.id to normalizeWorkspaceConfig(
+                spaceId = snapshot.space.id,
+                spaceName = snapshot.space.displayNameText(),
+                config = snapshot.workspaceConfig,
+                persona = snapshot.persona
             )
         }
 
@@ -565,30 +537,31 @@ class SpaceStateHolder(
 
     private fun normalizeWorkspaceConfig(
         spaceId: Long,
+        spaceName: String,
         config: SpaceWorkspaceConfig?,
         persona: SpaceAssistantPersona?
     ): SpaceWorkspaceConfig {
         if (config == null) {
-            return buildFallbackWorkspaceConfig(spaceId = spaceId, persona = persona)
+            return buildFallbackWorkspaceConfig(
+                spaceId = spaceId,
+                spaceName = spaceName,
+                persona = persona
+            )
         }
+        val preset = detectLearningSpacePreset(spaceName)
         val normalizedSecondary = normalizeSecondaryFeatureCodes(
-            toDisplaySecondaryFeatureCodes(config.secondaryFeatures)
+            codes = toDisplaySecondaryFeatureCodes(config.secondaryFeatures, preset),
+            preset = preset
         )
         val assistantName = config.assistantCard.assistantName.trim()
             .ifBlank { persona?.assistantName?.trim().orEmpty() }
-            .ifBlank { "学习教练" }
-        /*
-            .ifBlank { "学习教练" }
-        val tone = persona?.tone?.trim().orEmpty().ifBlank { "鼓励型" }
-        val responseStyle = persona?.responseStyle?.trim().orEmpty().ifBlank { "步骤清晰" }
-        val proactivePlan = persona?.proactivePlan ?: config.assistantCard.quickAskEnabled
-        */
+            .ifBlank { DEFAULT_ASSISTANT_NAME }
         val assistantBio = persona?.assistantBio
             ?.replace("\r\n", "\n")
             ?.trim()
             .orEmpty()
             .ifBlank { config.assistantCard.personaDescription.trim() }
-            .ifBlank { defaultAssistantBio() }
+            .ifBlank { DEFAULT_ASSISTANT_BIO }
         return config.copy(
             secondaryFeatures = normalizedSecondary,
             assistantCard = config.assistantCard.copy(
@@ -601,63 +574,33 @@ class SpaceStateHolder(
 
     private fun buildFallbackWorkspaceConfig(
         spaceId: Long,
+        spaceName: String,
         persona: SpaceAssistantPersona?
     ): SpaceWorkspaceConfig {
         val safePersona = persona ?: SpaceAssistantPersona(
             spaceId = spaceId,
-            assistantName = "学习教练",
-            assistantAvatarKey = "coach",
-            assistantBio = defaultAssistantBio()
-            /*
-            tone = "鼓励型",
-            responseStyle = "步骤清晰",
-            proactivePlan = true
-            */
+            assistantName = DEFAULT_ASSISTANT_NAME,
+            assistantAvatarKey = DEFAULT_ASSISTANT_AVATAR,
+            assistantBio = DEFAULT_ASSISTANT_BIO
         )
+        val preset = detectLearningSpacePreset(spaceName)
         return SpaceWorkspaceConfig(
             spaceId = spaceId,
             primaryFeatures = listOf("plan", "wrongbook"),
-            secondaryFeatures = defaultVisibleSecondaryFeatureCodes(),
+            secondaryFeatures = defaultVisibleSecondaryFeatureCodes(preset),
             assistantCard = SpaceWorkspaceAssistantCard(
-                title = "学习教练",
+                title = DEFAULT_ASSISTANT_NAME,
                 assistantName = safePersona.assistantName,
                 personaDescription = buildPersonaDescription(safePersona.assistantBio),
                 quickAskEnabled = true
-                /*
-                personaDescription = buildPersonaDescription(
-                    tone = safePersona.tone,
-                    responseStyle = safePersona.responseStyle
-                ),
-                quickAskEnabled = safePersona.proactivePlan
-                */
             )
         )
     }
-
-    private fun buildPersonaDescription(
-        tone: String,
-        responseStyle: String
-    ): String {
-        return "语气：$tone；风格：$responseStyle"
-    }
-    private fun buildLegacyAssistantBio(
-        tone: String,
-        responseStyle: String,
-        proactivePlan: Boolean
-    ): String {
-        val proactiveText = if (proactivePlan) "主动提醒并给出下一步安排。" else "按需响应。"
-        return "语气：${tone.trim().ifBlank { "鼓励型" }}；风格：${responseStyle.trim().ifBlank { "步骤清晰" }}；$proactiveText"
-    }
-
     private fun buildPersonaDescription(assistantBio: String): String {
         return assistantBio
             .replace("\r\n", "\n")
             .trim()
-            .ifBlank { defaultAssistantBio() }
-    }
-
-    private fun defaultAssistantBio(): String {
-        return "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。"
+            .ifBlank { DEFAULT_ASSISTANT_BIO }
     }
 }
 

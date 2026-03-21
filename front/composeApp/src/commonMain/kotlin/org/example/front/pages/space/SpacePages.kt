@@ -26,13 +26,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,9 +41,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
-import org.example.front.model.proactivePlan
-import org.example.front.model.responseStyle
-import org.example.front.model.tone
+import org.example.front.pages.plan.detectLearningSpacePreset
+import org.example.front.pages.plan.buildLearningSpacePersonaDraft
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_AVATAR
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_BIO
+import org.example.front.pages.plan.DEFAULT_ASSISTANT_NAME
 import org.example.front.pages.common.LearningUiStyle
 import org.example.front.pages.plan.defaultVisibleSecondaryFeatureCodes
 import org.example.front.pages.plan.normalizeSecondaryFeatureCodes
@@ -57,16 +57,7 @@ fun SpaceOnboardingPage(
     onActivateSpace: (Long) -> Unit,
     onCreateSpace: (templateType: String, name: String) -> Unit
 ) {
-    val templateOptions = uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
-    val defaultTemplateCode = templateOptions.firstOrNull()?.code ?: SPACE_TEMPLATE_CUSTOM
-    var draftName by remember(uiState.userId) { mutableStateOf("") }
-    var selectedTemplateCode by remember(uiState.userId, defaultTemplateCode) {
-        mutableStateOf(defaultTemplateCode)
-    }
-    val selectedTemplate = templateOptions.firstOrNull { it.code == selectedTemplateCode }
-        ?: templateOptions.first()
-    val customTemplate = selectedTemplate.code == SPACE_TEMPLATE_CUSTOM || !selectedTemplate.isPreset
-    val createEnabled = !uiState.isMutating && (!customTemplate || draftName.isNotBlank())
+    val createDraft = rememberSpaceCreateDraftState(uiState)
 
     Box(
         modifier = Modifier
@@ -137,29 +128,29 @@ fun SpaceOnboardingPage(
                             fontWeight = FontWeight.SemiBold
                         )
                         SpaceTemplateSelector(
-                            options = templateOptions,
-                            selectedCode = selectedTemplate.code,
-                            onSelected = { selectedTemplateCode = it }
+                            options = createDraft.templateOptions,
+                            selectedCode = createDraft.selectedTemplate.code,
+                            onSelected = { createDraft.onTemplateChanged(it) }
                         )
                         OutlinedTextField(
-                            value = draftName,
-                            onValueChange = { draftName = it },
+                            value = createDraft.name,
+                            onValueChange = { createDraft.onNameChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             placeholder = { Text("例如：中考冲刺空间") }
                         )
                         Text(
-                            text = if (customTemplate) {
+                            text = if (createDraft.isCustomTemplate) {
                                 "自定义空间需要填写名称"
                             } else {
-                                "可留空，默认名称：${selectedTemplate.defaultSpaceName}"
+                                "可留空，默认名称：${createDraft.selectedTemplate.defaultSpaceName}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(
-                            onClick = { onCreateSpace(selectedTemplate.code, draftName.trim()) },
-                            enabled = createEnabled,
+                            onClick = { onCreateSpace(createDraft.selectedTemplate.code, createDraft.name.trim()) },
+                            enabled = createDraft.createEnabled,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("新建并进入")
@@ -212,16 +203,7 @@ fun SpaceSwitcherBottomSheet(
     onCreateSpace: (templateType: String, name: String) -> Unit,
     onOpenManage: () -> Unit
 ) {
-    val templateOptions = uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
-    val defaultTemplateCode = templateOptions.firstOrNull()?.code ?: SPACE_TEMPLATE_CUSTOM
-    var draftName by remember(uiState.userId) { mutableStateOf("") }
-    var selectedTemplateCode by remember(uiState.userId, defaultTemplateCode) {
-        mutableStateOf(defaultTemplateCode)
-    }
-    val selectedTemplate = templateOptions.firstOrNull { it.code == selectedTemplateCode }
-        ?: templateOptions.first()
-    val customTemplate = selectedTemplate.code == SPACE_TEMPLATE_CUSTOM || !selectedTemplate.isPreset
-    val createEnabled = !uiState.isMutating && (!customTemplate || draftName.isNotBlank())
+    val createDraft = rememberSpaceCreateDraftState(uiState)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -280,12 +262,12 @@ fun SpaceSwitcherBottomSheet(
                     ) {
                         Text("模板选择", fontWeight = FontWeight.SemiBold)
                         SpaceTemplateSelector(
-                            options = templateOptions,
-                            selectedCode = selectedTemplate.code,
-                            onSelected = { selectedTemplateCode = it }
+                            options = createDraft.templateOptions,
+                            selectedCode = createDraft.selectedTemplate.code,
+                            onSelected = { createDraft.onTemplateChanged(it) }
                         )
                         Text(
-                            text = if (customTemplate) {
+                            text = if (createDraft.isCustomTemplate) {
                                 "当前为自定义模板，空间名必填"
                             } else {
                                 "当前为预设模板，可留空使用默认空间名"
@@ -311,14 +293,14 @@ fun SpaceSwitcherBottomSheet(
                     ) {
                         Text("新建空间", fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
-                            value = draftName,
-                            onValueChange = { draftName = it },
+                            value = createDraft.name,
+                            onValueChange = { createDraft.onNameChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             placeholder = { Text("输入空间名") }
                         )
                         Text(
-                            text = if (customTemplate) {
+                            text = if (createDraft.isCustomTemplate) {
                                 "自定义模板请填写空间名称"
                             } else {
                                 "预设模板可留空名称"
@@ -334,8 +316,8 @@ fun SpaceSwitcherBottomSheet(
                                 Text("管理空间")
                             }
                             Button(
-                                onClick = { onCreateSpace(selectedTemplate.code, draftName.trim()) },
-                                enabled = createEnabled,
+                                onClick = { onCreateSpace(createDraft.selectedTemplate.code, createDraft.name.trim()) },
+                                enabled = createDraft.createEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("新建")
@@ -361,43 +343,34 @@ fun SpaceManagePage(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onActivateSpace: (Long) -> Unit,
-    onUpdateSpace: (Long, String) -> Unit,
-    onUpdateAssistantPersona: (Long, String, String, String, String, Boolean) -> Unit,
+    onUpdateAssistantPersona: (Long, String, String, String) -> Unit,
     onUpdateWorkspaceConfig: (Long, List<String>) -> Unit,
     onOpenAiSettings: () -> Unit,
     autoOpenAssistantSpaceId: Long? = null,
     onAssistantEditorOpened: () -> Unit = {},
     onDeleteSpace: (Long) -> Unit
 ) {
-    var editingSpaceId by remember(uiState.userId) { mutableLongStateOf(-1L) }
-    var editingName by remember(uiState.userId) { mutableStateOf("") }
-    var deletingSpaceId by remember(uiState.userId) { mutableLongStateOf(-1L) }
-    var editingPersonaSpaceId by remember(uiState.userId) { mutableLongStateOf(-1L) }
-    var personaName by remember(uiState.userId) { mutableStateOf("学习教练") }
-    var personaAvatarKey by remember(uiState.userId) { mutableStateOf("coach") }
+    var deletingSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
+    var editingPersonaSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
+    var personaName by remember(uiState.userId) { mutableStateOf(DEFAULT_ASSISTANT_NAME) }
+    var personaAvatarKey by remember(uiState.userId) { mutableStateOf(DEFAULT_ASSISTANT_AVATAR) }
     var personaBio by remember(uiState.userId) {
-        mutableStateOf("我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。")
+        mutableStateOf(DEFAULT_ASSISTANT_BIO)
     }
-    var personaTone by remember(uiState.userId) { mutableStateOf("鼓励型") }
-    var personaResponseStyle by remember(uiState.userId) { mutableStateOf("步骤清晰") }
-    var personaProactivePlan by remember(uiState.userId) { mutableStateOf(true) }
-    var editingWorkspaceSpaceId by remember(uiState.userId) { mutableLongStateOf(-1L) }
+    var editingWorkspaceSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
     var workspaceSecondaryCodes by remember(uiState.userId) {
         mutableStateOf(defaultVisibleSecondaryFeatureCodes())
     }
 
     LaunchedEffect(autoOpenAssistantSpaceId, uiState.assistantPersonaBySpace, uiState.spaces.size) {
         val targetSpaceId = autoOpenAssistantSpaceId ?: return@LaunchedEffect
-        if (editingPersonaSpaceId > 0L) return@LaunchedEffect
+        if (editingPersonaSpaceId != null) return@LaunchedEffect
         if (uiState.spaces.none { it.id == targetSpaceId }) return@LaunchedEffect
         val persona = uiState.assistantPersonaBySpace[targetSpaceId]
-        personaName = persona?.assistantName ?: "学习教练"
-        personaAvatarKey = persona?.assistantAvatarKey ?: "coach"
-        personaBio = persona?.assistantBio
-            ?: "我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。"
-        personaTone = persona?.tone ?: "鼓励型"
-        personaResponseStyle = persona?.responseStyle ?: "步骤清晰"
-        personaProactivePlan = persona?.proactivePlan ?: true
+        val personaDraft = buildLearningSpacePersonaDraft(persona)
+        personaName = personaDraft.assistantName
+        personaAvatarKey = personaDraft.assistantAvatarKey
+        personaBio = personaDraft.assistantBio
         editingPersonaSpaceId = targetSpaceId
         onAssistantEditorOpened()
     }
@@ -490,11 +463,6 @@ fun SpaceManagePage(
                             }
                             OutlinedButton(
                                 onClick = onOpenAiSettings,
-                                /*
-                                    editingSpaceId = space.id
-                                    editingName = space.displayNameText()
-                                },
-                                */
                                 enabled = !uiState.isMutating,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -504,12 +472,12 @@ fun SpaceManagePage(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    val persona = uiState.assistantPersonaBySpace[space.id]
-                                    personaName = persona?.assistantName ?: "学习教练"
-                                    personaAvatarKey = persona?.assistantAvatarKey ?: "coach"
-                                    personaTone = persona?.tone ?: "鼓励型"
-                                    personaResponseStyle = persona?.responseStyle ?: "步骤清晰"
-                                    personaProactivePlan = persona?.proactivePlan ?: true
+                                    val personaDraft = buildLearningSpacePersonaDraft(
+                                        uiState.assistantPersonaBySpace[space.id]
+                                    )
+                                    personaName = personaDraft.assistantName
+                                    personaAvatarKey = personaDraft.assistantAvatarKey
+                                    personaBio = personaDraft.assistantBio
                                     editingPersonaSpaceId = space.id
                                 },
                                 enabled = !uiState.isMutating,
@@ -520,8 +488,10 @@ fun SpaceManagePage(
                             OutlinedButton(
                                 onClick = {
                                     val savedCodes = uiState.workspaceConfigBySpace[space.id]?.secondaryFeatures
+                                    val preset = detectLearningSpacePreset(space.displayNameText())
                                     workspaceSecondaryCodes = normalizeSecondaryFeatureCodes(
-                                        savedCodes ?: defaultVisibleSecondaryFeatureCodes()
+                                        savedCodes ?: defaultVisibleSecondaryFeatureCodes(preset),
+                                        preset = preset
                                     )
                                     editingWorkspaceSpaceId = space.id
                                 },
@@ -546,63 +516,34 @@ fun SpaceManagePage(
         }
     }
 
-    if (editingSpaceId > 0L) {
+    if (deletingSpaceId != null) {
+        val targetSpaceId = deletingSpaceId ?: return
         AlertDialog(
-            onDismissRequest = { editingSpaceId = -1L },
-            title = { Text("编辑空间名称") },
-            text = {
-                OutlinedTextField(
-                    value = editingName,
-                    onValueChange = { editingName = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onUpdateSpace(editingSpaceId, editingName.trim())
-                        editingSpaceId = -1L
-                    },
-                    enabled = editingName.isNotBlank()
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingSpaceId = -1L }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    if (deletingSpaceId > 0L) {
-        AlertDialog(
-            onDismissRequest = { deletingSpaceId = -1L },
+            onDismissRequest = { deletingSpaceId = null },
             title = { Text("删除空间") },
             text = { Text("删除后不可恢复，确认继续？") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDeleteSpace(deletingSpaceId)
-                        deletingSpaceId = -1L
+                        onDeleteSpace(targetSpaceId)
+                        deletingSpaceId = null
                     }
                 ) {
                     Text("确认删除")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deletingSpaceId = -1L }) {
+                TextButton(onClick = { deletingSpaceId = null }) {
                     Text("取消")
                 }
             }
         )
     }
 
-    if (editingPersonaSpaceId > 0L) {
+    if (editingPersonaSpaceId != null) {
+        val targetSpaceId = editingPersonaSpaceId ?: return
         AlertDialog(
-            onDismissRequest = { editingPersonaSpaceId = -1L },
+            onDismissRequest = { editingPersonaSpaceId = null },
             title = { Text("自定义AI助理") },
             text = {
                 Column(
@@ -624,44 +565,25 @@ fun SpaceManagePage(
                         label = { Text("头像Key（book/star/coach）") }
                     )
                     OutlinedTextField(
-                        value = personaTone,
-                        onValueChange = { personaTone = it },
-                        singleLine = true,
+                        value = personaBio,
+                        onValueChange = { personaBio = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("语气风格（鼓励型/严格型/伙伴型）") }
+                        minLines = 3,
+                        maxLines = 5,
+                        label = { Text("人物简介（20-100字）") }
                     )
-                    OutlinedTextField(
-                        value = personaResponseStyle,
-                        onValueChange = { personaResponseStyle = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("回答风格（步骤清晰/简洁结论/启发提问）") }
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("主动给学习计划建议")
-                        Switch(
-                            checked = personaProactivePlan,
-                            onCheckedChange = { personaProactivePlan = it }
-                        )
-                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onUpdateAssistantPersona(
-                            editingPersonaSpaceId,
+                            targetSpaceId,
                             personaName.trim(),
                             personaAvatarKey.trim(),
-                            personaTone.trim(),
-                            personaResponseStyle.trim(),
-                            personaProactivePlan
+                            personaBio.trim()
                         )
-                        editingPersonaSpaceId = -1L
+                        editingPersonaSpaceId = null
                     },
                     enabled = personaName.isNotBlank()
                 ) {
@@ -669,27 +591,28 @@ fun SpaceManagePage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { editingPersonaSpaceId = -1L }) {
+                TextButton(onClick = { editingPersonaSpaceId = null }) {
                     Text("取消")
                 }
             }
         )
     }
 
-    if (editingWorkspaceSpaceId > 0L) {
-        val targetSpace = uiState.spaces.firstOrNull { it.id == editingWorkspaceSpaceId }
+    if (editingWorkspaceSpaceId != null) {
+        val targetSpaceId = editingWorkspaceSpaceId ?: return
+        val targetSpace = uiState.spaces.firstOrNull { it.id == targetSpaceId }
         val targetSpaceName = targetSpace?.displayNameText().orEmpty().ifBlank { "当前空间" }
         SpaceWorkspaceConfigDialog(
             spaceName = targetSpaceName,
             codes = workspaceSecondaryCodes,
-            isSaving = uiState.isMutating && uiState.pendingSpaceId == editingWorkspaceSpaceId,
+            isSaving = uiState.isMutating && uiState.pendingSpaceId == targetSpaceId,
             onCodesChange = { codes ->
                 workspaceSecondaryCodes = normalizeSecondaryFeatureCodes(codes)
             },
-            onDismiss = { editingWorkspaceSpaceId = -1L },
+            onDismiss = { editingWorkspaceSpaceId = null },
             onSave = {
-                onUpdateWorkspaceConfig(editingWorkspaceSpaceId, workspaceSecondaryCodes)
-                editingWorkspaceSpaceId = -1L
+                onUpdateWorkspaceConfig(targetSpaceId, workspaceSecondaryCodes)
+                editingWorkspaceSpaceId = null
             }
         )
     }
@@ -831,4 +754,39 @@ private fun HintCard(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+private data class SpaceCreateDraftState(
+    val templateOptions: List<SpaceTemplateOption>,
+    val selectedTemplate: SpaceTemplateOption,
+    val name: String,
+    val isCustomTemplate: Boolean,
+    val createEnabled: Boolean,
+    val onTemplateChanged: (String) -> Unit,
+    val onNameChanged: (String) -> Unit
+)
+
+@Composable
+private fun rememberSpaceCreateDraftState(
+    uiState: SpaceUiState
+): SpaceCreateDraftState {
+    val templateOptions = uiState.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
+    val defaultTemplateCode = templateOptions.firstOrNull()?.code ?: SPACE_TEMPLATE_CUSTOM
+    var draftName by remember(uiState.userId) { mutableStateOf("") }
+    var selectedTemplateCode by remember(uiState.userId, defaultTemplateCode) {
+        mutableStateOf(defaultTemplateCode)
+    }
+    val selectedTemplate = templateOptions.firstOrNull { it.code == selectedTemplateCode }
+        ?: templateOptions.first()
+    val isCustomTemplate = selectedTemplate.code == SPACE_TEMPLATE_CUSTOM || !selectedTemplate.isPreset
+    val createEnabled = !uiState.isMutating && (!isCustomTemplate || draftName.isNotBlank())
+    return SpaceCreateDraftState(
+        templateOptions = templateOptions,
+        selectedTemplate = selectedTemplate,
+        name = draftName,
+        isCustomTemplate = isCustomTemplate,
+        createEnabled = createEnabled,
+        onTemplateChanged = { selectedTemplateCode = it },
+        onNameChanged = { draftName = it }
+    )
 }
