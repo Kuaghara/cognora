@@ -1,61 +1,132 @@
 package org.example.front.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF1677FF),
+    primary = Color(0xFF1D5EB8),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD9E9FF),
-    onPrimaryContainer = Color(0xFF0A3A80),
-    secondary = Color(0xFF4C8BFF),
+    primaryContainer = Color(0xFFE0EBFF),
+    onPrimaryContainer = Color(0xFF0E3A76),
+    secondary = Color(0xFF3F6FA4),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE3EEFF),
-    onSecondaryContainer = Color(0xFF173D79),
-    tertiary = Color(0xFF20A39E),
+    secondaryContainer = Color(0xFFE4EDFA),
+    onSecondaryContainer = Color(0xFF1B3C64),
+    tertiary = Color(0xFF2A8A87),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFD7F5F1),
-    onTertiaryContainer = Color(0xFF004E4A),
-    background = Color(0xFFF2F4F8),
-    onBackground = Color(0xFF1F2A37),
+    tertiaryContainer = Color(0xFFD9F0EE),
+    onTertiaryContainer = Color(0xFF083D3A),
+    background = Color(0xFFF6F8FC),
+    onBackground = Color(0xFF1B2533),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1F2A37),
-    surfaceVariant = Color(0xFFE8EDF5),
-    onSurfaceVariant = Color(0xFF526075),
+    onSurface = Color(0xFF1B2533),
+    surfaceVariant = Color(0xFFEEF2F8),
+    onSurfaceVariant = Color(0xFF4E5D72),
+    surfaceContainer = Color(0xFFF2F5FB),
+    surfaceContainerHigh = Color(0xFFEAF0FA),
     error = Color(0xFFD93025),
     onError = Color(0xFFFFFFFF),
-    outline = Color(0xFFC1CAD8)
+    outline = Color(0xFFBAC5D6),
+    outlineVariant = Color(0xFFD8E0EC)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF8BB8FF),
-    onPrimary = Color(0xFF002E68),
-    primaryContainer = Color(0xFF0F3F86),
-    onPrimaryContainer = Color(0xFFD7E7FF),
-    secondary = Color(0xFF9CC2FF),
-    onSecondary = Color(0xFF11305F),
-    secondaryContainer = Color(0xFF1D467F),
-    onSecondaryContainer = Color(0xFFDFEAFF),
-    tertiary = Color(0xFF7CD9D2),
-    onTertiary = Color(0xFF003734),
-    tertiaryContainer = Color(0xFF00514D),
-    onTertiaryContainer = Color(0xFFB8F2EE),
-    background = Color(0xFF0F141B),
-    onBackground = Color(0xFFE6EDF6),
-    surface = Color(0xFF161C24),
-    onSurface = Color(0xFFE6EDF6),
-    surfaceVariant = Color(0xFF1E2732),
-    onSurfaceVariant = Color(0xFFAAB8C8),
+    primary = Color(0xFFADC8F6),
+    onPrimary = Color(0xFF06306B),
+    primaryContainer = Color(0xFF224882),
+    onPrimaryContainer = Color(0xFFDBE8FF),
+    secondary = Color(0xFFAEC3E2),
+    onSecondary = Color(0xFF193657),
+    secondaryContainer = Color(0xFF2A476B),
+    onSecondaryContainer = Color(0xFFDDE8F8),
+    tertiary = Color(0xFF8ACDC7),
+    onTertiary = Color(0xFF0B423F),
+    tertiaryContainer = Color(0xFF225E5A),
+    onTertiaryContainer = Color(0xFFD2EFEC),
+    background = Color(0xFF0F151D),
+    onBackground = Color(0xFFE2EAF5),
+    surface = Color(0xFF171F29),
+    onSurface = Color(0xFFE2EAF5),
+    surfaceVariant = Color(0xFF222C39),
+    onSurfaceVariant = Color(0xFFAAB7CA),
+    surfaceContainer = Color(0xFF1D2633),
+    surfaceContainerHigh = Color(0xFF263241),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
-    outline = Color(0xFF465364)
+    outline = Color(0xFF506075),
+    outlineVariant = Color(0xFF3C4859)
 )
 
-private val AppTypography = Typography()
+private val AppTypography = Typography(
+    headlineSmall = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp
+    ),
+    titleLarge = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp
+    ),
+    titleMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp
+    ),
+    titleSmall = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp
+    ),
+    bodyLarge = TextStyle(
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp
+    ),
+    bodyMedium = TextStyle(
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
+    ),
+    bodySmall = TextStyle(
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 18.sp
+    ),
+    labelLarge = TextStyle(
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    ),
+    labelMedium = TextStyle(
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelSmall = TextStyle(
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp
+    )
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
 
 @Composable
 fun EduTheme(
@@ -65,6 +136,7 @@ fun EduTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = AppTypography,
+        shapes = AppShapes,
         content = content
     )
 }

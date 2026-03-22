@@ -9,25 +9,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 object LearningUiStyle {
-    val pageHorizontalPadding = 4.dp
-    val pageSectionSpacing = 10.dp
+    val pageHorizontalPadding = 8.dp
+    val pageSectionSpacing = 12.dp
     val sectionSpacing = 8.dp
-    val cardInnerPadding = 12.dp
-    val cardInnerPaddingLarge = 14.dp
+    val cardInnerPadding = 14.dp
+    val cardInnerPaddingLarge = 16.dp
     val pageBottomSafePadding = 108.dp
 
-    val topCardCorner = 18.dp
-    val primaryCardCorner = 18.dp
-    val secondaryCardCorner = 14.dp
+    val topCardCorner = 20.dp
+    val primaryCardCorner = 20.dp
+    val secondaryCardCorner = 16.dp
     val chipCorner = 999.dp
     val buttonCorner = 12.dp
-    val buttonHeight = 38.dp
+    val buttonHeight = 40.dp
 
-    val lowElevation = 1.dp
+    val lowElevation = 2.dp
 
-    const val noticeAlpha = 0.50f
-    const val subtleAlpha = 0.45f
-    const val hintAlpha = 0.18f
+    const val noticeAlpha = 0.64f
+    const val subtleAlpha = 0.52f
+    const val hintAlpha = 0.20f
 
     val contentPadding = PaddingValues(
         start = pageHorizontalPadding,
@@ -38,20 +38,20 @@ object LearningUiStyle {
 
 @Composable
 fun learningTopCardColors(): CardColors = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
 )
 
 @Composable
 fun learningPrimaryCardColors(): CardColors = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.76f)
+    containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
 )
 
 @Composable
 fun learningSecondaryCardColors(): CardColors = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
+    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
 )
 
 @Composable
 fun learningNoticeCardColors(): CardColors = CardDefaults.cardColors(
-    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f)
+    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.88f)
 )
