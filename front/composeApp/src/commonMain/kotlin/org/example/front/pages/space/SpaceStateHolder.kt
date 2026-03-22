@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -465,21 +464,23 @@ class SpaceStateHolder(
             else -> fetchedSpaces
         }
 
-        val snapshots = spaces.map { space ->
-            async {
-                val personaDeferred = async {
-                    apiClient.getSpaceAssistantPersona(spaceId = space.id, userId = userId).getOrNull()
-                }
-                val workspaceConfigDeferred = async {
-                    apiClient.getSpaceWorkspaceConfig(spaceId = space.id, userId = userId).getOrNull()
-                }
-                SpaceDetailsSnapshot(
-                    space = space,
-                    persona = personaDeferred.await(),
-                    workspaceConfig = workspaceConfigDeferred.await()
-                )
+        val personaDeferredBySpaceId = spaces.associate { space ->
+            space.id to async {
+                apiClient.getSpaceAssistantPersona(spaceId = space.id, userId = userId).getOrNull()
             }
-        }.awaitAll()
+        }
+        val workspaceConfigDeferredBySpaceId = spaces.associate { space ->
+            space.id to async {
+                apiClient.getSpaceWorkspaceConfig(spaceId = space.id, userId = userId).getOrNull()
+            }
+        }
+        val snapshots = spaces.map { space ->
+            SpaceDetailsSnapshot(
+                space = space,
+                persona = personaDeferredBySpaceId.getValue(space.id).await(),
+                workspaceConfig = workspaceConfigDeferredBySpaceId.getValue(space.id).await()
+            )
+        }
 
         val personaMap = snapshots.mapNotNull { snapshot ->
             snapshot.persona?.let { persona -> snapshot.space.id to persona }

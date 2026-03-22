@@ -93,6 +93,7 @@ import kotlin.time.Clock
 private enum class LearningSpaceSubPage {
     Home,
     CuratedLibrary,
+    CuratedReader,
     FeatureArrange,
     RecentSummary
 }
@@ -190,6 +191,7 @@ fun LearningSpaceRoute(
     var subPage by remember(currentSpaceId) { mutableStateOf(LearningSpaceSubPage.Home) }
     var outcomes by remember(userId, currentSpaceId) { mutableStateOf(LearningOutcomesUiState(isLoading = true)) }
     var curatedState by remember(currentSpaceId) { mutableStateOf(CuratedUiState()) }
+    var selectedCuratedItem by remember(currentSpaceId) { mutableStateOf<SpaceCuratedContentItem?>(null) }
     var summaryState by remember(currentSpaceId) { mutableStateOf<Result<RecentSummaryUi>?>(null) }
     var savingArrange by remember(currentSpaceId) { mutableStateOf(false) }
     var showTargetDialog by remember(currentSpaceId) { mutableStateOf(false) }
@@ -260,7 +262,11 @@ fun LearningSpaceRoute(
             curatedState = curatedState.copy(isLoading = true, error = null)
             val result = apiClient.getSpaceCuratedContent(spaceId = spaceId, userId = userId)
             curatedState = if (result.isSuccess) {
-                CuratedUiState(items = result.getOrNull().orEmpty())
+                val rows = result.getOrNull().orEmpty()
+                if (selectedCuratedItem?.id != null && rows.none { it.id == selectedCuratedItem?.id }) {
+                    selectedCuratedItem = null
+                }
+                CuratedUiState(items = rows)
             } else {
                 CuratedUiState(error = result.exceptionOrNull()?.message ?: "加载失败")
             }
@@ -340,7 +346,17 @@ fun LearningSpaceRoute(
                 title = curatedTitle ?: "资料库",
                 state = curatedState,
                 onBack = { subPage = LearningSpaceSubPage.Home },
-                onRefresh = ::loadCurated
+                onRefresh = ::loadCurated,
+                onOpenDetail = { item ->
+                    selectedCuratedItem = item
+                    subPage = LearningSpaceSubPage.CuratedReader
+                }
+            )
+
+            LearningSpaceSubPage.CuratedReader -> CuratedReaderPage(
+                libraryTitle = curatedTitle ?: "资料库",
+                item = selectedCuratedItem,
+                onBack = { subPage = LearningSpaceSubPage.CuratedLibrary }
             )
 
             LearningSpaceSubPage.FeatureArrange -> FeatureArrangePage(
@@ -659,7 +675,8 @@ private fun CuratedLibraryPage(
     title: String,
     state: CuratedUiState,
     onBack: () -> Unit,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenDetail: (SpaceCuratedContentItem) -> Unit
 ) {
     val grouped = remember(state.items) { state.items.groupBy { it.category.trim().ifBlank { "默认分组" } } }
     LazyColumn(
@@ -675,7 +692,9 @@ private fun CuratedLibraryPage(
             item { Text(category, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             items(list, key = { it.id }) { item ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDetail(item) },
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
@@ -684,9 +703,80 @@ private fun CuratedLibraryPage(
                         if (!item.summary.isNullOrBlank()) {
                             Text(item.summary.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(item.content, style = MaterialTheme.typography.bodySmall)
+                        val normalizedContent = remember(item.content) { normalizeCuratedContentForDisplay(item.content) }
+                        val excerpt = normalizedContent.lineSequence().firstOrNull().orEmpty()
+                        if (excerpt.isNotBlank()) {
+                            Text(
+                                excerpt,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         if (item.tags.isNotEmpty()) {
                             Text("标签：${item.tags.joinToString(" / ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("点击进入阅读", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedReaderPage(
+    libraryTitle: String,
+    item: SpaceCuratedContentItem?,
+    onBack: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { HeaderBar(item?.title ?: "$libraryTitle · 阅读", onBack, "目录", onBack) }
+        if (item == null) {
+            item { HintCard("未找到资料内容，请返回列表重试。") }
+        } else {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "分类：${item.category} · 更新时间：${item.updatedAt}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    if (item.tags.isNotEmpty()) {
+                        Text(
+                            "标签：${item.tags.joinToString(" / ")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    val paragraphs = normalizeCuratedContentForDisplay(item.content)
+                        .split("\n")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                    if (paragraphs.isEmpty()) {
+                        Text("暂无正文内容", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            paragraphs.forEach { paragraph ->
+                                Text(
+                                    paragraph,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -1177,6 +1267,15 @@ private fun featureIconDrawable(iconKey: String): DrawableResource {
         "resource" -> Res.drawable.ic_feature_resource
         else -> Res.drawable.ic_tab_home
     }
+}
+
+private fun normalizeCuratedContentForDisplay(raw: String): String {
+    return raw
+        .replace("\\r\\n", "\n")
+        .replace("\\n", "\n")
+        .replace("/n", "\n")
+        .replace("\r\n", "\n")
+        .trim()
 }
 
 private suspend fun loadLearningOutcomes(userId: Long, apiClient: EduApiClient): LearningOutcomesUiState = coroutineScope {

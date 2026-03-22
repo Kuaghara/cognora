@@ -361,17 +361,31 @@ fun SpaceManagePage(
     var workspaceSecondaryCodes by remember(uiState.userId) {
         mutableStateOf(defaultVisibleSecondaryFeatureCodes())
     }
+    val controlsEnabled = !uiState.isMutating
+
+    fun openPersonaEditor(spaceId: Long) {
+        val personaDraft = buildLearningSpacePersonaDraft(uiState.assistantPersonaBySpace[spaceId])
+        personaName = personaDraft.assistantName
+        personaAvatarKey = personaDraft.assistantAvatarKey
+        personaBio = personaDraft.assistantBio
+        editingPersonaSpaceId = spaceId
+    }
+
+    fun openWorkspaceEditor(space: SpaceItem) {
+        val savedCodes = uiState.workspaceConfigBySpace[space.id]?.secondaryFeatures
+        val preset = detectLearningSpacePreset(space.displayNameText())
+        workspaceSecondaryCodes = normalizeSecondaryFeatureCodes(
+            savedCodes ?: defaultVisibleSecondaryFeatureCodes(preset),
+            preset = preset
+        )
+        editingWorkspaceSpaceId = space.id
+    }
 
     LaunchedEffect(autoOpenAssistantSpaceId, uiState.assistantPersonaBySpace, uiState.spaces.size) {
         val targetSpaceId = autoOpenAssistantSpaceId ?: return@LaunchedEffect
         if (editingPersonaSpaceId != null) return@LaunchedEffect
         if (uiState.spaces.none { it.id == targetSpaceId }) return@LaunchedEffect
-        val persona = uiState.assistantPersonaBySpace[targetSpaceId]
-        val personaDraft = buildLearningSpacePersonaDraft(persona)
-        personaName = personaDraft.assistantName
-        personaAvatarKey = personaDraft.assistantAvatarKey
-        personaBio = personaDraft.assistantBio
-        editingPersonaSpaceId = targetSpaceId
+        openPersonaEditor(targetSpaceId)
         onAssistantEditorOpened()
     }
 
@@ -413,7 +427,7 @@ fun SpaceManagePage(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        TextButton(onClick = onRefresh) { Text("刷新") }
+                        TextButton(onClick = onRefresh, enabled = controlsEnabled) { Text("刷新") }
                     }
                 }
             }
@@ -456,14 +470,14 @@ fun SpaceManagePage(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = { onActivateSpace(space.id) },
-                                enabled = !uiState.isMutating,
+                                enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(if (uiState.currentSpace?.id == space.id) "当前空间" else "设为当前")
                             }
                             OutlinedButton(
                                 onClick = onOpenAiSettings,
-                                enabled = !uiState.isMutating,
+                                enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("编辑")
@@ -471,31 +485,15 @@ fun SpaceManagePage(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
-                                onClick = {
-                                    val personaDraft = buildLearningSpacePersonaDraft(
-                                        uiState.assistantPersonaBySpace[space.id]
-                                    )
-                                    personaName = personaDraft.assistantName
-                                    personaAvatarKey = personaDraft.assistantAvatarKey
-                                    personaBio = personaDraft.assistantBio
-                                    editingPersonaSpaceId = space.id
-                                },
-                                enabled = !uiState.isMutating,
+                                onClick = { openPersonaEditor(space.id) },
+                                enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("AI助理")
                             }
                             OutlinedButton(
-                                onClick = {
-                                    val savedCodes = uiState.workspaceConfigBySpace[space.id]?.secondaryFeatures
-                                    val preset = detectLearningSpacePreset(space.displayNameText())
-                                    workspaceSecondaryCodes = normalizeSecondaryFeatureCodes(
-                                        savedCodes ?: defaultVisibleSecondaryFeatureCodes(preset),
-                                        preset = preset
-                                    )
-                                    editingWorkspaceSpaceId = space.id
-                                },
-                                enabled = !uiState.isMutating,
+                                onClick = { openWorkspaceEditor(space) },
+                                enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("小功能")
@@ -504,7 +502,7 @@ fun SpaceManagePage(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(
                                 onClick = { deletingSpaceId = space.id },
-                                enabled = !uiState.isMutating,
+                                enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("删除")
@@ -517,7 +515,7 @@ fun SpaceManagePage(
     }
 
     if (deletingSpaceId != null) {
-        val targetSpaceId = deletingSpaceId ?: return
+        val targetSpaceId = deletingSpaceId
         AlertDialog(
             onDismissRequest = { deletingSpaceId = null },
             title = { Text("删除空间") },
@@ -525,7 +523,9 @@ fun SpaceManagePage(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onDeleteSpace(targetSpaceId)
+                        if (targetSpaceId != null) {
+                            onDeleteSpace(targetSpaceId)
+                        }
                         deletingSpaceId = null
                     }
                 ) {
@@ -541,7 +541,7 @@ fun SpaceManagePage(
     }
 
     if (editingPersonaSpaceId != null) {
-        val targetSpaceId = editingPersonaSpaceId ?: return
+        val targetSpaceId = editingPersonaSpaceId
         AlertDialog(
             onDismissRequest = { editingPersonaSpaceId = null },
             title = { Text("自定义AI助理") },
@@ -577,12 +577,14 @@ fun SpaceManagePage(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onUpdateAssistantPersona(
-                            targetSpaceId,
-                            personaName.trim(),
-                            personaAvatarKey.trim(),
-                            personaBio.trim()
-                        )
+                        if (targetSpaceId != null) {
+                            onUpdateAssistantPersona(
+                                targetSpaceId,
+                                personaName.trim(),
+                                personaAvatarKey.trim(),
+                                personaBio.trim()
+                            )
+                        }
                         editingPersonaSpaceId = null
                     },
                     enabled = personaName.isNotBlank()
@@ -599,8 +601,10 @@ fun SpaceManagePage(
     }
 
     if (editingWorkspaceSpaceId != null) {
-        val targetSpaceId = editingWorkspaceSpaceId ?: return
-        val targetSpace = uiState.spaces.firstOrNull { it.id == targetSpaceId }
+        val targetSpaceId = editingWorkspaceSpaceId
+        val targetSpace = targetSpaceId?.let { id ->
+            uiState.spaces.firstOrNull { it.id == id }
+        }
         val targetSpaceName = targetSpace?.displayNameText().orEmpty().ifBlank { "当前空间" }
         SpaceWorkspaceConfigDialog(
             spaceName = targetSpaceName,
@@ -611,7 +615,9 @@ fun SpaceManagePage(
             },
             onDismiss = { editingWorkspaceSpaceId = null },
             onSave = {
-                onUpdateWorkspaceConfig(targetSpaceId, workspaceSecondaryCodes)
+                if (targetSpaceId != null) {
+                    onUpdateWorkspaceConfig(targetSpaceId, workspaceSecondaryCodes)
+                }
                 editingWorkspaceSpaceId = null
             }
         )

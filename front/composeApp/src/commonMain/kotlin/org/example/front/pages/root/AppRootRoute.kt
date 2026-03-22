@@ -183,6 +183,16 @@ fun AppRootRoute(
             }
         }
     }
+    suspend fun createAndActivateSpace(
+        templateType: String,
+        name: String
+    ): Result<Unit> {
+        return spaceStateHolder.createSpace(
+            name = name,
+            templateType = templateType,
+            activateAfterCreate = true
+        )
+    }
 
     if (uiState.currentUser != null && !spaceUiState.hasSyncedOnce && spaceUiState.isLoading) {
         Box(
@@ -208,11 +218,7 @@ fun AppRootRoute(
                 launchSpaceMutation(
                     onSuccess = ::closeAllSpacePanels
                 ) {
-                    spaceStateHolder.createSpace(
-                        name = name,
-                        templateType = templateType,
-                        activateAfterCreate = true
-                    )
+                    createAndActivateSpace(templateType, name)
                 }
             }
         )
@@ -469,11 +475,7 @@ fun AppRootRoute(
                     launchSpaceMutation(
                         onSuccess = { showSpaceSwitcher = false }
                     ) {
-                        spaceStateHolder.createSpace(
-                            name = name,
-                            templateType = templateType,
-                            activateAfterCreate = true
-                        )
+                        createAndActivateSpace(templateType, name)
                     }
                 },
                 onOpenManage = {
