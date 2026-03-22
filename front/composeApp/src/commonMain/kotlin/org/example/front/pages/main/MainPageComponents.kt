@@ -63,9 +63,9 @@ import kotlin.math.max
 import kotlin.math.round
 
 internal object MainPageDimensions {
-    val SectionGap = 12.dp
-    val CardPadding = 16.dp
-    val LargeRadius = RoundedCornerShape(22.dp)
+    val SectionGap = 14.dp
+    val CardPadding = 18.dp
+    val LargeRadius = RoundedCornerShape(20.dp)
     val MediumRadius = RoundedCornerShape(16.dp)
     val SmallRadius = RoundedCornerShape(12.dp)
 }
@@ -189,58 +189,81 @@ private fun MainSummaryStrip(
     onRefresh: () -> Unit,
     onOpenSpaceSwitcher: () -> Unit
 ) {
+    val today = remember {
+        Clock.System.now()
+            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .date
+    }
+
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f),
+                shape = MainPageDimensions.LargeRadius
+            ),
         shape = MainPageDimensions.LargeRadius,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.86f))
     ) {
-        val today = remember {
-            Clock.System.now()
-                .toLocalDateTime(TimeZone.currentSystemDefault())
-                .date
-        }
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f)
-                        )
-                    )
-                )
-                .padding(MainPageDimensions.CardPadding)
+                .padding(MainPageDimensions.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Text(
+                    text = "学习驾驶舱",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Button(
+                    onClick = onRefresh,
+                    shape = MainPageDimensions.SmallRadius,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                 ) {
-                    Text(dashboard.greeting, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${today.year}年${today.month.ordinal + 1}月${today.day}日",
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Text("本周 ${dashboard.weekRange}", color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    OutlinedButton(
-                        onClick = onOpenSpaceSwitcher,
-                        shape = MainPageDimensions.SmallRadius,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                    ) {
-                        val dday = currentSpaceDday?.let { " · $it" }.orEmpty()
-                        Text(
-                            text = "空间：$currentSpaceName$dday",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text("刷新")
                 }
-                OutlinedButton(onClick = onRefresh) { Text("刷新") }
+            }
+
+            Text(
+                text = dashboard.greeting,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DashboardMetaPill(
+                    modifier = Modifier.weight(1f),
+                    text = "${today.year}年${today.month.ordinal + 1}月${today.day}日"
+                )
+                DashboardMetaPill(
+                    modifier = Modifier.weight(1f),
+                    text = "本周 ${dashboard.weekRange}"
+                )
+            }
+
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenSpaceSwitcher,
+                shape = MainPageDimensions.SmallRadius,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                val dday = currentSpaceDday?.let { " · $it" }.orEmpty()
+                Text(
+                    text = "当前空间：$currentSpaceName$dday",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -262,13 +285,24 @@ private fun LearningHeroCard(
             .fillMaxWidth()
             .heightIn(min = 234.dp),
         shape = MainPageDimensions.LargeRadius,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(MainPageDimensions.CardPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("今日计划", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("今日计划", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                DashboardMetaPill(text = "稳定推进")
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryMetric(
@@ -313,7 +347,11 @@ private fun TodayTaskTicker(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MainPageDimensions.SmallRadius,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.56f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -331,7 +369,7 @@ private fun TodayTaskTicker(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("今日任务", fontWeight = FontWeight.SemiBold)
+                    Text("今日任务轮播", fontWeight = FontWeight.SemiBold)
                     Text(
                         "${currentIndex + 1}/${tasks.size}",
                         style = MaterialTheme.typography.bodySmall,
@@ -353,7 +391,7 @@ private fun TodayTaskTicker(
                     }
                     Text(
                         text = "[$animatedTypeLabel] ${animatedTask.title}",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -393,12 +431,48 @@ private fun SummaryMetric(modifier: Modifier = Modifier, label: String, value: S
     Card(
         modifier = modifier,
         shape = MainPageDimensions.SmallRadius,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.56f)
+        )
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun DashboardMetaPill(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                shape = MainPageDimensions.SmallRadius
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = MainPageDimensions.SmallRadius
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -415,10 +489,14 @@ private fun MixedSizeCards(
                 .weight(1.25f)
                 .heightIn(min = 202.dp),
             shape = MainPageDimensions.MediumRadius,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.76f))
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.86f)),
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)
+            )
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val countdownLabel = currentSpaceGoal?.trim()?.ifBlank { null } ?: "目标考试"
@@ -441,9 +519,9 @@ private fun MixedSizeCards(
                 ) {
                     Text(
                         text = countdownValue,
-                        style = MaterialTheme.typography.displayLarge,
-                        fontSize = 86.sp,
-                        lineHeight = 86.sp,
+                        style = MaterialTheme.typography.displayMedium,
+                        fontSize = 78.sp,
+                        lineHeight = 78.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
@@ -465,8 +543,18 @@ private fun MixedSizeCards(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StatSmallCard(title = "拍题", value = "${dashboard.totalProblems}", desc = "本周提交")
-            StatSmallCard(title = "背诵", value = "${dashboard.totalRecites}", desc = "本周次数")
+            StatSmallCard(
+                title = "拍题",
+                value = "${dashboard.totalProblems}",
+                desc = "本周提交",
+                accent = MaterialTheme.colorScheme.primary
+            )
+            StatSmallCard(
+                title = "背诵",
+                value = "${dashboard.totalRecites}",
+                desc = "本周次数",
+                accent = MaterialTheme.colorScheme.tertiary
+            )
         }
     }
 }
@@ -480,21 +568,35 @@ private fun StatLine(label: String, value: String) {
 }
 
 @Composable
-private fun StatSmallCard(title: String, value: String, desc: String) {
+private fun StatSmallCard(title: String, value: String, desc: String, accent: Color) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(96.dp),
+            .height(98.dp),
         shape = MainPageDimensions.MediumRadius,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(desc, style = MaterialTheme.typography.bodySmall)
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(accent, RoundedCornerShape(999.dp))
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(desc, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -574,7 +676,12 @@ private fun WeakPointsCard(weakPoints: List<WeakPoint>) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 138.dp),
-        shape = MainPageDimensions.MediumRadius
+        shape = MainPageDimensions.MediumRadius,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(MainPageDimensions.CardPadding),
@@ -589,10 +696,18 @@ private fun WeakPointsCard(weakPoints: List<WeakPoint>) {
                     val ratio = (weakPoint.count.toFloat() / max(1, maxCount).toFloat()).coerceIn(0f, 1f)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${index + 1}. ${weakPoint.knowledgeTag}")
+                            Text(
+                                "${index + 1}. ${weakPoint.knowledgeTag}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
                             Text("${weakPoint.count} 次", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), progress = { ratio })
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            progress = { ratio },
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
                     }
                 }
             }
@@ -605,7 +720,11 @@ private fun RecommendationFlowCard(item: MainRecommendation) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MainPageDimensions.MediumRadius,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.54f)
+        )
     ) {
         Row(
             modifier = Modifier
@@ -616,7 +735,7 @@ private fun RecommendationFlowCard(item: MainRecommendation) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(60.dp)
+                    .height(64.dp)
                     .align(Alignment.CenterVertically)
                     .background(MaterialTheme.colorScheme.primary, MainPageDimensions.SmallRadius)
             )
