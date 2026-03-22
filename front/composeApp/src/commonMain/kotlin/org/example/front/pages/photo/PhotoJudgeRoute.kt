@@ -123,11 +123,12 @@ fun PhotoJudgeRoute(
 
                 val progressText = update?.progressText
                     ?: stateMessage(update?.state)
-                if (!progressText.isNullOrBlank() && !event.done) {
+                val localizedProgressText = localizePhotoProgressText(progressText)
+                if (!localizedProgressText.isNullOrBlank() && !event.done) {
                     uiState = uiState.copy(
                         streamState = update?.state ?: uiState.streamState,
-                        streamProgress = progressText,
-                        statusMessage = progressText
+                        streamProgress = localizedProgressText,
+                        statusMessage = localizedProgressText
                     )
                 }
 
