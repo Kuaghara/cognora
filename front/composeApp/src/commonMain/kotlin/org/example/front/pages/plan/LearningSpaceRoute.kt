@@ -1096,7 +1096,7 @@ private fun ArrangeFeatureCard(
 
 private val SummaryPhotoColor = Color(0xFF4C8DFF)
 private val SummaryReciteColor = Color(0xFF2FAE7E)
-private val SummaryTaskColor = Color(0xFFFFA141)
+private val SummaryTaskColor = Color(0xFF6F89D9)
 
 @Composable
 private fun SummaryTreeBarChart(totals: List<SummaryMetricTotal>) {
