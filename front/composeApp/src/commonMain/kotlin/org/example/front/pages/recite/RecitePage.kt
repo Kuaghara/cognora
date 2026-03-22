@@ -482,7 +482,9 @@ private fun RecordingSection(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LearningUiStyle.sectionSpacing),
                 horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
                 OutlinedButton(
