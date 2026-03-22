@@ -422,7 +422,7 @@ private fun MixedSizeCards(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val countdownLabel = currentSpaceGoal?.trim()?.ifBlank { null } ?: "目标考试"
-                val countdownValue = resolveCountdownDays(currentSpaceDday)
+                val countdownValue = resolveCountdownDaysLabel(currentSpaceDday)
                 val prefixText = if (currentSpaceDday?.startsWith("D+") == true) {
                     "$countdownLabel 已过去"
                 } else {
@@ -468,16 +468,6 @@ private fun MixedSizeCards(
             StatSmallCard(title = "拍题", value = "${dashboard.totalProblems}", desc = "本周提交")
             StatSmallCard(title = "背诵", value = "${dashboard.totalRecites}", desc = "本周次数")
         }
-    }
-}
-
-private fun resolveCountdownDays(currentSpaceDday: String?): String {
-    val raw = currentSpaceDday?.trim().orEmpty()
-    return when {
-        raw.startsWith("D-") -> raw.removePrefix("D-").ifBlank { "--" }
-        raw.equals("D-Day", ignoreCase = true) -> "0"
-        raw.startsWith("D+") -> raw.removePrefix("D+").ifBlank { "0" }
-        else -> "--"
     }
 }
 
