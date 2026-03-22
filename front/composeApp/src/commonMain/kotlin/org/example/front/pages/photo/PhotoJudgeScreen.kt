@@ -1,10 +1,13 @@
 package org.example.front.pages.photo
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,11 +24,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -117,6 +131,7 @@ fun PhotoJudgeScreen(
                 item {
                     CropBlock(
                         title = "2. 调整题目裁剪框",
+                        preview = questionPreview,
                         box = uiState.questionCropBox,
                         onBoxChange = onQuestionCropChange,
                         onConfirm = onConfirmQuestionCrop
@@ -148,6 +163,7 @@ fun PhotoJudgeScreen(
                 item {
                     CropBlock(
                         title = "4. 调整答案裁剪框",
+                        preview = answerPreview,
                         box = uiState.answerCropBox,
                         onBoxChange = onAnswerCropChange,
                         onConfirm = onConfirmAnswerCrop
@@ -218,6 +234,7 @@ private fun CaptureBlock(
 @Composable
 private fun CropBlock(
     title: String,
+    preview: ImageBitmap?,
     box: CropBox,
     onBoxChange: (CropBox) -> Unit,
     onConfirm: () -> Unit
@@ -232,22 +249,148 @@ private fun CropBlock(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                text = "left=${box.left.format2()} top=${box.top.format2()} right=${box.right.format2()} bottom=${box.bottom.format2()}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { onBoxChange(box.copy(left = (box.left - 0.03f).coerceAtLeast(0f))) },
-                    modifier = Modifier.weight(1f)
-                ) { Text("左-") }
-                OutlinedButton(
-                    onClick = { onBoxChange(box.copy(right = (box.right + 0.03f).coerceAtMost(1f))) },
-                    modifier = Modifier.weight(1f)
-                ) { Text("右+") }
+            if (preview != null) {
+                CropEditor(
+                    preview = preview,
+                    box = box,
+                    onBoxChange = onBoxChange
+                )
+                Text(
+                    text = "拖动四角调整范围，拖动框内可整体移动",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("未获取到预览图，请返回重拍", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) { Text("确认裁剪并继续") }
+        }
+    }
+}
+
+@Composable
+private fun CropEditor(
+    preview: ImageBitmap,
+    box: CropBox,
+    onBoxChange: (CropBox) -> Unit
+) {
+    val aspectRatio = remember(preview.width, preview.height) {
+        if (preview.height <= 0) 1f else preview.width.toFloat() / preview.height.toFloat()
+    }
+    val overlayColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.46f)
+    val frameColor = MaterialTheme.colorScheme.primary
+    val handleFillColor = MaterialTheme.colorScheme.surface
+    var activeHandle by remember { mutableStateOf(CropDragHandle.None) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(aspectRatio)
+            .clip(RoundedCornerShape(12.dp))
+    ) {
+        Image(
+            bitmap = preview,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.FillBounds
+        )
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { canvasSize = it }
+                .pointerInput(box, canvasSize) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            val width = canvasSize.width.toFloat()
+                            val height = canvasSize.height.toFloat()
+                            if (width <= 0f || height <= 0f) {
+                                activeHandle = CropDragHandle.None
+                                return@detectDragGestures
+                            }
+                            val xRatio = (offset.x / width).coerceIn(0f, 1f)
+                            val yRatio = (offset.y / height).coerceIn(0f, 1f)
+                            activeHandle = resolveCropDragHandle(box, xRatio, yRatio)
+                        },
+                        onDragCancel = { activeHandle = CropDragHandle.None },
+                        onDragEnd = { activeHandle = CropDragHandle.None },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            if (activeHandle == CropDragHandle.None) return@detectDragGestures
+                            val width = canvasSize.width.toFloat()
+                            val height = canvasSize.height.toFloat()
+                            if (width <= 0f || height <= 0f) return@detectDragGestures
+                            val next = applyCropDragDelta(
+                                box = box,
+                                handle = activeHandle,
+                                dxRatio = dragAmount.x / width,
+                                dyRatio = dragAmount.y / height
+                            )
+                            if (next != box) {
+                                onBoxChange(next)
+                            }
+                        }
+                    )
+                }
+        ) {
+            val left = (box.left * size.width).coerceIn(0f, size.width)
+            val top = (box.top * size.height).coerceIn(0f, size.height)
+            val right = (box.right * size.width).coerceIn(left, size.width)
+            val bottom = (box.bottom * size.height).coerceIn(top, size.height)
+            val cropWidth = (right - left).coerceAtLeast(0f)
+            val cropHeight = (bottom - top).coerceAtLeast(0f)
+
+            if (top > 0f) {
+                drawRect(color = overlayColor, topLeft = Offset.Zero, size = Size(size.width, top))
+            }
+            if (bottom < size.height) {
+                drawRect(
+                    color = overlayColor,
+                    topLeft = Offset(0f, bottom),
+                    size = Size(size.width, size.height - bottom)
+                )
+            }
+            if (left > 0f && cropHeight > 0f) {
+                drawRect(
+                    color = overlayColor,
+                    topLeft = Offset(0f, top),
+                    size = Size(left, cropHeight)
+                )
+            }
+            if (right < size.width && cropHeight > 0f) {
+                drawRect(
+                    color = overlayColor,
+                    topLeft = Offset(right, top),
+                    size = Size(size.width - right, cropHeight)
+                )
+            }
+
+            drawRect(
+                color = frameColor,
+                topLeft = Offset(left, top),
+                size = Size(cropWidth.coerceAtLeast(1f), cropHeight.coerceAtLeast(1f)),
+                style = Stroke(width = 3f)
+            )
+
+            val handleRadius = 7.dp.toPx()
+            val corners = listOf(
+                Offset(left, top),
+                Offset(right, top),
+                Offset(left, bottom),
+                Offset(right, bottom)
+            )
+            corners.forEach { center ->
+                drawCircle(color = handleFillColor, radius = handleRadius, center = center)
+                drawCircle(color = frameColor, radius = handleRadius, center = center, style = Stroke(width = 2f))
+            }
         }
     }
 }
@@ -306,5 +449,3 @@ private fun ResultBlock(
         }
     }
 }
-
-private fun Float.format2(): String = ((this * 100).toInt() / 100f).toString()
