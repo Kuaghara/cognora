@@ -8,22 +8,45 @@ import kotlin.test.assertTrue
 class PlanTaskSwipeBehaviorTest {
 
     @Test
-    fun `right side should resolve as complete by middle split`() {
-        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = 1f)
+    fun `right swipe should resolve as complete at 50 percent threshold`() {
+        val action = resolvePlanTaskSwipeEndAction(
+            dragOffsetPx = 50f,
+            revealThresholdPx = 42f,
+            completeThresholdPx = 50f
+        )
 
         assertEquals(PlanTaskSwipeEndAction.Complete, action)
     }
 
     @Test
-    fun `left side should resolve as delete by middle split`() {
-        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = -1f)
+    fun `right swipe below 50 percent threshold should collapse`() {
+        val action = resolvePlanTaskSwipeEndAction(
+            dragOffsetPx = 49f,
+            revealThresholdPx = 42f,
+            completeThresholdPx = 50f
+        )
+
+        assertEquals(PlanTaskSwipeEndAction.Collapse, action)
+    }
+
+    @Test
+    fun `left swipe should resolve as reveal delete only when reaching threshold`() {
+        val action = resolvePlanTaskSwipeEndAction(
+            dragOffsetPx = -48f,
+            revealThresholdPx = 42f,
+            completeThresholdPx = 56f
+        )
 
         assertEquals(PlanTaskSwipeEndAction.RevealDelete, action)
     }
 
     @Test
-    fun `center should collapse`() {
-        val action = resolvePlanTaskSwipeEndAction(dragOffsetPx = 0f)
+    fun `small left swipe should collapse and not reveal delete`() {
+        val action = resolvePlanTaskSwipeEndAction(
+            dragOffsetPx = -20f,
+            revealThresholdPx = 42f,
+            completeThresholdPx = 56f
+        )
 
         assertEquals(PlanTaskSwipeEndAction.Collapse, action)
     }

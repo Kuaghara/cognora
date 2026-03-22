@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
 import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.common.learningPrimaryCardColors
+import org.example.front.pages.common.learningSecondaryCardColors
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -67,7 +68,12 @@ internal fun RecordCard(
             .fillMaxWidth()
             .animateContentSize(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningPrimaryCardColors()
+        colors = learningSecondaryCardColors(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Box(
             modifier = Modifier
@@ -187,9 +193,12 @@ internal fun RecommendationCard(
             .fillMaxWidth()
             .animateContentSize(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.58f)
-        )
+        colors = learningSecondaryCardColors(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Box(
             modifier = Modifier
@@ -258,8 +267,8 @@ internal fun RecommendationCard(
                         if (showAnswer) {
                             Card(
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(
-                                        alpha = LearningUiStyle.subtleAlpha
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(
+                                        alpha = 0.96f
                                     )
                                 ),
                                 shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
@@ -336,9 +345,9 @@ private fun MetaChip(
         shape = RoundedCornerShape(LearningUiStyle.chipCorner),
         colors = CardDefaults.cardColors(
             containerColor = if (highlighted) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = LearningUiStyle.subtleAlpha)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.74f)
             } else {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
             }
         )
     ) {

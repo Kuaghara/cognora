@@ -54,6 +54,7 @@ import kotlin.time.Clock
 
 private const val WEEK_SWIPE_THRESHOLD = 72f
 private const val TASK_REVEAL_THRESHOLD_RATIO = 0.5f
+private const val TASK_COMPLETE_THRESHOLD_RATIO = 0.5f
 private val TASK_ACTION_WIDTH = 84.dp
 
 internal enum class PlanTaskSwipeEndAction {
@@ -63,12 +64,14 @@ internal enum class PlanTaskSwipeEndAction {
 }
 
 internal fun resolvePlanTaskSwipeEndAction(
-    dragOffsetPx: Float
+    dragOffsetPx: Float,
+    revealThresholdPx: Float,
+    completeThresholdPx: Float
 ): PlanTaskSwipeEndAction {
-    if (dragOffsetPx < 0f) {
+    if (dragOffsetPx <= -revealThresholdPx) {
         return PlanTaskSwipeEndAction.RevealDelete
     }
-    if (dragOffsetPx > 0f) {
+    if (dragOffsetPx >= completeThresholdPx) {
         return PlanTaskSwipeEndAction.Complete
     }
 
@@ -242,6 +245,8 @@ internal fun SwipeRevealPlanTaskCard(
 ) {
     val revealWidth = TASK_ACTION_WIDTH
     val revealWidthPx = with(LocalDensity.current) { revealWidth.toPx() }
+    val revealThresholdPx = revealWidthPx * TASK_REVEAL_THRESHOLD_RATIO
+    val completeThresholdPx = revealWidthPx * TASK_COMPLETE_THRESHOLD_RATIO
     var dragOffsetPx by remember(task.id) { mutableFloatStateOf(0f) }
     val busy = deleting || completing
 
@@ -321,13 +326,22 @@ internal fun SwipeRevealPlanTaskCard(
                             dragOffsetPx = (dragOffsetPx + dragAmount).coerceIn(-revealWidthPx, maxRightPx)
                         },
                         onDragEnd = {
-                            when (resolvePlanTaskSwipeEndAction(dragOffsetPx = dragOffsetPx)) {
+                            when (
+                                resolvePlanTaskSwipeEndAction(
+                                    dragOffsetPx = dragOffsetPx,
+                                    revealThresholdPx = revealThresholdPx,
+                                    completeThresholdPx = completeThresholdPx
+                                )
+                            ) {
                                 PlanTaskSwipeEndAction.RevealDelete -> onReveal()
                                 PlanTaskSwipeEndAction.Complete -> {
                                     dragOffsetPx = size.width.toFloat().coerceAtLeast(revealWidthPx)
                                     onCompleteBySwipe()
                                 }
-                                PlanTaskSwipeEndAction.Collapse -> onCollapse()
+                                PlanTaskSwipeEndAction.Collapse -> {
+                                    dragOffsetPx = 0f
+                                    onCollapse()
+                                }
                             }
                         },
                         onDragCancel = {

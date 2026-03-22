@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
@@ -29,6 +30,7 @@ import kotlin.math.abs
 
 private const val WRONG_BOOK_SWIPE_THRESHOLD_PX = 80f
 private const val NOTICE_AUTO_DISMISS_MS = 3_000L
+private val WRONG_BOOK_FLOATING_BAR_RESERVED_PADDING = 116.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,34 +112,6 @@ fun WrongBookPage(
                 onBack = onBack,
                 onToggleSearch = { showSearch = !showSearch }
             )
-        },
-        bottomBar = {
-            if (selectionMode) {
-                SelectionDeleteBar(
-                    selectedCount = selectionCount,
-                    onCancel = {
-                        if (currentTab == WrongBookTab.Records) {
-                            selectedRecordIds = emptySet()
-                        } else {
-                            selectedRecommendationIds = emptySet()
-                        }
-                    },
-                    onDelete = {
-                        if (currentTab == WrongBookTab.Records) {
-                            onDeleteSelectedRecords(selectedRecordIds)
-                            selectedRecordIds = emptySet()
-                        } else {
-                            onDeleteSelectedRecommendations(selectedRecommendationIds)
-                            selectedRecommendationIds = emptySet()
-                        }
-                    }
-                )
-            } else {
-                BottomTabBar(
-                    currentTab = currentTab,
-                    onTabChange = switchTab
-                )
-            }
         }
     ) { padding ->
         Column(
@@ -147,7 +121,7 @@ fun WrongBookPage(
                 .padding(
                     start = LearningUiStyle.pageHorizontalPadding,
                     end = LearningUiStyle.pageHorizontalPadding,
-                    bottom = LearningUiStyle.pageBottomSafePadding
+                    bottom = LearningUiStyle.sectionSpacing
                 ),
             verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
         ) {
@@ -155,122 +129,154 @@ fun WrongBookPage(
                 NoticeBar(text = actionNotice)
             }
 
-            when (uiState) {
-                WrongBookUiState.Loading -> LoadingPane()
-                is WrongBookUiState.Error -> ErrorPane(message = uiState.message, onRetry = onRetry)
-                is WrongBookUiState.Success -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(currentTab) {
-                                var totalDrag = 0f
-                                detectHorizontalDragGestures(
-                                    onHorizontalDrag = { _, dragAmount ->
-                                        totalDrag += dragAmount
-                                    },
-                                    onDragEnd = {
-                                        if (!selectionMode && abs(totalDrag) >= WRONG_BOOK_SWIPE_THRESHOLD_PX) {
-                                            when {
-                                                totalDrag < 0f && currentTab == WrongBookTab.Records ->
-                                                    switchTab(WrongBookTab.Recommendations)
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (uiState) {
+                    WrongBookUiState.Loading -> LoadingPane()
+                    is WrongBookUiState.Error -> ErrorPane(message = uiState.message, onRetry = onRetry)
+                    is WrongBookUiState.Success -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(currentTab) {
+                                    var totalDrag = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { _, dragAmount ->
+                                            totalDrag += dragAmount
+                                        },
+                                        onDragEnd = {
+                                            if (!selectionMode && abs(totalDrag) >= WRONG_BOOK_SWIPE_THRESHOLD_PX) {
+                                                when {
+                                                    totalDrag < 0f && currentTab == WrongBookTab.Records ->
+                                                        switchTab(WrongBookTab.Recommendations)
 
-                                                totalDrag > 0f && currentTab == WrongBookTab.Recommendations ->
-                                                    switchTab(WrongBookTab.Records)
+                                                    totalDrag > 0f && currentTab == WrongBookTab.Recommendations ->
+                                                        switchTab(WrongBookTab.Records)
+                                                }
                                             }
-                                        }
-                                        totalDrag = 0f
-                                    },
-                                    onDragCancel = { totalDrag = 0f }
-                                )
-                            }
-                    ) {
-                        PullToRefreshBox(
-                            isRefreshing = isRefreshing,
-                            onRefresh = onRefresh,
-                            modifier = Modifier.fillMaxSize()
+                                            totalDrag = 0f
+                                        },
+                                        onDragCancel = { totalDrag = 0f }
+                                    )
+                                }
                         ) {
-                            AnimatedContent(
-                                targetState = currentTab,
-                                transitionSpec = {
-                                    wrongBookTabSlideTransition(initialState, targetState)
-                                },
-                                label = "wrongbook-tab-slide"
-                            ) { tab ->
-                                WrongBookScrollableContent(
-                                    showSearch = showSearch,
-                                    currentTab = tab,
-                                    searchQuery = searchQuery,
-                                    sourceFilter = sourceFilter,
-                                    recordSort = recordSort,
-                                    filteredRecords = filteredRecords,
-                                    filteredRecommendations = filteredRecommendations,
-                                    availableKnowledgeTags = availableKnowledgeTags,
-                                    selectedKnowledgeTags = selectedKnowledgeTags,
-                                    isGeneratingRecommendations = isGeneratingRecommendations,
-                                    pendingRecordId = pendingRecordId,
-                                    pendingRecommendationId = pendingRecommendationId,
-                                    expandedRecordId = expandedRecordId,
-                                    expandedRecommendationId = expandedRecommendationId,
-                                    selectedRecordIds = selectedRecordIds,
-                                    selectedRecommendationIds = selectedRecommendationIds,
-                                    selectionMode = selectionMode,
-                                    onSearchQueryChange = onSearchQueryChange,
-                                    onSourceFilterChange = onSourceFilterChange,
-                                    onRecordSortChange = onRecordSortChange,
-                                    onToggleKnowledgeTag = onToggleKnowledgeTag,
-                                    onGenerateRecommendations = onGenerateRecommendations,
-                                    onClearKnowledgeTagSelection = onClearKnowledgeTagSelection,
-                                    onLongSelectRecord = { clickedId ->
-                                        selectedRecordIds = if (clickedId in selectedRecordIds) {
-                                            selectedRecordIds - clickedId
-                                        } else {
-                                            selectedRecordIds + clickedId
-                                        }
+                            PullToRefreshBox(
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                AnimatedContent(
+                                    targetState = currentTab,
+                                    transitionSpec = {
+                                        wrongBookTabSlideTransition(initialState, targetState)
                                     },
-                                    onLongSelectRecommendation = { clickedId ->
-                                        selectedRecommendationIds =
-                                            if (clickedId in selectedRecommendationIds) {
-                                                selectedRecommendationIds - clickedId
+                                    label = "wrongbook-tab-slide"
+                                ) { tab ->
+                                    WrongBookScrollableContent(
+                                        showSearch = showSearch,
+                                        currentTab = tab,
+                                        searchQuery = searchQuery,
+                                        sourceFilter = sourceFilter,
+                                        recordSort = recordSort,
+                                        filteredRecords = filteredRecords,
+                                        filteredRecommendations = filteredRecommendations,
+                                        availableKnowledgeTags = availableKnowledgeTags,
+                                        selectedKnowledgeTags = selectedKnowledgeTags,
+                                        isGeneratingRecommendations = isGeneratingRecommendations,
+                                        pendingRecordId = pendingRecordId,
+                                        pendingRecommendationId = pendingRecommendationId,
+                                        expandedRecordId = expandedRecordId,
+                                        expandedRecommendationId = expandedRecommendationId,
+                                        selectedRecordIds = selectedRecordIds,
+                                        selectedRecommendationIds = selectedRecommendationIds,
+                                        selectionMode = selectionMode,
+                                        bottomContentPadding = WRONG_BOOK_FLOATING_BAR_RESERVED_PADDING,
+                                        onSearchQueryChange = onSearchQueryChange,
+                                        onSourceFilterChange = onSourceFilterChange,
+                                        onRecordSortChange = onRecordSortChange,
+                                        onToggleKnowledgeTag = onToggleKnowledgeTag,
+                                        onGenerateRecommendations = onGenerateRecommendations,
+                                        onClearKnowledgeTagSelection = onClearKnowledgeTagSelection,
+                                        onLongSelectRecord = { clickedId ->
+                                            selectedRecordIds = if (clickedId in selectedRecordIds) {
+                                                selectedRecordIds - clickedId
                                             } else {
-                                                selectedRecommendationIds + clickedId
+                                                selectedRecordIds + clickedId
                                             }
-                                    },
-                                    onToggleRecordSelected = { clickedId ->
-                                        selectedRecordIds = if (clickedId in selectedRecordIds) {
-                                            selectedRecordIds - clickedId
-                                        } else {
-                                            selectedRecordIds + clickedId
-                                        }
-                                    },
-                                    onToggleRecommendationSelected = { clickedId ->
-                                        selectedRecommendationIds =
-                                            if (clickedId in selectedRecommendationIds) {
-                                                selectedRecommendationIds - clickedId
+                                        },
+                                        onLongSelectRecommendation = { clickedId ->
+                                            selectedRecommendationIds =
+                                                if (clickedId in selectedRecommendationIds) {
+                                                    selectedRecommendationIds - clickedId
+                                                } else {
+                                                    selectedRecommendationIds + clickedId
+                                                }
+                                        },
+                                        onToggleRecordSelected = { clickedId ->
+                                            selectedRecordIds = if (clickedId in selectedRecordIds) {
+                                                selectedRecordIds - clickedId
                                             } else {
-                                                selectedRecommendationIds + clickedId
+                                                selectedRecordIds + clickedId
                                             }
-                                    },
-                                    onToggleRecordExpand = { clickedId ->
-                                        expandedRecordId = if (expandedRecordId == clickedId) null else clickedId
-                                    },
-                                    onToggleRecommendationExpand = { clickedId ->
-                                        expandedRecommendationId =
-                                            if (expandedRecommendationId == clickedId) null else clickedId
-                                    },
-                                    onDeleteRecord = onDeleteRecord,
-                                    onDeleteRecommendation = onDeleteRecommendation,
-                                    onQuickPriorityChange = { item, priority ->
-                                        onUpdateRecord(item, priority.coerceIn(1, 4), item.knowledgeTag)
-                                    },
-                                    onOpenEditor = { item ->
-                                        editingRecord = item
-                                        editingTag = item.knowledgeTag
-                                        editingPriority = item.priority.coerceIn(1, 4)
-                                    }
-                                )
+                                        },
+                                        onToggleRecommendationSelected = { clickedId ->
+                                            selectedRecommendationIds =
+                                                if (clickedId in selectedRecommendationIds) {
+                                                    selectedRecommendationIds - clickedId
+                                                } else {
+                                                    selectedRecommendationIds + clickedId
+                                                }
+                                        },
+                                        onToggleRecordExpand = { clickedId ->
+                                            expandedRecordId = if (expandedRecordId == clickedId) null else clickedId
+                                        },
+                                        onToggleRecommendationExpand = { clickedId ->
+                                            expandedRecommendationId =
+                                                if (expandedRecommendationId == clickedId) null else clickedId
+                                        },
+                                        onDeleteRecord = onDeleteRecord,
+                                        onDeleteRecommendation = onDeleteRecommendation,
+                                        onQuickPriorityChange = { item, priority ->
+                                            onUpdateRecord(item, priority.coerceIn(1, 4), item.knowledgeTag)
+                                        },
+                                        onOpenEditor = { item ->
+                                            editingRecord = item
+                                            editingTag = item.knowledgeTag
+                                            editingPriority = item.priority.coerceIn(1, 4)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
+                }
+
+                if (selectionMode) {
+                    SelectionDeleteBar(
+                        selectedCount = selectionCount,
+                        onCancel = {
+                            if (currentTab == WrongBookTab.Records) {
+                                selectedRecordIds = emptySet()
+                            } else {
+                                selectedRecommendationIds = emptySet()
+                            }
+                        },
+                        onDelete = {
+                            if (currentTab == WrongBookTab.Records) {
+                                onDeleteSelectedRecords(selectedRecordIds)
+                                selectedRecordIds = emptySet()
+                            } else {
+                                onDeleteSelectedRecommendations(selectedRecommendationIds)
+                                selectedRecommendationIds = emptySet()
+                            }
+                        },
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                    )
+                } else {
+                    BottomTabBar(
+                        currentTab = currentTab,
+                        onTabChange = switchTab,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                    )
                 }
             }
         }

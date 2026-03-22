@@ -1,5 +1,6 @@
 package org.example.front.pages.wrongbook
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,11 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
 import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.common.learningPrimaryCardColors
+import org.example.front.pages.common.learningSecondaryCardColors
 
 @Composable
 internal fun WrongBookScrollableContent(
@@ -52,6 +54,7 @@ internal fun WrongBookScrollableContent(
     selectedRecordIds: Set<Long>,
     selectedRecommendationIds: Set<Long>,
     selectionMode: Boolean,
+    bottomContentPadding: Dp = LearningUiStyle.cardInnerPaddingLarge,
     onSearchQueryChange: (String) -> Unit,
     onSourceFilterChange: (WrongBookSourceFilter) -> Unit,
     onRecordSortChange: (WrongBookRecordSort) -> Unit,
@@ -71,7 +74,7 @@ internal fun WrongBookScrollableContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LearningUiStyle.cardInnerPaddingLarge),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
     ) {
         if (showSearch) {
@@ -166,7 +169,12 @@ private fun RecommendationGeneratorPanel(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
-        colors = learningPrimaryCardColors()
+        colors = learningSecondaryCardColors(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Column(
             modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
@@ -239,7 +247,12 @@ private fun RecordControls(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningPrimaryCardColors()
+        colors = learningSecondaryCardColors(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
         Column(
             modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
@@ -301,7 +314,11 @@ private fun EmptyPanel(text: String) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)
         )
     ) {
         Box(

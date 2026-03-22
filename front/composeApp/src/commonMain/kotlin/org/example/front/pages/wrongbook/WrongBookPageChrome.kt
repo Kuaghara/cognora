@@ -3,11 +3,15 @@ package org.example.front.pages.wrongbook
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -23,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.example.front.pages.common.LearningUiStyle
 import org.example.front.pages.common.learningNoticeCardColors
@@ -68,41 +73,27 @@ internal fun HeaderBar(
 @Composable
 internal fun BottomTabBar(
     currentTab: WrongBookTab,
-    onTabChange: (WrongBookTab) -> Unit
+    onTabChange: (WrongBookTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        shape = RoundedCornerShape(LearningUiStyle.topCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f)
-        )
+    FloatingBottomShell(
+        widthFraction = 0.88f,
+        modifier = modifier
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LearningUiStyle.sectionSpacing,
-                    vertical = LearningUiStyle.sectionSpacing
-                ),
-            horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
-        ) {
-            BottomTabItem(
-                modifier = Modifier.weight(1f),
-                title = "错题记录",
-                hint = "复盘",
-                selected = currentTab == WrongBookTab.Records,
-                onClick = { onTabChange(WrongBookTab.Records) }
-            )
-            BottomTabItem(
-                modifier = Modifier.weight(1f),
-                title = "AI推荐",
-                hint = "推题",
-                selected = currentTab == WrongBookTab.Recommendations,
-                onClick = { onTabChange(WrongBookTab.Recommendations) }
-            )
-        }
+        BottomTabItem(
+            modifier = Modifier.weight(1f),
+            title = "错题记录",
+            hint = "复盘",
+            selected = currentTab == WrongBookTab.Records,
+            onClick = { onTabChange(WrongBookTab.Records) }
+        )
+        BottomTabItem(
+            modifier = Modifier.weight(1f),
+            title = "AI推荐",
+            hint = "推题",
+            selected = currentTab == WrongBookTab.Recommendations,
+            onClick = { onTabChange(WrongBookTab.Recommendations) }
+        )
     }
 }
 
@@ -120,9 +111,11 @@ private fun BottomTabItem(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(LearningUiStyle.buttonCorner),
         colors = CardDefaults.cardColors(
-            containerColor =
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            }
         )
     ) {
         Column(
@@ -149,42 +142,65 @@ private fun BottomTabItem(
 internal fun SelectionDeleteBar(
     selectedCount: Int,
     onCancel: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        shape = RoundedCornerShape(LearningUiStyle.topCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f)
-        )
+    FloatingBottomShell(
+        widthFraction = 0.94f,
+        modifier = modifier
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LearningUiStyle.sectionSpacing,
-                    vertical = LearningUiStyle.sectionSpacing
-                ),
-            horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing),
-            verticalAlignment = Alignment.CenterVertically
+        OutlinedButton(
+            onClick = onCancel,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
         ) {
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-            ) {
-                Text("取消")
-            }
-            Button(
-                onClick = onDelete,
-                enabled = selectedCount > 0,
-                modifier = Modifier.weight(1.4f),
-                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-            ) {
-                Text("删除已选（$selectedCount）")
-            }
+            Text("取消")
+        }
+        Button(
+            onClick = onDelete,
+            enabled = selectedCount > 0,
+            modifier = Modifier.weight(1.4f),
+            shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+        ) {
+            Text("删除已选（$selectedCount）")
+        }
+    }
+}
+
+@Composable
+private fun FloatingBottomShell(
+    widthFraction: Float,
+    modifier: Modifier = Modifier,
+    itemSpacing: Dp = LearningUiStyle.sectionSpacing,
+    content: @Composable RowScope.() -> Unit
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(top = 2.dp, bottom = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val barWidth = (maxWidth * widthFraction).coerceIn(220.dp, 420.dp)
+        Card(
+            modifier = Modifier.width(barWidth),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f)
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = LearningUiStyle.sectionSpacing,
+                        vertical = LearningUiStyle.sectionSpacing
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content
+            )
         }
     }
 }
