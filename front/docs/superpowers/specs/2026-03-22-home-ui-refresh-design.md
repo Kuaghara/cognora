@@ -1,166 +1,167 @@
-# Home UI Refresh Design (2026-03-22)
+# 学习主页 UI 重构设计文档（2026-03-22）
 
-## 1. Background
+## 1. 背景
 
-This project is a Kotlin Multiplatform learning app with Compose UI.
-The user requested a homepage UI refresh for competition demo quality.
-The request explicitly requires:
+本项目是基于 Kotlin Multiplatform + Compose 的学习工具 App。  
+当前需求是针对学习主页做 UI 升级，用于计算机设计大赛演示。
 
-- Keep all existing feature points.
-- Keep current information arrangement and module order.
-- Keep interaction paths and behavior.
-- Only improve visual quality and consistency.
+用户明确要求如下：
 
-## 2. Scope
+- 保留现有全部功能点。
+- 保留当前信息编排和模块顺序。
+- 保留现有交互路径和行为。
+- 只提升视觉质量和一致性。
 
-### In Scope
+## 2. 范围
 
-- Visual refresh of Learning Home page.
-- Global visual tokens used by Home page (theme/style tokens).
-- Compose UI appearance changes only (colors, spacing, typography hierarchy, corners, elevation, subtle motion tuning).
+### 本次包含
 
-### Out of Scope
+- 学习主页的视觉重构。
+- 学习主页涉及的全局视觉 token（主题/样式变量）优化。
+- 仅调整 Compose 表现层：颜色、间距、字体层级、圆角、阴影、轻量动效节奏。
 
-- Any feature addition/removal.
-- Any business logic/data flow changes.
-- Any route/navigation behavior changes.
-- Any API/StateHolder/ViewModel behavior changes.
-- Reordering Home modules.
+### 本次不包含
 
-## 3. Product Goal
+- 任何功能增删。
+- 任何业务逻辑或数据流改动。
+- 任何路由/导航行为改动。
+- 任何 API/StateHolder/ViewModel 行为改动。
+- 学习主页模块顺序调整。
 
-Target style is "premium education product".
-This is for a computer design competition demo, so the design should be:
+## 3. 产品目标
 
-- Professional and polished.
-- Readable and stable in live presentation.
-- Visually elevated without flashy over-animation.
+目标风格为“高级教育产品感”，并服务于比赛演示场景。  
+设计应达到：
 
-## 4. Constraints and Non-Regression Rules
+- 专业、精致。
+- 演示时稳定、易读。
+- 有明显视觉提升，但避免炫技式动效。
 
-1. Existing module semantics remain unchanged.
-2. Existing Home content sequence remains unchanged.
-3. Existing click destinations and actions remain unchanged.
-4. Existing loading/error/success state behavior remains unchanged.
-5. Any changes must remain compatible with current KMP + Compose setup.
+## 4. 约束与回归保护规则
 
-## 5. Chosen Approach
+1. 模块语义保持不变。  
+2. 学习主页内容顺序保持不变。  
+3. 点击去向与动作保持不变。  
+4. 加载/错误/成功状态行为保持不变。  
+5. 所有改动需兼容当前 KMP + Compose 架构。
 
-Chosen approach: **Home refinement + global visual tokens**.
+## 5. 采用方案
 
-Why:
+采用方案：**首页精修 + 全局视觉 token 统一**。
 
-- Better visual lift than token-only skinning.
-- Lower regression risk than full re-layout.
-- Meets demo quality goal while preserving implementation structure.
+选择原因：
 
-## 6. Design System Update
+- 比“仅换皮”有更明显的观感提升。
+- 比“全面重排布局”回归风险更低。
+- 在不动功能结构的前提下满足比赛演示效果。
 
-## 6.1 Color Direction
+## 6. 设计系统更新
 
-- Keep existing blue/teal brand direction.
-- Reduce saturation in large surfaces.
-- Increase neutral surface layering for premium depth.
-- Preserve strong contrast for key metrics and important status text.
+## 6.1 色彩方向
 
-## 6.2 Shape and Elevation
+- 保留当前蓝绿品牌方向。
+- 降低大面积底色饱和度。
+- 增强中性色层级，提升“高级感”和稳定性。
+- 保证关键指标和状态文本对比度充足。
 
-- Unify corner radius set to three levels: 12 / 16 / 20.
-- Replace heavy shadows with light elevation + subtle border contrast.
-- Keep cards visually separated through tone/layering first, shadow second.
+## 6.2 形状与层次
 
-## 6.3 Spacing Rhythm
+- 圆角统一为三档：12 / 16 / 20。
+- 用轻阴影 + 低对比描边替代重阴影。
+- 以色阶层次为主、阴影为辅，拉开卡片层级。
 
-- Standardize spacing rhythm to 8dp scale.
-- Align outer content spacing and inner card spacing to avoid visual noise.
-- Normalize section gaps and card padding across Home modules.
+## 6.3 间距节奏
 
-## 6.4 Typography Hierarchy
+- 间距基于 8dp 节奏统一。
+- 对齐页面外边距与卡片内边距，减少视觉噪音。
+- 统一模块间距与卡片内部留白规则。
 
-- Strengthen title/body/meta hierarchy while keeping existing text content.
-- Make key numbers and section headers more intentional.
-- Keep secondary metadata readable but quieter than primary content.
+## 6.4 字体层级
 
-## 6.5 Motion Policy
+- 在不改文案内容前提下强化标题/正文/注释层级。
+- 关键数字与版块标题更聚焦。
+- 次级信息保持可读但弱化权重。
 
-- Keep current transitions where already useful.
-- Normalize durations to ~160-220ms for consistency.
-- Prefer fade and slight movement over large positional animation.
+## 6.5 动效策略
 
-## 7. Home Module Visual Refactor Plan
+- 保留已有必要动效。
+- 动效时长统一在约 160-220ms。
+- 优先淡入与轻位移，避免大位移动画。
 
-The following modules keep function and order unchanged; only appearance is refined.
+## 7. 学习主页模块视觉改造清单
 
-1. **MainSummaryStrip**
-   - Convert current top block into cleaner "header info card".
-   - Improve state label clarity for current space + D-Day.
-   - Keep refresh and space-switch actions unchanged.
+以下模块均保持“功能与顺序不变”，仅做样式精修：
 
-2. **LearningHeroCard**
-   - Strengthen visual hierarchy for "Today Plan".
-   - Unify metric mini-cards style.
-   - Reduce ticker visual noise while preserving all current content.
+1. **MainSummaryStrip**  
+   - 顶部区域改为更干净的信息头卡。  
+   - 强化空间名 + D-Day 状态标签可读性。  
+   - 刷新与空间切换行为完全不变。
 
-3. **MixedSizeCards**
-   - Keep large countdown metric but rebalance typography contrast.
-   - Align right-side stat cards with unified density and spacing.
-   - Preserve all existing countdown semantics and values.
+2. **LearningHeroCard**  
+   - 强化“今日计划”主次层级。  
+   - 统一指标小卡视觉规则。  
+   - 保留 Ticker 内容与逻辑，降低视觉噪音。
 
-4. **WeakPointsCard**
-   - Improve row alignment and progress readability.
-   - Preserve ranking and counts exactly as now.
+3. **MixedSizeCards**  
+   - 保留大号倒计时数字，但优化对比关系。  
+   - 右侧统计卡统一密度和留白。  
+   - 倒计时语义和数据来源保持不变。
 
-5. **RecommendationFlowCard**
-   - Keep priority emphasis but use more restrained premium styling.
-   - Improve scanability for tag/question/reason grouping.
+4. **WeakPointsCard**  
+   - 优化行内对齐与进度条可读性。  
+   - 排名与次数信息保持完全一致。
 
-## 8. Technical Change Map
+5. **RecommendationFlowCard**  
+   - 保留优先级强调，但改为更克制的高级风格。  
+   - 提升标签/题干/原因三层信息的可扫读性。
 
-Primary files:
+## 8. 技术改动映射
+
+主要改动文件：
 
 - `composeApp/src/commonMain/kotlin/org/example/front/ui/theme/EduTheme.kt`
 - `composeApp/src/commonMain/kotlin/org/example/front/pages/common/LearningUiStyle.kt`
 - `composeApp/src/commonMain/kotlin/org/example/front/pages/main/MainPageComponents.kt`
-- `composeApp/src/commonMain/kotlin/org/example/front/pages/main/MainPageScreen.kt` (minimal container tweaks only if needed)
+- `composeApp/src/commonMain/kotlin/org/example/front/pages/main/MainPageScreen.kt`（仅在必要时做容器级微调）
 
-No logic-layer changes in:
+明确不改的逻辑层：
 
-- Route/StateHolder/ViewModel/Network/Store classes.
+- Route / StateHolder / ViewModel / Network / Store。
 
-## 9. Verification Plan
+## 9. 验证计划
 
-1. Build validation:
-   - Compile `:composeApp`.
+1. 构建验证  
+   - 编译通过 `:composeApp`。
 
-2. Behavior parity checks:
-   - Home loading/error/success rendering flow.
-   - Refresh action behavior.
-   - Space switch entry behavior.
-   - Recommendation list rendering behavior.
-   - Today task ticker behavior.
+2. 行为一致性验证  
+   - 首页 Loading/Error/Success 渲染流程一致。  
+   - 刷新行为一致。  
+   - 空间切换入口行为一致。  
+   - 推荐列表渲染行为一致。  
+   - 今日任务轮播行为一致。
 
-3. Visual QA checks:
-   - Token consistency across Home modules.
-   - Spacing/corner/elevation consistency.
-   - Typography hierarchy consistency.
-   - Light/dark theme readability.
+3. 视觉 QA 验证  
+   - 首页各模块 token 使用一致。  
+   - 间距/圆角/层次规则一致。  
+   - 字体层级一致。  
+   - 明暗主题下可读性达标。
 
-## 10. Risks and Mitigations
+## 10. 风险与应对
 
-- Risk: visual polish introduces accidental spacing regressions.
-  - Mitigation: define shared spacing tokens and apply systematically.
+- 风险：视觉精修导致局部间距回归。  
+  - 应对：先统一 token，再批量替换，减少手工差异。
 
-- Risk: typography updates reduce readability for dense content.
-  - Mitigation: review each card against primary/secondary text hierarchy.
+- 风险：字体调整影响高密信息可读性。  
+  - 应对：逐卡片核对主次信息层级，优先保证可读性。
 
-- Risk: animation tuning feels inconsistent across sections.
-  - Mitigation: normalize durations and keep a small set of transition styles.
+- 风险：不同模块动效节奏不一致。  
+  - 应对：限定少量统一动画参数与时长区间。
 
-## 11. Acceptance Criteria
+## 11. 验收标准
 
-The design is accepted when:
+满足以下条件即视为通过：
 
-1. All existing Home modules and behaviors remain intact.
-2. Home visual quality is clearly upgraded to premium education product style.
-3. No feature path or logic behavior changes are introduced.
-4. `:composeApp` compiles successfully after implementation.
+1. 学习主页所有既有模块和行为保持完整。  
+2. 视觉风格达到“高级教育产品感”，演示观感明显提升。  
+3. 未引入功能路径或逻辑行为变更。  
+4. 实施后 `:composeApp` 可成功编译。
