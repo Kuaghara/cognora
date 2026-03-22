@@ -206,64 +206,87 @@ private fun MainSummaryStrip(
         shape = MainPageDimensions.LargeRadius,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.86f))
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(MainPageDimensions.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "学习驾驶舱",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-                Button(
-                    onClick = onRefresh,
-                    shape = MainPageDimensions.SmallRadius,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
-                ) {
-                    Text("刷新")
-                }
-            }
 
-            Text(
-                text = dashboard.greeting,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
-            )
+                Text(
+                    text = dashboard.greeting,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
                 DashboardMetaPill(
-                    modifier = Modifier.weight(1f),
                     text = "${today.year}年${today.month.ordinal + 1}月${today.day}日"
                 )
                 DashboardMetaPill(
-                    modifier = Modifier.weight(1f),
                     text = "本周 ${dashboard.weekRange}"
                 )
             }
 
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onOpenSpaceSwitcher,
-                shape = MainPageDimensions.SmallRadius,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                val dday = currentSpaceDday?.let { " · $it" }.orEmpty()
-                Text(
-                    text = "当前空间：$currentSpaceName$dday",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Card(
+                modifier = Modifier.weight(0.92f),
+                shape = MainPageDimensions.MediumRadius,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.64f)
                 )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "当前空间",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = currentSpaceName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = currentSpaceDday?.let { "倒计时 $it" } ?: "未设置倒计时",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenSpaceSwitcher,
+                        shape = MainPageDimensions.SmallRadius,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("切换空间")
+                    }
+                    Button(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        onClick = onRefresh,
+                        shape = MainPageDimensions.SmallRadius
+                    ) {
+                        Text("刷新")
+                    }
+                }
             }
         }
     }
