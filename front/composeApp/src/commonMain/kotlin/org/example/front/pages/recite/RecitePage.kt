@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.pages.common.LearningUiStyle
@@ -485,21 +486,31 @@ private fun RecordingSection(
                 horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
             ) {
                 OutlinedButton(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(LearningUiStyle.buttonHeight),
                     onClick = onTogglePause,
                     shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
                     Text(if (uiState.isPaused) "继续" else "暂停")
                 }
                 Button(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(LearningUiStyle.buttonHeight),
                     onClick = onStopRecording,
                     shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
-                    Text("停止并分析")
+                    Text(
+                        text = "停止并分析",
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
+                    )
                 }
                 OutlinedButton(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(LearningUiStyle.buttonHeight),
                     onClick = onRestartRecording,
                     shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                 ) {
