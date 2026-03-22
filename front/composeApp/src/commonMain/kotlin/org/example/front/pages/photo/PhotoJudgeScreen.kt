@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -287,6 +288,8 @@ private fun CropEditor(
     val overlayColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.46f)
     val frameColor = MaterialTheme.colorScheme.primary
     val handleFillColor = MaterialTheme.colorScheme.surface
+    val latestBox by rememberUpdatedState(box)
+    val latestOnBoxChange by rememberUpdatedState(onBoxChange)
     var activeHandle by remember { mutableStateOf(CropDragHandle.None) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -307,7 +310,7 @@ private fun CropEditor(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { canvasSize = it }
-                .pointerInput(box, canvasSize) {
+                .pointerInput(canvasSize) {
                     detectDragGestures(
                         onDragStart = { offset ->
                             val width = canvasSize.width.toFloat()
@@ -318,7 +321,7 @@ private fun CropEditor(
                             }
                             val xRatio = (offset.x / width).coerceIn(0f, 1f)
                             val yRatio = (offset.y / height).coerceIn(0f, 1f)
-                            activeHandle = resolveCropDragHandle(box, xRatio, yRatio)
+                            activeHandle = resolveCropDragHandle(latestBox, xRatio, yRatio)
                         },
                         onDragCancel = { activeHandle = CropDragHandle.None },
                         onDragEnd = { activeHandle = CropDragHandle.None },
@@ -328,14 +331,15 @@ private fun CropEditor(
                             val width = canvasSize.width.toFloat()
                             val height = canvasSize.height.toFloat()
                             if (width <= 0f || height <= 0f) return@detectDragGestures
+                            val currentBox = latestBox
                             val next = applyCropDragDelta(
-                                box = box,
+                                box = currentBox,
                                 handle = activeHandle,
                                 dxRatio = dragAmount.x / width,
                                 dyRatio = dragAmount.y / height
                             )
-                            if (next != box) {
-                                onBoxChange(next)
+                            if (next != currentBox) {
+                                latestOnBoxChange(next)
                             }
                         }
                     )
