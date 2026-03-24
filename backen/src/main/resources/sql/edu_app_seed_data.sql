@@ -1,20 +1,3 @@
--- ============================================================
--- EduApp Seed Data (UTF-8 / Chinese Real Sources)
--- Updated: 2026-03-24
--- ============================================================
--- 主要数据来源（中文互联网）：
--- 1) 中国教育考试网（NEEA）2025上半年CET报名公告
---    https://www.neea.edu.cn/html1/report/2503/60-1.htm
--- 2) 中国教育考试网（CET）2025下半年CET报名公告
---    https://cet.neea.edu.cn/html1/report/2509/26-1.htm
--- 3) 教育部：2025研考初试时间与报名安排
---    https://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202409/t20240920_1152140.html
--- 4) 教育部：2025研考复试录取工作部署（2月24日发布国家线）
---    https://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202502/t20250224_1180237.html
--- 5) 教育部：2026研考初试时间安排（2025-12-20至21）
---    https://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202509/t20250924_1414763.html
--- 6) 教育部：2025高考规模数据（1335万、7899考点等）
---    https://www.moe.gov.cn/jyb_xwfb/xw_zt/moe_357/2025/2025_zt10/mtbd/202506/t20250610_1193608.html
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
