@@ -47,6 +47,16 @@ data class SpaceWorkspaceConfigRow(
     val updatedAt: LocalDateTime
 )
 
+data class SpaceFeatureDataRow(
+    val id: Long,
+    val userId: Long,
+    val spaceId: Long,
+    val featureCode: String,
+    val payloadJson: String,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime
+)
+
 data class SpaceCuratedContentRow(
     val id: Long,
     val spaceId: Long,

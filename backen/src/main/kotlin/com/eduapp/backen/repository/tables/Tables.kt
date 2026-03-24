@@ -79,6 +79,23 @@ object SpaceWorkspaceConfigsTable : LongIdTable("space_workspace_configs") {
     }
 }
 
+object SpaceFeatureDataTable : LongIdTable("space_feature_data") {
+    val userId = long("user_id")
+    val spaceId = long("space_id")
+    val featureCode = varchar("feature_code", 64)
+    val payloadJson = text("payload_json")
+    val createdAt = datetime("created_at")
+    val updatedAt = datetime("updated_at")
+
+    init {
+        index(true, userId, spaceId, featureCode)
+        index(false, userId)
+        index(false, spaceId)
+        index(false, featureCode)
+        index(false, updatedAt)
+    }
+}
+
 object SpaceCuratedContentTable : LongIdTable("space_curated_content") {
     val spaceId = reference("space_id", LearningSpacesTable.id)
     val category = varchar("category", 64)

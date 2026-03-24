@@ -137,6 +137,20 @@ data class SpaceWorkspaceConfigUpdateRequest(
 )
 
 @Serializable
+data class SpaceFeatureData(
+    val spaceId: Long,
+    val featureCode: String,
+    val payload: JsonElement? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+data class SpaceFeatureDataUpdateRequest(
+    val userId: Long,
+    val payload: JsonElement? = null
+)
+
+@Serializable
 data class SpaceCuratedContentItem(
     val id: Long,
     val spaceId: Long,

@@ -3,6 +3,7 @@ package com.eduapp.backen.controller
 import com.eduapp.backen.dto.request.SpaceActivateRequest
 import com.eduapp.backen.dto.request.SpaceAssistantPersonaUpdateRequest
 import com.eduapp.backen.dto.request.SpaceCreateRequest
+import com.eduapp.backen.dto.request.SpaceFeatureDataUpsertRequest
 import com.eduapp.backen.dto.request.SpaceUpdateRequest
 import com.eduapp.backen.dto.request.SpaceWorkspaceConfigUpdateRequest
 import com.eduapp.backen.dto.response.ApiResponse
@@ -11,12 +12,14 @@ import com.eduapp.backen.dto.response.LearningSpaceResponse
 import com.eduapp.backen.dto.response.SpaceAssistantPersonaResponse
 import com.eduapp.backen.dto.response.SpaceCuratedContentItemResponse
 import com.eduapp.backen.dto.response.SpaceDeleteResponse
+import com.eduapp.backen.dto.response.SpaceFeatureDataResponse
 import com.eduapp.backen.dto.response.SpaceTemplateOptionResponse
 import com.eduapp.backen.dto.response.SpaceWorkspaceConfigResponse
 import com.eduapp.backen.service.LearningSpaceService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.SpaceAssistantPersonaService
 import com.eduapp.backen.service.SpaceCuratedContentService
+import com.eduapp.backen.service.SpaceFeatureDataService
 import com.eduapp.backen.service.SpaceWorkspaceConfigService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
@@ -39,6 +42,7 @@ class SpaceController(
     private val learningSpaceService: LearningSpaceService,
     private val spaceAssistantPersonaService: SpaceAssistantPersonaService,
     private val spaceCuratedContentService: SpaceCuratedContentService,
+    private val spaceFeatureDataService: SpaceFeatureDataService,
     private val spaceWorkspaceConfigService: SpaceWorkspaceConfigService,
     private val requestAccessValidator: RequestAccessValidator
 ) {
@@ -166,5 +170,39 @@ class SpaceController(
     ): ApiResponse<SpaceWorkspaceConfigResponse> {
         requestAccessValidator.validateUserAccess(request.userId, sessionToken)
         return ApiResponseFactory.success(spaceWorkspaceConfigService.update(spaceId = id, request = request))
+    }
+
+    @GetMapping("/{id}/feature-data/{featureCode}")
+    fun getFeatureData(
+        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable featureCode: String,
+        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<SpaceFeatureDataResponse> {
+        requestAccessValidator.validateUserAccess(userId, sessionToken)
+        return ApiResponseFactory.success(
+            spaceFeatureDataService.get(
+                spaceId = id,
+                userId = userId,
+                featureCode = featureCode
+            )
+        )
+    }
+
+    @PutMapping("/{id}/feature-data/{featureCode}")
+    fun updateFeatureData(
+        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable featureCode: String,
+        @Valid @RequestBody request: SpaceFeatureDataUpsertRequest,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<SpaceFeatureDataResponse> {
+        requestAccessValidator.validateUserAccess(request.userId, sessionToken)
+        return ApiResponseFactory.success(
+            spaceFeatureDataService.upsert(
+                spaceId = id,
+                featureCode = featureCode,
+                request = request
+            )
+        )
     }
 }

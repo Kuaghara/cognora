@@ -1,5 +1,6 @@
 package com.eduapp.backen.service
 
+import com.eduapp.backen.dto.request.LoginRequest
 import com.eduapp.backen.dto.request.RegisterRequest
 import com.eduapp.backen.repository.LearningSpaceRepository
 import com.eduapp.backen.repository.UserAccountRow
@@ -56,5 +57,32 @@ class AuthServiceTest {
         assertEquals(100L, result.userId)
         assertEquals("new_user", result.username)
         verify(exactly = 1) { learningSpaceRepository.hardDeleteByUser(100L) }
+    }
+
+    @Test
+    fun `login should heal seed account password by username even when id is not seeded`() {
+        val now = LocalDateTime.of(2026, 3, 24, 10, 0)
+        val user = UserAccountRow(
+            id = 100L,
+            username = "demo",
+            passwordHash = "legacy_hash",
+            displayName = "demo",
+            avatarKey = "book",
+            grade = "grade1",
+            createdAt = now,
+            updatedAt = now
+        )
+
+        every { userRepository.findByUsername("demo") } returns user
+        every { passwordEncoder.matches("password", "legacy_hash") } returns false
+        every { passwordEncoder.encode("password") } returns "new_hash"
+        every { userRepository.updatePasswordHash(100L, "new_hash") } just runs
+        every { userRepository.touchUpdatedAt(100L) } just runs
+
+        val response = service.login(LoginRequest(username = "demo", password = "password"))
+
+        assertEquals(100L, response.userId)
+        verify(exactly = 1) { userRepository.updatePasswordHash(100L, "new_hash") }
+        verify(exactly = 1) { userRepository.touchUpdatedAt(100L) }
     }
 }

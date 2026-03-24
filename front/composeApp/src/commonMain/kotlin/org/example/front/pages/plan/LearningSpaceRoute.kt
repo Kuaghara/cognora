@@ -71,15 +71,17 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.example.front.model.AssistantChatRequest
+import org.example.front.model.SpaceFeatureDataUpdateRequest
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceWorkspaceConfig
-import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
 import org.example.front.model.StudyPlanItem
 import org.example.front.model.WeeklyReport
 import org.example.front.model.WrongBookItem
@@ -187,6 +189,7 @@ fun LearningSpaceRoute(
     onOpenPlan: () -> Unit,
     onOpenSpaceManage: () -> Unit,
     onOpenAiSettings: () -> Unit,
+    onUpdateWorkspaceConfig: suspend (spaceId: Long, secondaryCodes: List<String>) -> Result<Unit>,
     onUpdateTargetPlan: suspend (goal: String, targetDate: String?) -> Result<Unit>
 ) {
     val scope = rememberCoroutineScope()
@@ -240,6 +243,61 @@ fun LearningSpaceRoute(
         outcomes = loadLearningOutcomes(userId, apiClient)
     }
 
+    LaunchedEffect(userId, currentSpaceId, preset, externalRefreshToken) {
+        val fallbackResources = LearningSpaceMiniFeatureStore.loadResources(miniFeatureSpaceId, preset)
+        val fallbackTemplates = LearningSpaceMiniFeatureStore.loadWritingTemplates(miniFeatureSpaceId)
+        val fallbackSchoolCard = LearningSpaceMiniFeatureStore.loadSchoolCard(miniFeatureSpaceId)
+        val fallbackPastExam = LearningSpaceMiniFeatureStore.loadPastExamCheckins(miniFeatureSpaceId)
+        val fallbackPolitics = LearningSpaceMiniFeatureStore.loadPoliticsChecklist(miniFeatureSpaceId)
+
+        resourceItems = fallbackResources
+        writingTemplates = fallbackTemplates
+        schoolCardData = fallbackSchoolCard
+        pastExamCheckins = fallbackPastExam
+        politicsChecklist = fallbackPolitics
+
+        val spaceId = currentSpaceId ?: return@LaunchedEffect
+
+        coroutineScope {
+            val resourcesDeferred = async {
+                apiClient.getSpaceFeatureData(spaceId, userId, SecondaryFeatureCommonResourceList)
+            }
+            val templatesDeferred = async {
+                apiClient.getSpaceFeatureData(spaceId, userId, SecondaryFeatureCetWritingTemplates)
+            }
+            val schoolCardDeferred = async {
+                apiClient.getSpaceFeatureData(spaceId, userId, SecondaryFeaturePostgradSchoolCard)
+            }
+            val pastExamDeferred = async {
+                apiClient.getSpaceFeatureData(spaceId, userId, SecondaryFeaturePostgradPastExamCheckin)
+            }
+            val politicsDeferred = async {
+                apiClient.getSpaceFeatureData(spaceId, userId, SecondaryFeaturePostgradPoliticsChecklist)
+            }
+
+            resourcesDeferred.await().getOrNull()?.payload?.let { payload ->
+                resourceItems = decodeMiniFeaturePayload(payload, fallbackResources)
+                LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+            }
+            templatesDeferred.await().getOrNull()?.payload?.let { payload ->
+                writingTemplates = decodeMiniFeaturePayload(payload, fallbackTemplates)
+                LearningSpaceMiniFeatureStore.saveWritingTemplates(miniFeatureSpaceId, writingTemplates)
+            }
+            schoolCardDeferred.await().getOrNull()?.payload?.let { payload ->
+                schoolCardData = decodeMiniFeaturePayload(payload, fallbackSchoolCard)
+                LearningSpaceMiniFeatureStore.saveSchoolCard(miniFeatureSpaceId, schoolCardData)
+            }
+            pastExamDeferred.await().getOrNull()?.payload?.let { payload ->
+                pastExamCheckins = decodeMiniFeaturePayload(payload, fallbackPastExam)
+                LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+            }
+            politicsDeferred.await().getOrNull()?.payload?.let { payload ->
+                politicsChecklist = decodeMiniFeaturePayload(payload, fallbackPolitics)
+                LearningSpaceMiniFeatureStore.savePoliticsChecklist(miniFeatureSpaceId, politicsChecklist)
+            }
+        }
+    }
+
     LaunchedEffect(currentSpaceId, openTargetDateEditorSignal) {
         if (openTargetDateEditorSignal <= 0L || currentSpaceId == null) return@LaunchedEffect
         targetDateDraft = currentSpaceTargetDate.orEmpty()
@@ -265,22 +323,29 @@ fun LearningSpaceRoute(
     suspend fun saveFeatureArrange(codes: List<String>): Result<Unit> {
         val spaceId = currentSpaceId ?: return Result.failure(IllegalStateException("当前没有激活学习空间"))
         val normalized = normalizeSecondaryFeatureCodes(codes, preset)
-        val result = apiClient.updateSpaceWorkspaceConfig(
-            spaceId = spaceId,
-            request = SpaceWorkspaceConfigUpdateRequest(
-                userId = userId,
-                secondaryFeatures = toApiSecondaryFeatureCodes(normalized)
-            )
-        )
+        val result = onUpdateWorkspaceConfig(spaceId, normalized)
         return if (result.isSuccess) {
-            val saved = result.getOrNull()
-            localSecondaryCodes = normalizeSecondaryFeatureCodes(
-                toDisplaySecondaryFeatureCodes(saved?.secondaryFeatures ?: normalized, preset),
-                preset
-            )
+            localSecondaryCodes = normalized
             Result.success(Unit)
         } else {
             Result.failure(result.exceptionOrNull() ?: IllegalStateException("保存失败"))
+        }
+    }
+
+    fun persistMiniFeatureData(featureCode: String, payload: kotlinx.serialization.json.JsonElement) {
+        val spaceId = currentSpaceId ?: return
+        scope.launch {
+            val result = apiClient.updateSpaceFeatureData(
+                spaceId = spaceId,
+                featureCode = featureCode,
+                request = SpaceFeatureDataUpdateRequest(
+                    userId = userId,
+                    payload = payload
+                )
+            )
+            if (result.isFailure) {
+                snackbarHostState.showSnackbar(result.exceptionOrNull()?.message ?: "小功能数据保存失败")
+            }
         }
     }
 
@@ -424,16 +489,28 @@ fun LearningSpaceRoute(
                 onAdd = { item ->
                     resourceItems = resourceItems + item
                     LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeatureCommonResourceList,
+                        payload = encodeMiniFeaturePayload(resourceItems)
+                    )
                 },
                 onToggleReviewed = { id ->
                     resourceItems = resourceItems.map { item ->
                         if (item.id == id) item.copy(reviewed = !item.reviewed) else item
                     }
                     LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeatureCommonResourceList,
+                        payload = encodeMiniFeaturePayload(resourceItems)
+                    )
                 },
                 onDelete = { id ->
                     resourceItems = resourceItems.filterNot { it.id == id }
                     LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeatureCommonResourceList,
+                        payload = encodeMiniFeaturePayload(resourceItems)
+                    )
                 }
             )
 
@@ -445,12 +522,20 @@ fun LearningSpaceRoute(
                         if (template.id == id) template.copy(favorite = !template.favorite) else template
                     }
                     LearningSpaceMiniFeatureStore.saveWritingTemplates(miniFeatureSpaceId, writingTemplates)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeatureCetWritingTemplates,
+                        payload = encodeMiniFeaturePayload(writingTemplates)
+                    )
                 },
                 onTogglePracticed = { id ->
                     writingTemplates = writingTemplates.map { template ->
                         if (template.id == id) template.copy(practiced = !template.practiced) else template
                     }
                     LearningSpaceMiniFeatureStore.saveWritingTemplates(miniFeatureSpaceId, writingTemplates)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeatureCetWritingTemplates,
+                        payload = encodeMiniFeaturePayload(writingTemplates)
+                    )
                 }
             )
 
@@ -460,6 +545,10 @@ fun LearningSpaceRoute(
                 onSave = { updated ->
                     schoolCardData = updated
                     LearningSpaceMiniFeatureStore.saveSchoolCard(miniFeatureSpaceId, updated)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradSchoolCard,
+                        payload = encodeMiniFeaturePayload(updated)
+                    )
                     scope.launch { snackbarHostState.showSnackbar("院校信息卡已保存") }
                 }
             )
@@ -472,30 +561,50 @@ fun LearningSpaceRoute(
                         if (item.year == year) item.copy(completed = !item.completed) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onIncreaseSets = { year ->
                     pastExamCheckins = pastExamCheckins.map { item ->
                         if (item.year == year) item.copy(totalSets = item.totalSets + 1) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onDecreaseSets = { year ->
                     pastExamCheckins = pastExamCheckins.map { item ->
                         if (item.year == year) item.copy(totalSets = (item.totalSets - 1).coerceAtLeast(0)) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onToggleSecondRound = { year ->
                     pastExamCheckins = pastExamCheckins.map { item ->
                         if (item.year == year) item.copy(secondRoundDone = !item.secondRoundDone) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onToggleWrongReview = { year ->
                     pastExamCheckins = pastExamCheckins.map { item ->
                         if (item.year == year) item.copy(wrongReviewDone = !item.wrongReviewDone) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onCompleteRecentThreeYears = {
                     val latestYears = pastExamCheckins
@@ -507,12 +616,20 @@ fun LearningSpaceRoute(
                         if (latestYears.contains(item.year)) item.copy(completed = true) else item
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 },
                 onBoostOneRoundAll = {
                     pastExamCheckins = pastExamCheckins.map { item ->
                         item.copy(totalSets = item.totalSets + 1)
                     }
                     LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPastExamCheckin,
+                        payload = encodeMiniFeaturePayload(pastExamCheckins)
+                    )
                 }
             )
 
@@ -524,6 +641,10 @@ fun LearningSpaceRoute(
                         if (item.id == id) item.copy(completed = !item.completed) else item
                     }
                     LearningSpaceMiniFeatureStore.savePoliticsChecklist(miniFeatureSpaceId, politicsChecklist)
+                    persistMiniFeatureData(
+                        featureCode = SecondaryFeaturePostgradPoliticsChecklist,
+                        payload = encodeMiniFeaturePayload(politicsChecklist)
+                    )
                 },
                 onOpenTopic = { topic ->
                     selectedPoliticsTopicId = topic.id
@@ -547,6 +668,10 @@ fun LearningSpaceRoute(
                                 if (item.id == topic.id) item.copy(completed = !item.completed) else item
                             }
                             LearningSpaceMiniFeatureStore.savePoliticsChecklist(miniFeatureSpaceId, politicsChecklist)
+                            persistMiniFeatureData(
+                                featureCode = SecondaryFeaturePostgradPoliticsChecklist,
+                                payload = encodeMiniFeaturePayload(politicsChecklist)
+                            )
                         }
                     )
                 }
@@ -1844,6 +1969,21 @@ private fun fallbackSummaryConclusion(
             )
         )
     }
+}
+
+private val miniFeaturePayloadJson = Json { ignoreUnknownKeys = true }
+
+private inline fun <reified T> decodeMiniFeaturePayload(
+    payload: kotlinx.serialization.json.JsonElement,
+    fallback: T
+): T {
+    return runCatching {
+        miniFeaturePayloadJson.decodeFromJsonElement<T>(payload)
+    }.getOrDefault(fallback)
+}
+
+private inline fun <reified T> encodeMiniFeaturePayload(value: T): kotlinx.serialization.json.JsonElement {
+    return miniFeaturePayloadJson.encodeToJsonElement(value)
 }
 
 private fun calculatePlanCompletionRate(plans: List<StudyPlanItem>): String {

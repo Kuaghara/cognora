@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS recite_articles;
 DROP TABLE IF EXISTS recite_records;
 DROP TABLE IF EXISTS problem_records;
 DROP TABLE IF EXISTS space_curated_content;
+DROP TABLE IF EXISTS space_feature_data;
 DROP TABLE IF EXISTS space_workspace_configs;
 DROP TABLE IF EXISTS assistant_personas;
 DROP TABLE IF EXISTS learning_spaces;
@@ -95,6 +96,25 @@ CREATE TABLE IF NOT EXISTS space_workspace_configs
     INDEX idx_space_workspace_configs_updated_at (updated_at),
     CONSTRAINT fk_space_workspace_configs_user FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT fk_space_workspace_configs_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4;
+
+CREATE TABLE IF NOT EXISTS space_feature_data
+(
+    id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id      BIGINT      NOT NULL,
+    space_id     BIGINT      NOT NULL,
+    feature_code VARCHAR(64) NOT NULL,
+    payload_json TEXT        NOT NULL,
+    created_at   DATETIME(6) NOT NULL,
+    updated_at   DATETIME(6) NOT NULL,
+    UNIQUE KEY uk_space_feature_data_user_space_feature (user_id, space_id, feature_code),
+    INDEX idx_space_feature_data_user_id (user_id),
+    INDEX idx_space_feature_data_space_id (space_id),
+    INDEX idx_space_feature_data_feature_code (feature_code),
+    INDEX idx_space_feature_data_updated_at (updated_at),
+    CONSTRAINT fk_space_feature_data_user FOREIGN KEY (user_id) REFERENCES users (id),
+    CONSTRAINT fk_space_feature_data_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
 

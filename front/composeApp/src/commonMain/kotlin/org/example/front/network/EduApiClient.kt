@@ -54,6 +54,8 @@ import org.example.front.model.SpaceActivateRequest
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceCuratedContentItem
+import org.example.front.model.SpaceFeatureData
+import org.example.front.model.SpaceFeatureDataUpdateRequest
 import org.example.front.model.SpaceCreateRequest
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
@@ -218,6 +220,21 @@ class EduApiClient(private val baseUrl: String) {
         request: SpaceWorkspaceConfigUpdateRequest
     ): Result<SpaceWorkspaceConfig> = put(
         path = "/api/spaces/$spaceId/workspace-config",
+        request = request
+    )
+
+    suspend fun getSpaceFeatureData(
+        spaceId: Long,
+        userId: Long,
+        featureCode: String
+    ): Result<SpaceFeatureData> = get("/api/spaces/$spaceId/feature-data/$featureCode?userId=$userId")
+
+    suspend fun updateSpaceFeatureData(
+        spaceId: Long,
+        featureCode: String,
+        request: SpaceFeatureDataUpdateRequest
+    ): Result<SpaceFeatureData> = put(
+        path = "/api/spaces/$spaceId/feature-data/$featureCode",
         request = request
     )
 

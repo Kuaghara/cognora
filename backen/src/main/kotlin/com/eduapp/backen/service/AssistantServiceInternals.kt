@@ -2,6 +2,7 @@ package com.eduapp.backen.service
 
 import com.eduapp.backen.ai.orchestration.ModelPolicy
 import com.eduapp.backen.ai.orchestration.OrchestrationContext
+import com.eduapp.backen.ai.orchestration.CustomAgentSlot
 import com.eduapp.backen.config.DeepSeekProperties
 import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
 import com.eduapp.backen.dto.response.AssistantAction
@@ -18,11 +19,25 @@ import org.slf4j.Logger
 internal fun assistantBuildOrchestrationContext(
     userId: Long,
     streamEnabled: Boolean,
+    personaProfile: AssistantPersonaProfile?,
     learningSpaceService: LearningSpaceService,
     deepSeekProperties: DeepSeekProperties
 ): OrchestrationContext {
     val requestId = RequestIdContext.get()
     val activeSpaceId = runCatching { learningSpaceService.requireActiveSpaceId(userId) }.getOrNull()
+    val personaSlots = personaProfile?.let { profile ->
+        listOf(
+            CustomAgentSlot(
+                slotId = "assistant_persona",
+                enabled = true,
+                card = mapOf(
+                    "assistantName" to profile.assistantName,
+                    "assistantBio" to profile.assistantBio,
+                    "assistantAvatarKey" to profile.assistantAvatarKey
+                )
+            )
+        )
+    }.orEmpty()
     return OrchestrationContext(
         requestId = requestId,
         userId = userId,
@@ -36,7 +51,8 @@ internal fun assistantBuildOrchestrationContext(
         ),
         streamEnabled = streamEnabled,
         deadlineMs = System.currentTimeMillis() + deepSeekProperties.requestTimeoutMillis.coerceAtLeast(5_000),
-        traceId = requestId
+        traceId = requestId,
+        customAgentSlots = personaSlots
     )
 }
 

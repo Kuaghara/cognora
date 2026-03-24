@@ -92,7 +92,8 @@ class AssistantService(
                 val orchestrationResult = assistantKoogOrchestrator.runSync(
                     context = buildOrchestrationContext(
                         userId = request.userId,
-                        streamEnabled = false
+                        streamEnabled = false,
+                        personaProfile = personaProfile
                     ),
                     input = AgentInput(
                         module = "assistant",
@@ -340,7 +341,8 @@ class AssistantService(
             val streamResult = assistantKoogOrchestrator.runStream(
                 context = buildOrchestrationContext(
                     userId = request.userId,
-                    streamEnabled = true
+                    streamEnabled = true,
+                    personaProfile = personaProfile
                 ),
                 input = AgentInput(
                     module = "assistant",
@@ -602,11 +604,13 @@ class AssistantService(
 
     private fun buildOrchestrationContext(
         userId: Long,
-        streamEnabled: Boolean
+        streamEnabled: Boolean,
+        personaProfile: AssistantPersonaProfile
     ): OrchestrationContext =
         assistantBuildOrchestrationContext(
             userId = userId,
             streamEnabled = streamEnabled,
+            personaProfile = personaProfile,
             learningSpaceService = learningSpaceService,
             deepSeekProperties = deepSeekProperties
         )

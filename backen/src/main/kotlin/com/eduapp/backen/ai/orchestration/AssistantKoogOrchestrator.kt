@@ -74,6 +74,7 @@ class AssistantKoogOrchestrator(
         return if (context.modelPolicy.enableA2A) {
             runA2AStream(context, input, emit, isCancelled, seq)
         } else {
+            val coachAgentName = resolveCoachAgentName(context)
             emit(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
@@ -94,7 +95,7 @@ class AssistantKoogOrchestrator(
                                 "channel" to "final",
                                 "field" to field,
                                 "agentId" to "coach",
-                                "agentName" to "学习教练",
+                                "agentName" to coachAgentName,
                                 "text" to text,
                                 "stage" to "answer"
                             )
@@ -273,6 +274,16 @@ class AssistantKoogOrchestrator(
             agentName = "协调员",
             text = "已路由到解题员与反思员，开始流式分析。"
         )
+        resolvePersonaSlot(context)?.let { persona ->
+            emitAgentDelta(
+                emit = emit,
+                seq = seq,
+                stage = "coordinator_route",
+                agentId = "custom_persona",
+                agentName = persona.assistantName,
+                text = "我将按设定人设参与本轮协作：${persona.assistantBio}"
+            )
+        }
 
         val toolTraces = invokeToolsIfNeeded(context, intentText)
         traces += toolTraces
@@ -359,6 +370,7 @@ class AssistantKoogOrchestrator(
                 solver = solver.output,
                 reviewer = reviewer.output,
                 emitDelta = { text, field ->
+                    val coachAgentName = resolveCoachAgentName(context)
                     emit(
                         StreamEnvelopeEvent.delta(
                             seq = seq.next(),
@@ -368,7 +380,7 @@ class AssistantKoogOrchestrator(
                                 "channel" to "final",
                                 "field" to field,
                                 "agentId" to "coach",
-                                "agentName" to "学习教练",
+                                "agentName" to coachAgentName,
                                 "text" to text,
                                 "stage" to "answer"
                             )
@@ -433,6 +445,7 @@ class AssistantKoogOrchestrator(
                 context = context,
                 input = inputWithTools,
                 emitDelta = { text, field ->
+                    val coachAgentName = resolveCoachAgentName(context)
                     emit(
                         StreamEnvelopeEvent.delta(
                             seq = seq.next(),
@@ -442,7 +455,7 @@ class AssistantKoogOrchestrator(
                                 "channel" to "final",
                                 "field" to field,
                                 "agentId" to "coach",
-                                "agentName" to "学习教练",
+                                "agentName" to coachAgentName,
                                 "text" to text,
                                 "stage" to "answer"
                             )
@@ -469,6 +482,7 @@ class AssistantKoogOrchestrator(
 
     private fun runSolver(context: OrchestrationContext, input: AgentInput): RoleExecution {
         val started = System.nanoTime()
+        val personaGuidance = buildRolePersonaGuidance(context)
         val prompt = """
             你是解题员 Solver。
             请围绕用户问题给出简洁可执行的解题思路，输出纯文本。
@@ -476,11 +490,16 @@ class AssistantKoogOrchestrator(
             1. 提取已知条件与目标；
             2. 给出 2~4 步可执行步骤；
             3. 不要输出 Markdown。
+            $personaGuidance
 
             用户问题：${input.userPrompt}
         """.trimIndent()
 
-        val answer = callTextWithPrimaryModel(context, prompt)
+        val answer = callTextWithPrimaryModel(
+            context = context,
+            prompt = prompt,
+            systemPrompt = buildRoleSystemPrompt(context, "解题员")
+        )
         val trace = AgentExecutionTrace(
             agent = ROLE_SOLVER,
             status = "SUCCESS",
@@ -500,6 +519,7 @@ class AssistantKoogOrchestrator(
 
     private fun runReviewer(context: OrchestrationContext, input: AgentInput): RoleExecution {
         val started = System.nanoTime()
+        val personaGuidance = buildRolePersonaGuidance(context)
         val prompt = """
             你是反思员 Reviewer。
             请识别用户问题中最可能的错误点与风险，输出纯文本。
@@ -507,11 +527,16 @@ class AssistantKoogOrchestrator(
             1. 给出 1~3 条风险提示；
             2. 每条尽量简短；
             3. 不要输出 Markdown。
+            $personaGuidance
 
             用户问题：${input.userPrompt}
         """.trimIndent()
 
-        val answer = callTextWithPrimaryModel(context, prompt)
+        val answer = callTextWithPrimaryModel(
+            context = context,
+            prompt = prompt,
+            systemPrompt = buildRoleSystemPrompt(context, "反思员")
+        )
         val risks = extractRisks(answer)
         val trace = AgentExecutionTrace(
             agent = ROLE_REVIEWER,
@@ -538,6 +563,7 @@ class AssistantKoogOrchestrator(
         seq: EventSequence,
         isCancelled: () -> Boolean
     ): RoleExecution {
+        val personaGuidance = buildRolePersonaGuidance(context)
         val prompt = """
             你是解题员 Solver。
             请围绕用户问题给出简洁可执行的解题思路，输出纯文本。
@@ -545,6 +571,7 @@ class AssistantKoogOrchestrator(
             1. 提取已知条件与目标；
             2. 给出 2~4 步可执行步骤；
             3. 不要输出 Markdown。
+            $personaGuidance
 
             用户问题：${input.userPrompt}
         """.trimIndent()
@@ -568,6 +595,7 @@ class AssistantKoogOrchestrator(
         seq: EventSequence,
         isCancelled: () -> Boolean
     ): RoleExecution {
+        val personaGuidance = buildRolePersonaGuidance(context)
         val prompt = """
             你是反思员 Reviewer。
             请识别用户问题中最可能的错误点与风险，输出纯文本。
@@ -575,6 +603,7 @@ class AssistantKoogOrchestrator(
             1. 给出 1~3 条风险提示；
             2. 每条尽量简短；
             3. 不要输出 Markdown。
+            $personaGuidance
 
             用户问题：${input.userPrompt}
         """.trimIndent()
@@ -614,7 +643,7 @@ class AssistantKoogOrchestrator(
 
         val result = aiStreamingGateway.streamText(
             request = AiStreamingRequest(
-                systemPrompt = "你是学习助手，输出纯文本。",
+                systemPrompt = buildRoleSystemPrompt(context, agentName),
                 userPrompt = prompt,
                 model = model,
                 thinkingEnabled = deepSeekProperties.streamThinkingEnabled,
@@ -1612,11 +1641,15 @@ class AssistantKoogOrchestrator(
         return (if (risks.isNotEmpty()) risks else lines).take(3)
     }
 
-    private fun callTextWithPrimaryModel(context: OrchestrationContext, prompt: String): String {
+    private fun callTextWithPrimaryModel(
+        context: OrchestrationContext,
+        prompt: String,
+        systemPrompt: String = buildRoleSystemPrompt(context, "学习助手")
+    ): String {
         val model = context.modelPolicy.assistantPrimaryModel.ifBlank { deepSeekProperties.judgeModel }
         val result = deepSeekClient.chatTextWithMeta(
             messages = listOf(
-                DeepSeekMessage(role = "system", content = "你是学习助手，输出纯文本。"),
+                DeepSeekMessage(role = "system", content = systemPrompt),
                 DeepSeekMessage(role = "user", content = prompt)
             ),
             modelOverride = model
@@ -1627,6 +1660,37 @@ class AssistantKoogOrchestrator(
             )
         }
         return result.content.orEmpty().trim()
+    }
+
+    private fun buildRolePersonaGuidance(context: OrchestrationContext): String {
+        val persona = resolvePersonaSlot(context) ?: return ""
+        return "请在表达风格上体现助教设定：名称=${persona.assistantName}，人设=${persona.assistantBio}。"
+    }
+
+    private fun buildRoleSystemPrompt(context: OrchestrationContext, roleName: String): String {
+        val base = "你是学习助手，当前扮演$roleName，输出纯文本。"
+        val persona = resolvePersonaSlot(context) ?: return base
+        return """
+            $base
+            你需要严格遵循以下自定义助教设定并保持一致：
+            - 助教名称：${persona.assistantName}
+            - 助教人设：${persona.assistantBio}
+        """.trimIndent()
+    }
+
+    private fun resolveCoachAgentName(context: OrchestrationContext): String {
+        return resolvePersonaSlot(context)?.assistantName?.takeIf { it.isNotBlank() } ?: "学习教练"
+    }
+
+    private fun resolvePersonaSlot(context: OrchestrationContext): PersonaSlot? {
+        val slot = context.customAgentSlots.firstOrNull { it.enabled && it.slotId == "assistant_persona" } ?: return null
+        val name = (slot.card["assistantName"] as? String)?.trim().orEmpty()
+        val bio = (slot.card["assistantBio"] as? String)?.trim().orEmpty()
+        if (name.isBlank()) return null
+        return PersonaSlot(
+            assistantName = name,
+            assistantBio = bio
+        )
     }
 
     private fun attachToolContext(
@@ -1752,6 +1816,11 @@ class AssistantKoogOrchestrator(
         val planType: String,
         val title: String,
         val date: LocalDate
+    )
+
+    private data class PersonaSlot(
+        val assistantName: String,
+        val assistantBio: String
     )
 
     private class EventSequence {

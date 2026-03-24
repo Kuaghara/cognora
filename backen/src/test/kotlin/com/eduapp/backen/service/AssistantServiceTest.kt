@@ -18,9 +18,11 @@ import com.eduapp.backen.repository.WrongBookRepository
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.runs
 import io.mockk.verify
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -158,6 +160,39 @@ class AssistantServiceTest {
         assertTrue(response.actions.any { it.type == "OPEN_PHOTO_SOLVER" })
         assertTrue(response.actions.any { it.type == "OPEN_WRONGBOOK" })
         assertTrue(response.agentsTrace.any { it.agent == "Coordinator" })
+    }
+
+    @Test
+    fun `should pass custom persona into orchestration context`() {
+        stubCommon()
+        every { spaceAssistantPersonaService.getEffectiveForSpace(any(), any()) } returns AssistantPersonaProfile(
+            assistantName = "冲刺教练A",
+            assistantAvatarKey = "coach",
+            assistantBio = "我会用冲刺节奏给出精确建议，先拆任务再盯执行闭环。",
+            tone = "务实型",
+            responseStyle = "步骤清晰",
+            proactivePlan = true
+        )
+        val contextSlot = slot<com.eduapp.backen.ai.orchestration.OrchestrationContext>()
+        every { assistantKoogOrchestrator.runSync(capture(contextSlot), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "先做高频项，再补弱项。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 120
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true, enableA2A = true)
+        )
+        service.chat(AssistantChatRequest(userId = 8L, message = "帮我规划今天复习", history = emptyList()))
+
+        val customSlot = contextSlot.captured.customAgentSlots.firstOrNull()
+        assertTrue(customSlot != null && customSlot.enabled)
+        assertEquals("assistant_persona", customSlot?.slotId)
+        assertEquals("冲刺教练A", customSlot?.card?.get("assistantName"))
+        assertEquals("我会用冲刺节奏给出精确建议，先拆任务再盯执行闭环。", customSlot?.card?.get("assistantBio"))
     }
 
     @Test

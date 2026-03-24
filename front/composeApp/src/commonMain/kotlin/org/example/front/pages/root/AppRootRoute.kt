@@ -421,6 +421,12 @@ fun AppRootRoute(
                                     onOpenPlan = stateHolder::goPlan,
                                     onOpenSpaceManage = { showSpaceManage = true },
                                     onOpenAiSettings = { showAiSettings = true },
+                                    onUpdateWorkspaceConfig = { spaceId, secondaryCodes ->
+                                        spaceStateHolder.updateWorkspaceConfig(
+                                            spaceId = spaceId,
+                                            secondaryFeatureCodes = secondaryCodes
+                                        )
+                                    },
                                     onUpdateTargetPlan = { goal, targetDate ->
                                         val spaceId = currentSpaceId ?: return@LearningSpaceRoute Result.failure(
                                             IllegalStateException("当前没有激活空间")

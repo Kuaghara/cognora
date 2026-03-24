@@ -31,11 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.example.front.pages.common.LearningUiStyle
 import kotlin.time.Clock
 
+@Serializable
 internal data class LearningResourceItem(
     val id: Long,
     val title: String,
@@ -46,6 +48,7 @@ internal data class LearningResourceItem(
     val reviewed: Boolean = false
 )
 
+@Serializable
 internal data class WritingTemplateItem(
     val id: Long,
     val title: String,
@@ -56,6 +59,7 @@ internal data class WritingTemplateItem(
     val practiced: Boolean = false
 )
 
+@Serializable
 internal data class PostgradSchoolCardData(
     val targetSchool: String = "",
     val targetMajor: String = "",
@@ -65,6 +69,7 @@ internal data class PostgradSchoolCardData(
     val lastUpdated: String = ""
 )
 
+@Serializable
 internal data class YearCheckItem(
     val year: Int,
     val completed: Boolean = false,
@@ -73,6 +78,7 @@ internal data class YearCheckItem(
     val wrongReviewDone: Boolean = false
 )
 
+@Serializable
 internal data class PoliticsChecklistItem(
     val id: Long,
     val module: String,

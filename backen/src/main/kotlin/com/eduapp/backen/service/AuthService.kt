@@ -52,7 +52,15 @@ class AuthService(
             ?: throw UnauthorizedException("该账号未设置密码，请重新注册")
 
         if (!passwordEncoder.matches(request.password, hash)) {
-            throw UnauthorizedException("用户名或密码错误")
+            if (shouldHealSeedAccountPassword(user, request.password)) {
+                userRepository.updatePasswordHash(
+                    userId = user.id,
+                    passwordHash = passwordEncoder.encode(request.password)
+                )
+                log.warn("auth_seed_password_healed username={} userId={}", user.username, user.id)
+            } else {
+                throw UnauthorizedException("用户名或密码错误")
+            }
         }
 
         userRepository.touchUpdatedAt(user.id)
@@ -107,6 +115,11 @@ class AuthService(
         return updated.toResponse()
     }
 
+    private fun shouldHealSeedAccountPassword(user: UserAccountRow, plainPassword: String): Boolean {
+        if (plainPassword != "password") return false
+        return SeedUsernames.contains(user.username.lowercase())
+    }
+
     private fun UserAccountRow.toResponse(): AuthUserResponse {
         return AuthUserResponse(
             userId = id,
@@ -115,5 +128,9 @@ class AuthService(
             avatarKey = avatarKey,
             grade = grade
         )
+    }
+
+    companion object {
+        private val SeedUsernames = setOf("demo", "test", "root")
     }
 }

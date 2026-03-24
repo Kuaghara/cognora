@@ -623,7 +623,19 @@ class AssistantKoogOrchestratorTest {
         val orchestrator = createOrchestrator()
         val events = mutableListOf<StreamEnvelopeEvent>()
         val result = orchestrator.runStream(
-            context = context(enableA2A = true).copy(streamEnabled = true),
+            context = context(enableA2A = true).copy(
+                streamEnabled = true,
+                customAgentSlots = listOf(
+                    CustomAgentSlot(
+                        slotId = "assistant_persona",
+                        enabled = true,
+                        card = mapOf(
+                            "assistantName" to "冲刺教练A",
+                            "assistantBio" to "我会用冲刺节奏给出精确建议，先拆任务再盯执行闭环。"
+                        )
+                    )
+                )
+            ),
             input = AgentInput(
                 module = "assistant",
                 systemPrompt = "system",
@@ -646,9 +658,16 @@ class AssistantKoogOrchestratorTest {
                 payload?.get("channel") == "agent" &&
                 payload["agentId"] == "reviewer"
         }
+        val hasCustomCoachName = events.any { event ->
+            val payload = event.payload as? Map<*, *>
+            event.eventName == "delta" &&
+                payload?.get("agentId") == "coach" &&
+                payload["agentName"] == "冲刺教练A"
+        }
 
         assertTrue(hasSolverAgentDelta)
         assertTrue(hasReviewerAgentDelta)
+        assertTrue(hasCustomCoachName)
         assertTrue(result.output.answer.contains("最终建议"))
     }
 

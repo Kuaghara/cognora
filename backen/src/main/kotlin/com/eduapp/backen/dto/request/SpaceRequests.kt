@@ -1,5 +1,6 @@
 package com.eduapp.backen.dto.request
 
+import com.fasterxml.jackson.databind.JsonNode
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
@@ -56,4 +57,10 @@ data class SpaceWorkspaceConfigUpdateRequest(
     @field:Min(1, message = "userId must be >= 1")
     val userId: Long,
     val secondaryFeatures: List<String> = emptyList()
+)
+
+data class SpaceFeatureDataUpsertRequest(
+    @field:Min(1, message = "userId must be >= 1")
+    val userId: Long,
+    val payload: JsonNode? = null
 )

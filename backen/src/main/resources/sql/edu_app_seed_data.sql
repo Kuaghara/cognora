@@ -30,6 +30,7 @@ DELETE FROM recite_records;
 DELETE FROM problem_records;
 DELETE FROM space_curated_content;
 DELETE FROM space_workspace_configs;
+DELETE FROM space_feature_data;
 DELETE FROM assistant_personas;
 DELETE FROM learning_spaces;
 DELETE FROM users;
@@ -62,6 +63,14 @@ VALUES
     (1, 1, 1, '["photo_solve","recite_image_check","wrongbook_quick","common_resource_list"]', '2026-03-24 09:03:00.000000', '2026-03-24 09:03:00.000000'),
     (2, 2, 2, '["cet_vocab_challenge","cet_listening_timer","cet_writing_templates","cet_reading_timer"]', '2026-03-24 09:03:00.000000', '2026-03-24 09:03:00.000000'),
     (3, 3, 3, '["postgrad_past_exam_checkin","postgrad_major_progress","postgrad_school_card","postgrad_politics_checklist"]', '2026-03-24 09:03:00.000000', '2026-03-24 09:03:00.000000');
+
+INSERT INTO space_feature_data (id, user_id, space_id, feature_code, payload_json, created_at, updated_at)
+VALUES
+    (1, 1, 1, 'common_resource_list', '[]', '2026-03-24 09:04:00.000000', '2026-03-24 09:04:00.000000'),
+    (2, 2, 2, 'cet_writing_templates', '[]', '2026-03-24 09:04:00.000000', '2026-03-24 09:04:00.000000'),
+    (3, 3, 3, 'postgrad_school_card', '{}', '2026-03-24 09:04:00.000000', '2026-03-24 09:04:00.000000'),
+    (4, 3, 3, 'postgrad_past_exam_checkin', '[]', '2026-03-24 09:04:00.000000', '2026-03-24 09:04:00.000000'),
+    (5, 3, 3, 'postgrad_politics_checklist', '[]', '2026-03-24 09:04:00.000000', '2026-03-24 09:04:00.000000');
 
 -- ============================================================
 -- 通关资料库（中文真实数据）

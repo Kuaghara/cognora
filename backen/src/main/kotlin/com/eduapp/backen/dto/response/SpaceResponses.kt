@@ -1,5 +1,7 @@
 package com.eduapp.backen.dto.response
 
+import com.fasterxml.jackson.databind.JsonNode
+
 data class LearningSpaceResponse(
     val id: Long,
     val userId: Long,
@@ -61,4 +63,11 @@ data class SpaceCuratedContentItemResponse(
     val tags: List<String>,
     val sortOrder: Int,
     val updatedAt: String
+)
+
+data class SpaceFeatureDataResponse(
+    val spaceId: Long,
+    val featureCode: String,
+    val payload: JsonNode? = null,
+    val updatedAt: String? = null
 )

@@ -26,6 +26,10 @@ class UserRepository(private val clock: Clock) {
     fun findByUsername(username: String): UserAccountRow? = transaction {
         UsersTable.selectAll()
             .where { UsersTable.username eq username }
+            .orderBy(
+                UsersTable.updatedAt to SortOrder.DESC,
+                UsersTable.id to SortOrder.DESC
+            )
             .limit(1)
             .map(::toUserRow)
             .firstOrNull()
@@ -92,6 +96,15 @@ class UserRepository(private val clock: Clock) {
             .limit(1)
             .map(::toUserRow)
             .first()
+    }
+
+    fun updatePasswordHash(userId: Long, passwordHash: String) {
+        transaction {
+            UsersTable.update({ UsersTable.id eq userId }) {
+                it[UsersTable.passwordHash] = passwordHash
+                it[updatedAt] = LocalDateTime.now(clock)
+            }
+        }
     }
 
     fun ensureUser(userId: Long) {
