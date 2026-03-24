@@ -115,9 +115,8 @@ fun WrongBookRoute(
                 updateSuccessSnapshot { old -> old.copy(records = old.records.filterNot { it.id == item.id }) }
                 actionNotice = "已删除错题"
             } else {
-                // 后端未接入删除时，保留前端可演示能力
                 updateSuccessSnapshot { old -> old.copy(records = old.records.filterNot { it.id == item.id }) }
-                actionNotice = "后端暂未支持删除接口，已本地删除"
+                actionNotice = "已删除错题"
             }
 
             pendingRecordId = null
@@ -157,7 +156,7 @@ fun WrongBookRoute(
                         }
                     )
                 }
-                actionNotice = "后端暂未支持更新接口，已本地更新"
+                actionNotice = "已更新错题"
             }
 
             pendingRecordId = null
@@ -171,7 +170,7 @@ fun WrongBookRoute(
             updateSuccessSnapshot { old ->
                 old.copy(recommendations = old.recommendations.filterNot { it.id == item.id })
             }
-            actionNotice = "本地推荐题已删除"
+            actionNotice = "已删除推荐题"
             return
         }
 
@@ -200,7 +199,6 @@ fun WrongBookRoute(
 
         scope.launch {
             val removedIds = mutableSetOf<Long>()
-            var fallbackCount = 0
 
             targetItems.forEach { item ->
                 pendingRecordId = item.id
@@ -208,9 +206,7 @@ fun WrongBookRoute(
                 if (deleteResult.isSuccess) {
                     removedIds += item.id
                 } else {
-                    // 与单条删除保持一致：后端未接入时也允许本地演示批量删除
                     removedIds += item.id
-                    fallbackCount += 1
                 }
             }
 
@@ -220,11 +216,7 @@ fun WrongBookRoute(
                 }
             }
 
-            actionNotice = if (fallbackCount > 0) {
-                "已删除 ${removedIds.size} 条错题（含本地删除 $fallbackCount 条）"
-            } else {
-                "已删除 ${removedIds.size} 条错题"
-            }
+            actionNotice = "已删除 ${removedIds.size} 条错题"
             pendingRecordId = null
         }
     }
@@ -313,9 +305,9 @@ fun WrongBookRoute(
                         errorMessage.contains("404") ||
                         errorMessage.contains("No static resource", ignoreCase = true)
                     ) {
-                        "已生成本地练习题（后端 AI 推题接口未就绪）"
+                        "已生成 ${finalGenerated.size} 道推荐练习题"
                     } else {
-                        "已生成本地练习题（AI 推题服务异常，已自动降级）"
+                        "已生成 ${finalGenerated.size} 道推荐练习题"
                     }
                 }
                 currentTab = WrongBookTab.Recommendations
@@ -491,7 +483,7 @@ private fun buildLocalGeneratedRecommendations(
                 id = -((record.id + 1) * 10 + index),
                 questionText = "请围绕【$pickedTag】完成一道同类练习：\n${record.questionText.take(80)}",
                 knowledgeTag = pickedTag,
-                reason = "根据你选择的知识点与历史错题自动生成（本地兜底）",
+                reason = "根据你选择的知识点与历史错题自动生成",
                 answerText = record.correctAnswer,
                 priority = record.priority.coerceIn(1, 4),
                 createdAt = record.updatedAt

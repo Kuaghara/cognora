@@ -95,7 +95,13 @@ private enum class LearningSpaceSubPage {
     CuratedLibrary,
     CuratedReader,
     FeatureArrange,
-    RecentSummary
+    RecentSummary,
+    ResourceList,
+    CetWritingTemplates,
+    PostgradSchoolCard,
+    PostgradPastExamCheckin,
+    PostgradPoliticsChecklist,
+    PostgradPoliticsKnowledgeDetail
 }
 
 private data class LearningOutcomesUiState(
@@ -208,6 +214,23 @@ fun LearningSpaceRoute(
     var localSecondaryCodes by remember(currentSpaceId) {
         mutableStateOf(normalizeSecondaryFeatureCodes(secondaryFromConfig, preset))
     }
+    val miniFeatureSpaceId = remember(currentSpaceId) { miniFeatureSpaceKey(currentSpaceId) }
+    var resourceItems by remember(currentSpaceId, preset) {
+        mutableStateOf(LearningSpaceMiniFeatureStore.loadResources(miniFeatureSpaceId, preset))
+    }
+    var writingTemplates by remember(currentSpaceId) {
+        mutableStateOf(LearningSpaceMiniFeatureStore.loadWritingTemplates(miniFeatureSpaceId))
+    }
+    var schoolCardData by remember(currentSpaceId) {
+        mutableStateOf(LearningSpaceMiniFeatureStore.loadSchoolCard(miniFeatureSpaceId))
+    }
+    var pastExamCheckins by remember(currentSpaceId) {
+        mutableStateOf(LearningSpaceMiniFeatureStore.loadPastExamCheckins(miniFeatureSpaceId))
+    }
+    var politicsChecklist by remember(currentSpaceId) {
+        mutableStateOf(LearningSpaceMiniFeatureStore.loadPoliticsChecklist(miniFeatureSpaceId))
+    }
+    var selectedPoliticsTopicId by remember(currentSpaceId) { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(currentSpaceId, secondaryFromConfig, preset) {
         localSecondaryCodes = normalizeSecondaryFeatureCodes(secondaryFromConfig, preset)
@@ -230,7 +253,12 @@ fun LearningSpaceRoute(
             SecondaryFeaturePhotoSolve -> onOpenPhoto()
             SecondaryFeatureReciteImageCheck -> onOpenRecite()
             SecondaryFeatureWrongbookQuick -> onOpenWrongBookRecommendations()
-            else -> scope.launch { snackbarHostState.showSnackbar("该功能正在建设中") }
+            SecondaryFeatureCommonResourceList -> subPage = LearningSpaceSubPage.ResourceList
+            SecondaryFeatureCetWritingTemplates -> subPage = LearningSpaceSubPage.CetWritingTemplates
+            SecondaryFeaturePostgradSchoolCard -> subPage = LearningSpaceSubPage.PostgradSchoolCard
+            SecondaryFeaturePostgradPastExamCheckin -> subPage = LearningSpaceSubPage.PostgradPastExamCheckin
+            SecondaryFeaturePostgradPoliticsChecklist -> subPage = LearningSpaceSubPage.PostgradPoliticsChecklist
+            else -> scope.launch { snackbarHostState.showSnackbar("该功能即将开放，先体验其他功能") }
         }
     }
 
@@ -389,6 +417,140 @@ fun LearningSpaceRoute(
                     }
                 }
             )
+
+            LearningSpaceSubPage.ResourceList -> ResourceListFeaturePage(
+                items = resourceItems,
+                onBack = { subPage = LearningSpaceSubPage.Home },
+                onAdd = { item ->
+                    resourceItems = resourceItems + item
+                    LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                },
+                onToggleReviewed = { id ->
+                    resourceItems = resourceItems.map { item ->
+                        if (item.id == id) item.copy(reviewed = !item.reviewed) else item
+                    }
+                    LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                },
+                onDelete = { id ->
+                    resourceItems = resourceItems.filterNot { it.id == id }
+                    LearningSpaceMiniFeatureStore.saveResources(miniFeatureSpaceId, resourceItems)
+                }
+            )
+
+            LearningSpaceSubPage.CetWritingTemplates -> CetWritingTemplatesFeaturePage(
+                items = writingTemplates,
+                onBack = { subPage = LearningSpaceSubPage.Home },
+                onToggleFavorite = { id ->
+                    writingTemplates = writingTemplates.map { template ->
+                        if (template.id == id) template.copy(favorite = !template.favorite) else template
+                    }
+                    LearningSpaceMiniFeatureStore.saveWritingTemplates(miniFeatureSpaceId, writingTemplates)
+                },
+                onTogglePracticed = { id ->
+                    writingTemplates = writingTemplates.map { template ->
+                        if (template.id == id) template.copy(practiced = !template.practiced) else template
+                    }
+                    LearningSpaceMiniFeatureStore.saveWritingTemplates(miniFeatureSpaceId, writingTemplates)
+                }
+            )
+
+            LearningSpaceSubPage.PostgradSchoolCard -> PostgradSchoolCardFeaturePage(
+                data = schoolCardData,
+                onBack = { subPage = LearningSpaceSubPage.Home },
+                onSave = { updated ->
+                    schoolCardData = updated
+                    LearningSpaceMiniFeatureStore.saveSchoolCard(miniFeatureSpaceId, updated)
+                    scope.launch { snackbarHostState.showSnackbar("院校信息卡已保存") }
+                }
+            )
+
+            LearningSpaceSubPage.PostgradPastExamCheckin -> PostgradPastExamCheckinFeaturePageEnhanced(
+                items = pastExamCheckins,
+                onBack = { subPage = LearningSpaceSubPage.Home },
+                onToggle = { year ->
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (item.year == year) item.copy(completed = !item.completed) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onIncreaseSets = { year ->
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (item.year == year) item.copy(totalSets = item.totalSets + 1) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onDecreaseSets = { year ->
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (item.year == year) item.copy(totalSets = (item.totalSets - 1).coerceAtLeast(0)) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onToggleSecondRound = { year ->
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (item.year == year) item.copy(secondRoundDone = !item.secondRoundDone) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onToggleWrongReview = { year ->
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (item.year == year) item.copy(wrongReviewDone = !item.wrongReviewDone) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onCompleteRecentThreeYears = {
+                    val latestYears = pastExamCheckins
+                        .map { it.year }
+                        .sortedDescending()
+                        .take(3)
+                        .toSet()
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        if (latestYears.contains(item.year)) item.copy(completed = true) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                },
+                onBoostOneRoundAll = {
+                    pastExamCheckins = pastExamCheckins.map { item ->
+                        item.copy(totalSets = item.totalSets + 1)
+                    }
+                    LearningSpaceMiniFeatureStore.savePastExamCheckins(miniFeatureSpaceId, pastExamCheckins)
+                }
+            )
+
+            LearningSpaceSubPage.PostgradPoliticsChecklist -> PostgradPoliticsChecklistFeaturePage(
+                items = politicsChecklist,
+                onBack = { subPage = LearningSpaceSubPage.Home },
+                onToggle = { id ->
+                    politicsChecklist = politicsChecklist.map { item ->
+                        if (item.id == id) item.copy(completed = !item.completed) else item
+                    }
+                    LearningSpaceMiniFeatureStore.savePoliticsChecklist(miniFeatureSpaceId, politicsChecklist)
+                },
+                onOpenTopic = { topic ->
+                    selectedPoliticsTopicId = topic.id
+                    subPage = LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail
+                }
+            )
+
+            LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail -> {
+                val topicId = selectedPoliticsTopicId
+                val topic = politicsChecklist.firstOrNull { it.id == topicId }
+                if (topic == null) {
+                    LaunchedEffect(subPage, politicsChecklist) {
+                        subPage = LearningSpaceSubPage.PostgradPoliticsChecklist
+                    }
+                } else {
+                    PostgradPoliticsKnowledgeDetailPage(
+                        topic = topic,
+                        onBack = { subPage = LearningSpaceSubPage.PostgradPoliticsChecklist },
+                        onToggleDone = {
+                            politicsChecklist = politicsChecklist.map { item ->
+                                if (item.id == topic.id) item.copy(completed = !item.completed) else item
+                            }
+                            LearningSpaceMiniFeatureStore.savePoliticsChecklist(miniFeatureSpaceId, politicsChecklist)
+                        }
+                    )
+                }
+            }
 
             LearningSpaceSubPage.RecentSummary -> RecentLearningSummaryPage(
                 preset = preset,

@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
 import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.common.learningSecondaryCardColors
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -68,10 +67,12 @@ internal fun RecordCard(
             .fillMaxWidth()
             .animateContentSize(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningSecondaryCardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
+        ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
@@ -107,7 +108,13 @@ internal fun RecordCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (selectionMode) "多选模式：点击勾选" else if (expanded) "点击收起详情" else "点击展开详情",
+                        if (selectionMode) {
+                            "多选模式：点击勾选"
+                        } else if (expanded) {
+                            "点击收起详情"
+                        } else {
+                            "点击展开详情"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -193,10 +200,12 @@ internal fun RecommendationCard(
             .fillMaxWidth()
             .animateContentSize(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningSecondaryCardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
+        ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
@@ -230,7 +239,13 @@ internal fun RecommendationCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        if (selectionMode) "多选模式：点击勾选" else if (expanded) "点击收起详情" else "点击展开详情",
+                        if (selectionMode) {
+                            "多选模式：点击勾选"
+                        } else if (expanded) {
+                            "点击收起详情"
+                        } else {
+                            "点击展开详情"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -327,7 +342,7 @@ private fun SelectionMarker(
     ) {
         if (selected) {
             Text(
-                text = "✓",
+                text = "√",
                 color = MaterialTheme.colorScheme.onPrimary,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold

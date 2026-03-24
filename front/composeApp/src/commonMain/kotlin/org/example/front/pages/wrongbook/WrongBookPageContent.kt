@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
 import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.common.learningSecondaryCardColors
 
 @Composable
 internal fun WrongBookScrollableContent(
@@ -86,7 +85,13 @@ internal fun WrongBookScrollableContent(
                     singleLine = true,
                     shape = RoundedCornerShape(LearningUiStyle.chipCorner),
                     placeholder = {
-                        Text(if (currentTab == WrongBookTab.Records) "搜索题目/知识点/答案" else "搜索推荐题")
+                        Text(
+                            if (currentTab == WrongBookTab.Records) {
+                                "搜索题目/知识点/答案"
+                            } else {
+                                "搜索推荐题"
+                            }
+                        )
                     }
                 )
             }
@@ -169,10 +174,12 @@ private fun RecommendationGeneratorPanel(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
-        colors = learningSecondaryCardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
+        ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
@@ -247,10 +254,12 @@ private fun RecordControls(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningSecondaryCardColors(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
+        ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.88f)
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
     ) {
