@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration
 
 @ConfigurationProperties(prefix = "auth.session")
 data class SessionProperties(
-    // 为兼容旧调用，默认开启但“缺少 token 不拦截”。
+    // 为兼容旧版调用，默认开启会话校验，但允许无会话令牌请求通过。
     var enabled: Boolean = true,
     var headerName: String = "X-Session-Token",
     var ttlSeconds: Long = 86_400

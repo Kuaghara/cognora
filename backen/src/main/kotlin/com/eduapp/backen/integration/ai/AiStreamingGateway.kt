@@ -24,7 +24,8 @@ data class AiStreamingResult(
 )
 
 /**
- * 可替换流式网关抽象：业务层只依赖该接口，后续可平滑接入 A2A。
+ * 可替换的流式网关抽象：
+ * 业务层只依赖该接口，后续可平滑扩展不同编排实现。
  */
 interface AiStreamingGateway {
     fun streamText(
@@ -33,4 +34,3 @@ interface AiStreamingGateway {
         isCancelled: () -> Boolean = { false }
     ): AiStreamingResult
 }
-

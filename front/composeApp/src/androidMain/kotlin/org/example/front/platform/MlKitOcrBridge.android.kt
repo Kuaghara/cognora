@@ -12,15 +12,15 @@ actual class MlKitOcrBridge {
         return runCatching {
             require(base64Image.isNotBlank()) { "图片Base64不能为空" }
 
-            // 1) Base64 -> Bitmap
+            // 1) 把图片字符串解码为位图
             val bytes = Base64.decode(base64Image, Base64.DEFAULT)
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 ?: error("无法解析图片数据")
 
-            // 2) Bitmap -> ML Kit InputImage
+            // 2) 将位图转换为识别输入对象
             val image = InputImage.fromBitmap(bitmap, 0)
 
-            // 3) 调 ML Kit 文本识别
+            // 3) 调用文字识别能力
             val recognizer = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
             val result = recognizer.process(image).await()
 

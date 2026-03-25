@@ -113,7 +113,7 @@ class AnalyzeService(
 
         val explicitStandardAnswer = request.standardAnswer?.trim().orEmpty()
 
-        // 1) 用户给了标准答案：优先 Koog 判题（按标准答案），规则层只兜底。
+        // 1) 用户给了标准答案：优先走模型判题（按标准答案），规则层只兜底。
         if (explicitStandardAnswer.isNotBlank()) {
             val koogWithStd = koogOrchestrator.judgePhotoWithStandard(
                 question = request.questionText,
@@ -153,7 +153,7 @@ class AnalyzeService(
             )
         }
 
-        // 2) 用户未提供标准答案：先 Koog 直接判题（模型自主解题+判题）。
+        // 2) 用户未提供标准答案：先走模型直判（模型自主解题并判题）。
         val direct = koogOrchestrator.judgePhotoDirect(
             question = request.questionText,
             studentAnswer = request.ocrText
@@ -175,7 +175,7 @@ class AnalyzeService(
 
         val koogTemporarilyUnavailable = koogOrchestrator.isTemporarilyUnavailable()
 
-        // 3) Koog 直接判题失败：Koog 先解标准答案，再 Koog 按标准答案判题。
+        // 3) 模型直判失败：先生成标准答案，再按标准答案判题。
         val solved = if (koogTemporarilyUnavailable) null else koogOrchestrator.solvePhotoStandardAnswer(request.questionText)
         val solvedStandard = solved?.first.orEmpty()
         val solvedProcess = solved?.second.orEmpty()

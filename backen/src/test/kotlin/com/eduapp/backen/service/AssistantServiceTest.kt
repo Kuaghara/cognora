@@ -69,6 +69,15 @@ class AssistantServiceTest {
     }
 
     @Test
+    fun `should not infer photo action for review wording`() {
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val actions = service.inferActionsForMessage("拍题后复盘该怎么做")
+        assertFalse(actions.any { it.type == "OPEN_PHOTO_SOLVER" })
+    }
+
+    @Test
     fun `should infer plan add delete and target date actions`() {
         val service = createService(
             properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
@@ -103,6 +112,52 @@ class AssistantServiceTest {
         assertFalse(response.fromFallback)
         assertTrue(response.reply.contains("先审题并提取已知条件"))
         verify(exactly = 1) { assistantKoogOrchestrator.runSync(any(), any()) }
+    }
+
+    @Test
+    fun `should keep reply short when user asks brief answer`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(
+                answer = "第一步先梳理题干条件和关键词。第二步把考点对应到你最近错题里的薄弱标签。第三步给每个标签安排一个可执行的小任务并设置完成时限。第四步做完后复盘错误原因并写下避免同类错误的检查清单。第五步明天用同类题再验证一次。第六步把今天的易错点整理成三条可执行提醒。第七步把每条提醒和题型绑定，避免复盘后再次遗忘。第八步针对每条提醒各做一道小题，确保不是“看懂了但不会做”。第九步最后用一分钟口述今天的核心方法，强化检索记忆。"
+            ),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 120
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 2L, message = "简短说下今天怎么复习", history = emptyList()))
+
+        assertFalse(response.fromFallback)
+        assertTrue(response.reply.length <= 180)
+    }
+
+    @Test
+    fun `should skip heavy learning context query for non learning message`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "今天天气信息我无法查询，但可以继续学习规划。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 80
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        service.chat(AssistantChatRequest(userId = 2L, message = "今天天气怎么样", history = emptyList()))
+
+        verify(exactly = 0) { wrongBookRepository.findByUser(any(), any()) }
+        verify(exactly = 0) { wrongBookRepository.findByUser(any()) }
+        verify(exactly = 0) { recommendationRepository.findByUser(any(), any()) }
+        verify(exactly = 0) { recommendationRepository.findByUser(any()) }
     }
 
     @Test

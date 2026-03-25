@@ -103,7 +103,7 @@ class AssistantController(
                 )
 
                 if (!cancelled.get()) {
-                    // 兼容旧前端：若上游未发 delta，则补一条 content delta。
+                    // 兼容旧前端：若上游未发送增量事件，则补发一条内容增量事件。
                     if (!hasDelta.get() && result.reply.isNotBlank()) {
                         val deltaEvent = StreamEnvelopeEvent.delta(
                             seq = eventSeq.incrementAndGet(),

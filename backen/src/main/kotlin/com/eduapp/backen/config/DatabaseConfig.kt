@@ -109,8 +109,8 @@ class DatabaseConfig(
 
     /**
      * 兼容历史迁移：
-     * Exposed 在部分 MySQL 场景下会重复尝试创建同名 FK，导致启动失败。
-     * 启动前先清理已知自动生成的 FK 名，后续由 SchemaUtils 重新对齐。
+     * 在部分数据库场景下，框架可能重复创建同名外键，导致启动失败。
+     * 启动前先清理已知自动生成外键名，后续再由建表流程统一对齐。
      */
     private fun dropKnownGeneratedSpaceForeignKeysIfPresent() {
         val generatedForeignKeys = listOf(
@@ -135,7 +135,7 @@ class DatabaseConfig(
     /**
      * 学习空间一期迁移：
      * 1) 为老用户补默认空间；
-     * 2) 回填业务表 space_id；
+     * 2) 回填业务表中的空间编号字段；
      * 3) 尝试收敛为非空列与外键。
      */
     private fun migrateLearningSpaceColumns() {
@@ -204,7 +204,7 @@ class DatabaseConfig(
             )
 
             businessTables.forEach { table ->
-                // 4. 回填历史业务数据的 space_id。
+                // 4. 回填历史业务数据中的空间编号字段。
                 TransactionManager.current().exec(
                     """
                     UPDATE $table t
@@ -222,7 +222,7 @@ class DatabaseConfig(
                     """.trimIndent()
                 )
 
-                // 5. 补 space_id 索引（已存在则忽略）。
+                // 5. 补空间编号字段索引（已存在则忽略）。
                 runCatching {
                     TransactionManager.current().exec(
                         "CREATE INDEX idx_${table}_space_id ON $table(space_id)"
@@ -268,9 +268,9 @@ class DatabaseConfig(
 
     /**
      * 学习空间模板类型迁移：
-     * 1) 补 learning_spaces.preset_type 列（默认 CUSTOM）；
-     * 2) 按历史空间名回填 POSTGRAD/CET；
-     * 3) 兜底未知值为 CUSTOM。
+     * 1) 补学习空间模板类型列（默认自定义模板）；
+     * 2) 按历史空间名回填考研/四六级模板类型；
+     * 3) 兜底未知值为自定义模板。
      */
     private fun migrateLearningSpacePresetType() {
         transaction {

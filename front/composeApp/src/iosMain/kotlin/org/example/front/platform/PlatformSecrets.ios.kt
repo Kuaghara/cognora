@@ -1,7 +1,7 @@
 package org.example.front.platform
 
 /**
- * iOS MVP 暂未注入百度密钥，默认空值。
+ * 苹果端当前未注入语音服务密钥，默认使用空值。
  */
 actual object PlatformSecrets {
     actual val backendBaseUrl: String = "http://localhost:8080"

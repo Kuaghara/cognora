@@ -1,4 +1,4 @@
-package com.eduapp.backen.integration.deepseek
+﻿package com.eduapp.backen.integration.deepseek
 
 import com.eduapp.backen.config.DeepSeekProperties
 import com.fasterxml.jackson.databind.JsonNode
@@ -106,7 +106,7 @@ class DeepSeekClient(
     private val log = LoggerFactory.getLogger(javaClass)
     private val sseTypeRef = object : ParameterizedTypeReference<ServerSentEvent<String>>() {}
 
-    // Dedicated HTTP client for DeepSeek calls with explicit timeout control.
+    // 上游模型专用网络客户端：统一连接与超时控制，避免调用参数分散。
     private val webClient: WebClient by lazy {
         val httpClient = HttpClient.create()
             .option(
@@ -154,10 +154,12 @@ class DeepSeekClient(
         )
         return execute(request)
     }
-
     /**
-     * DeepSeek 娴佸紡杈撳嚭锛?     * - 灏嗕笂娓稿閲忔枃鏈€愮墖鍥炶皟缁欎笟鍔″眰锛?     * - 缁撴潫鍚庤繑鍥炲畬鏁存嫾鎺ユ枃鏈笌鍏冧俊鎭紱
-     * - 瀹㈡埛绔柇寮€鏃跺彲閫氳繃 isCancelled 涓柇涓婃父璇锋眰銆?     */
+     * 文本流式输出：
+     * - 将上游增量文本逐段回调给业务层；
+     * - 结束后返回完整拼接文本与元信息；
+     * - 客户端断开时，可通过取消回调中断上游请求。
+     */
     fun chatTextStream(
         messages: List<DeepSeekMessage>,
         onDelta: (String) -> Unit,
@@ -174,9 +176,12 @@ class DeepSeekClient(
         )
         return executeStream(request, onDelta, isCancelled)
     }
-
     /**
-     * 鐪熸祦寮?token 杈撳嚭锛?     * - 鎸変笂娓?delta.content / delta.reasoning_content 鍗虫椂鍥炶皟锛?     * - 鏀寔 thinking mode锛?     * - 鐢辫皟鐢ㄦ柟鍐冲畾鏄惁灞曠ず reasoningContent銆?     */
+     * 细粒度流式输出：
+     * - 按上游正文增量与推理增量即时回调；
+     * - 支持推理过程流；
+     * - 是否展示推理文本由调用方决定。
+     */
     fun chatTokenStream(
         messages: List<DeepSeekMessage>,
         onChunk: (DeepSeekStreamChunk) -> Unit,
@@ -186,7 +191,7 @@ class DeepSeekClient(
         includeReasoning: Boolean = false
     ): DeepSeekTokenStreamResult {
         val model = modelOverride?.trim().takeUnless { it.isNullOrBlank() } ?: properties.judgeModel
-        // Thinking mode is only enabled for reasoner models by default to avoid empty-content streams on chat models.
+        // 默认仅在推理模型开启推理过程流，避免普通对话模型出现空正文流。
         val enableThinking = thinkingEnabled && isReasonerModel(model)
         val request = DeepSeekRequest(
             model = model,
@@ -564,7 +569,7 @@ class DeepSeekClient(
     private fun classifyHttpStatus(status: HttpStatusCode, responseBody: String): ClassifiedFailure {
         return when {
             status.is2xxSuccessful -> {
-                // Normally 2xx should not enter this branch; treat as decode error.
+                // 按理成功状态不应进入该分支，若进入则按响应解码异常处理。
                 ClassifiedFailure(
                     type = DeepSeekErrorType.UNKNOWN,
                     retryable = false,
@@ -631,7 +636,7 @@ class DeepSeekClient(
             val reasoning = deltaNode.path("reasoning_content").asText("").trim()
             if (reasoning.isNotBlank()) return@runCatching reasoning
 
-            // Compatibility with non-stream shaped chunks.
+            // 兼容部分非标准流式分片（正文位于备用正文字段）。
             first.path("message").path("content").asText("").trim()
         }.getOrElse {
             ""
@@ -692,4 +697,7 @@ class DeepSeekClient(
         val reasoning: String = ""
     )
 }
+
+
+
 

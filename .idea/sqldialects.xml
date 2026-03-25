@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<project version="4">
-  <component name="SqlDialectMappings">
-    <file url="file://$PROJECT_DIR$/backen/src/main/resources/sql/edu_app_schema.sql" dialect="MySQL" />
-    <file url="file://$PROJECT_DIR$/backen/src/main/resources/sql/edu_app_seed_data.sql" dialect="MySQL" />
-  </component>
-</project>

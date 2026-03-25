@@ -3,8 +3,8 @@ package org.example.front.platform
 import org.example.front.BuildConfig
 
 /**
- * Android 端配置来自 BuildConfig，
- * 字段由 composeApp/build.gradle.kts 的 buildConfigField 注入。
+ * 安卓端配置来自构建配置对象。
+ * 字段在构建脚本中统一注入。
  */
 actual object PlatformSecrets {
     actual val backendBaseUrl: String = BuildConfig.BACKEND_BASE_URL

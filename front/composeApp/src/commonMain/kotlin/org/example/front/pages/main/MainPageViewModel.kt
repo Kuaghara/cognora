@@ -7,7 +7,7 @@ import org.example.front.model.WeeklyReport
 import org.example.front.model.WrongBookItem
 import org.example.front.network.EduApiClient
 
-// commonMain 暂未引入统一 ViewModel，这里先用状态容器承载首页数据聚合。
+// 共享层暂未引入统一状态模型，这里先用状态容器承载首页数据聚合。
 class MainPageStateHolder(
     private val apiClient: EduApiClient
 ) {

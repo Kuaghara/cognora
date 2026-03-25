@@ -1,4 +1,4 @@
-﻿package com.eduapp.backen.service
+package com.eduapp.backen.service
 
 import com.eduapp.backen.ai.orchestration.AgentInput
 import com.eduapp.backen.ai.orchestration.AssistantKoogOrchestrator
@@ -49,6 +49,7 @@ class AssistantService(
 
         val sanitizedMessage = request.message.trim().take(800)
         val intentActions = inferActionsForMessage(sanitizedMessage)
+        val persistHistory = request.persistHistory
         if (sanitizedMessage.isBlank()) {
             val response = AssistantChatResponse(reply = fallbackReplyForReason(FallbackReason.INVALID_INPUT), fromFallback = true)
             recordAndLog(
@@ -68,7 +69,8 @@ class AssistantService(
                 userMessage = sanitizedMessage,
                 reply = fallbackReplyForReason(FallbackReason.AUTH),
                 fromFallback = true,
-                actions = intentActions
+                actions = intentActions,
+                persistHistory = persistHistory
             )
             recordAndLog(
                 request = request,
@@ -81,8 +83,12 @@ class AssistantService(
             return response
         }
 
-        val history = loadPromptHistory(request.userId, request.history)
-        val context = buildLearningContext(request.userId)
+        val history = loadPromptHistory(
+            userId = request.userId,
+            requestHistory = request.history,
+            useStoredHistory = request.useStoredHistory
+        )
+        val context = buildLearningContext(request.userId, sanitizedMessage)
         val personaProfile = resolvePersonaProfile(request.userId)
         val systemPrompt = buildAssistantSystemPromptText(personaProfile)
         val userPrompt = buildAssistantUserPromptText(history, sanitizedMessage, context)
@@ -106,7 +112,7 @@ class AssistantService(
                     )
                 )
 
-                val normalized = normalizeAssistantReply(orchestrationResult.output.answer)
+                val normalized = normalizeAssistantReply(orchestrationResult.output.answer, sanitizedMessage)
                 if (isLowQualityAssistantReply(normalized)) {
                     val response = respondAndPersist(
                         userId = request.userId,
@@ -117,7 +123,8 @@ class AssistantService(
                         agentsTrace = appendPersonaTrace(
                             traces = mapAssistantTrace(orchestrationResult.agentsTrace),
                             persona = personaProfile
-                        )
+                        ),
+                        persistHistory = persistHistory
                     )
                     recordAndLog(
                         request = request,
@@ -138,7 +145,8 @@ class AssistantService(
                         agentsTrace = appendPersonaTrace(
                             traces = mapAssistantTrace(orchestrationResult.agentsTrace),
                             persona = personaProfile
-                        )
+                        ),
+                        persistHistory = persistHistory
                     )
                     recordAndLog(
                         request = request,
@@ -167,7 +175,8 @@ class AssistantService(
                         )
                         ),
                         persona = personaProfile
-                    )
+                    ),
+                    persistHistory = persistHistory
                 )
                 recordAndLog(
                     request = request,
@@ -187,7 +196,8 @@ class AssistantService(
             request = request,
             sanitizedMessage = sanitizedMessage,
             result = result,
-            actions = intentActions
+            actions = intentActions,
+            persistHistory = persistHistory
         )
     }
 
@@ -222,7 +232,8 @@ class AssistantService(
                 userMessage = sanitizedMessage,
                 reply = fallbackReplyForReason(FallbackReason.AUTH),
                 fromFallback = true,
-                actions = intentActions
+                actions = intentActions,
+                persistHistory = request.persistHistory
             )
         }
 
@@ -331,8 +342,12 @@ class AssistantService(
             )
         }
 
-        val history = loadPromptHistory(request.userId, request.history)
-        val context = buildLearningContext(request.userId)
+        val history = loadPromptHistory(
+            userId = request.userId,
+            requestHistory = request.history,
+            useStoredHistory = request.useStoredHistory
+        )
+        val context = buildLearningContext(request.userId, userMessage)
         val personaProfile = resolvePersonaProfile(request.userId)
         val systemPrompt = buildAssistantSystemPromptText(personaProfile)
         val userPrompt = buildAssistantUserPromptText(history, userMessage, context)
@@ -359,7 +374,7 @@ class AssistantService(
                 },
                 isCancelled = isCancelled
             )
-            val normalized = normalizeAssistantReply(streamResult.output.answer)
+            val normalized = normalizeAssistantReply(streamResult.output.answer, userMessage)
             val response = if (isLowQualityAssistantReply(normalized)) {
                 val fallback = fallbackReplyForReason(FallbackReason.LOW_QUALITY)
                 emit(
@@ -386,7 +401,8 @@ class AssistantService(
                     agentsTrace = appendPersonaTrace(
                         traces = mapAssistantTrace(streamResult.agentsTrace),
                         persona = personaProfile
-                    )
+                    ),
+                    persistHistory = request.persistHistory
                 )
             } else {
                 respondAndPersist(
@@ -398,7 +414,8 @@ class AssistantService(
                     agentsTrace = appendPersonaTrace(
                         traces = mapAssistantTrace(streamResult.agentsTrace),
                         persona = personaProfile
-                    )
+                    ),
+                    persistHistory = request.persistHistory
                 )
             }
             log.info(
@@ -452,7 +469,8 @@ class AssistantService(
                     )
                     ),
                     persona = personaProfile
-                )
+                ),
+                persistHistory = request.persistHistory
             )
         }
     }
@@ -464,8 +482,12 @@ class AssistantService(
         isCancelled: () -> Boolean,
         actions: List<AssistantAction>
     ): AssistantChatResponse {
-        val history = loadPromptHistory(request.userId, request.history)
-        val context = buildLearningContext(request.userId)
+        val history = loadPromptHistory(
+            userId = request.userId,
+            requestHistory = request.history,
+            useStoredHistory = request.useStoredHistory
+        )
+        val context = buildLearningContext(request.userId, sanitizedMessage)
         val personaProfile = resolvePersonaProfile(request.userId)
         val systemPrompt = buildAssistantSystemPromptText(personaProfile)
         val userPrompt = buildAssistantUserPromptText(history, sanitizedMessage, context)
@@ -490,14 +512,15 @@ class AssistantService(
                 isCancelled = isCancelled
             )
 
-            val normalized = normalizeAssistantReply(streamResult.content)
+            val normalized = normalizeAssistantReply(streamResult.content, sanitizedMessage)
             if (isLowQualityAssistantReply(normalized)) {
                 respondAndPersist(
                     userId = request.userId,
                     userMessage = sanitizedMessage,
                     reply = fallbackReplyForReason(FallbackReason.LOW_QUALITY),
                     fromFallback = true,
-                    actions = actions
+                    actions = actions,
+                    persistHistory = request.persistHistory
                 )
             } else {
                 log.info(
@@ -518,7 +541,8 @@ class AssistantService(
                 agentsTrace = appendPersonaTrace(
                     traces = emptyList(),
                     persona = personaProfile
-                )
+                ),
+                persistHistory = request.persistHistory
             )
             }
         }.getOrElse { ex ->
@@ -551,7 +575,8 @@ class AssistantService(
                         )
                     ),
                     persona = personaProfile
-                )
+                ),
+                persistHistory = request.persistHistory
             )
         }.also { response ->
             log.info(
@@ -570,13 +595,14 @@ class AssistantService(
         request: AssistantChatRequest,
         sanitizedMessage: String,
         result: DeepSeekCallResult,
-        actions: List<AssistantAction>
+        actions: List<AssistantAction>,
+        persistHistory: Boolean
     ): AssistantChatResponse =
         assistantToSyncResponse(
             requestUserId = request.userId,
             result = result,
             actions = actions,
-            normalizeReply = ::normalizeAssistantReply,
+            normalizeReply = { reply -> normalizeAssistantReply(reply, sanitizedMessage) },
             isLowQualityReply = ::isLowQualityAssistantReply,
             fallbackReplyForReason = ::fallbackReplyForReason,
             fallbackReasonFromResult = ::fallbackReasonFromResult,
@@ -586,7 +612,8 @@ class AssistantService(
                     userMessage = sanitizedMessage,
                     reply = reply,
                     fromFallback = fromFallback,
-                    actions = resolvedActions
+                    actions = resolvedActions,
+                    persistHistory = persistHistory
                 )
             },
             recordAndLog = { durationMs, model, retryCount, fromFallback, reason, deepSeekResult ->
@@ -617,13 +644,15 @@ class AssistantService(
 
     private fun loadPromptHistory(
         userId: Long,
-        requestHistory: List<AssistantHistoryItemRequest>
+        requestHistory: List<AssistantHistoryItemRequest>,
+        useStoredHistory: Boolean = true
     ): List<AssistantHistoryItemRequest> =
         assistantLoadPromptHistory(
             userId = userId,
             requestHistory = requestHistory,
             historyLimit = historyLimit,
-            assistantHistoryRepository = assistantHistoryRepository
+            assistantHistoryRepository = assistantHistoryRepository,
+            useStoredHistory = useStoredHistory
         )
 
     private fun buildMessages(
@@ -646,9 +675,10 @@ class AssistantService(
             spaceAssistantPersonaService = spaceAssistantPersonaService
         )
 
-    private fun buildLearningContext(userId: Long): String =
+    private fun buildLearningContext(userId: Long, userMessage: String): String =
         assistantBuildLearningContext(
             userId = userId,
+            userMessage = userMessage,
             learningSpaceService = learningSpaceService,
             wrongBookRepository = wrongBookRepository,
             recommendationRepository = recommendationRepository
@@ -660,7 +690,8 @@ class AssistantService(
         reply: String,
         fromFallback: Boolean,
         actions: List<AssistantAction> = emptyList(),
-        agentsTrace: List<AssistantAgentTrace> = emptyList()
+        agentsTrace: List<AssistantAgentTrace> = emptyList(),
+        persistHistory: Boolean = true
     ): AssistantChatResponse =
         assistantRespondAndPersist(
             userId = userId,
@@ -672,7 +703,8 @@ class AssistantService(
             assistantHistoryRepository = assistantHistoryRepository,
             historyLimit = historyLimit,
             inferActionsForMessage = ::inferActionsForMessage,
-            log = log
+            log = log,
+            persistHistory = persistHistory
         )
     fun inferActionsForMessage(message: String): List<AssistantAction> =
         assistantInferActionsForMessage(message)

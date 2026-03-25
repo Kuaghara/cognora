@@ -220,8 +220,8 @@ object RecommendationsTable : LongIdTable("recommendations") {
     val questionText = text("question_text")
     val knowledgeTag = varchar("knowledge_tag", 64)
     val reason = text("reason")
-    // Keep nullable for MySQL-compatible online migration from old schema.
-    // MySQL rejects DEFAULT '' on TEXT during ALTER TABLE in many versions.
+    // 为兼容数据库在线迁移，保持该字段可空。
+    // 在部分数据库版本中，文本列变更时不接受默认空串。
     val answerText = text("answer_text").nullable()
     val priority = integer("priority")
     val createdAt = datetime("created_at")

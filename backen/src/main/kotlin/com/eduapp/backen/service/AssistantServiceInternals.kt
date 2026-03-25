@@ -60,15 +60,20 @@ internal fun assistantLoadPromptHistory(
     userId: Long,
     requestHistory: List<AssistantHistoryItemRequest>,
     historyLimit: Int,
-    assistantHistoryRepository: AssistantHistoryRepository
+    assistantHistoryRepository: AssistantHistoryRepository,
+    useStoredHistory: Boolean = true
 ): List<AssistantHistoryItemRequest> {
-    val stored = assistantHistoryRepository.findRecentByUser(userId, historyLimit)
-        .map {
-            AssistantHistoryItemRequest(
-                role = it.role,
-                content = it.content
-            )
-        }
+    val stored = if (useStoredHistory) {
+        assistantHistoryRepository.findRecentByUser(userId, historyLimit)
+            .map {
+                AssistantHistoryItemRequest(
+                    role = it.role,
+                    content = it.content
+                )
+            }
+    } else {
+        emptyList()
+    }
     if (stored.isNotEmpty()) return assistantSanitizeHistory(stored)
     return assistantSanitizeHistory(requestHistory)
 }
@@ -116,10 +121,15 @@ internal fun assistantResolvePersonaProfile(
 
 internal fun assistantBuildLearningContext(
     userId: Long,
+    userMessage: String,
     learningSpaceService: LearningSpaceService,
     wrongBookRepository: WrongBookRepository,
     recommendationRepository: RecommendationRepository
 ): String {
+    if (!shouldAttachLearningContext(userMessage)) {
+        return "本轮问题未直接涉及学习任务，按用户当轮意图回答。"
+    }
+
     val activeSpaceId = runCatching { learningSpaceService.requireActiveSpaceId(userId) }.getOrNull()
     val wrongRows = if (activeSpaceId != null) {
         wrongBookRepository.findByUser(userId, activeSpaceId)
@@ -153,6 +163,43 @@ internal fun assistantBuildLearningContext(
     return "高频错题标签=$wrongTags；最近错题=$recentWrong；当前推荐=$recSummary"
 }
 
+private fun shouldAttachLearningContext(userMessage: String): Boolean {
+    if (userMessage.isBlank()) return false
+    val normalized = userMessage.lowercase()
+    return LEARNING_CONTEXT_KEYWORDS.any { normalized.contains(it) }
+}
+
+private val LEARNING_CONTEXT_KEYWORDS = listOf(
+    "学习",
+    "复习",
+    "计划",
+    "提分",
+    "考试",
+    "刷题",
+    "题目",
+    "拍照搜题",
+    "拍题",
+    "错题",
+    "背诵",
+    "朗读",
+    "默写",
+    "知识点",
+    "真题",
+    "政治",
+    "英语",
+    "四级",
+    "六级",
+    "考研",
+    "作文",
+    "阅读",
+    "听力",
+    "单词",
+    "数学",
+    "语文",
+    "物理",
+    "化学"
+)
+
 internal fun assistantRespondAndPersist(
     userId: Long,
     userMessage: String,
@@ -163,7 +210,8 @@ internal fun assistantRespondAndPersist(
     assistantHistoryRepository: AssistantHistoryRepository,
     historyLimit: Int,
     inferActionsForMessage: (String) -> List<AssistantAction>,
-    log: Logger
+    log: Logger,
+    persistHistory: Boolean = true
 ): AssistantChatResponse {
     val mergedActions = mergeAssistantActions(
         primary = actions,
@@ -175,15 +223,17 @@ internal fun assistantRespondAndPersist(
         actions = mergedActions,
         agentsTrace = agentsTrace
     )
-    runCatching {
-        assistantHistoryRepository.saveTurn(
-            userId = userId,
-            userMessage = userMessage,
-            assistantMessage = reply,
-            maxMessages = historyLimit
-        )
-    }.onFailure { ex ->
-        log.warn("assistant history save failed, userId={}", userId, ex)
+    if (persistHistory) {
+        runCatching {
+            assistantHistoryRepository.saveTurn(
+                userId = userId,
+                userMessage = userMessage,
+                assistantMessage = reply,
+                maxMessages = historyLimit
+            )
+        }.onFailure { ex ->
+            log.warn("assistant history save failed, userId={}", userId, ex)
+        }
     }
     return response
 }

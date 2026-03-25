@@ -1,4 +1,4 @@
-package org.example.front.platform
+﻿package org.example.front.platform
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -139,7 +139,7 @@ actual object PhotoInputBridge {
 
     private fun Bitmap.toBase64Lossless(): String {
         val output = ByteArrayOutputStream()
-        // OCR 场景优先保真，避免二次 JPEG 压缩导致文字发糊。
+        // 文字识别场景优先保真，避免二次有损压缩导致文字发糊。
         val ok = compress(Bitmap.CompressFormat.PNG, 100, output)
         check(ok) { "图片压缩失败" }
         return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
@@ -159,3 +159,4 @@ actual object PhotoInputBridge {
         return file to uri
     }
 }
+

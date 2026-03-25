@@ -36,7 +36,7 @@ class AuthService(
             grade = request.grade?.trim().orEmpty().ifBlank { null }
         )
 
-        // Hard guard: newly registered user must start with zero space.
+        // 强约束：新注册用户必须从零学习空间开始，避免历史脏数据串入。
         val purged = learningSpaceRepository.hardDeleteByUser(created.id)
         if (purged > 0) {
             log.warn("register_space_guard purgedUnexpectedSpaces userId={} purged={}", created.id, purged)

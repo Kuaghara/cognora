@@ -1,8 +1,8 @@
 package org.example.front.platform
 
-// OCR 桥接接口：
-// commonMain 只关心“输入 base64，返回识别文本结果”，
-// 由 androidMain / iosMain 分别实现。
+// 识别桥接接口：
+// 共享层只关心“输入图片字符串，输出识别文本”。
+// 具体能力由各平台实现层提供。
 expect class MlKitOcrBridge() {
     suspend fun recognizeFromBase64(base64Image: String): Result<String>
 }

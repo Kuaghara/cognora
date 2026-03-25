@@ -12,7 +12,7 @@ data class ModelPolicy(
 )
 
 /**
- * 可选自定义 Agent 卡槽（一期仅预留结构）。
+ * 可选自定义助教卡槽（当前用于挂载人设信息）。
  */
 data class CustomAgentSlot(
     val slotId: String,
@@ -35,7 +35,7 @@ data class OrchestrationContext(
 )
 
 /**
- * 统一 Agent 输入。
+ * 统一助教输入结构。
  */
 data class AgentInput(
     val module: String,
@@ -45,7 +45,7 @@ data class AgentInput(
 )
 
 /**
- * 统一 Agent 输出 schema。
+ * 统一助教输出结构。
  */
 data class AgentOutput(
     val answer: String,
@@ -73,8 +73,8 @@ data class StreamErrorPayload(
 )
 
 /**
- * 统一 SSE 事件协议：
- * eventName 仅允许 start / stage / delta / done / error。
+ * 统一流式事件协议：
+ * 事件名仅允许五类固定取值。
  */
 data class StreamEnvelopeEvent(
     val eventName: String,

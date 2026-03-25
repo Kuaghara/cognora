@@ -1,4 +1,3 @@
-
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -64,7 +63,7 @@ CREATE TABLE IF NOT EXISTS assistant_personas
     space_id             BIGINT       NOT NULL,
     assistant_name       VARCHAR(64)  NOT NULL,
     assistant_avatar_key VARCHAR(64)  NOT NULL DEFAULT 'coach',
-    assistant_bio        VARCHAR(200) NOT NULL DEFAULT '我会按你的学习节奏给出清晰可执行的建议，帮助你稳定推进目标。',
+    assistant_bio        VARCHAR(200) NOT NULL DEFAULT '我会按你的学习节奏给出清晰可执行的建议，帮助你稳步推进目标。',
     tone                 VARCHAR(32)  NOT NULL DEFAULT '鼓励型',
     response_style       VARCHAR(32)  NOT NULL DEFAULT '步骤清晰',
     proactive_plan       TINYINT(1)   NOT NULL DEFAULT 1,
@@ -320,4 +319,3 @@ CREATE TABLE IF NOT EXISTS study_plans
     CONSTRAINT fk_study_plans_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
-

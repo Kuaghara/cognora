@@ -4,7 +4,7 @@ import org.springframework.http.MediaType
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 
 /**
- * 统一 SSE 事件格式，避免各控制器协议不一致。
+ * 统一流式事件格式，避免不同控制器的协议不一致。
  */
 object SseEventSender {
     /**

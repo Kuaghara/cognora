@@ -134,9 +134,9 @@ actual class VoskReciteEngine {
                     }
                 }
             } catch (_: InterruptedException) {
-                // ignore
+                // 线程中断属于正常结束路径，直接进入收尾流程。
             } catch (_: Exception) {
-                // keep silent and return what we have
+                // 识别过程异常时静默降级，尽量返回已识别到的内容。
             } finally {
                 micLevel = 0f
                 try {

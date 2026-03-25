@@ -15,5 +15,8 @@ data class AssistantChatRequest(
     val userId: Long,
     @field:NotBlank(message = "message cannot be blank")
     val message: String,
-    val history: List<AssistantHistoryItemRequest> = emptyList()
+    val history: List<AssistantHistoryItemRequest> = emptyList(),
+    val scene: String? = null,
+    val persistHistory: Boolean = true,
+    val useStoredHistory: Boolean = true
 )

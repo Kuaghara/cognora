@@ -11,7 +11,7 @@ import org.example.front.platform.ActivityHolder
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 让内容绘制到系统栏区域，配合 Compose 做沉浸式布局。
+        // 让内容延伸到系统栏区域，配合声明式界面做沉浸式布局。
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 lightScrim = android.graphics.Color.TRANSPARENT,
@@ -24,12 +24,12 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            // 禁用系统强制导航栏对比度，避免深色模式下底部被加一层浅色遮罩。
+            // 关闭系统强制导航栏对比度，避免深色场景下底部出现额外遮罩。
             window.isNavigationBarContrastEnforced = false
         }
         ActivityHolder.currentActivity = this
 
-        // Android 应用入口：把根 Composable 挂载到 Activity。
+        // 应用入口：挂载根界面。
         setContent {
             App()
         }
@@ -46,6 +46,6 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    // IDE 预览入口，便于不跑真机也能看 UI 结构。
+    // 预览入口：便于在开发工具中查看界面结构。
     App()
 }

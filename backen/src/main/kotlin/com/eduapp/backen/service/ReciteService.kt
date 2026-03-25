@@ -20,7 +20,7 @@ class ReciteService(
         val normalizedLimit = limit.coerceIn(1, MAX_LIMIT)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
-        // Keep sorting in service layer to avoid unstable ordering when repository implementation changes.
+        // 排序放在服务层统一处理，避免仓储实现变动导致返回顺序不稳定。
         val rows = reciteRecordRepository.findRecentByUser(userId, activeSpaceId, normalizedLimit)
             .sortedWith(compareByDescending<ReciteRecordDetailRow> { it.createdAt }.thenByDescending { it.id })
 

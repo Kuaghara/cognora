@@ -1819,7 +1819,10 @@ private suspend fun generateSummaryConclusion(
     val response = apiClient.assistantChat(
         AssistantChatRequest(
             userId = userId,
-            message = prompt
+            message = prompt,
+            scene = "learning_summary",
+            persistHistory = false,
+            useStoredHistory = false
         )
     ).getOrNull()?.reply.orEmpty()
 
@@ -1860,7 +1863,10 @@ private suspend fun generateCustomAiRemark(
     val reply = apiClient.assistantChat(
         AssistantChatRequest(
             userId = userId,
-            message = prompt
+            message = prompt,
+            scene = "learning_remark",
+            persistHistory = false,
+            useStoredHistory = false
         )
     ).getOrNull()?.reply.orEmpty()
 

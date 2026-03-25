@@ -22,10 +22,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * A2A 助教团（一期）：
- * - Coordinator 负责路由、并发、超时与汇总
- * - Solver / Reviewer / Coach 三角色协同
- * - 任一角色失败自动降级到单 Agent 链路
+ * 助教协作编排（多角色）：
+ * - 协调员负责路由、并发、超时与汇总；
+ * - 解题员、复盘员、教练员三角色协同；
+ * - 任一角色失败时自动降级到单体助教链路。
  */
 @Component
 class AssistantKoogOrchestrator(

@@ -119,28 +119,48 @@ internal fun buildAssistantUserPromptText(
         """.trimIndent()
 }
 
-internal fun normalizeAssistantReply(raw: String): String {
-    return raw
+internal fun normalizeAssistantReply(raw: String, userMessage: String = ""): String {
+    val cleaned = raw
         .removePrefix("```markdown")
         .removePrefix("```text")
         .removePrefix("```")
         .removeSuffix("```")
+        .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
         .removePrefix("回复：")
         .removePrefix("回复:")
         .trim()
         .replace("\r", "")
         .take(520)
+
+    if (!shouldPreferShortReply(userMessage)) return cleaned
+
+    val compact = cleaned
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    val sentenceBased = compact
+        .split(Regex("(?<=[。！？!?])"))
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("")
+
+    return (if (sentenceBased.isNotBlank()) sentenceBased else compact).take(180)
 }
 
 internal fun isLowQualityAssistantReply(text: String): Boolean {
-    if (text.isBlank() || text.length < 16) return true
+    if (text.isBlank() || text.length < 12) return true
     val badPatterns = listOf(
         "请稍后重试",
         "我无法回答",
         "作为AI",
+        "作为 ai",
+        "as an ai",
+        "as a language model",
         "无法提供",
         "不知道",
-        "系统繁忙"
+        "系统繁忙",
+        "抱歉，我暂时无法"
     )
     return badPatterns.any { text.contains(it, ignoreCase = true) }
 }
@@ -205,7 +225,7 @@ internal fun assistantInferActionsForMessage(message: String): List<AssistantAct
     val result = mutableListOf<AssistantAction>()
     val hasPlanContext = normalized.contains("计划")
 
-    if (PHOTO_INTENT_KEYWORDS.any { normalized.contains(it) }) {
+    if (shouldOpenPhotoSolver(normalized)) {
         result += AssistantAction(type = "OPEN_PHOTO_SOLVER", label = "去拍照解析")
     }
     if (RECITE_INTENT_KEYWORDS.any { normalized.contains(it) }) {
@@ -231,6 +251,27 @@ internal fun assistantInferActionsForMessage(message: String): List<AssistantAct
     }
 
     return result.distinctBy { it.type }.take(6)
+}
+
+private fun shouldPreferShortReply(userMessage: String): Boolean {
+    if (userMessage.isBlank()) return false
+    val normalized = userMessage.lowercase()
+    return SHORT_REPLY_KEYWORDS.any { normalized.contains(it) }
+}
+
+private fun shouldOpenPhotoSolver(normalizedMessage: String): Boolean {
+    val hasPhotoKeyword = PHOTO_INTENT_KEYWORDS.any { normalizedMessage.contains(it) }
+    if (!hasPhotoKeyword) return false
+
+    val isReviewContext = PHOTO_SUPPRESS_CONTEXT_KEYWORDS.any { normalizedMessage.contains(it) }
+    val hasExplicitOpenIntent = PHOTO_EXPLICIT_OPEN_KEYWORDS.any { normalizedMessage.contains(it) }
+    if (isReviewContext && !hasExplicitOpenIntent) return false
+
+    val hasActionVerb = PHOTO_ACTION_HINTS.any { normalizedMessage.contains(it) }
+    val isVeryShortPhotoCommand =
+        normalizedMessage.length <= 6 && (normalizedMessage.contains("拍照") || normalizedMessage.contains("拍题"))
+
+    return hasExplicitOpenIntent || hasActionVerb || isVeryShortPhotoCommand
 }
 
 internal fun mergeAssistantActions(
@@ -280,6 +321,48 @@ private val PHOTO_INTENT_KEYWORDS = listOf(
     "搜题",
     "拍一下",
     "拍照"
+)
+
+private val PHOTO_EXPLICIT_OPEN_KEYWORDS = listOf(
+    "去拍照搜题",
+    "打开拍照搜题",
+    "进入拍照搜题",
+    "我要拍照搜题",
+    "我想拍照搜题",
+    "帮我拍照搜题"
+)
+
+private val PHOTO_ACTION_HINTS = listOf(
+    "去拍照",
+    "打开",
+    "进入",
+    "我要",
+    "我想",
+    "帮我",
+    "现在拍"
+)
+
+private val PHOTO_SUPPRESS_CONTEXT_KEYWORDS = listOf(
+    "复盘",
+    "总结",
+    "整理",
+    "归纳",
+    "回顾",
+    "讲评",
+    "错因"
+)
+
+private val SHORT_REPLY_KEYWORDS = listOf(
+    "简短",
+    "短一点",
+    "一句话",
+    "三句话",
+    "精简",
+    "简要",
+    "简单说",
+    "快速说",
+    "别太长",
+    "长话短说"
 )
 
 private val RECITE_INTENT_KEYWORDS = listOf(

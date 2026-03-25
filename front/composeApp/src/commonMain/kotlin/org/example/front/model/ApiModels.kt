@@ -1,4 +1,4 @@
-﻿package org.example.front.model
+package org.example.front.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -215,7 +215,10 @@ data class AssistantHistoryItem(
 data class AssistantChatRequest(
     val userId: Long,
     val message: String,
-    val history: List<AssistantHistoryItem> = emptyList()
+    val history: List<AssistantHistoryItem> = emptyList(),
+    val scene: String? = null,
+    val persistHistory: Boolean = true,
+    val useStoredHistory: Boolean = true
 )
 
 data class SseStreamEvent(

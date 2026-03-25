@@ -1,4 +1,4 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+﻿import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -10,7 +10,7 @@ plugins {
 
 kotlin {
     compilerOptions {
-        // Suppress expect/actual beta warnings until Kotlin stabilizes the feature.
+        // 在多平台声明与实现机制完全稳定前，先关闭相关试验警告，减少构建噪声。
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
@@ -114,3 +114,4 @@ android {
 dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
+
