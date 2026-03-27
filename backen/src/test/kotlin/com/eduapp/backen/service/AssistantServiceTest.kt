@@ -11,6 +11,7 @@ import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.integration.ai.AiStreamingGateway
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
+import com.eduapp.backen.repository.AssistantMessageRow
 import com.eduapp.backen.repository.AssistantHistoryRepository
 import com.eduapp.backen.repository.RecommendationRepository
 import com.eduapp.backen.repository.UserRepository
@@ -26,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import java.time.LocalDateTime
 
 class AssistantServiceTest {
     private val userRepository = mockk<UserRepository>()
@@ -161,6 +163,52 @@ class AssistantServiceTest {
     }
 
     @Test
+    fun `should keep weather response neutral without forcing study tone`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "你的核心任务是回归复习主线，立即执行今日学习计划。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 80
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 2L, message = "今天天气怎么样", history = emptyList()))
+
+        assertFalse(response.fromFallback)
+        assertTrue(response.reply.contains("无法直接查询实时天气"))
+        assertFalse(response.reply.contains("回归复习"))
+    }
+
+    @Test
+    fun `should clear actions for light conversation message`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "建议查看天气应用。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 80,
+            actions = listOf(
+                AgentAction(type = "OPEN_PLAN_DELETE", label = "去删除计划"),
+                AgentAction(type = "OPEN_TARGET_DATE_EDITOR", label = "去设置目标日")
+            )
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 2L, message = "今天天气怎么样", history = emptyList()))
+
+        assertTrue(response.actions.isEmpty())
+    }
+
+    @Test
     fun `should merge inferred actions for recite and wrongbook in chat response`() {
         stubCommon()
         every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
@@ -185,6 +233,62 @@ class AssistantServiceTest {
 
         assertTrue(reciteResponse.actions.any { it.type == "OPEN_RECITE_CHECK" })
         assertTrue(wrongbookResponse.actions.any { it.type == "OPEN_WRONGBOOK" })
+    }
+
+    @Test
+    fun `should filter orchestrator photo action for review wording`() {
+        stubCommon()
+        every { assistantKoogOrchestrator.runSync(any(), any()) } returns AssistantOrchestrationResult(
+            output = AgentOutput(answer = "建议复盘错因并记录。"),
+            usedModel = "deepseek-chat",
+            fallbackOccurred = false,
+            retryCount = 0,
+            firstTokenMs = null,
+            totalMs = 120,
+            actions = listOf(
+                AgentAction(type = "OPEN_PHOTO_SOLVER", label = "去拍照搜题"),
+                AgentAction(type = "OPEN_WRONGBOOK", label = "查看错题本")
+            )
+        )
+
+        val service = createService(
+            properties = DeepSeekProperties(apiKey = "demo-key", enableKoogOrchestrator = true)
+        )
+        val response = service.chat(AssistantChatRequest(userId = 2L, message = "拍题后复盘该怎么做", history = emptyList()))
+
+        assertFalse(response.actions.any { it.type == "OPEN_PHOTO_SOLVER" })
+        assertTrue(response.actions.any { it.type == "OPEN_WRONGBOOK" })
+    }
+
+    @Test
+    fun `should sanitize stored history with dedupe and shorter window`() {
+        val now = LocalDateTime.now()
+        val stored = listOf(
+            AssistantMessageRow(1, 1, "user", "重复问题A", now.minusSeconds(9)),
+            AssistantMessageRow(2, 1, "user", "重复问题A", now.minusSeconds(8)),
+            AssistantMessageRow(3, 1, "assistant", "重复回答B", now.minusSeconds(7)),
+            AssistantMessageRow(4, 1, "assistant", "重复回答B", now.minusSeconds(6)),
+            AssistantMessageRow(5, 1, "user", "重复问题A", now.minusSeconds(5)),
+            AssistantMessageRow(6, 1, "assistant", "重复回答B", now.minusSeconds(4)),
+            AssistantMessageRow(7, 1, "user", "新问题C", now.minusSeconds(3)),
+            AssistantMessageRow(8, 1, "assistant", "新回答D", now.minusSeconds(2)),
+            AssistantMessageRow(9, 1, "user", "尾部问题E", now.minusSeconds(1)),
+            AssistantMessageRow(10, 1, "assistant", "尾部回答F", now)
+        )
+        every { assistantHistoryRepository.findRecentByUser(1L, any()) } returns stored
+
+        val sanitized = assistantLoadPromptHistory(
+            userId = 1L,
+            requestHistory = emptyList(),
+            historyLimit = 10,
+            assistantHistoryRepository = assistantHistoryRepository,
+            useStoredHistory = true
+        )
+
+        assertTrue(sanitized.size <= 8)
+        sanitized.zipWithNext().forEach { (a, b) ->
+            assertFalse(a.role == b.role && a.content == b.content)
+        }
     }
 
     @Test

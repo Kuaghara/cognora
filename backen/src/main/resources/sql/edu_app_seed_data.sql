@@ -1,23 +1,4 @@
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
-
-DELETE FROM study_plans WHERE 1=1;
-DELETE FROM study_reports WHERE 1=1;
-DELETE FROM assistant_messages WHERE 1=1;
-DELETE FROM recommendations WHERE 1=1;
-DELETE FROM knowledge_tags WHERE 1=1;
-DELETE FROM wrong_book WHERE 1=1;
-DELETE FROM recite_articles WHERE 1=1;
-DELETE FROM recite_records WHERE 1=1;
-DELETE FROM problem_records WHERE 1=1;
-DELETE FROM space_curated_content WHERE 1=1;
-DELETE FROM space_feature_data WHERE 1=1;
-DELETE FROM space_workspace_configs WHERE 1=1;
-DELETE FROM assistant_personas WHERE 1=1;
-DELETE FROM learning_spaces WHERE 1=1;
-DELETE FROM users WHERE 1=1;
-
-SET FOREIGN_KEY_CHECKS = 1;
 
 -- =========================
 -- 1) 基础账号与学习空间
@@ -62,7 +43,7 @@ INSERT INTO space_feature_data (id, user_id, space_id, feature_code, payload_jso
 VALUES
     (
         1, 1, 101, 'common_resource_list',
-        '[{"id":1,"title":"国家智慧教育平台学习入口","category":"平台","source":"国家智慧教育平台","link":"https://www.smartedu.cn","note":"每天晚自习前快速检查任务","reviewed":true},{"id":2,"title":"中国大学MOOC英语写作专题","category":"课程","source":"中国大学MOOC","link":"https://www.icourse163.org","note":"每周至少完成2节","reviewed":false},{"id":3,"title":"研招网公告汇总入口","category":"考试","source":"中国研究生招生信息网","link":"https://yz.chsi.com.cn","note":"关注报名与复试节点","reviewed":true}]',
+        '[{"id":1,"title":"全国大学英语四、六级考试报名网","category":"官方入口","source":"教育部教育考试院","link":"https://cet-kw.neea.edu.cn/","note":"首页","reviewed":true},{"id":2,"title":"2025下半年全国大学英语四、六级考试（CET）考生须知","category":"官方公告","source":"教育部教育考试院","link":"https://resource.neea.edu.cn/project/CET/News/CandidateNotice-CET.pdf?v=251.0","note":"PDF","reviewed":true},{"id":3,"title":"2026年全国硕士研究生招生考试报名公告","category":"官方公告","source":"中国研究生招生信息网","link":"https://yz.chsi.com.cn/kyzx/other/202509/20250930/2293435905.html","note":"研招网","reviewed":true}]',
         '2026-03-20 09:40:00', '2026-03-25 09:40:00'
     ),
     (
@@ -87,7 +68,7 @@ VALUES
     ),
     (
         6, 1, 201, 'common_resource_list',
-        '[{"id":11,"title":"四六级官网公告","category":"官方","source":"全国大学英语四、六级考试","link":"https://cet.neea.edu.cn","note":"报名和成绩都以官方公告为准","reviewed":true},{"id":12,"title":"中国教育考试网","category":"官方","source":"中国教育考试网","link":"https://www.neea.edu.cn","note":"关注考试与成绩查询入口","reviewed":true}]',
+        '[{"id":11,"title":"全国大学英语四、六级考试报名网","category":"官方","source":"教育部教育考试院","link":"https://cet-kw.neea.edu.cn/","note":"报名入口","reviewed":true},{"id":12,"title":"2026年上半年考试时间","category":"官方","source":"全国大学英语四、六级考试报名网","link":"https://cet-kw.neea.edu.cn/","note":"笔试:6-13","reviewed":true},{"id":13,"title":"中国教育考试网","category":"官方","source":"教育部教育考试院","link":"https://www.neea.edu.cn","note":"成绩与公告","reviewed":true}]',
         '2026-03-20 09:45:00', '2026-03-25 09:45:00'
     );
 
@@ -96,26 +77,26 @@ VALUES
 -- =========================
 INSERT INTO space_curated_content (id, space_id, category, title, summary, content, tags_json, sort_order, is_enabled, updated_at)
 VALUES
-    (1, 201, '官方入口', '全国大学英语四、六级考试官网', 'CET 报名、准考证、成绩查询官方入口', '访问 https://cet.neea.edu.cn 获取四、六级考试官方公告，包含报名安排、考试说明、成绩发布等核心信息。', '["CET","官方","报名"]', 10, 1, '2026-03-25 10:00:00'),
-    (2, 201, '官方入口', '中国教育考试网', '教育部教育考试院发布考试公告与服务', '访问 https://www.neea.edu.cn 查看全国性考试信息、成绩查询入口和通知公告。', '["考试","官方","公告"]', 20, 1, '2026-03-25 10:00:00'),
-    (3, 301, '官方入口', '中国研究生招生信息网', '考研报名、调剂、院校信息官方平台', '访问 https://yz.chsi.com.cn 获取硕士研究生招生考试相关信息，包括报名流程、院校目录、调剂系统说明。', '["考研","研招网","官方"]', 30, 1, '2026-03-25 10:00:00'),
-    (4, 301, '政策解读', '教育部官网政策发布', '教育政策和文件发布渠道', '访问 http://www.moe.gov.cn 关注高等教育、研究生教育、考试改革等政策动态。', '["教育部","政策","官方"]', 40, 1, '2026-03-25 10:00:00'),
-    (5, 101, '学习平台', '国家智慧教育平台', '汇聚中小学、高等教育和终身学习资源', '访问 https://www.smartedu.cn 获取课程资源、教学服务和数字教育内容。', '["平台","课程","学习资源"]', 50, 1, '2026-03-25 10:00:00'),
-    (6, 101, '学习平台', '中国大学MOOC', '高校课程与专题学习资源', '访问 https://www.icourse163.org 选择英语写作、数学、政治等课程进行系统训练。', '["MOOC","课程","自学"]', 60, 1, '2026-03-25 10:00:00'),
-    (7, 301, '资讯渠道', '中国教育新闻网', '教育新闻和政策观察', '访问 http://www.jyb.cn 获取教育领域新闻、政策解读和高校动态。', '["资讯","教育新闻","政策"]', 70, 1, '2026-03-25 10:00:00'),
-    (8, 301, '资讯渠道', '人民网教育频道', '教育热点与评论观点', '访问 http://edu.people.com.cn 获取教育政策热点、高校资讯和专题报道。', '["人民网","教育","热点"]', 80, 1, '2026-03-25 10:00:00'),
-    (9, 201, '英语素材', 'China Daily', '英语新闻阅读素材来源', '访问 https://www.chinadaily.com.cn 进行新闻类阅读训练，积累写作表达。', '["英语阅读","写作素材","新闻"]', 90, 1, '2026-03-25 10:00:00'),
-    (10, 201, '英语素材', 'People.cn 英文版', '英语时事表达学习素材', '访问 http://en.people.cn 练习时事类写作素材提炼，补充四六级议论文表达。', '["英语写作","时事","素材"]', 100, 1, '2026-03-25 10:00:00'),
-    (11, 301, '复试准备', '院校研究生院官网清单', '复试细则和导师信息优先从院校官网获取', '建议维护“目标院校研究生院官网列表”，用于核对复试办法、参考书目、复试线及录取规则。', '["复试","院校官网","清单"]', 110, 1, '2026-03-25 10:00:00'),
-    (12, 301, '复试准备', '调剂信息核验流程', '先核验官方来源再执行投递', '调剂信息优先以研招网系统和院校官方通知为准，避免仅依据二手转载信息。', '["调剂","流程","核验"]', 120, 1, '2026-03-25 10:00:00'),
-    (13, 201, '备考方法', '四六级听力训练四步法', '精听-复述-听写-复盘', '每日听力训练建议分为精听输入、口头复述、句段听写和错因复盘四步，每步控制在15-25分钟。', '["听力","训练方法","复盘"]', 130, 1, '2026-03-25 10:00:00'),
-    (14, 201, '备考方法', '写作模板内化策略', '模板不是背诵，而是可迁移表达库', '将写作模板拆为“开头句、转折句、结论句”并替换主题词，通过多题复用提升迁移能力。', '["写作","模板","迁移"]', 140, 1, '2026-03-25 10:00:00'),
-    (15, 301, '备考方法', '政治主观题背诵法', '关键词+逻辑链+热点映射', '主观题训练建议以关键词记忆为核心，先建逻辑链，再与时政热点映射形成答题模板。', '["政治","主观题","背诵"]', 150, 1, '2026-03-25 10:00:00'),
-    (16, 301, '备考方法', '专业课真题复盘模板', '题型、知识点、错因、改进动作四联表', '每套真题复盘建议记录题型分布、命中知识点、错因分类与下轮改进动作，便于迭代。', '["专业课","真题","复盘"]', 160, 1, '2026-03-25 10:00:00'),
-    (17, 101, '通用方法', '番茄钟执行建议', '25+5 只是起点，关键在收尾复盘', '建议每个番茄钟结束后记录1条“本轮完成了什么、下轮先做什么”，降低任务切换成本。', '["番茄钟","执行力","复盘"]', 170, 1, '2026-03-25 10:00:00'),
-    (18, 101, '通用方法', '错题本条目标准化', '统一记录题干、错因、正确思路', '错题条目建议固定三段：题干摘要、错误路径、正确解法，减少后续复盘的阅读成本。', '["错题本","标准化","效率"]', 180, 1, '2026-03-25 10:00:00'),
-    (19, 101, '演示素材', '学习空间功能讲解顺序', '先目标再执行再复盘', '演示建议从“目标管理-任务执行-错题复盘-数据总结-AI对话”顺序讲解，叙事更完整。', '["演示","讲解","竞赛"]', 190, 1, '2026-03-25 10:00:00'),
-    (20, 101, '演示素材', '竞赛答辩常见问题准备', '突出场景价值与可落地性', '重点准备“为什么有用、怎么落地、数据如何验证、后续如何扩展”四类问答。', '["答辩","竞赛","准备"]', 200, 1, '2026-03-25 10:00:00');
+    (1, 201, '官方公告', '2025下半年全国大学英语四、六级考试（CET）考生须知', '来源：教育部教育考试院（PDF）', 'https://resource.neea.edu.cn/project/CET/News/CandidateNotice-CET.pdf?v=251.0', '["CET","官方","公告"]', 10, 1, '2026-03-27 10:00:00'),
+    (2, 201, '官方公告', '2026年上半年考试时间', '来源：全国大学英语四、六级考试报名网', 'https://cet-kw.neea.edu.cn/', '["CET","官方","时间"]', 20, 1, '2026-03-27 10:00:00'),
+    (3, 201, '官方公告', '2026年上半年考试报名提示', '来源：全国大学英语四、六级考试报名网', 'https://cet-kw.neea.edu.cn/', '["CET","官方","报名"]', 30, 1, '2026-03-27 10:00:00'),
+    (4, 201, '官方入口', '全国大学英语四、六级考试报名网', '来源：教育部教育考试院', 'https://cet-kw.neea.edu.cn/', '["CET","官方","入口"]', 40, 1, '2026-03-27 10:00:00'),
+    (5, 201, '官方入口', '中国教育考试网', '来源：教育部教育考试院', 'https://www.neea.edu.cn', '["考试","官方","入口"]', 50, 1, '2026-03-27 10:00:00'),
+    (6, 301, '官方公告', '2026年全国硕士研究生招生考试报名公告', '来源：中国研究生招生信息网', 'https://yz.chsi.com.cn/kyzx/other/202509/20250930/2293435905.html', '["考研","研招网","公告"]', 60, 1, '2026-03-27 10:00:00'),
+    (7, 301, '官方公告', '2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求', '来源：中国研究生招生信息网（附件）', 'https://yz.chsi.com.cn/news/file.do?attach=true&hist=false&id=2293449092&method=downFile', '["考研","复试","分数线"]', 70, 1, '2026-03-27 10:00:00'),
+    (8, 301, '官方公告', '教育部部署2026年全国硕士研究生考试招生工作', '来源：教育部', 'https://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202509/t20250924_1414763.html', '["考研","教育部","公告"]', 80, 1, '2026-03-27 10:00:00'),
+    (9, 301, '官方公告', '教育部部署2025年全国硕士研究生招生复试录取工作', '来源：教育部', 'https://www.moe.gov.cn/jyb_xwfb/gzdt_gzdt/s5987/202502/t20250224_1180237.html', '["考研","教育部","复试"]', 90, 1, '2026-03-27 10:00:00'),
+    (10, 301, '官方公告', '教育部关于印发《2025年全国硕士研究生招生工作管理规定》的通知', '来源：教育部', 'https://www.moe.gov.cn/srcsite/A15/moe_778/s3261/202410/t20241008_1156243.html', '["考研","教育部","管理规定"]', 100, 1, '2026-03-27 10:00:00'),
+    (11, 301, '省级公告', '青海省2026年全国硕士研究生招生考试网上确认公告', '来源：青海省教育招生考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251028/2293438840.html', '["考研","网上确认","青海"]', 110, 1, '2026-03-27 10:00:00'),
+    (12, 301, '省级公告', '福建省2026年全国硕士研究生招生考试（初试）网上确认公告', '来源：福建省教育考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251023/2293440062.html', '["考研","网上确认","福建"]', 120, 1, '2026-03-27 10:00:00'),
+    (13, 301, '省级公告', '甘肃省2026年全国硕士研究生招生考试报名信息网上确认公告 （第三号）', '来源：甘肃省教育考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251027/2293438669.html', '["考研","网上确认","甘肃"]', 130, 1, '2026-03-27 10:00:00'),
+    (14, 301, '省级公告', '湖北省2026年全国硕士研究生招生考试报名须知', '来源：湖北省教育考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251009/2293437094.html', '["考研","报名","湖北"]', 140, 1, '2026-03-27 10:00:00'),
+    (15, 301, '省级公告', '北京市2026年全国硕士研究生招生考试网上报名公告', '来源：北京教育考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251009/2293435324.html', '["考研","报名","北京"]', 150, 1, '2026-03-27 10:00:00'),
+    (16, 301, '省级公告', '辽宁省2026年全国硕士研究生招生考试网报公告', '来源：辽宁省高中等教育招生考试委员会办公室（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251009/2293437543.html', '["考研","网报","辽宁"]', 160, 1, '2026-03-27 10:00:00'),
+    (17, 301, '省级公告', '四川省2026年全国硕士研究生招生考试报名信息网上确认公告', '来源：四川省教育考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251028/2293438836.html', '["考研","网上确认","四川"]', 170, 1, '2026-03-27 10:00:00'),
+    (18, 301, '省级公告', '内蒙古自治区2026年全国硕士研究生招生考试网上确认公告', '来源：内蒙古自治区教育招生考试中心（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251029/2293438919.html', '["考研","网上确认","内蒙古"]', 180, 1, '2026-03-27 10:00:00'),
+    (19, 301, '省级公告', '山西省2026年全国硕士研究生招生考试网上确认公告', '来源：山西省招生考试管理中心（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251028/2293438809.html', '["考研","网上确认","山西"]', 190, 1, '2026-03-27 10:00:00'),
+    (20, 301, '省级公告', '安徽省2026年全国硕士研究生招生考试网上报名公告', '来源：安徽省教育招生考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251009/2293437541.html', '["考研","报名","安徽"]', 200, 1, '2026-03-27 10:00:00');
 
 -- 构造序列表：1..1000
 DROP TEMPORARY TABLE IF EXISTS tmp_seq_1_1000;
@@ -127,39 +108,7 @@ FROM (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNI
          CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d2
 WHERE d0.n + d1.n * 10 + d2.n * 100 + 1 <= 1000;
 
--- 追加 180 条中文资料库内容
-INSERT INTO space_curated_content (id, space_id, category, title, summary, content, tags_json, sort_order, is_enabled, updated_at)
-SELECT
-    10000 + s.n AS id,
-    CASE MOD(s.n, 3) WHEN 0 THEN 101 WHEN 1 THEN 201 ELSE 301 END AS space_id,
-    CASE MOD(s.n, 6)
-        WHEN 0 THEN '学习方法'
-        WHEN 1 THEN '考试策略'
-        WHEN 2 THEN '政策与公告'
-        WHEN 3 THEN '复盘模板'
-        WHEN 4 THEN '资料导航'
-        ELSE '实战建议'
-        END AS category,
-    CONCAT('中文学习资料节点 #', LPAD(s.n, 3, '0')) AS title,
-    CONCAT('面向演示的结构化内容，第 ', s.n, ' 条') AS summary,
-    CONCAT(
-            '该节点用于演示学习资料聚合能力。建议结合“目标-执行-复盘”链路使用；',
-            '可在国家智慧教育平台、教育部官网、中国教育考试网、研招网等中文官方渠道核验原始信息。'
-    ) AS content,
-    CONCAT('["',
-           CASE MOD(s.n, 5)
-               WHEN 0 THEN '官方来源'
-               WHEN 1 THEN '学习方法'
-               WHEN 2 THEN '考试策略'
-               WHEN 3 THEN '复盘'
-               ELSE '竞赛演示'
-               END,
-           '","中文内容","可演示"]') AS tags_json,
-    300 + s.n AS sort_order,
-    1 AS is_enabled,
-    TIMESTAMP('2026-03-01 10:00:00') + INTERVAL s.n HOUR AS updated_at
-FROM tmp_seq_1_1000 s
-WHERE s.n <= 180;
+-- 不再插入批量占位资料，避免资料库出现重复模板卡片
 
 -- =========================
 -- 4) 批量业务数据（高仿真实演示版）
@@ -254,7 +203,7 @@ FROM (
      ) u
          JOIN tmp_seq_1_1000 s ON s.n <= 240;
 
--- 4.2 背诵记录：540 条（demo 用户 * 3 空间 * 180）
+-- 4.2 背诵记录：180 条（demo 用户 * 3 空间 * 60）
 INSERT INTO recite_records (
     id, user_id, space_id, reference_text, recited_text, accuracy, missing_words_json, wrong_words_json, suggestion, created_at
 )
@@ -263,30 +212,104 @@ SELECT
     u.user_id,
     u.space_id,
     CASE u.preset
-        WHEN 'CUSTOM' THEN '参考文本：请围绕“目标拆解-执行-复盘”说明你今天的学习闭环。'
-        WHEN 'CET' THEN '参考文本：请用英文概述大学生时间管理的三条可执行建议。'
-        ELSE '参考文本：请说明政治主观题中“理论-材料-结论”三段式写法。'
+        WHEN 'CUSTOM' THEN CONCAT(
+                '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '围绕“目标拆解-执行-复盘”说明今日学习闭环。'
+                    WHEN 1 THEN '说明你如何从错题中提炼高频失分点。'
+                    WHEN 2 THEN '描述一次番茄钟学习法的完整执行过程。'
+                    WHEN 3 THEN '解释你如何把大任务拆成可执行小步骤。'
+                    WHEN 4 THEN '复述“先做最重要的一件事”在学习中的应用。'
+                    WHEN 5 THEN '描述你如何安排拍题、整理、复盘的先后顺序。'
+                    WHEN 6 THEN '说明一次“计划未完成”后的调整策略。'
+                    WHEN 7 THEN '复述你如何记录并纠正粗心类错误。'
+                    WHEN 8 THEN '描述你如何在一天结束前完成学习复盘。'
+                    ELSE '解释为什么学习记录要包含“下一步动作”。'
+                END
+            )
+        WHEN 'CET' THEN CONCAT(
+                '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '请用英文概述大学生时间管理的三条可执行建议。'
+                    WHEN 1 THEN '请用英文说明如何提升听力细节题正确率。'
+                    WHEN 2 THEN '请用英文描述一段高效阅读定位流程。'
+                    WHEN 3 THEN '请用英文解释写作首段如何表达立场。'
+                    WHEN 4 THEN '请用英文举例说明连接词在作文中的作用。'
+                    WHEN 5 THEN '请用英文阐述如何准备翻译中的高频搭配。'
+                    WHEN 6 THEN '请用英文总结一套限时阅读训练方法。'
+                    WHEN 7 THEN '请用英文说明如何做听力错因复盘。'
+                    WHEN 8 THEN '请用英文介绍如何整理写作模板库。'
+                    ELSE '请用英文描述你本周的四六级学习计划。'
+                END
+            )
+        ELSE CONCAT(
+                '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '说明政治主观题中“理论-材料-结论”三段式写法。'
+                    WHEN 1 THEN '复述你如何从材料中提取政治关键词。'
+                    WHEN 2 THEN '说明考研英语精读的核心步骤。'
+                    WHEN 3 THEN '解释专业课名词解释题的高分结构。'
+                    WHEN 4 THEN '描述复试口语中“问题-方法-结果”表达框架。'
+                    WHEN 5 THEN '说明你如何安排三科并行复习节奏。'
+                    WHEN 6 THEN '复述一次政治主观题限时训练流程。'
+                    WHEN 7 THEN '解释专业课错题的二次复盘方法。'
+                    WHEN 8 THEN '说明你如何准备院校复试信息核验清单。'
+                    ELSE '描述你本周考研学习的主线任务与调整。'
+                END
+            )
         END AS reference_text,
     CASE u.preset
-        WHEN 'CUSTOM' THEN '学生复述：已说明计划与执行，但复盘动作不够具体。'
-        WHEN 'CET' THEN '学生复述：表达基本完整，但连接词和时态稳定性不足。'
-        ELSE '学生复述：理论点到位，但材料映射与结论收束偏弱。'
+        WHEN 'CUSTOM' THEN CONCAT(
+                '复述记录：',
+                CASE MOD(s.n, 6)
+                    WHEN 0 THEN '结构完整，但“明日首任务”不够明确。'
+                    WHEN 1 THEN '能说清过程，但错因分类仍较粗。'
+                    WHEN 2 THEN '执行细节较好，复盘深度不足。'
+                    WHEN 3 THEN '目标清晰，但时间估算偏保守。'
+                    WHEN 4 THEN '复盘有依据，但改进行动不够量化。'
+                    ELSE '表达流畅，建议补充可验证结果指标。'
+                END
+            )
+        WHEN 'CET' THEN CONCAT(
+                '复述记录：',
+                CASE MOD(s.n, 6)
+                    WHEN 0 THEN '内容完整，连接词使用偏单一。'
+                    WHEN 1 THEN '观点明确，但例证句支撑不足。'
+                    WHEN 2 THEN '语法基本正确，时态稳定性待加强。'
+                    WHEN 3 THEN '段落衔接自然，词汇层次可提升。'
+                    WHEN 4 THEN '表达清晰，建议加入更地道搭配。'
+                    ELSE '逻辑较好，结尾总结略显仓促。'
+                END
+            )
+        ELSE CONCAT(
+                '复述记录：',
+                CASE MOD(s.n, 6)
+                    WHEN 0 THEN '理论点准确，但材料映射不够具体。'
+                    WHEN 1 THEN '论证链条完整，结论回扣题干不足。'
+                    WHEN 2 THEN '主线清晰，但术语表述不够规范。'
+                    WHEN 3 THEN '结构合理，案例支撑偏弱。'
+                    WHEN 4 THEN '表达较稳，需增强逻辑过渡。'
+                    ELSE '答题框架明确，建议强化关键句记忆。'
+                END
+            )
         END AS recited_text,
-    ROUND(68 + MOD(s.n, 31) + u.user_id * 0.2, 2) AS accuracy,
+    ROUND(72 + MOD(s.n, 23) + u.user_id * 0.2, 2) AS accuracy,
     CASE
-        WHEN MOD(s.n, 5) = 0 THEN '["逻辑连接词","核心概念词"]'
-        WHEN MOD(s.n, 5) = 1 THEN '["主题句","结论句"]'
+        WHEN MOD(s.n, 4) = 0 THEN '["逻辑连接词","核心概念词"]'
+        WHEN MOD(s.n, 4) = 1 THEN '["主题句","结论句"]'
+        WHEN MOD(s.n, 4) = 2 THEN '["证据句","转折句"]'
         ELSE '[]'
         END AS missing_words_json,
     CASE
-        WHEN MOD(s.n, 6) = 0 THEN '["时态","冠词"]'
-        WHEN MOD(s.n, 6) = 1 THEN '["主谓一致"]'
+        WHEN MOD(s.n, 5) = 0 THEN '["时态","冠词"]'
+        WHEN MOD(s.n, 5) = 1 THEN '["主谓一致"]'
+        WHEN MOD(s.n, 5) = 2 THEN '["术语表达"]'
         ELSE '[]'
         END AS wrong_words_json,
     CASE u.preset
-        WHEN 'CUSTOM' THEN '建议：先列关键词再复述，收尾补一句“明天第一任务”。'
-        WHEN 'CET' THEN '建议：先做分句跟读，再整段输出，重点修正连接词与时态。'
-        ELSE '建议：先背理论框架，再补材料论证，最后压一句结论。'
+        WHEN 'CUSTOM' THEN '建议：复述前先写3个关键词，结尾必须落到“下一步动作”。'
+        WHEN 'CET' THEN '建议：先分句跟读再整段输出，优先修正连接词与时态一致性。'
+        ELSE '建议：先固定答题框架，再补材料论证，最后回扣题干关键词。'
         END AS suggestion,
     TIMESTAMP('2026-01-02 07:30:00') + INTERVAL (u.slot * 220 + s.n) MINUTE AS created_at
 FROM (
@@ -294,36 +317,53 @@ FROM (
          UNION ALL SELECT 2, 1, 201, 'CET'
          UNION ALL SELECT 3, 1, 301, 'POSTGRAD'
      ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 180;
+         JOIN tmp_seq_1_1000 s ON s.n <= 60;
 
--- 4.3 背诵素材：300 条（demo 用户 * 3 空间 * 100）
+-- 4.3 背诵素材：72 条（demo 用户 * 3 类型 * 24）
 INSERT INTO recite_articles (
     id, user_id, title, content, source_label, is_builtin, is_deleted, created_at, updated_at
 )
 SELECT
     400000 + u.slot * 1000 + s.n AS id,
     u.user_id,
-    CONCAT(
-            CASE u.preset
-                WHEN 'CUSTOM' THEN '学习方法口述素材'
-                WHEN 'CET' THEN '四六级表达素材'
-                ELSE '考研复试表达素材'
-                END,
-            '（', LPAD(s.n, 3, '0'), '）'
-    ) AS title,
+    CONCAT(CASE u.preset WHEN 'CUSTOM' THEN '学习方法口述素材' WHEN 'CET' THEN '四六级表达素材' ELSE '考研复试表达素材' END, '｜主题', LPAD(s.n, 2, '0')) AS title,
     CASE u.preset
-        WHEN 'CUSTOM' THEN '正文：先说明今天目标，再描述执行过程，最后给出复盘改进点，控制在60秒内。'
-        WHEN 'CET' THEN '正文：围绕教育、科技、社会责任等高频话题，按“观点-理由-例子”组织英文表达。'
-        ELSE '正文：围绕研究兴趣、方法路径和可行性，形成复试自述模板并反复演练。'
+        WHEN 'CUSTOM' THEN
+            CASE MOD(s.n, 8)
+                WHEN 0 THEN '正文：围绕“今日目标、执行证据、复盘结论”做60秒口述，要求至少给出1条可验证结果。'
+                WHEN 1 THEN '正文：描述一次番茄钟训练，强调中断后如何恢复任务链。'
+                WHEN 2 THEN '正文：复述你如何从错题中提取高频错因，并形成次日改进动作。'
+                WHEN 3 THEN '正文：说明你如何把一个大任务拆成3个可执行子任务。'
+                WHEN 4 THEN '正文：口述拍题后“核对答案-记录错因-二次练习”的完整闭环。'
+                WHEN 5 THEN '正文：复述一次计划延期后的调整策略，重点说明取舍原则。'
+                WHEN 6 THEN '正文：说明你如何用学习日志跟踪效率波动与专注时段。'
+                ELSE '正文：围绕“先完成最低交付，再做增强项”做1分钟表达训练。'
+                END
+        WHEN 'CET' THEN
+            CASE MOD(s.n, 8)
+                WHEN 0 THEN '正文：围绕“大学生时间管理”完成观点-理由-例子三句表达。'
+                WHEN 1 THEN '正文：描述提高听力细节题准确率的训练流程，包含精听与复盘。'
+                WHEN 2 THEN '正文：说明如何在阅读题中快速定位证据句并排除干扰项。'
+                WHEN 3 THEN '正文：围绕“志愿服务”给出写作首段立场表达模板。'
+                WHEN 4 THEN '正文：练习“数字教育”主题翻译，关注主干句与搭配准确性。'
+                WHEN 5 THEN '正文：口述一段作文结尾，要求包含建议句与价值提升句。'
+                WHEN 6 THEN '正文：复述你本周四六级任务安排，说明优先级依据。'
+                ELSE '正文：围绕“科技与学习”完成一段80词左右英文口头输出。'
+                END
+        ELSE
+            CASE MOD(s.n, 8)
+                WHEN 0 THEN '正文：围绕“理论-材料-结论”复述一段政治主观题答案。'
+                WHEN 1 THEN '正文：用“问题-方法-结果”框架进行1分钟复试自我介绍。'
+                WHEN 2 THEN '正文：说明你如何从考研英语文章中提炼作者态度与论证线。'
+                WHEN 3 THEN '正文：复述专业课名词解释题的高分表达模板。'
+                WHEN 4 THEN '正文：描述你本周政治背诵计划及检验方式。'
+                WHEN 5 THEN '正文：口述一次专业课真题复盘，突出错因与改法。'
+                WHEN 6 THEN '正文：说明三科并行时的时间分配与调整策略。'
+                ELSE '正文：围绕“院校信息核验”复述复试前信息准备流程。'
+                END
         END AS content,
-    CASE MOD(s.n, 5)
-        WHEN 0 THEN '中国教育考试网'
-        WHEN 1 THEN '教育部官网'
-        WHEN 2 THEN '国家智慧教育平台'
-        WHEN 3 THEN '人民网教育频道'
-        ELSE '中国教育新闻网'
-        END AS source_label,
-    IF(MOD(s.n, 2) = 0, 1, 0) AS is_builtin,
+    '自定义' AS source_label,
+    0 AS is_builtin,
     0 AS is_deleted,
     TIMESTAMP('2026-01-03 08:00:00') + INTERVAL (u.slot * 150 + s.n) MINUTE AS created_at,
     TIMESTAMP('2026-03-05 08:00:00') + INTERVAL (u.slot * 150 + s.n) MINUTE AS updated_at
@@ -332,9 +372,9 @@ FROM (
          UNION ALL SELECT 2, 1, 'CET'
          UNION ALL SELECT 3, 1, 'POSTGRAD'
      ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 100;
+         JOIN tmp_seq_1_1000 s ON s.n <= 24;
 
--- 4.4 错题本：720 条（demo 用户 * 3 空间 * 240）【重写为真实题干风格，移除占位文案】
+-- 4.4 错题本：180 条（demo 用户 * 3 空间 * 60）【题干去重，避免列表重复卡片】
 INSERT INTO wrong_book (
     id, user_id, space_id, source_type, source_record_id, question_text, wrong_answer, correct_answer, knowledge_tag, priority, note, cleaned_by_ai, clean_confidence, error_count, created_at, updated_at
 )
@@ -344,47 +384,50 @@ SELECT
     u.space_id,
     'photo' AS source_type,
     200000 + u.slot * 1000 + s.n AS source_record_id,
-    CASE u.preset
-        WHEN 'CUSTOM' THEN
-            CASE MOD(s.n, 10)
-                WHEN 0 THEN '函数题：f(x)=x^2-4x+3 的最小值求解中，顶点坐标法为何更高效？'
-                WHEN 1 THEN '概率题：两次独立抽样命中事件A的概率如何计算？'
-                WHEN 2 THEN '语文阅读：作者在第三段使用反问句的作用是什么？'
-                WHEN 3 THEN '物理计算：匀加速位移公式适用条件是什么？'
-                WHEN 4 THEN '化学方程：离子方程式中旁观离子应如何处理？'
-                WHEN 5 THEN '英语翻译：如何处理“只有……才……”的倒装结构？'
-                WHEN 6 THEN '历史比较：洋务与维新在“制度变革”层面的差异是什么？'
-                WHEN 7 THEN '政治概念：为什么说实践具有直接现实性？'
-                WHEN 8 THEN '写作表达：论证段如何避免空泛口号化表述？'
-                ELSE '学习方法：番茄钟执行后为什么还需要5分钟复盘记录？'
-                END
-        WHEN 'CET' THEN
-            CASE MOD(s.n, 10)
-                WHEN 0 THEN '阅读主旨：作者支持线上课程的核心理由是什么？'
-                WHEN 1 THEN '听力细节：对话中转折词后真正结论是什么？'
-                WHEN 2 THEN '翻译表达：“促进高质量发展”应优先使用哪类英文搭配？'
-                WHEN 3 THEN '写作开头：如何在首段同时完成背景引入与立场表达？'
-                WHEN 4 THEN '选词填空：however 与 therefore 在语义功能上如何区分？'
-                WHEN 5 THEN '段落匹配：如何快速定位“原因解释段”？'
-                WHEN 6 THEN '长难句：which 引导的从句在句中修饰哪一成分？'
-                WHEN 7 THEN '作文结尾：如何给出可执行建议而不是口号式结论？'
-                WHEN 8 THEN '同义替换：important 在学术写作中可替换为哪些词？'
-                ELSE '阅读判断：题干中的“not true”应如何防止反向误判？'
-                END
-        ELSE
-            CASE MOD(s.n, 10)
-                WHEN 0 THEN '政治主观题：新发展理念五点是否需要逐条展开到材料层？'
-                WHEN 1 THEN '考研英语：作者态度题为何不能只看形容词？'
-                WHEN 2 THEN '教育学：形成性评价在课堂中如何落地执行？'
-                WHEN 3 THEN '专业课：技术接受模型中的知觉易用性如何定义？'
-                WHEN 4 THEN '复试问答：如何在1分钟内说清研究问题与方法？'
-                WHEN 5 THEN '英语翻译：制度创新与人才支撑如何并列表达更自然？'
-                WHEN 6 THEN '政治材料题：如何从材料中抽取理论关键词？'
-                WHEN 7 THEN '教育综合：课堂观察指标应如何分层记录？'
-                WHEN 8 THEN '专业术语：学习分析与教育评价的边界是什么？'
-                ELSE '复试礼仪：追问环节回答偏题后应如何回收主线？'
-                END
-        END AS question_text,
+    CONCAT(
+        '错题#', LPAD(s.n, 3, '0'), '｜',
+        CASE u.preset
+            WHEN 'CUSTOM' THEN
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '函数题：f(x)=x^2-4x+3 的最小值求解中，顶点坐标法为何更高效？'
+                    WHEN 1 THEN '概率题：两次独立抽样命中事件A的概率如何计算？'
+                    WHEN 2 THEN '语文阅读：作者在第三段使用反问句的作用是什么？'
+                    WHEN 3 THEN '物理计算：匀加速位移公式适用条件是什么？'
+                    WHEN 4 THEN '化学方程：离子方程式中旁观离子应如何处理？'
+                    WHEN 5 THEN '英语翻译：如何处理“只有……才……”的倒装结构？'
+                    WHEN 6 THEN '历史比较：洋务与维新在“制度变革”层面的差异是什么？'
+                    WHEN 7 THEN '政治概念：为什么说实践具有直接现实性？'
+                    WHEN 8 THEN '写作表达：论证段如何避免空泛口号化表述？'
+                    ELSE '学习方法：番茄钟执行后为什么还需要5分钟复盘记录？'
+                    END
+            WHEN 'CET' THEN
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '阅读主旨：作者支持线上课程的核心理由是什么？'
+                    WHEN 1 THEN '听力细节：对话中转折词后真正结论是什么？'
+                    WHEN 2 THEN '翻译表达：“促进高质量发展”应优先使用哪类英文搭配？'
+                    WHEN 3 THEN '写作开头：如何在首段同时完成背景引入与立场表达？'
+                    WHEN 4 THEN '选词填空：however 与 therefore 在语义功能上如何区分？'
+                    WHEN 5 THEN '段落匹配：如何快速定位“原因解释段”？'
+                    WHEN 6 THEN '长难句：which 引导的从句在句中修饰哪一成分？'
+                    WHEN 7 THEN '作文结尾：如何给出可执行建议而不是口号式结论？'
+                    WHEN 8 THEN '同义替换：important 在学术写作中可替换为哪些词？'
+                    ELSE '阅读判断：题干中的“not true”应如何防止反向误判？'
+                    END
+            ELSE
+                CASE MOD(s.n, 10)
+                    WHEN 0 THEN '政治主观题：新发展理念五点是否需要逐条展开到材料层？'
+                    WHEN 1 THEN '考研英语：作者态度题为何不能只看形容词？'
+                    WHEN 2 THEN '教育学：形成性评价在课堂中如何落地执行？'
+                    WHEN 3 THEN '专业课：技术接受模型中的知觉易用性如何定义？'
+                    WHEN 4 THEN '复试问答：如何在1分钟内说清研究问题与方法？'
+                    WHEN 5 THEN '英语翻译：制度创新与人才支撑如何并列表达更自然？'
+                    WHEN 6 THEN '政治材料题：如何从材料中抽取理论关键词？'
+                    WHEN 7 THEN '教育综合：课堂观察指标应如何分层记录？'
+                    WHEN 8 THEN '专业术语：学习分析与教育评价的边界是什么？'
+                    ELSE '复试礼仪：追问环节回答偏题后应如何回收主线？'
+                    END
+            END
+    ) AS question_text,
     CASE u.preset
         WHEN 'CUSTOM' THEN
             CASE MOD(s.n, 6)
@@ -469,7 +512,7 @@ FROM (
          UNION ALL SELECT 2, 1, 201, 'CET'
          UNION ALL SELECT 3, 1, 301, 'POSTGRAD'
      ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 240;
+         JOIN tmp_seq_1_1000 s ON s.n <= 60;
 
 -- 4.5 知识点掌握度：216 条（demo 用户 * 3 空间 * 72；user_id + knowledge_tag 唯一）
 INSERT INTO knowledge_tags (
@@ -580,43 +623,7 @@ FROM (
          JOIN tmp_seq_1_1000 s ON s.n <= 240;
 
 -- 4.7 助教对话消息：720 条（demo 用户 * 3 空间 * 240）
-INSERT INTO assistant_messages (
-    id, user_id, role, content, created_at
-)
-SELECT
-    800000 + u.slot * 1000 + s.n AS id,
-    u.user_id,
-    IF(MOD(s.n, 2) = 0, 'assistant', 'user') AS role,
-    CASE
-        WHEN MOD(s.n, 2) = 0 THEN
-            CASE u.preset
-                WHEN 'CUSTOM' THEN '助教：你今天先完成1个核心任务，再做15分钟错题复盘，最后写3行总结。'
-                WHEN 'CET' THEN '助教：先做阅读定位训练，再补翻译搭配，写作部分只打磨一个段落。'
-                ELSE '助教：政治主观题先列框架，英语保持阅读手感，专业课做1题深度复盘。'
-                END
-        ELSE
-            CASE u.preset
-                WHEN 'CUSTOM' THEN '学生：我总是做完题不复盘，怎么建立稳定习惯？'
-                WHEN 'CET' THEN '学生：阅读能看懂但总错主旨题，应该先改哪一步？'
-                ELSE '学生：政治能背但写不出完整答案，怎么提升输出质量？'
-                END
-        END AS content,
-    TIMESTAMP('2026-01-07 08:00:00') + INTERVAL (u.slot * 360 + s.n) MINUTE AS created_at
-FROM (
-         SELECT 1 AS slot, 1 AS user_id, 'CUSTOM' AS preset
-         UNION ALL SELECT 2, 1, 'CET'
-         UNION ALL SELECT 3, 1, 'POSTGRAD'
-     ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 240;
-
--- 4.8 周报：156 条（demo 用户）
--- 4.7B 助教消息重整：清理旧模板化记录并写入高多样性演示数据
-DELETE FROM assistant_messages
--- 4.7B 助教消息重整：清理旧模板化记录并写入高多样性演示数据
-DELETE FROM assistant_messages
-DELETE FROM assistant_messages
-WHERE id BETWEEN 801001 AND 803240;
-
+-- 4.7 assistant_messages seed (first init)
 INSERT INTO assistant_messages (
     id, user_id, role, content, created_at
 )

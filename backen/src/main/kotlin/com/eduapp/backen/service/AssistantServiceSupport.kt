@@ -132,6 +132,9 @@ internal fun normalizeAssistantReply(raw: String, userMessage: String = ""): Str
         .replace("\r", "")
         .take(520)
 
+    val lightReply = assistantRewriteForLightConversation(userMessage, cleaned)
+    if (lightReply != cleaned) return lightReply.take(180)
+
     if (!shouldPreferShortReply(userMessage)) return cleaned
 
     val compact = cleaned
@@ -287,6 +290,55 @@ internal fun mergeAssistantActions(
     return merged.values.take(6)
 }
 
+internal fun assistantFilterActionsByMessage(
+    message: String,
+    actions: List<AssistantAction>
+): List<AssistantAction> {
+    if (actions.isEmpty()) return actions
+    val normalized = message.lowercase()
+    if (isLightConversationMessage(normalized)) return emptyList()
+    return actions.filter { action ->
+        when (action.type) {
+            "OPEN_PHOTO_SOLVER" -> shouldOpenPhotoSolver(normalized)
+            else -> true
+        }
+    }.distinctBy { it.type }.take(6)
+}
+
+private fun assistantRewriteForLightConversation(userMessage: String, reply: String): String {
+    val normalized = userMessage.lowercase()
+    if (!isLightConversationMessage(normalized)) return reply
+
+    return when {
+        WEATHER_INTENT_KEYWORDS.any { normalized.contains(it) } ->
+            "我这边无法直接查询实时天气，建议查看手机天气应用。"
+        TIME_INTENT_KEYWORDS.any { normalized.contains(it) } ->
+            "我这边无法直接读取当前时间，建议看一下系统时钟。"
+        GREETING_INTENT_KEYWORDS.any { normalized.contains(it) } ->
+            "你好，我在。你可以直接告诉我想解决的问题。"
+        else -> {
+            val compact = reply.replace(Regex("\\s+"), " ").trim()
+            val sentenceBased = compact
+                .split(Regex("(?<=[。！？!?])"))
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .take(2)
+                .joinToString("")
+            if (LIGHT_FORCE_STUDY_KEYWORDS.any { compact.contains(it) }) {
+                "收到，你可以继续提问，我会直接回答你当前的问题。"
+            } else {
+                (if (sentenceBased.isNotBlank()) sentenceBased else compact).take(140)
+            }
+        }
+    }
+}
+
+private fun isLightConversationMessage(normalizedMessage: String): Boolean {
+    if (normalizedMessage.isBlank()) return false
+    if (LEARNING_MESSAGE_KEYWORDS.any { normalizedMessage.contains(it) }) return false
+    return LIGHT_CHAT_KEYWORDS.any { normalizedMessage.contains(it) }
+}
+
 internal fun mapAssistantTrace(traces: List<AgentExecutionTrace>): List<AssistantAgentTrace> {
     return traces.map { trace ->
         AssistantAgentTrace(
@@ -363,6 +415,78 @@ private val SHORT_REPLY_KEYWORDS = listOf(
     "快速说",
     "别太长",
     "长话短说"
+)
+
+private val WEATHER_INTENT_KEYWORDS = listOf(
+    "天气",
+    "下雨",
+    "降温",
+    "气温",
+    "温度",
+    "晴天",
+    "阴天"
+)
+
+private val TIME_INTENT_KEYWORDS = listOf(
+    "几点",
+    "时间",
+    "日期",
+    "星期几",
+    "几号"
+)
+
+private val GREETING_INTENT_KEYWORDS = listOf(
+    "你好",
+    "在吗",
+    "谢谢",
+    "晚安",
+    "早上好"
+)
+
+private val LIGHT_CHAT_KEYWORDS = (
+    WEATHER_INTENT_KEYWORDS +
+        TIME_INTENT_KEYWORDS +
+        GREETING_INTENT_KEYWORDS +
+        listOf("聊聊", "闲聊", "讲个笑话")
+)
+
+private val LEARNING_MESSAGE_KEYWORDS = listOf(
+    "学习",
+    "复习",
+    "计划",
+    "提分",
+    "考试",
+    "刷题",
+    "题目",
+    "拍照搜题",
+    "拍题",
+    "错题",
+    "背诵",
+    "朗读",
+    "默写",
+    "知识点",
+    "真题",
+    "政治",
+    "英语",
+    "四级",
+    "六级",
+    "考研",
+    "作文",
+    "阅读",
+    "听力",
+    "单词",
+    "数学",
+    "语文",
+    "物理",
+    "化学"
+)
+
+private val LIGHT_FORCE_STUDY_KEYWORDS = listOf(
+    "回归复习",
+    "学习主线",
+    "今日计划",
+    "立即执行",
+    "核心弱项"
 )
 
 private val RECITE_INTENT_KEYWORDS = listOf(

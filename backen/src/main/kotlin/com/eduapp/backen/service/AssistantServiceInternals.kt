@@ -79,15 +79,31 @@ internal fun assistantLoadPromptHistory(
 }
 
 private fun assistantSanitizeHistory(history: List<AssistantHistoryItemRequest>): List<AssistantHistoryItemRequest> {
-    return history
-        .takeLast(10)
+    val normalized = history
+        .takeLast(14)
         .mapNotNull { item ->
             val role = item.role.trim().lowercase()
-            val content = item.content.trim()
+            val content = item.content.replace(Regex("\\s+"), " ").trim()
             if (content.isBlank()) return@mapNotNull null
             val normalizedRole = if (role == "assistant") "assistant" else "user"
-            AssistantHistoryItemRequest(role = normalizedRole, content = content.take(700))
+            AssistantHistoryItemRequest(role = normalizedRole, content = content.take(420))
         }
+
+    val collapsedConsecutive = mutableListOf<AssistantHistoryItemRequest>()
+    normalized.forEach { item ->
+        val last = collapsedConsecutive.lastOrNull()
+        if (last != null && last.role == item.role && last.content == item.content) return@forEach
+        collapsedConsecutive += item
+    }
+
+    val uniqueFromTail = mutableListOf<AssistantHistoryItemRequest>()
+    val seen = HashSet<String>()
+    collapsedConsecutive.asReversed().forEach { item ->
+        val key = "${item.role}\u0000${item.content}"
+        if (seen.add(key)) uniqueFromTail += item
+    }
+
+    return uniqueFromTail.asReversed().takeLast(8)
 }
 
 internal fun assistantBuildMessages(
@@ -217,10 +233,11 @@ internal fun assistantRespondAndPersist(
         primary = actions,
         fallback = inferActionsForMessage(userMessage)
     )
+    val filteredActions = assistantFilterActionsByMessage(userMessage, mergedActions)
     val response = AssistantChatResponse(
         reply = reply,
         fromFallback = fromFallback,
-        actions = mergedActions,
+        actions = filteredActions,
         agentsTrace = agentsTrace
     )
     if (persistHistory) {
