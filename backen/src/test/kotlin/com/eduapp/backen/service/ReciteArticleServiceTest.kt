@@ -17,21 +17,24 @@ import kotlin.test.assertFailsWith
 
 class ReciteArticleServiceTest {
     private val userRepository = mockk<UserRepository>()
+    private val learningSpaceService = mockk<LearningSpaceService>()
     private val reciteArticleRepository = mockk<ReciteArticleRepository>()
-    private val service = ReciteArticleService(userRepository, reciteArticleRepository)
+    private val service = ReciteArticleService(userRepository, learningSpaceService, reciteArticleRepository)
     private val now = LocalDateTime.of(2026, 3, 8, 10, 0, 0)
 
     @Test
-    fun `create should persist custom article successfully`() {
+    fun `create should persist custom article in active space`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { reciteArticleRepository.insert(any(), any(), any(), any(), any()) } answers {
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 201L
+        every { reciteArticleRepository.insert(any(), any(), any(), any(), any(), any()) } answers {
             ReciteArticleRow(
                 id = 101L,
                 userId = firstArg(),
-                title = secondArg(),
-                content = thirdArg(),
-                sourceLabel = arg(3),
-                isBuiltin = arg(4),
+                spaceId = secondArg(),
+                title = arg(2),
+                content = arg(3),
+                sourceLabel = arg(4),
+                isBuiltin = arg(5),
                 isDeleted = false,
                 createdAt = now,
                 updatedAt = now
@@ -41,20 +44,24 @@ class ReciteArticleServiceTest {
         val result = service.create(
             ReciteArticleUpsertRequest(
                 userId = 2L,
-                title = "  我的背诵文章  ",
-                content = "  这是一个用于后端持久化测试的背诵文章内容，长度超过二十个字。  "
+                title = "  六级写作首段模板  ",
+                content = "  This article is long enough to satisfy the minimum length and should be trimmed before saving.  "
             )
         )
 
         assertEquals(101L, result.id)
         assertEquals(2L, result.userId)
-        assertEquals("我的背诵文章", result.title)
-        assertEquals("这是一个用于后端持久化测试的背诵文章内容，长度超过二十个字。", result.content)
+        assertEquals("六级写作首段模板", result.title)
+        assertEquals(
+            "This article is long enough to satisfy the minimum length and should be trimmed before saving.",
+            result.content
+        )
         verify(exactly = 1) {
             reciteArticleRepository.insert(
                 2L,
-                "我的背诵文章",
-                "这是一个用于后端持久化测试的背诵文章内容，长度超过二十个字。",
+                201L,
+                "六级写作首段模板",
+                "This article is long enough to satisfy the minimum length and should be trimmed before saving.",
                 "自定义",
                 false
             )
@@ -62,14 +69,16 @@ class ReciteArticleServiceTest {
     }
 
     @Test
-    fun `list should return visible articles by user`() {
+    fun `list should return visible articles in active space`() {
         every { userRepository.ensureUser(2L) } just runs
-        every { reciteArticleRepository.findVisibleByUser(2L) } returns listOf(
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 301L
+        every { reciteArticleRepository.findVisibleByUser(2L, 301L) } returns listOf(
             ReciteArticleRow(
                 id = 102L,
                 userId = 2L,
-                title = "篇目A",
-                content = "这是一段满足长度要求的内容这是一段满足长度要求的内容。",
+                spaceId = 301L,
+                title = "考研英语长难句",
+                content = "This passage is dedicated to postgraduate English practice and is long enough for recitation.",
                 sourceLabel = "自定义",
                 isBuiltin = false,
                 isDeleted = false,
@@ -79,9 +88,11 @@ class ReciteArticleServiceTest {
         )
 
         val result = service.listByUser(2L)
+
         assertEquals(1, result.size)
         assertEquals(2L, result[0].userId)
-        assertEquals("篇目A", result[0].title)
+        assertEquals("考研英语长难句", result[0].title)
+        verify(exactly = 1) { reciteArticleRepository.findVisibleByUser(2L, 301L) }
     }
 
     @Test
@@ -90,8 +101,9 @@ class ReciteArticleServiceTest {
         every { reciteArticleRepository.findById(201L) } returns ReciteArticleRow(
             id = 201L,
             userId = 9L,
+            spaceId = 301L,
             title = "他人文章",
-            content = "这是一段满足长度要求的内容这是一段满足长度要求的内容。",
+            content = "This content is long enough to satisfy the validation rule for custom article updates.",
             sourceLabel = "自定义",
             isBuiltin = false,
             isDeleted = false,
@@ -105,7 +117,7 @@ class ReciteArticleServiceTest {
                 ReciteArticleUpsertRequest(
                     userId = 2L,
                     title = "尝试越权修改",
-                    content = "这是一段满足长度要求的内容这是一段满足长度要求的内容。"
+                    content = "This content is long enough to satisfy the validation rule for custom article updates."
                 )
             )
         }
@@ -118,8 +130,9 @@ class ReciteArticleServiceTest {
         every { reciteArticleRepository.findById(301L) } returns ReciteArticleRow(
             id = 301L,
             userId = 2L,
+            spaceId = 201L,
             title = "待删除",
-            content = "这是一段满足长度要求的内容这是一段满足长度要求的内容。",
+            content = "This content is long enough to satisfy the validation rule for deleting custom articles.",
             sourceLabel = "自定义",
             isBuiltin = false,
             isDeleted = false,
@@ -129,6 +142,7 @@ class ReciteArticleServiceTest {
         every { reciteArticleRepository.softDelete(301L) } returns true
 
         service.delete(301L, 2L)
+
         verify(exactly = 1) { reciteArticleRepository.softDelete(301L) }
     }
 }

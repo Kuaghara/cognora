@@ -2,10 +2,17 @@
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import org.example.front.model.RecommendationItem
+import org.example.front.model.StudyPlanItem
 import org.example.front.model.WeeklyReport
 import org.example.front.model.WrongBookItem
 import org.example.front.network.EduApiClient
+import kotlin.time.Clock
 
 // 共享层暂未引入统一状态模型，这里先用状态容器承载首页数据聚合。
 class MainPageStateHolder(
@@ -19,7 +26,8 @@ class MainPageStateHolder(
                     displayName = displayName,
                     weekly = emptyWeeklyReport(),
                     wrongBook = emptyList(),
-                    recommendations = emptyList()
+                    recommendations = emptyList(),
+                    plans = emptyList()
                 )
             )
         }
@@ -27,18 +35,23 @@ class MainPageStateHolder(
         val weeklyDeferred = async { apiClient.getWeeklyReport(userId) }
         val wrongBookDeferred = async { apiClient.getWrongBook(userId) }
         val recommendationDeferred = async { apiClient.getRecommendations(userId) }
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val weekStart = startOfWeek(today)
+        val plansDeferred = async { apiClient.getWeekPlans(userId, weekStart.toString()) }
 
         val weeklyResult = weeklyDeferred.await()
         val wrongBookResult = wrongBookDeferred.await()
         val recommendationResult = recommendationDeferred.await()
+        val plansResult = plansDeferred.await()
 
         val errors = buildList {
             weeklyResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { add("周报：$it") }
             wrongBookResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { add("错题本：$it") }
             recommendationResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { add("推荐：$it") }
+            plansResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }?.let { add("计划：$it") }
         }
 
-        if (errors.size == 3) {
+        if (errors.size == 4) {
             return@coroutineScope MainPageUiState.Error(
                 "学习数据暂时不可用，请检查后端服务和网络配置。${errors.firstOrNull().orEmpty()}"
             )
@@ -47,9 +60,10 @@ class MainPageStateHolder(
         val weekly = weeklyResult.getOrElse { emptyWeeklyReport() }
         val wrongBook = wrongBookResult.getOrElse { emptyList() }
         val recommendations = recommendationResult.getOrElse { emptyList() }
+        val plans = plansResult.getOrElse { org.example.front.model.WeekPlansResponse("", "", emptyList()) }.tasks
 
         MainPageUiState.Success(
-            dashboard = buildDashboard(userId, displayName, weekly, wrongBook, recommendations)
+            dashboard = buildDashboard(userId, displayName, weekly, wrongBook, recommendations, plans)
         )
     }
 
@@ -70,8 +84,10 @@ class MainPageStateHolder(
         displayName: String,
         weekly: WeeklyReport,
         wrongBook: List<WrongBookItem>,
-        recommendations: List<RecommendationItem>
+        recommendations: List<RecommendationItem>,
+        plans: List<StudyPlanItem>
     ): MainPageDashboard {
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
         val summaryAccuracy = if (weekly.totalProblems > 0) {
             weekly.correctProblems.toDouble() / weekly.totalProblems.toDouble() * 100.0
         } else {
@@ -120,7 +136,21 @@ class MainPageStateHolder(
             pendingWrongCount = wrongBook.size,
             aiRecommendationCount = recommendations.size,
             weakPoints = weakPoints,
-            recommendationFeed = feed
+            recommendationFeed = feed,
+            todayPlanSection = buildMainTodayPlanSection(today, plans)
         )
+    }
+
+    private fun startOfWeek(date: kotlinx.datetime.LocalDate): kotlinx.datetime.LocalDate {
+        val shift = when (date.dayOfWeek) {
+            DayOfWeek.MONDAY -> 0
+            DayOfWeek.TUESDAY -> 1
+            DayOfWeek.WEDNESDAY -> 2
+            DayOfWeek.THURSDAY -> 3
+            DayOfWeek.FRIDAY -> 4
+            DayOfWeek.SATURDAY -> 5
+            DayOfWeek.SUNDAY -> 6
+        }
+        return date.plus(-shift, DateTimeUnit.DAY)
     }
 }

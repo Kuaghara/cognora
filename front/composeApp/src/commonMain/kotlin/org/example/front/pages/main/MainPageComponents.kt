@@ -54,13 +54,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import org.example.front.pages.plan.PlanStore
-import org.example.front.pages.plan.PlanTask
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Clock
 import kotlin.math.max
 import kotlin.math.round
+import kotlin.time.Clock
 
 internal object MainPageDimensions {
     val SectionGap = 14.dp
@@ -145,7 +143,7 @@ internal fun MainPageSuccessComponent(
                 onOpenSpaceSwitcher = onOpenSpaceSwitcher
             )
         }
-        item { LearningHeroCard() }
+        item { LearningHeroCard(dashboard = dashboard) }
         item {
             MixedSizeCards(
                 dashboard = dashboard,
@@ -294,15 +292,9 @@ private fun MainSummaryStrip(
 
 @Composable
 private fun LearningHeroCard(
-    
+    dashboard: MainPageDashboard
 ) {
-    val today = remember {
-        Clock.System.now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
-    }
-    PlanStore.ensureSeed(today)
-    val todayPlanSummary = PlanStore.todaySummary(today)
+    val todayPlanSummary = dashboard.todayPlanSection
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -341,7 +333,7 @@ private fun LearningHeroCard(
             }
 
             TodayTaskTicker(
-                tasks = PlanStore.tasks.filter { it.matches(today) },
+                tasks = todayPlanSummary.tasks,
                 emptyHint = "今日暂无任务，去计划页编排任务",
                 metaText = "本周排期 ${todayPlanSummary.weekPlannedCount} 项 · 今日新增 ${todayPlanSummary.todayCreatedCount} 项"
             )
@@ -351,7 +343,7 @@ private fun LearningHeroCard(
 
 @Composable
 private fun TodayTaskTicker(
-    tasks: List<PlanTask>,
+    tasks: List<MainTodayPlanTask>,
     emptyHint: String,
     metaText: String
 ) {
@@ -408,9 +400,10 @@ private fun TodayTaskTicker(
                     label = "today-task-ticker"
                 ) { animatedTask ->
                     val animatedTypeLabel = when (animatedTask.type) {
-                        org.example.front.pages.plan.PlanType.Recite -> "背诵"
-                        org.example.front.pages.plan.PlanType.Photo -> "拍题"
-                        org.example.front.pages.plan.PlanType.Review -> "复习"
+                        "RECITE" -> "背诵"
+                        "PHOTO" -> "拍题"
+                        "REVIEW" -> "复习"
+                        else -> "任务"
                     }
                     Text(
                         text = "[$animatedTypeLabel] ${animatedTask.title}",

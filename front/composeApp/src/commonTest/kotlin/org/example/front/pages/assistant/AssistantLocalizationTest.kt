@@ -105,4 +105,9 @@ class AssistantLocalizationTest {
         assertEquals(1, lines.size)
         assertEquals("英语教师", lines.first().speaker)
     }
+    @Test
+    fun `assistant message sender label should use ai study group naming`() {
+        assertEquals("AI助学团", messageSenderLabel(isAssistant = true))
+        assertEquals("我", messageSenderLabel(isAssistant = false))
+    }
 }

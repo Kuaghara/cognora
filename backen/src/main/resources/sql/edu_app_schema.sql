@@ -183,6 +183,7 @@ CREATE TABLE IF NOT EXISTS recite_articles
 (
     id           BIGINT PRIMARY KEY AUTO_INCREMENT,
     user_id      BIGINT       NOT NULL,
+    space_id     BIGINT       NOT NULL,
     title        VARCHAR(128) NOT NULL,
     content      TEXT         NOT NULL,
     source_label VARCHAR(32)  NOT NULL DEFAULT '自定义',
@@ -191,9 +192,12 @@ CREATE TABLE IF NOT EXISTS recite_articles
     created_at   DATETIME(6)  NOT NULL,
     updated_at   DATETIME(6)  NOT NULL,
     INDEX idx_recite_articles_user_id (user_id),
+    INDEX idx_recite_articles_space_id (space_id),
     INDEX idx_recite_articles_user_builtin (user_id, is_builtin),
+    INDEX idx_recite_articles_user_space_builtin (user_id, space_id, is_builtin),
     INDEX idx_recite_articles_user_created_at (user_id, created_at),
-    CONSTRAINT fk_recite_articles_user FOREIGN KEY (user_id) REFERENCES users (id)
+    CONSTRAINT fk_recite_articles_user FOREIGN KEY (user_id) REFERENCES users (id),
+    CONSTRAINT fk_recite_articles_space FOREIGN KEY (space_id) REFERENCES learning_spaces (id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
 

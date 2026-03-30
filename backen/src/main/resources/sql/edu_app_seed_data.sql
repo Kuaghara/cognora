@@ -125,47 +125,47 @@ SELECT
     CASE u.preset
         WHEN 'CUSTOM' THEN
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '数学：已知函数 f(x)=x^2-4x+3，求最小值并写出取值条件。'
-                WHEN 1 THEN '逻辑：已知社团A有28人、B有24人、两者都参加10人，求至少参加一个社团的人数。'
-                WHEN 2 THEN '语文阅读：请概括该段主旨，并说明作者使用的论证方式。'
-                WHEN 3 THEN '物理：匀加速直线运动中，v0=2m/s，a=3m/s²，求4秒位移。'
-                WHEN 4 THEN '化学：写出 Na2CO3 与稀盐酸反应的离子方程式。'
-                WHEN 5 THEN '英语翻译：将“只有长期复盘，学习效率才会稳定提升”译成英文。'
-                WHEN 6 THEN '历史：比较洋务运动与戊戌变法在目标上的主要差异。'
-                ELSE '政治：结合案例解释“实践是检验真理的唯一标准”。'
+                WHEN 0 THEN '信息提取：根据“2026年上半年考试时间”，写出笔试日期与口语考试日期。'
+                WHEN 1 THEN '信息提取：根据“2026年上半年考试报名提示”，报名未开始前考生可先做哪些操作？'
+                WHEN 2 THEN '信息提取：根据“2025下半年全国大学英语四、六级考试（CET）考生须知”，CET6报考资格分数线是多少？'
+                WHEN 3 THEN '信息提取：根据“2025下半年全国大学英语四、六级考试（CET）考生须知”，成绩计划于何时发布？'
+                WHEN 4 THEN '信息提取：根据“2025下半年全国大学英语四、六级考试（CET）考生须知”，报名成功后何时可下载准考证？'
+                WHEN 5 THEN '信息提取：根据“2026年全国硕士研究生招生考试报名公告”，网上报名时间区间是什么？'
+                WHEN 6 THEN '数据核对：根据“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”，写出哲学[01]A类总分和单科要求。'
+                ELSE '数据核对：根据“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”，写出教育[0451]A类总分和单科要求。'
                 END
         WHEN 'CET' THEN
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '四级阅读：作者对线上课程的总体态度是什么？请给出依据。'
-                WHEN 1 THEN '六级翻译：将“数字技术正在重塑大学课堂的互动方式”译成英文。'
-                WHEN 2 THEN '完形填空：根据上下文选择最恰当的连接词并说明理由。'
-                WHEN 3 THEN '听力细节：对话中女生最终建议男生采取什么做法？'
-                WHEN 4 THEN '写作任务：围绕“大学生是否应参加志愿服务”写出提纲。'
-                WHEN 5 THEN '阅读匹配：请将段落主题与给定标题逐一对应。'
-                WHEN 6 THEN '词汇替换：将句中高频动词替换为正式书面表达。'
-                ELSE '长篇阅读：判断信息是否与原文一致并标注证据句。'
+                WHEN 0 THEN 'CET公告题：2026年上半年笔试日期是哪一天？'
+                WHEN 1 THEN 'CET公告题：2026年上半年口语考试中 CET4 与 CET6 日期分别是什么？'
+                WHEN 2 THEN 'CET公告题：“2026年上半年考试报名提示”中，报名后应在多少小时内完成缴费？'
+                WHEN 3 THEN 'CET公告题：报考 CET6 时，CET4 成绩要求是多少分及以上？'
+                WHEN 4 THEN 'CET公告题：成绩发布时间与最终通知发布平台分别是什么？'
+                WHEN 5 THEN 'CET公告题：考生须知中提及的报名网站域名是什么？'
+                WHEN 6 THEN 'CET公告题：电子成绩报告单与纸质成绩报告单效力关系如何表述？'
+                ELSE 'CET公告题：不可抗力导致无法正常考试时，费用处理原则是什么？'
                 END
         ELSE
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '政治：简述新发展理念五个方面及其内在统一关系。'
-                WHEN 1 THEN '考研英语：分析作者在第二段设置反例的论证目的。'
-                WHEN 2 THEN '教育学综合：说明形成性评价与终结性评价的差异。'
-                WHEN 3 THEN '专业课：结合案例分析技术接受模型中的知觉有用性。'
-                WHEN 4 THEN '政治主观题：从历史主动精神角度分析青年责任。'
-                WHEN 5 THEN '英语翻译：将“高质量发展需要制度创新与人才支撑”译成英文。'
-                WHEN 6 THEN '名词解释：学习分析（Learning Analytics）的核心价值。'
-                ELSE '复试表达：用1分钟介绍你的研究兴趣、方法与预期贡献。'
+                WHEN 0 THEN '考研公告题：“2026年全国硕士研究生招生考试报名公告”中网上报名时间是什么？'
+                WHEN 1 THEN '考研公告题：“2026年全国硕士研究生招生考试报名公告”中，网上确认由哪一级机构组织？'
+                WHEN 2 THEN '分数线题：哲学[01]A类总分、单科（满分=100）和单科（满分>100）分别是多少？'
+                WHEN 3 THEN '分数线题：经济学[02]A类总分、单科（满分=100）和单科（满分>100）分别是多少？'
+                WHEN 4 THEN '分数线题：教育[0451]A类总分、单科（满分=100）和单科（满分>100）分别是多少？'
+                WHEN 5 THEN '公告识别题：“教育部部署2026年全国硕士研究生考试招生工作”发布于哪个官网？'
+                WHEN 6 THEN '公告识别题：请写出“北京市2026年全国硕士研究生招生考试网上报名公告”的省份与公告类型。'
+                ELSE '公告识别题：请写出“四川省2026年全国硕士研究生招生考试报名信息网上确认公告”的省份与公告类型。'
                 END
         END AS question_text,
     CASE u.preset
-        WHEN 'CUSTOM' THEN CONCAT('OCR识别片段：', '函数最值、集合运算、实验方程式、论证结构等综合练习。')
-        WHEN 'CET' THEN CONCAT('OCR识别片段：', '阅读定位、听力关键信息、翻译搭配、写作句式。')
-        ELSE CONCAT('OCR识别片段：', '政治主观题关键词、英语长难句、教育学术语、复试口述素材。')
+        WHEN 'CUSTOM' THEN CONCAT('OCR识别片段：', '官方公告标题、日期、分数阈值和网站域名。')
+        WHEN 'CET' THEN CONCAT('OCR识别片段：', 'CET考试时间、报名提示、成绩与退费条款。')
+        ELSE CONCAT('OCR识别片段：', '考研报名公告、国家线表格、省级网报与网上确认公告。')
         END AS ocr_text,
     CASE u.preset
-        WHEN 'CUSTOM' THEN '标准答案：先明确考点，再分步推导，最后给出结论并做单位或逻辑校验。'
-        WHEN 'CET' THEN '标准答案：先定位原文证据，再用规范表达组织答案，避免口语化与模板堆砌。'
-        ELSE '标准答案：先给理论定义，再联系题干场景论证，最后回到结论并给可执行建议。'
+        WHEN 'CUSTOM' THEN '标准答案：按“来源标题-原文关键词-结论”作答，只写公告原文信息。'
+        WHEN 'CET' THEN '标准答案：先写公告来源，再给时间/分数/规则原文要点，不增加推测信息。'
+        ELSE '标准答案：先写公告标题，再抄录对应数字或规则，保持与原文一致。'
         END AS standard_answer,
     IF(MOD(s.n, 5) IN (0, 1), 1, 0) AS is_correct,
     CASE
@@ -191,11 +191,13 @@ SELECT
             '。建议按“题型-错因-改进行动”三栏复盘。'
     ) AS explanation,
     CASE u.preset
-        WHEN 'CUSTOM' THEN CONCAT('["数学基础","逻辑表达","学习方法"]')
-        WHEN 'CET' THEN CONCAT('["阅读定位","翻译表达","写作结构"]')
-        ELSE CONCAT('["政治主观题","考研英语","专业课术语"]')
+        WHEN 'CUSTOM' THEN CONCAT('["官方公告提取","时间信息定位","数据核对"]')
+        WHEN 'CET' THEN CONCAT('["CET公告","报名流程","成绩规则"]')
+        ELSE CONCAT('["考研公告","国家线","网上确认"]')
         END AS knowledge_tags_json,
-    TIMESTAMP('2026-01-01 07:00:00') + INTERVAL (u.slot * 300 + s.n) MINUTE AS created_at
+    TIMESTAMP('2026-03-21 07:00:00')
+        + INTERVAL (CASE MOD(s.n, 14) WHEN 0 THEN 0 WHEN 1 THEN 1 WHEN 2 THEN 2 WHEN 3 THEN 2 WHEN 4 THEN 2 WHEN 5 THEN 3 WHEN 6 THEN 3 WHEN 7 THEN 3 WHEN 8 THEN 4 WHEN 9 THEN 4 WHEN 10 THEN 4 WHEN 11 THEN 5 WHEN 12 THEN 5 ELSE 6 END) DAY
+        + INTERVAL (u.slot * 300 + s.n) MINUTE AS created_at
 FROM (
          SELECT 1 AS slot, 1 AS user_id, 101 AS space_id, 'CUSTOM' AS preset
          UNION ALL SELECT 2, 1, 201, 'CET'
@@ -215,46 +217,46 @@ SELECT
         WHEN 'CUSTOM' THEN CONCAT(
                 '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
                 CASE MOD(s.n, 10)
-                    WHEN 0 THEN '围绕“目标拆解-执行-复盘”说明今日学习闭环。'
-                    WHEN 1 THEN '说明你如何从错题中提炼高频失分点。'
-                    WHEN 2 THEN '描述一次番茄钟学习法的完整执行过程。'
-                    WHEN 3 THEN '解释你如何把大任务拆成可执行小步骤。'
-                    WHEN 4 THEN '复述“先做最重要的一件事”在学习中的应用。'
-                    WHEN 5 THEN '描述你如何安排拍题、整理、复盘的先后顺序。'
-                    WHEN 6 THEN '说明一次“计划未完成”后的调整策略。'
-                    WHEN 7 THEN '复述你如何记录并纠正粗心类错误。'
-                    WHEN 8 THEN '描述你如何在一天结束前完成学习复盘。'
-                    ELSE '解释为什么学习记录要包含“下一步动作”。'
+                    WHEN 0 THEN '请口述“2026年上半年考试时间”的笔试与口语日期。'
+                    WHEN 1 THEN '请口述“2026年上半年考试报名提示”的两条关键提醒。'
+                    WHEN 2 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中 CET6 报考资格条件。'
+                    WHEN 3 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的成绩发布时间。'
+                    WHEN 4 THEN '请口述“2026年全国硕士研究生招生考试报名公告”的网上报名时间。'
+                    WHEN 5 THEN '请口述“2026年全国硕士研究生招生考试报名公告”中网上确认的组织方式。'
+                    WHEN 6 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里哲学[01]A类分数。'
+                    WHEN 7 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里经济学[02]A类分数。'
+                    WHEN 8 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里教育[0451]A类分数。'
+                    ELSE '请口述“教育部部署2026年全国硕士研究生考试招生工作”标题并说明来源网站。'
                 END
             )
         WHEN 'CET' THEN CONCAT(
                 '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
                 CASE MOD(s.n, 10)
-                    WHEN 0 THEN '请用英文概述大学生时间管理的三条可执行建议。'
-                    WHEN 1 THEN '请用英文说明如何提升听力细节题正确率。'
-                    WHEN 2 THEN '请用英文描述一段高效阅读定位流程。'
-                    WHEN 3 THEN '请用英文解释写作首段如何表达立场。'
-                    WHEN 4 THEN '请用英文举例说明连接词在作文中的作用。'
-                    WHEN 5 THEN '请用英文阐述如何准备翻译中的高频搭配。'
-                    WHEN 6 THEN '请用英文总结一套限时阅读训练方法。'
-                    WHEN 7 THEN '请用英文说明如何做听力错因复盘。'
-                    WHEN 8 THEN '请用英文介绍如何整理写作模板库。'
-                    ELSE '请用英文描述你本周的四六级学习计划。'
+                    WHEN 0 THEN '请口述“2026年上半年考试时间”中的笔试日期。'
+                    WHEN 1 THEN '请口述“2026年上半年考试时间”中 CET4/CET6 口语日期。'
+                    WHEN 2 THEN '请口述“2026年上半年考试报名提示”中的缴费时限。'
+                    WHEN 3 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的 CET6 报考分数线。'
+                    WHEN 4 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的成绩发布说明。'
+                    WHEN 5 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的电子成绩报告单说明。'
+                    WHEN 6 THEN '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的退费原则。'
+                    WHEN 7 THEN '请口述“全国大学英语四、六级考试报名网”首页可见的报名提示要点。'
+                    WHEN 8 THEN '请口述“中国教育考试网”在 CET 场景中的用途。'
+                    ELSE '请口述“2025下半年全国大学英语四、六级考试（CET）考生须知”中的准考证下载时间表述。'
                 END
             )
         ELSE CONCAT(
                 '第', LPAD(s.n, 3, '0'), '条｜参考文本：',
                 CASE MOD(s.n, 10)
-                    WHEN 0 THEN '说明政治主观题中“理论-材料-结论”三段式写法。'
-                    WHEN 1 THEN '复述你如何从材料中提取政治关键词。'
-                    WHEN 2 THEN '说明考研英语精读的核心步骤。'
-                    WHEN 3 THEN '解释专业课名词解释题的高分结构。'
-                    WHEN 4 THEN '描述复试口语中“问题-方法-结果”表达框架。'
-                    WHEN 5 THEN '说明你如何安排三科并行复习节奏。'
-                    WHEN 6 THEN '复述一次政治主观题限时训练流程。'
-                    WHEN 7 THEN '解释专业课错题的二次复盘方法。'
-                    WHEN 8 THEN '说明你如何准备院校复试信息核验清单。'
-                    ELSE '描述你本周考研学习的主线任务与调整。'
+                    WHEN 0 THEN '请口述“2026年全国硕士研究生招生考试报名公告”中的网上报名时间。'
+                    WHEN 1 THEN '请口述“2026年全国硕士研究生招生考试报名公告”中网上确认组织方式。'
+                    WHEN 2 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里哲学[01]A类分数。'
+                    WHEN 3 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里经济学[02]A类分数。'
+                    WHEN 4 THEN '请口述“2026年全国硕士研究生招生考试考生进入复试的初试成绩基本要求”里教育[0451]A类分数。'
+                    WHEN 5 THEN '请口述“教育部部署2026年全国硕士研究生考试招生工作”标题与来源。'
+                    WHEN 6 THEN '请口述“教育部部署2025年全国硕士研究生招生复试录取工作”标题与来源。'
+                    WHEN 7 THEN '请口述“北京市2026年全国硕士研究生招生考试网上报名公告”标题关键信息。'
+                    WHEN 8 THEN '请口述“四川省2026年全国硕士研究生招生考试报名信息网上确认公告”标题关键信息。'
+                    ELSE '请口述“内蒙古自治区2026年全国硕士研究生招生考试网上确认公告”标题关键信息。'
                 END
             )
         END AS reference_text,
@@ -311,7 +313,9 @@ SELECT
         WHEN 'CET' THEN '建议：先分句跟读再整段输出，优先修正连接词与时态一致性。'
         ELSE '建议：先固定答题框架，再补材料论证，最后回扣题干关键词。'
         END AS suggestion,
-    TIMESTAMP('2026-01-02 07:30:00') + INTERVAL (u.slot * 220 + s.n) MINUTE AS created_at
+    TIMESTAMP('2026-03-21 07:30:00')
+        + INTERVAL (CASE MOD(s.n, 14) WHEN 0 THEN 0 WHEN 1 THEN 1 WHEN 2 THEN 2 WHEN 3 THEN 2 WHEN 4 THEN 2 WHEN 5 THEN 3 WHEN 6 THEN 3 WHEN 7 THEN 3 WHEN 8 THEN 4 WHEN 9 THEN 4 WHEN 10 THEN 4 WHEN 11 THEN 5 WHEN 12 THEN 5 ELSE 6 END) DAY
+        + INTERVAL (u.slot * 220 + s.n) MINUTE AS created_at
 FROM (
          SELECT 1 AS slot, 1 AS user_id, 101 AS space_id, 'CUSTOM' AS preset
          UNION ALL SELECT 2, 1, 201, 'CET'
@@ -321,200 +325,68 @@ FROM (
 
 -- 4.3 背诵素材：72 条（demo 用户 * 3 类型 * 24）
 INSERT INTO recite_articles (
-    id, user_id, title, content, source_label, is_builtin, is_deleted, created_at, updated_at
+    id, user_id, space_id, title, content, source_label, is_builtin, is_deleted, created_at, updated_at
 )
-SELECT
-    400000 + u.slot * 1000 + s.n AS id,
-    u.user_id,
-    CONCAT(CASE u.preset WHEN 'CUSTOM' THEN '学习方法口述素材' WHEN 'CET' THEN '四六级表达素材' ELSE '考研复试表达素材' END, '｜主题', LPAD(s.n, 2, '0')) AS title,
-    CASE u.preset
-        WHEN 'CUSTOM' THEN
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '正文：围绕“今日目标、执行证据、复盘结论”做60秒口述，要求至少给出1条可验证结果。'
-                WHEN 1 THEN '正文：描述一次番茄钟训练，强调中断后如何恢复任务链。'
-                WHEN 2 THEN '正文：复述你如何从错题中提取高频错因，并形成次日改进动作。'
-                WHEN 3 THEN '正文：说明你如何把一个大任务拆成3个可执行子任务。'
-                WHEN 4 THEN '正文：口述拍题后“核对答案-记录错因-二次练习”的完整闭环。'
-                WHEN 5 THEN '正文：复述一次计划延期后的调整策略，重点说明取舍原则。'
-                WHEN 6 THEN '正文：说明你如何用学习日志跟踪效率波动与专注时段。'
-                ELSE '正文：围绕“先完成最低交付，再做增强项”做1分钟表达训练。'
-                END
-        WHEN 'CET' THEN
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '正文：围绕“大学生时间管理”完成观点-理由-例子三句表达。'
-                WHEN 1 THEN '正文：描述提高听力细节题准确率的训练流程，包含精听与复盘。'
-                WHEN 2 THEN '正文：说明如何在阅读题中快速定位证据句并排除干扰项。'
-                WHEN 3 THEN '正文：围绕“志愿服务”给出写作首段立场表达模板。'
-                WHEN 4 THEN '正文：练习“数字教育”主题翻译，关注主干句与搭配准确性。'
-                WHEN 5 THEN '正文：口述一段作文结尾，要求包含建议句与价值提升句。'
-                WHEN 6 THEN '正文：复述你本周四六级任务安排，说明优先级依据。'
-                ELSE '正文：围绕“科技与学习”完成一段80词左右英文口头输出。'
-                END
-        ELSE
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '正文：围绕“理论-材料-结论”复述一段政治主观题答案。'
-                WHEN 1 THEN '正文：用“问题-方法-结果”框架进行1分钟复试自我介绍。'
-                WHEN 2 THEN '正文：说明你如何从考研英语文章中提炼作者态度与论证线。'
-                WHEN 3 THEN '正文：复述专业课名词解释题的高分表达模板。'
-                WHEN 4 THEN '正文：描述你本周政治背诵计划及检验方式。'
-                WHEN 5 THEN '正文：口述一次专业课真题复盘，突出错因与改法。'
-                WHEN 6 THEN '正文：说明三科并行时的时间分配与调整策略。'
-                ELSE '正文：围绕“院校信息核验”复述复试前信息准备流程。'
-                END
-        END AS content,
-    '自定义' AS source_label,
-    0 AS is_builtin,
-    0 AS is_deleted,
-    TIMESTAMP('2026-01-03 08:00:00') + INTERVAL (u.slot * 150 + s.n) MINUTE AS created_at,
-    TIMESTAMP('2026-03-05 08:00:00') + INTERVAL (u.slot * 150 + s.n) MINUTE AS updated_at
-FROM (
-         SELECT 1 AS slot, 1 AS user_id, 'CUSTOM' AS preset
-         UNION ALL SELECT 2, 1, 'CET'
-         UNION ALL SELECT 3, 1, 'POSTGRAD'
-     ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 24;
+VALUES
+    (
+        401201,
+        1,
+        201,
+        '六级写作高频表达口述训练',
+        'With the rapid development of digital learning platforms, college students are expected to manage information more efficiently than before. In my view, improving language ability does not depend on memorizing isolated words alone, but on repeated practice in reading, listening, translation, and writing. If learners can combine weekly review with timed exercises, they are more likely to build a stable sense of language and perform calmly in the CET-6 examination.',
+        '默认文章',
+        0,
+        0,
+        '2026-03-21 08:20:00',
+        '2026-03-25 09:20:00'
+    ),
+    (
+        401301,
+        1,
+        301,
+        '考研英语长难句口述训练',
+        'Scientific inquiry is rarely a straight path, because researchers often have to revise earlier assumptions when new evidence appears. What matters is not whether every attempt succeeds at once, but whether the learner can summarize mistakes, retain valid methods, and continue the task with a clearer framework. For postgraduate preparation, this ability to reflect, reorganize knowledge, and return to practice steadily is often more important than short-term intensity.',
+        '默认文章',
+        0,
+        0,
+        '2026-03-21 08:40:00',
+        '2026-03-25 09:40:00'
+    );
 
--- 4.4 错题本：180 条（demo 用户 * 3 空间 * 60）【题干去重，避免列表重复卡片】
+-- 4.4 错题本：真实演示错题数据
+DELETE FROM wrong_book WHERE user_id = 1;
+
 INSERT INTO wrong_book (
     id, user_id, space_id, source_type, source_record_id, question_text, wrong_answer, correct_answer, knowledge_tag, priority, note, cleaned_by_ai, clean_confidence, error_count, created_at, updated_at
 )
-SELECT
-    500000 + u.slot * 1000 + s.n AS id,
-    u.user_id,
-    u.space_id,
-    'photo' AS source_type,
-    200000 + u.slot * 1000 + s.n AS source_record_id,
-    CONCAT(
-        '错题#', LPAD(s.n, 3, '0'), '｜',
-        CASE u.preset
-            WHEN 'CUSTOM' THEN
-                CASE MOD(s.n, 10)
-                    WHEN 0 THEN '函数题：f(x)=x^2-4x+3 的最小值求解中，顶点坐标法为何更高效？'
-                    WHEN 1 THEN '概率题：两次独立抽样命中事件A的概率如何计算？'
-                    WHEN 2 THEN '语文阅读：作者在第三段使用反问句的作用是什么？'
-                    WHEN 3 THEN '物理计算：匀加速位移公式适用条件是什么？'
-                    WHEN 4 THEN '化学方程：离子方程式中旁观离子应如何处理？'
-                    WHEN 5 THEN '英语翻译：如何处理“只有……才……”的倒装结构？'
-                    WHEN 6 THEN '历史比较：洋务与维新在“制度变革”层面的差异是什么？'
-                    WHEN 7 THEN '政治概念：为什么说实践具有直接现实性？'
-                    WHEN 8 THEN '写作表达：论证段如何避免空泛口号化表述？'
-                    ELSE '学习方法：番茄钟执行后为什么还需要5分钟复盘记录？'
-                    END
-            WHEN 'CET' THEN
-                CASE MOD(s.n, 10)
-                    WHEN 0 THEN '阅读主旨：作者支持线上课程的核心理由是什么？'
-                    WHEN 1 THEN '听力细节：对话中转折词后真正结论是什么？'
-                    WHEN 2 THEN '翻译表达：“促进高质量发展”应优先使用哪类英文搭配？'
-                    WHEN 3 THEN '写作开头：如何在首段同时完成背景引入与立场表达？'
-                    WHEN 4 THEN '选词填空：however 与 therefore 在语义功能上如何区分？'
-                    WHEN 5 THEN '段落匹配：如何快速定位“原因解释段”？'
-                    WHEN 6 THEN '长难句：which 引导的从句在句中修饰哪一成分？'
-                    WHEN 7 THEN '作文结尾：如何给出可执行建议而不是口号式结论？'
-                    WHEN 8 THEN '同义替换：important 在学术写作中可替换为哪些词？'
-                    ELSE '阅读判断：题干中的“not true”应如何防止反向误判？'
-                    END
-            ELSE
-                CASE MOD(s.n, 10)
-                    WHEN 0 THEN '政治主观题：新发展理念五点是否需要逐条展开到材料层？'
-                    WHEN 1 THEN '考研英语：作者态度题为何不能只看形容词？'
-                    WHEN 2 THEN '教育学：形成性评价在课堂中如何落地执行？'
-                    WHEN 3 THEN '专业课：技术接受模型中的知觉易用性如何定义？'
-                    WHEN 4 THEN '复试问答：如何在1分钟内说清研究问题与方法？'
-                    WHEN 5 THEN '英语翻译：制度创新与人才支撑如何并列表达更自然？'
-                    WHEN 6 THEN '政治材料题：如何从材料中抽取理论关键词？'
-                    WHEN 7 THEN '教育综合：课堂观察指标应如何分层记录？'
-                    WHEN 8 THEN '专业术语：学习分析与教育评价的边界是什么？'
-                    ELSE '复试礼仪：追问环节回答偏题后应如何回收主线？'
-                    END
-            END
-    ) AS question_text,
-    CASE u.preset
-        WHEN 'CUSTOM' THEN
-            CASE MOD(s.n, 6)
-                WHEN 0 THEN '只写了结果，没有推导过程。'
-                WHEN 1 THEN '把已知条件当成结论直接使用。'
-                WHEN 2 THEN '忽略了题干中的限定词“至少/不超过”。'
-                WHEN 3 THEN '公式套用正确，但单位换算遗漏。'
-                WHEN 4 THEN '只给观点，没有依据。'
-                ELSE '语法和逻辑连接不完整。'
-                END
-        WHEN 'CET' THEN
-            CASE MOD(s.n, 6)
-                WHEN 0 THEN '按直觉选项，未回原文定位。'
-                WHEN 1 THEN '忽略转折词，抓错信息重点。'
-                WHEN 2 THEN '翻译逐词直译，搭配不地道。'
-                WHEN 3 THEN '作文模板堆叠，缺少具体论证。'
-                WHEN 4 THEN '长难句断句错误。'
-                ELSE '关键词同义替换不准确。'
-                END
-        ELSE
-            CASE MOD(s.n, 6)
-                WHEN 0 THEN '只写定义，没有结合材料。'
-                WHEN 1 THEN '观点正确但论证链条断裂。'
-                WHEN 2 THEN '忽略题目限定范围，答题发散。'
-                WHEN 3 THEN '术语使用混淆。'
-                WHEN 4 THEN '复试回答只讲经历，缺少方法。'
-                ELSE '中英文表达切换不顺。'
-                END
-        END AS wrong_answer,
-    CASE u.preset
-        WHEN 'CUSTOM' THEN
-            '正确答案：先定位考点与约束条件，再给分步推导，最后校验边界与单位；主观题补充“观点+依据+结论”。'
-        WHEN 'CET' THEN
-            '正确答案：回原文定位证据句，优先处理转折与因果；翻译使用高频搭配；写作采用“立场-论证-建议”结构。'
-        ELSE
-            '正确答案：理论定义要准确，材料映射要具体，结论回扣题干；复试回答保持“问题-方法-结果”三段结构。'
-        END AS correct_answer,
-    CASE u.preset
-        WHEN 'CUSTOM' THEN
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '数学-函数最值'
-                WHEN 1 THEN '数学-概率统计'
-                WHEN 2 THEN '语文-阅读论证'
-                WHEN 3 THEN '物理-运动学'
-                WHEN 4 THEN '化学-离子方程'
-                WHEN 5 THEN '英语-翻译句式'
-                WHEN 6 THEN '历史-比较分析'
-                ELSE '学习方法-复盘'
-                END
-        WHEN 'CET' THEN
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '阅读-主旨态度'
-                WHEN 1 THEN '听力-细节定位'
-                WHEN 2 THEN '翻译-高频搭配'
-                WHEN 3 THEN '写作-结构组织'
-                WHEN 4 THEN '语法-连接逻辑'
-                WHEN 5 THEN '阅读-段落匹配'
-                WHEN 6 THEN '语法-长难句'
-                ELSE '词汇-同义替换'
-                END
-        ELSE
-            CASE MOD(s.n, 8)
-                WHEN 0 THEN '政治-主观题'
-                WHEN 1 THEN '英语-态度题'
-                WHEN 2 THEN '教育学-评价理论'
-                WHEN 3 THEN '专业课-技术接受模型'
-                WHEN 4 THEN '复试-口语表达'
-                WHEN 5 THEN '英语-翻译表达'
-                WHEN 6 THEN '政治-材料映射'
-                ELSE '专业课-术语辨析'
-                END
-        END AS knowledge_tag,
-    1 + MOD(s.n, 5) AS priority,
-    CONCAT('复盘建议：', CASE MOD(s.n, 4) WHEN 0 THEN '当天二刷同类题' WHEN 1 THEN '整理错因卡片' WHEN 2 THEN '补一组变式题' ELSE '口头复述正确思路' END) AS note,
-    IF(MOD(s.n, 4) = 0, 1, 0) AS cleaned_by_ai,
-    CASE WHEN MOD(s.n, 4) = 0 THEN 76 + MOD(s.n, 20) ELSE NULL END AS clean_confidence,
-    1 + MOD(s.n, 4) AS error_count,
-    TIMESTAMP('2026-01-04 08:00:00') + INTERVAL (u.slot * 260 + s.n) MINUTE AS created_at,
-    TIMESTAMP('2026-03-10 08:00:00') + INTERVAL (u.slot * 260 + s.n) MINUTE AS updated_at
-FROM (
-         SELECT 1 AS slot, 1 AS user_id, 101 AS space_id, 'CUSTOM' AS preset
-         UNION ALL SELECT 2, 1, 201, 'CET'
-         UNION ALL SELECT 3, 1, 301, 'POSTGRAD'
-     ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 60;
+VALUES
+    (501001, 1, 101, 'photo', 201001, '已知函数 f(x)=xlnx，求其在 x=e 处的二阶导数。', '把二阶导直接记成 1。', '先求一阶导，再求二阶导，可得在 x=e 处的二阶导数为 1/e。', '高数-导数', 4, '复盘“求导顺序”和常见二阶导错误。', 1, 91, 2, '2026-03-21 08:15:00', '2026-03-26 21:10:00'),
+    (501002, 1, 101, 'photo', 201002, '极限 lim(x→0) (sinx-x)/x^3 的结果是多少？', '直接代入后认为极限为 0。', '使用泰勒展开：sinx=x-x^3/6+o(x^3)，所以极限为 -1/6。', '高数-极限', 4, '重新整理泰勒展开在极限中的使用模板。', 1, 88, 3, '2026-03-21 09:10:00', '2026-03-26 22:05:00'),
+    (501003, 1, 101, 'photo', 201003, '矩阵 A 可逆的一个充要条件是什么？', '只说“不是零矩阵就可逆”。', '常见充要条件是 det(A)≠0，等价于矩阵满秩。', '线代-矩阵可逆', 3, '把“可逆矩阵等价条件”做成一页速记。', 0, NULL, 2, '2026-03-22 10:00:00', '2026-03-27 09:30:00'),
+    (501004, 1, 101, 'photo', 201004, '前序遍历为 ABDCE，中序遍历为 DBAEC，求后序遍历。', '误写为 DBCEA。', '先还原二叉树结构，正确的后序遍历为 DBECA。', '数据结构-二叉树遍历', 2, '先画树再按左右根顺序复核。', 1, 82, 1, '2026-03-22 11:20:00', '2026-03-25 20:00:00'),
+    (501005, 1, 101, 'photo', 201005, '阅读句子：The data, once verified, are ready for publication. 其中 once verified 的成分是什么？', '把 once verified 误判为主句谓语。', 'once verified 是过去分词短语作状语，表示“数据一旦被核实”。', '英语-非谓语', 2, '长难句先找主干，再识别插入状语。', 0, NULL, 2, '2026-03-22 14:40:00', '2026-03-27 08:10:00'),
+    (501006, 1, 101, 'photo', 201006, '栈和队列的核心区别是什么？', '认为两者都是先进先出。', '栈是后进先出，队列是先进先出；插入和删除位置不同。', '数据结构-线性表', 2, '对照 push/pop 与 enqueue/dequeue 图示复盘。', 0, NULL, 1, '2026-03-23 08:20:00', '2026-03-27 09:50:00'),
+    (501007, 1, 101, 'photo', 201007, '集合 A={1,2,3} 的非空子集有多少个？', '只写成 3 个。', '长度为 3 的集合共有 2^3=8 个子集，去掉空集后为 7 个。', '离散数学-集合', 1, '复习“子集个数=2^n”这个基础结论。', 0, NULL, 1, '2026-03-23 10:10:00', '2026-03-25 18:00:00'),
+    (501008, 1, 101, 'photo', 201008, '英语写作中 It is ... that ... 句型的主要作用是什么？', '把它当成普通主系表句型。', '该句型常用于强调句，突出时间、地点、人物或内容。', '英语-写作句型', 1, '整理强调句与倒装句的对比卡片。', 0, NULL, 1, '2026-03-24 15:00:00', '2026-03-27 10:20:00'),
 
--- 4.5 知识点掌握度：216 条（demo 用户 * 3 空间 * 72；user_id + knowledge_tag 唯一）
+    (501101, 1, 201, 'photo', 202101, '六级翻译：随着线上协作工具的普及，团队沟通效率明显提升。', 'With the popular of online tools, team communication become more better.', 'With the widespread use of online collaboration tools, team communication efficiency has improved significantly.', '六级-翻译', 4, '改正词性误用和比较级错误。', 1, 90, 3, '2026-03-21 08:40:00', '2026-03-26 20:40:00'),
+    (501102, 1, 201, 'photo', 202102, '词汇辨析：affect 与 effect 的常见区别是什么？', '认为两个词都只能作名词。', 'affect 常作动词“影响”，effect 常作名词“结果、影响”。', '六级-词汇辨析', 3, '补一组近形词辨析练习。', 0, NULL, 2, '2026-03-21 09:20:00', '2026-03-27 07:50:00'),
+    (501103, 1, 201, 'photo', 202103, '阅读题中 infer the author''s attitude 最常考查什么能力？', '只按字面找原句，不结合全文语气。', '重点考查对作者态度和隐含倾向的判断，需要综合上下文。', '六级-阅读推断', 3, '整理常见态度词并标注语气。', 0, NULL, 2, '2026-03-22 08:50:00', '2026-03-27 11:00:00'),
+    (501104, 1, 201, 'photo', 202104, '六级写作图表作文首段应包含哪些信息？', '只写观点，没有概述图表趋势。', '首段应交代图表主题并概述整体趋势，再在后文展开。', '六级-写作结构', 2, '首段固定成“主题 + 趋势”两句。', 1, 84, 1, '2026-03-22 11:10:00', '2026-03-25 21:30:00'),
+    (501105, 1, 201, 'photo', 202105, '句子 Not until the deadline did he submit the report. 为什么用了 did？', '忽略了 not until 置前导致的倒装。', 'not until 置于句首时主句需部分倒装，因此要借助助动词 did。', '六级-语法倒装', 2, '集中复习否定副词置前的倒装句。', 0, NULL, 1, '2026-03-23 09:30:00', '2026-03-26 18:40:00'),
+    (501106, 1, 201, 'photo', 202106, '听力场景题中 What does the man imply? 通常应如何判断？', '只看最后一句，不结合上下文。', '应结合上下文、语气和转折词判断说话者真实态度。', '六级-听力推断', 2, '听力错题复盘时重点记录转折后信息。', 0, NULL, 1, '2026-03-24 08:10:00', '2026-03-27 12:00:00'),
+    (501107, 1, 201, 'photo', 202107, '写作中“随着……的发展”的自然英文表达是什么？', '机械写成 As the development of ...', '更自然的表达是 With the development of ... 或 As ... develops。', '六级-写作表达', 1, '整理高频中文表达的地道改写。', 0, NULL, 1, '2026-03-24 14:00:00', '2026-03-27 13:20:00'),
+
+    (501201, 1, 301, 'photo', 203201, '考研政治：新民主主义革命的领导力量是什么？', '误答为民族资产阶级。', '领导力量是无产阶级，中国共产党是最高政治领导力量。', '政治-毛中特', 4, '复盘“领导力量、对象、动力、性质”四个固定考点。', 1, 92, 3, '2026-03-21 07:50:00', '2026-03-27 19:30:00'),
+    (501202, 1, 301, 'photo', 203202, '考研政治：社会主义核心价值观中国家层面的表述有哪些？', '把“爱国、敬业、诚信、友善”写成国家层面。', '国家层面是富强、民主、文明、和谐。', '政治-思修法基', 4, '把国家、社会、个人三个层面的关键词分栏记忆。', 1, 89, 2, '2026-03-21 10:30:00', '2026-03-27 19:50:00'),
+    (501203, 1, 301, 'photo', 203203, '考研数学：若 det(A)≠0，可以推出什么结论？', '只答出 A 有逆矩阵，漏掉满秩结论。', '可推出 A 可逆、矩阵满秩、齐次方程只有零解等一系列等价结论。', '数学-线代', 3, '把“矩阵可逆等价命题”整理成速记表。', 0, NULL, 2, '2026-03-22 08:00:00', '2026-03-27 20:10:00'),
+    (501204, 1, 301, 'photo', 203204, '考研数学：定积分换元时最容易忽略的步骤是什么？', '只替换被积函数，没有同步更换积分上下限。', '定积分换元后必须同步变换积分区间，否则结果容易出错。', '数学-积分', 3, '把“换元 + 换限”写成固定检查项。', 0, NULL, 2, '2026-03-22 11:45:00', '2026-03-27 20:30:00'),
+    (501205, 1, 301, 'photo', 203205, '考研英语长难句中 which often points to a broader issue. 其中 which 指代什么？', '机械地指代最近的单词，没有回看整个前半句。', 'which 常指代前面整个事实或主句内容，需要结合语义整体判断。', '英语-长难句', 3, '先找主干，再判断代词指代。', 0, NULL, 2, '2026-03-23 09:40:00', '2026-03-27 20:50:00'),
+    (501206, 1, 301, 'photo', 203206, '考研政治：实践为什么是检验真理的唯一标准？', '只答“因为实践重要”，缺少理论层面的说明。', '因为实践具有直接现实性，能够把主观认识同客观实际联系起来并接受检验。', '政治-马原', 2, '补足“直接现实性”这一关键词。', 1, 86, 1, '2026-03-23 14:20:00', '2026-03-26 19:20:00'),
+    (501207, 1, 301, 'photo', 203207, '概率论：离散型随机变量期望的定义公式是什么？', '把期望写成各取值直接相加。', '应为 E(X)=Σ[x_i·P(X=x_i)]，是取值与其概率的乘积求和。', '数学-概率论', 2, '复盘“值 × 概率”这个核心结构。', 0, NULL, 1, '2026-03-24 08:30:00', '2026-03-27 21:10:00'),
+    (501208, 1, 301, 'photo', 203208, '考研英语写作中图画作文首段最重要的两步是什么？', '直接展开原因分析，忽略图画描述。', '先客观描述图画内容，再点出寓意或主题句，为后文分析铺垫。', '英语-写作结构', 1, '首段固定为“描述图画 + 点明寓意”。', 0, NULL, 1, '2026-03-24 16:00:00', '2026-03-27 21:30:00');
+
+-- 4.5 知识点掌握度：0 条（按要求移除内部种子数据）
 INSERT INTO knowledge_tags (
     id, user_id, knowledge_tag, mastery_level, wrong_count, created_at, updated_at
 )
@@ -553,9 +425,9 @@ FROM (
          UNION ALL SELECT 2, 1, 'CET'
          UNION ALL SELECT 3, 1, 'POSTGRAD'
      ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 72;
+         JOIN tmp_seq_1_1000 s ON s.n <= 0;
 
--- 4.6 推荐题单：720 条（demo 用户 * 3 空间 * 240）
+-- 4.6 推荐题单：0 条（按要求移除内部种子数据）
 INSERT INTO recommendations (
     id, user_id, space_id, question_text, knowledge_tag, reason, answer_text, priority, created_at
 )
@@ -566,51 +438,51 @@ SELECT
     CASE u.preset
         WHEN 'CUSTOM' THEN
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '请完成一题函数最值变式，并解释“配方法”和“顶点法”的差异。'
-                WHEN 1 THEN '请完成集合与概率综合题，重点标注“至少/至多”对应逻辑。'
-                WHEN 2 THEN '请阅读一段议论文并写出三句证据链总结。'
-                WHEN 3 THEN '请完成一道匀变速运动题并给出单位检验过程。'
-                WHEN 4 THEN '请独立书写离子方程式并说明电荷守恒检查步骤。'
-                WHEN 5 THEN '请将两句中文因果句翻译为英文并做同义改写。'
-                WHEN 6 THEN '请用对比表整理两次历史事件的“背景-措施-影响”。'
-                ELSE '请用3分钟口述“今日复盘：错因、改法、明日行动”。'
+                WHEN 0 THEN '推荐训练：提取“2026年上半年考试时间”中的笔试与口语日期并完成核对。'
+                WHEN 1 THEN '推荐训练：提取“2026年上半年考试报名提示”两条关键提示并写出处。'
+                WHEN 2 THEN '推荐训练：提取“2025下半年全国大学英语四、六级考试（CET）考生须知”中的 CET6 报考门槛。'
+                WHEN 3 THEN '推荐训练：提取“2025下半年全国大学英语四、六级考试（CET）考生须知”中的成绩发布时间。'
+                WHEN 4 THEN '推荐训练：提取“2026年全国硕士研究生招生考试报名公告”中的网上报名时间。'
+                WHEN 5 THEN '推荐训练：提取“2026年全国硕士研究生招生考试报名公告”中的网上确认组织方式。'
+                WHEN 6 THEN '推荐训练：核对“复试基本要求”中哲学[01]与经济学[02]A类分数。'
+                ELSE '推荐训练：核对“复试基本要求”中教育[0451]A类分数并写出字段对应。'
                 END
         WHEN 'CET' THEN
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '阅读专项：完成主旨题3道，并标出每题证据句。'
-                WHEN 1 THEN '听力专项：完成细节题训练，并记录转折词后的信息。'
-                WHEN 2 THEN '翻译专项：完成“教育数字化”主题句组翻译。'
-                WHEN 3 THEN '写作专项：完成“志愿服务”议论文首段与结尾段。'
-                WHEN 4 THEN '词汇专项：整理10组高频同义替换并造句。'
-                WHEN 5 THEN '语法专项：完成长难句拆分训练5句。'
-                WHEN 6 THEN '阅读专项：完成段落匹配并写出定位关键词。'
-                ELSE '综合专项：做一套小卷并按题型复盘。'
+                WHEN 0 THEN 'CET推荐：核对“2026年上半年考试时间”笔试日期。'
+                WHEN 1 THEN 'CET推荐：核对“2026年上半年考试时间”中 CET4/CET6 口语日期。'
+                WHEN 2 THEN 'CET推荐：核对报名提示中的缴费时限。'
+                WHEN 3 THEN 'CET推荐：核对考生须知中的 CET6 报考门槛。'
+                WHEN 4 THEN 'CET推荐：核对考生须知中的成绩发布时间与发布平台。'
+                WHEN 5 THEN 'CET推荐：核对考生须知中的电子成绩报告单说明。'
+                WHEN 6 THEN 'CET推荐：核对考生须知中的退费条件。'
+                ELSE 'CET推荐：核对报名网站域名与准考证下载时间描述。'
                 END
         ELSE
             CASE MOD(s.n, 8)
-                WHEN 0 THEN '政治专项：写一题“新发展理念”主观题完整答案。'
-                WHEN 1 THEN '考研英语：完成态度题训练并标注情感词。'
-                WHEN 2 THEN '教育学：对比形成性评价与终结性评价的应用场景。'
-                WHEN 3 THEN '专业课：完成技术接受模型案例分析一题。'
-                WHEN 4 THEN '复试专项：录音1分钟自我介绍并自评。'
-                WHEN 5 THEN '翻译专项：完成“高质量发展”相关句群翻译。'
-                WHEN 6 THEN '政治专项：做一题材料分析并抽取理论关键词。'
-                ELSE '专业术语：整理5个高频术语并给出定义与例子。'
+                WHEN 0 THEN '考研推荐：核对“2026年全国硕士研究生招生考试报名公告”网报时间。'
+                WHEN 1 THEN '考研推荐：核对“2026年全国硕士研究生招生考试报名公告”网上确认组织方式。'
+                WHEN 2 THEN '考研推荐：核对国家线中哲学[01]A类分数。'
+                WHEN 3 THEN '考研推荐：核对国家线中经济学[02]A类分数。'
+                WHEN 4 THEN '考研推荐：核对国家线中教育[0451]A类分数。'
+                WHEN 5 THEN '考研推荐：核对“教育部部署2026年全国硕士研究生考试招生工作”标题与来源。'
+                WHEN 6 THEN '考研推荐：核对“北京市2026年全国硕士研究生招生考试网上报名公告”标题。'
+                ELSE '考研推荐：核对“四川省2026年全国硕士研究生招生考试报名信息网上确认公告”标题。'
                 END
         END AS question_text,
     CASE u.preset
-        WHEN 'CUSTOM' THEN CONCAT('通用学习-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
-        WHEN 'CET' THEN CONCAT('四六级-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
-        ELSE CONCAT('考研-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
+        WHEN 'CUSTOM' THEN CONCAT('公告提取-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
+        WHEN 'CET' THEN CONCAT('CET公告-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
+        ELSE CONCAT('考研公告-弱项-', LPAD(MOD(s.n, 18) + 1, 2, '0'))
         END AS knowledge_tag,
     CONCAT(
-            '推荐理由：近两周该类题错误率偏高（第',
+            '推荐理由：近两周该类公告信息核对错误率偏高（第',
             MOD(s.n, 3) + 1,
-            '层优先级），建议采用“先限时作答，再错因复盘”的流程。'
+            '层优先级），建议按“先定位原文，再填写结论”的流程。'
     ) AS reason,
     CASE
-        WHEN MOD(s.n, 4) = 0 THEN '参考思路：先定题型与目标，再写核心步骤，最后回到题干验证是否完整作答。'
-        WHEN MOD(s.n, 4) = 1 THEN '参考思路：先找证据句，再组织表达，避免只给结论。'
+        WHEN MOD(s.n, 4) = 0 THEN '参考思路：先写公告标题，再抄录原文关键词（时间/分数/规则），最后写结论。'
+        WHEN MOD(s.n, 4) = 1 THEN '参考思路：对照官方页面逐项核对，不使用记忆补全。'
         ELSE NULL
         END AS answer_text,
     1 + MOD(s.n, 5) AS priority,
@@ -620,7 +492,7 @@ FROM (
          UNION ALL SELECT 2, 1, 201, 'CET'
          UNION ALL SELECT 3, 1, 301, 'POSTGRAD'
      ) u
-         JOIN tmp_seq_1_1000 s ON s.n <= 240;
+         JOIN tmp_seq_1_1000 s ON s.n <= 0;
 
 -- 4.7 助教对话消息：720 条（demo 用户 * 3 空间 * 240）
 -- 4.7 assistant_messages seed (first init)
@@ -819,5 +691,38 @@ FROM (
          UNION ALL SELECT 3, 1, 301, 'POSTGRAD'
      ) u
          JOIN tmp_seq_1_1000 s ON s.n <= 360;
+
+-- 4.9B 近7天学习任务补充（用于演示“完成任务数”趋势，主空间：101）
+INSERT INTO study_plans (
+    id, user_id, space_id, plan_type, title, start_date, end_date, is_long_term, status, source, created_at, updated_at
+)
+VALUES
+    (1100001, 1, 101, 'DAILY', '周六：完成1组公告信息提取', '2026-03-21', '2026-03-21', 0, 'DONE', 'MANUAL', '2026-03-21 08:10:00', '2026-03-21 20:10:00'),
+    (1100002, 1, 101, 'DAILY', '周六：错题二刷（未完成）', '2026-03-21', '2026-03-21', 0, 'PENDING', 'MANUAL', '2026-03-21 08:20:00', '2026-03-21 20:20:00'),
+    (1100003, 1, 101, 'DAILY', '周六：背诵口述复盘（未完成）', '2026-03-21', '2026-03-21', 0, 'PENDING', 'MANUAL', '2026-03-21 08:30:00', '2026-03-21 20:30:00'),
+
+    (1100004, 1, 101, 'DAILY', '周日：核对CET时间与报名提示', '2026-03-22', '2026-03-22', 0, 'DONE', 'MANUAL', '2026-03-22 08:10:00', '2026-03-22 20:10:00'),
+    (1100005, 1, 101, 'DAILY', '周日：整理错因卡片（未完成）', '2026-03-22', '2026-03-22', 0, 'PENDING', 'MANUAL', '2026-03-22 08:20:00', '2026-03-22 20:20:00'),
+    (1100006, 1, 101, 'DAILY', '周日：口述训练（未完成）', '2026-03-22', '2026-03-22', 0, 'PENDING', 'MANUAL', '2026-03-22 08:30:00', '2026-03-22 20:30:00'),
+
+    (1100007, 1, 101, 'DAILY', '周一：公告提取训练A', '2026-03-23', '2026-03-23', 0, 'DONE', 'MANUAL', '2026-03-23 08:10:00', '2026-03-23 21:10:00'),
+    (1100008, 1, 101, 'DAILY', '周一：错题复盘与改写', '2026-03-23', '2026-03-23', 0, 'DONE', 'MANUAL', '2026-03-23 08:20:00', '2026-03-23 21:20:00'),
+    (1100009, 1, 101, 'DAILY', '周一：背诵达标训练', '2026-03-23', '2026-03-23', 0, 'DONE', 'MANUAL', '2026-03-23 08:30:00', '2026-03-23 21:30:00'),
+
+    (1100010, 1, 101, 'DAILY', '周二：公告提取训练B', '2026-03-24', '2026-03-24', 0, 'DONE', 'MANUAL', '2026-03-24 08:10:00', '2026-03-24 21:10:00'),
+    (1100011, 1, 101, 'DAILY', '周二：题目核对与校验', '2026-03-24', '2026-03-24', 0, 'DONE', 'MANUAL', '2026-03-24 08:20:00', '2026-03-24 21:20:00'),
+    (1100012, 1, 101, 'DAILY', '周二：复盘总结输出', '2026-03-24', '2026-03-24', 0, 'DONE', 'MANUAL', '2026-03-24 08:30:00', '2026-03-24 21:30:00'),
+
+    (1100013, 1, 101, 'DAILY', '周三：公告提取训练C', '2026-03-25', '2026-03-25', 0, 'DONE', 'MANUAL', '2026-03-25 08:10:00', '2026-03-25 21:10:00'),
+    (1100014, 1, 101, 'DAILY', '周三：错题再练', '2026-03-25', '2026-03-25', 0, 'DONE', 'MANUAL', '2026-03-25 08:20:00', '2026-03-25 21:20:00'),
+    (1100015, 1, 101, 'DAILY', '周三：背诵巩固', '2026-03-25', '2026-03-25', 0, 'DONE', 'MANUAL', '2026-03-25 08:30:00', '2026-03-25 21:30:00'),
+
+    (1100016, 1, 101, 'DAILY', '周四：公告题专项检查', '2026-03-26', '2026-03-26', 0, 'DONE', 'MANUAL', '2026-03-26 08:10:00', '2026-03-26 21:10:00'),
+    (1100017, 1, 101, 'DAILY', '周四：完成错题闭环', '2026-03-26', '2026-03-26', 0, 'DONE', 'MANUAL', '2026-03-26 08:20:00', '2026-03-26 21:20:00'),
+    (1100018, 1, 101, 'DAILY', '周四：复述练习（进行中）', '2026-03-26', '2026-03-26', 0, 'IN_PROGRESS', 'MANUAL', '2026-03-26 08:30:00', '2026-03-26 21:30:00'),
+
+    (1100019, 1, 101, 'DAILY', '周五：周度收口任务A', '2026-03-27', '2026-03-27', 0, 'DONE', 'MANUAL', '2026-03-27 08:10:00', '2026-03-27 21:10:00'),
+    (1100020, 1, 101, 'DAILY', '周五：周度收口任务B', '2026-03-27', '2026-03-27', 0, 'DONE', 'MANUAL', '2026-03-27 08:20:00', '2026-03-27 21:20:00'),
+    (1100021, 1, 101, 'DAILY', '周五：补齐未完成项', '2026-03-27', '2026-03-27', 0, 'PENDING', 'MANUAL', '2026-03-27 08:30:00', '2026-03-27 21:30:00');
 
 DROP TEMPORARY TABLE IF EXISTS tmp_seq_1_1000;

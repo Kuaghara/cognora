@@ -158,6 +158,7 @@ object ReciteRecordsTable : LongIdTable("recite_records") {
 
 object ReciteArticlesTable : LongIdTable("recite_articles") {
     val userId = long("user_id")
+    val spaceId = reference("space_id", LearningSpacesTable.id).nullable()
     val title = varchar("title", 128)
     val content = text("content")
     val sourceLabel = varchar("source_label", 32).default("\u81ea\u5b9a\u4e49")
@@ -168,7 +169,9 @@ object ReciteArticlesTable : LongIdTable("recite_articles") {
 
     init {
         index(false, userId)
+        index(false, spaceId)
         index(false, userId, isBuiltin)
+        index(false, userId, spaceId, isBuiltin)
         index(false, userId, createdAt)
     }
 }

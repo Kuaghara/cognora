@@ -67,6 +67,7 @@ class DatabaseConfig(
 
             migrateLearningSpaceColumns()
             migrateLearningSpacePresetType()
+            migrateReciteArticleSpaceColumn()
 
             val (schemaName, recommendationsExists) = transaction {
                 val schema = TransactionManager.current().exec("SELECT DATABASE()") { rs ->
@@ -116,6 +117,7 @@ class DatabaseConfig(
         val generatedForeignKeys = listOf(
             "problem_records" to "fk_problem_records_space_id__id",
             "recite_records" to "fk_recite_records_space_id__id",
+            "recite_articles" to "fk_recite_articles_space_id__id",
             "wrong_book" to "fk_wrong_book_space_id__id",
             "recommendations" to "fk_recommendations_space_id__id",
             "study_plans" to "fk_study_plans_space_id__id"
@@ -293,6 +295,60 @@ class DatabaseConfig(
                    OR UPPER(TRIM(preset_type)) NOT IN ('POSTGRAD', 'CET', 'CUSTOM')
                 """.trimIndent()
             )
+        }
+    }
+
+    /**
+     * 背诵文章学习空间迁移：
+     * 1) 补 space_id；
+     * 2) 历史数据回填到当前激活空间；
+     * 3) 补索引与外键，最后收敛为非空。
+     */
+    private fun migrateReciteArticleSpaceColumn() {
+        transaction {
+            runCatching {
+                TransactionManager.current().exec(
+                    "ALTER TABLE recite_articles ADD COLUMN space_id BIGINT NULL AFTER user_id"
+                )
+            }
+
+            TransactionManager.current().exec(
+                """
+                UPDATE recite_articles ra
+                JOIN (
+                  SELECT ls.user_id,
+                         COALESCE(
+                           MAX(CASE WHEN ls.is_deleted = 0 AND ls.is_active = 1 THEN ls.id END),
+                           MAX(CASE WHEN ls.is_deleted = 0 THEN ls.id END)
+                         ) AS active_space_id
+                  FROM learning_spaces ls
+                  GROUP BY ls.user_id
+                ) m ON ra.user_id = m.user_id
+                SET ra.space_id = m.active_space_id
+                WHERE ra.space_id IS NULL
+                """.trimIndent()
+            )
+
+            runCatching {
+                TransactionManager.current().exec(
+                    "CREATE INDEX idx_recite_articles_space_id ON recite_articles(space_id)"
+                )
+            }
+            runCatching {
+                TransactionManager.current().exec(
+                    "CREATE INDEX idx_recite_articles_user_space_builtin ON recite_articles(user_id, space_id, is_builtin)"
+                )
+            }
+            runCatching {
+                TransactionManager.current().exec(
+                    "ALTER TABLE recite_articles MODIFY COLUMN space_id BIGINT NOT NULL"
+                )
+            }
+            runCatching {
+                TransactionManager.current().exec(
+                    "ALTER TABLE recite_articles ADD CONSTRAINT fk_recite_articles_space FOREIGN KEY (space_id) REFERENCES learning_spaces(id)"
+                )
+            }
         }
     }
 }

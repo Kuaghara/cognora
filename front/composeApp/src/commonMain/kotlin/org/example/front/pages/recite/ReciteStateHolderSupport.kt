@@ -34,28 +34,7 @@ internal fun splitIntoSegments(text: String): List<String> {
     return merged
 }
 
-internal fun buildDefaultArticles(): List<ReciteArticle> {
-    return listOf(
-        ReciteArticle(
-            id = "chushibiao_1",
-            title = "出师表（节选）",
-            sourceLabel = "九年级语文",
-            content = "先帝创业未半而中道崩殂，今天下三分，益州疲弊，此诚危急存亡之秋也。然侍卫之臣不懈于内，忠志之士忘身于外者，盖追先帝之殊遇，欲报之于陛下也。"
-        ),
-        ReciteArticle(
-            id = "yuelouji_1",
-            title = "岳阳楼记（节选）",
-            sourceLabel = "九年级语文",
-            content = "庆历四年春，滕子京谪守巴陵郡。越明年，政通人和，百废具兴，乃重修岳阳楼，增其旧制，刻唐贤今人诗赋于其上。属予作文以记之。"
-        ),
-        ReciteArticle(
-            id = "mulan_1",
-            title = "木兰诗（节选）",
-            sourceLabel = "七年级语文",
-            content = "唧唧复唧唧，木兰当户织。不闻机杼声，唯闻女叹息。问女何所思，问女何所忆。女亦无所思，女亦无所忆。昨夜见军帖，可汗大点兵。"
-        )
-    )
-}
+internal fun buildDefaultArticles(): List<ReciteArticle> = emptyList()
 
 internal fun mergeArticles(
     defaults: List<ReciteArticle>,

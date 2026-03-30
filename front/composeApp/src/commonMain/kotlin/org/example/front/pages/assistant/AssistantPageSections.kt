@@ -48,7 +48,7 @@ internal fun AssistantPageHeader(assistantPersona: SpaceAssistantPersona?) {
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "AI助教团",
+                text = "AI助学团",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -73,7 +73,7 @@ private fun OrchestrationCapsule(
     val activeAgents = collaborationLines.size.coerceAtLeast(1)
     val title = when (flowState) {
         AssistantFlowState.Idle -> "AI助教待命中"
-        AssistantFlowState.Streaming -> "AI助教团协作中"
+        AssistantFlowState.Streaming -> "AI助学团协作中"
         AssistantFlowState.Completed -> "协作已完成"
         AssistantFlowState.Failed -> "协作失败"
         AssistantFlowState.Fallback -> "兜底模式已接管"

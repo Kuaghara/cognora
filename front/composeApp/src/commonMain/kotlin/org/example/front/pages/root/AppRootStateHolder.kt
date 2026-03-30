@@ -9,7 +9,7 @@ import org.example.front.platform.LoginSessionStore
 enum class RootTab(val title: String) {
     Learning("主页"),
     Plan("学习空间"),
-    Assistant("AI助教团"),
+    Assistant("AI助学团"),
     Profile("我")
 }
 

@@ -10,10 +10,11 @@ import java.time.LocalDateTime
 
 @Repository
 class ReciteArticleRepository(private val clock: Clock) {
-    fun findVisibleByUser(userId: Long): List<ReciteArticleRow> = transaction {
+    fun findVisibleByUser(userId: Long, spaceId: Long): List<ReciteArticleRow> = transaction {
         ReciteArticlesTable.selectAll()
             .where {
                 (ReciteArticlesTable.userId eq userId) and
+                    (ReciteArticlesTable.spaceId eq spaceId) and
                     (ReciteArticlesTable.isDeleted eq false) and
                     (ReciteArticlesTable.isBuiltin eq false)
             }
@@ -34,6 +35,7 @@ class ReciteArticleRepository(private val clock: Clock) {
 
     fun insert(
         userId: Long,
+        spaceId: Long,
         title: String,
         content: String,
         sourceLabel: String,
@@ -42,6 +44,7 @@ class ReciteArticleRepository(private val clock: Clock) {
         val now = LocalDateTime.now(clock)
         val id = (ReciteArticlesTable.insert {
             it[ReciteArticlesTable.userId] = userId
+            it[ReciteArticlesTable.spaceId] = spaceId
             it[ReciteArticlesTable.title] = title
             it[ReciteArticlesTable.content] = content
             it[ReciteArticlesTable.sourceLabel] = sourceLabel
@@ -60,6 +63,7 @@ class ReciteArticleRepository(private val clock: Clock) {
 
     fun insertBuiltins(
         userId: Long,
+        spaceId: Long,
         articles: List<Pair<String, String>>,
         sourceLabel: String
     ) {
@@ -67,6 +71,7 @@ class ReciteArticleRepository(private val clock: Clock) {
             val now = LocalDateTime.now(clock)
             ReciteArticlesTable.batchInsert(articles, shouldReturnGeneratedValues = false) { article ->
                 this[ReciteArticlesTable.userId] = userId
+                this[ReciteArticlesTable.spaceId] = spaceId
                 this[ReciteArticlesTable.title] = article.first
                 this[ReciteArticlesTable.content] = article.second
                 this[ReciteArticlesTable.sourceLabel] = sourceLabel
@@ -119,6 +124,7 @@ class ReciteArticleRepository(private val clock: Clock) {
     private fun toReciteArticleRow(row: ResultRow): ReciteArticleRow = ReciteArticleRow(
         id = row[ReciteArticlesTable.id].value,
         userId = row[ReciteArticlesTable.userId],
+        spaceId = row[ReciteArticlesTable.spaceId]?.value ?: error("recite_articles.space_id should not be null"),
         title = row[ReciteArticlesTable.title],
         content = row[ReciteArticlesTable.content],
         sourceLabel = row[ReciteArticlesTable.sourceLabel],

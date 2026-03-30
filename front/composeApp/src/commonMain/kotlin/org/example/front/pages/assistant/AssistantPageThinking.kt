@@ -84,7 +84,7 @@ internal fun ThinkingProcessPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "助教团思考过程",
+                    text = "助学团思考过程",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -112,7 +112,7 @@ internal fun ThinkingProcessPanel(
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = "发送消息后，这里会展示助教团的思考与协作过程。",
+                        text = "发送消息后，这里会展示助学团的思考与协作过程。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

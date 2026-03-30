@@ -101,6 +101,7 @@ data class ReciteRecordDetailRow(
 data class ReciteArticleRow(
     val id: Long,
     val userId: Long,
+    val spaceId: Long,
     val title: String,
     val content: String,
     val sourceLabel: String,

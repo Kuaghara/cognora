@@ -45,6 +45,10 @@ internal enum class StatusTone {
     Error
 }
 
+internal fun messageSenderLabel(isAssistant: Boolean): String {
+    return if (isAssistant) "AI助学团" else "我"
+}
+
 internal fun resolveStatusTone(
     flowState: AssistantFlowState,
     statusMessage: String?
@@ -137,7 +141,7 @@ internal fun ChatBubble(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isAssistant) "助教" else "我",
+                        text = messageSenderLabel(isAssistant),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
                     )

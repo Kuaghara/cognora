@@ -1,5 +1,11 @@
 package org.example.front.pages.main
 
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import org.example.front.model.StudyPlanItem
+
 sealed interface MainPageUiState {
     data object Loading : MainPageUiState
     data class Error(val message: String) : MainPageUiState
@@ -19,7 +25,8 @@ data class MainPageDashboard(
     val pendingWrongCount: Int,
     val aiRecommendationCount: Int,
     val weakPoints: List<WeakPoint>,
-    val recommendationFeed: List<MainRecommendation>
+    val recommendationFeed: List<MainRecommendation>,
+    val todayPlanSection: MainTodayPlanSection
 )
 
 data class WeakPoint(
@@ -34,3 +41,80 @@ data class MainRecommendation(
     val reason: String,
     val priority: Int
 )
+
+data class MainTodayPlanTask(
+    val id: Long,
+    val type: String,
+    val title: String,
+    val isLongTerm: Boolean
+)
+
+data class MainTodayPlanSection(
+    val todayTaskCount: Int,
+    val activeLongTermCount: Int,
+    val weekPlannedCount: Int,
+    val todayCreatedCount: Int,
+    val tasks: List<MainTodayPlanTask>
+)
+
+internal fun buildMainTodayPlanSection(
+    today: LocalDate,
+    plans: List<StudyPlanItem>
+): MainTodayPlanSection {
+    val weekStart = mainPageStartOfWeek(today)
+    val weekEnd = weekStart.plus(6, DateTimeUnit.DAY)
+    val todayTasks = plans.filter { it.coversDate(today) }
+    val activeTodayTasks = todayTasks.filterNot { it.isCompletedStatus() }
+
+    return MainTodayPlanSection(
+        todayTaskCount = activeTodayTasks.size,
+        activeLongTermCount = activeTodayTasks.count { it.isLongTerm },
+        weekPlannedCount = plans.count { it.overlaps(weekStart, weekEnd) },
+        todayCreatedCount = plans.count { it.createdDateOrNull() == today },
+        tasks = activeTodayTasks.map {
+            MainTodayPlanTask(
+                id = it.id,
+                type = it.planType.trim().uppercase(),
+                title = it.title,
+                isLongTerm = it.isLongTerm
+            )
+        }
+    )
+}
+
+private fun StudyPlanItem.coversDate(date: LocalDate): Boolean {
+    val start = parseMainPageDate(startDate) ?: return false
+    val end = parseMainPageDate(endDate) ?: return false
+    return date >= start && date <= end
+}
+
+private fun StudyPlanItem.overlaps(rangeStart: LocalDate, rangeEnd: LocalDate): Boolean {
+    val start = parseMainPageDate(startDate) ?: return false
+    val end = parseMainPageDate(endDate) ?: return false
+    return !(end < rangeStart || start > rangeEnd)
+}
+
+private fun StudyPlanItem.createdDateOrNull(): LocalDate? {
+    return parseMainPageDate(createdAt.substringBefore('T').substringBefore(' '))
+}
+
+private fun StudyPlanItem.isCompletedStatus(): Boolean {
+    return status.trim().uppercase() in setOf("DONE", "COMPLETED", "FINISHED")
+}
+
+private fun parseMainPageDate(value: String): LocalDate? {
+    return runCatching { LocalDate.parse(value.trim()) }.getOrNull()
+}
+
+private fun mainPageStartOfWeek(date: LocalDate): LocalDate {
+    val shift = when (date.dayOfWeek) {
+        DayOfWeek.MONDAY -> 0
+        DayOfWeek.TUESDAY -> 1
+        DayOfWeek.WEDNESDAY -> 2
+        DayOfWeek.THURSDAY -> 3
+        DayOfWeek.FRIDAY -> 4
+        DayOfWeek.SATURDAY -> 5
+        DayOfWeek.SUNDAY -> 6
+    }
+    return date.plus(-shift, DateTimeUnit.DAY)
+}

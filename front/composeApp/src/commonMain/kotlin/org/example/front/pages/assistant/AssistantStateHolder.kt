@@ -200,7 +200,7 @@ class AssistantStateHolder(
             stageTimeline = emptyList(),
             agentDialogLines = emptyList(),
             fallbackNotice = null,
-            statusMessage = "助教团已开始协作..."
+            statusMessage = "助学团已开始协作..."
         )
         addTimeline("开始协作", "请求已发送至编排服务", force = true)
 

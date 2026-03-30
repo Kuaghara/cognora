@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service
 @Service
 class ReciteArticleService(
     private val userRepository: UserRepository,
+    private val learningSpaceService: LearningSpaceService,
     private val reciteArticleRepository: ReciteArticleRepository
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -21,11 +22,13 @@ class ReciteArticleService(
     fun listByUser(userId: Long): List<ReciteArticleDto> {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(userId)
-        val result = reciteArticleRepository.findVisibleByUser(userId).map(::toDto)
+        val spaceId = learningSpaceService.requireActiveSpaceId(userId)
+        val result = reciteArticleRepository.findVisibleByUser(userId, spaceId).map(::toDto)
         log.info(
-            "recite_articles_list requestId={} userId={} count={} durationMs={}",
+            "recite_articles_list requestId={} userId={} spaceId={} count={} durationMs={}",
             RequestIdContext.get(),
             userId,
+            spaceId,
             result.size,
             (System.nanoTime() - startNanos) / 1_000_000
         )
@@ -35,12 +38,14 @@ class ReciteArticleService(
     fun create(request: ReciteArticleUpsertRequest): ReciteArticleDto {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(request.userId)
+        val spaceId = learningSpaceService.requireActiveSpaceId(request.userId)
 
         val normalizedTitle = normalizeTitle(request.title)
         val normalizedContent = normalizeContent(request.content)
 
         val row = reciteArticleRepository.insert(
             userId = request.userId,
+            spaceId = spaceId,
             title = normalizedTitle,
             content = normalizedContent,
             sourceLabel = CUSTOM_SOURCE_LABEL,
@@ -49,9 +54,10 @@ class ReciteArticleService(
         val result = toDto(row)
 
         log.info(
-            "recite_articles_create requestId={} userId={} articleId={} durationMs={}",
+            "recite_articles_create requestId={} userId={} spaceId={} articleId={} durationMs={}",
             RequestIdContext.get(),
             request.userId,
+            spaceId,
             result.id,
             (System.nanoTime() - startNanos) / 1_000_000
         )
