@@ -74,7 +74,7 @@ fun WrongBookRoute(
 
     val availableKnowledgeTags by remember(snapshot) {
         derivedStateOf {
-            collectKnowledgeTags(snapshot?.records.orEmpty())
+            snapshot?.availableKnowledgeTags.orEmpty()
         }
     }
 
@@ -443,13 +443,6 @@ private fun WrongBookSourceFilter.matches(sourceType: String): Boolean {
                 sourceType.contains("speech", ignoreCase = true) ||
                 sourceType.contains("背诵", ignoreCase = true)
     }
-}
-
-private fun collectKnowledgeTags(records: List<WrongBookItem>): List<String> {
-    return records
-        .flatMap { parseTags(it.knowledgeTag) }
-        .distinct()
-        .sorted()
 }
 
 private fun parseTags(raw: String): List<String> {

@@ -6,6 +6,7 @@ import com.eduapp.backen.dto.response.RecommendationResponse
 import com.eduapp.backen.dto.response.WrongBookItemResponse
 import com.eduapp.backen.dto.response.WrongBookPhotoAddResponse
 import com.eduapp.backen.exception.UnauthorizedException
+import com.eduapp.backen.service.KnowledgeTagService
 import com.eduapp.backen.service.RecommendationService
 import com.eduapp.backen.service.ReportService
 import com.eduapp.backen.service.RequestAccessValidator
@@ -32,6 +33,9 @@ class LearningControllerIntegrationTest {
 
     @MockBean
     private lateinit var wrongBookService: WrongBookService
+
+    @MockBean
+    private lateinit var knowledgeTagService: KnowledgeTagService
 
     @MockBean
     private lateinit var recommendationService: RecommendationService
@@ -144,6 +148,20 @@ class LearningControllerIntegrationTest {
             jsonPath("$.code") { value(4001) }
             jsonPath("$.message") { value("priority must be between 1 and 5") }
         }
+    }
+
+    @Test
+    fun `GET knowledge tags should return persisted tags only`() {
+        given(knowledgeTagService.list(2L)).willReturn(listOf("高数-导数", "英语-长难句"))
+
+        mockMvc.get("/api/knowledge-tags?userId=2")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.code") { value(0) }
+                jsonPath("$.data.length()") { value(2) }
+                jsonPath("$.data[0]") { value("高数-导数") }
+                jsonPath("$.data[1]") { value("英语-长难句") }
+            }
     }
 
     @Test

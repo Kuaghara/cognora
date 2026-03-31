@@ -300,6 +300,9 @@ class EduApiClient(private val baseUrl: String) {
     suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> =
         get("/api/wrongbook?userId=$userId")
 
+    suspend fun getKnowledgeTags(userId: Long): Result<List<String>> =
+        get("/api/knowledge-tags?userId=$userId")
+
     suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
         post(
             path = "/api/wrongbook/photo/add",

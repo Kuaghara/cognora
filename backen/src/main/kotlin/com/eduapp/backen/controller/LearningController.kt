@@ -7,6 +7,7 @@ import com.eduapp.backen.dto.response.*
 import com.eduapp.backen.exception.BadRequestException
 import jakarta.validation.Valid
 import com.eduapp.backen.service.RequestAccessValidator
+import com.eduapp.backen.service.KnowledgeTagService
 import com.eduapp.backen.service.RecommendationService
 import com.eduapp.backen.service.ReportService
 import com.eduapp.backen.service.WrongBookService
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api")
 class LearningController(
     private val wrongBookService: WrongBookService,
+    private val knowledgeTagService: KnowledgeTagService,
     private val recommendationService: RecommendationService,
     private val reportService: ReportService,
     private val requestAccessValidator: RequestAccessValidator
@@ -39,6 +41,15 @@ class LearningController(
     ): ApiResponse<List<WrongBookItemResponse>> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(wrongBookService.list(userId))
+    }
+
+    @GetMapping("/knowledge-tags")
+    fun knowledgeTags(
+        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
+    ): ApiResponse<List<String>> {
+        requestAccessValidator.validateUserAccess(userId, sessionToken)
+        return ApiResponseFactory.success(knowledgeTagService.list(userId))
     }
 
     @PostMapping("/wrongbook/photo/add")

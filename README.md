@@ -1,88 +1,137 @@
-# 知间（ZhiJian）- AI 赋能的学习辅助 App
+# 知间
 
-“知间”是一个面向备考与日常学习场景的学习辅助应用。
-项目以“学习空间”为核心，结合拍照判题、背诵评测、错题沉淀、推荐练习和多角色 AI 助教协作，支持从学习执行到复盘优化的闭环。
+知间是一款面向考研、英语四六级等学习与备考场景的学习辅助 App。项目以模板化学习空间为组织核心，将学习计划、拍照搜题、背诵检查、错题沉淀、资料整理、推荐训练与 AI 助学团协作整合到同一套学习闭环中，兼顾真实使用与竞赛演示。
 
-## 1. 核心能力
+## 项目定位
 
-- 学习空间管理：支持自定义空间与模板化空间（考研/CET/通用）。
-- AI 助教协作：支持多角色协同（Coordinator/Solver/Reviewer/Coach）与失败降级。
-- 拍照搜题与判题：支持拍题解析、错因提炼、知识标签沉淀。
-- 背诵评测：支持背诵对比、缺漏词与建议反馈。
-- 错题本与推荐：支持错题汇总、标签统计、个性化推荐生成。
-- 计划管理：支持日/周计划创建、更新、删除与汇总。
-- 学习空间小功能持久化：资料清单、写作模板、院校卡片、真题打卡、政治清单等通过统一接口持久化。
+- 作品名称：知间
+- 作品全称：AI 赋能的模板化学习空间与自定义助学团协作 App
+- 项目特点：模板化学习空间、自定义 AI 助学团、多智能体协作、流式分析反馈、学习闭环演示
 
-## 2. 技术栈
+## 核心功能
 
-### 前端（`front`）
+- 学习空间管理：支持模板空间与自定义空间，按场景组织学习目标、内容和功能。
+- 首页学习驾驶舱：展示本周学习概览、近期完成情况、今日任务和重点提醒。
+- 拍照搜题：支持题目识别、判题分析、错因说明与知识标签沉淀。
+- 背诵检查：支持参考文章、背诵对比、准确率分析、缺漏词提示与建议反馈。
+- 错题本与推荐：支持错题沉淀、标签归类、推荐训练与复盘追踪。
+- 学习计划：支持日计划、周计划、阶段计划的创建、完成、删除与汇总。
+- 学习空间小功能：资料清单、写作模板、院校信息卡、真题打卡、政治背诵清单等均已持久化。
+- AI 助学团：支持自定义设定、历史会话、多轮协作与流式响应。
 
-- Kotlin Multiplatform + Compose Multiplatform
-- Ktor Client + Kotlinx Serialization
-- Android 端集成 ML Kit（中文 OCR）、Vosk（语音相关）
+## 技术架构
 
-### 后端（`backen`）
+### 前端
 
-- Kotlin + Spring Boot 3
-- Exposed + MySQL 8
-- DeepSeek API + Koog（编排能力）
-- SSE 流式响应（拍题/背诵/助教）
+- Kotlin Multiplatform
+- Compose Multiplatform
+- Ktor Client
+- Kotlinx Serialization
+- Android 端集成 ML Kit 中文 OCR、Vosk
 
-## 3. 仓库结构
+### 后端
+
+- Kotlin
+- Spring Boot
+- Spring Web
+- Spring WebFlux（用于 WebClient 调用外部 AI 服务）
+- Exposed
+- MySQL 8
+- Koog
+- DeepSeek 接口集成
+- SSE 流式返回
+
+## 目录结构
 
 ```text
 complection/
-├─ backen/   # Kotlin + Spring Boot 后端
+├─ backen/                       # Kotlin + Spring Boot 后端
+│  ├─ src/main/kotlin/
 │  └─ src/main/resources/sql/
-│     ├─ edu_app_schema.sql
-│     └─ edu_app_seed_data.sql
-└─ front/    # Kotlin Multiplatform + Compose 前端
-   ├─ composeApp/
-   └─ iosApp/
+│     ├─ edu_app_schema.sql      # 建表脚本
+│     └─ edu_app_seed_data.sql   # 演示种子数据
+├─ front/                        # Kotlin Multiplatform + Compose 前端
+│  ├─ composeApp/
+│  └─ iosApp/
+├─ docs/                         # 项目过程文档、图表等资料
+└─ README.md
 ```
 
-## 4. 本地启动
+## 环境要求
 
-## 4.1 启动后端
+### 后端
 
-1. 进入后端目录：
+- JDK 23
+- MySQL 8
+
+### 前端
+
+- Android Studio
+- Android SDK
+- JDK 11 以上
+
+## 数据库初始化
+
+先创建数据库，例如：
+
+```sql
+CREATE DATABASE edu_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+然后依次执行：
+
+```sql
+source backen/src/main/resources/sql/edu_app_schema.sql;
+source backen/src/main/resources/sql/edu_app_seed_data.sql;
+```
+
+说明：
+
+- `edu_app_schema.sql` 负责建表。
+- `edu_app_seed_data.sql` 负责导入演示数据。
+- 当前种子数据已整理为适配演示的真实学习数据，近 7 天学习趋势、学习周报和任务完成情况已对齐。
+
+## 启动方式
+
+### 启动后端
+
+进入后端目录：
 
 ```powershell
 cd backen
 ```
 
-2. 准备环境变量文件（可选但推荐）：
+按你的本机环境配置数据库连接，可使用环境变量：
 
 ```powershell
-copy .env.example .env
+$env:MYSQL_HOST="127.0.0.1"
+$env:MYSQL_PORT="3306"
+$env:MYSQL_DB="edu_app"
+$env:MYSQL_USER="root"
+$env:MYSQL_PASSWORD="你的MySQL密码"
 ```
 
-3. 初始化数据库（MySQL 8）：
-
-```sql
--- 先执行建表
-source src/main/resources/sql/edu_app_schema.sql;
--- 再执行种子数据
-source src/main/resources/sql/edu_app_seed_data.sql;
-```
-
-4. 启动服务：
+启动后端：
 
 ```powershell
 .\gradlew.bat bootRun
 ```
 
-默认端口：`http://localhost:8080`
+默认地址：
 
-## 4.2 启动前端（Android）
+```text
+http://localhost:8080
+```
 
-1. 进入前端目录：
+### 启动前端
+
+进入前端目录：
 
 ```powershell
 cd front
 ```
 
-2. 准备本地配置：
+如本机缺少 `local.properties`，可参考示例文件生成：
 
 ```powershell
 copy local.properties.example local.properties
@@ -93,48 +142,79 @@ copy local.properties.example local.properties
 - `sdk.dir`：本机 Android SDK 路径
 - `backendBaseUrl`：后端地址
   - Android 模拟器建议：`http://10.0.2.2:8080`
-  - 真机局域网：`http://<你的局域网IP>:8080`
-- `baiduApiKey` / `baiduSecretKey`：如需相关语音能力可配置
+  - 真机建议：`http://你的局域网IP:8080`
+- `baiduApiKey`、`baiduSecretKey`：如需相关语音能力可配置
 
-3. 编译安装调试包：
+安装调试包：
 
 ```powershell
 .\gradlew.bat :composeApp:installDebug
 ```
 
-也可直接在 Android Studio 中运行 `composeApp`。
+也可以直接在 Android Studio 中运行 `composeApp`。
 
-## 5. 演示账号（种子数据）
+## 演示账号
 
-- 用户名：`demo` / `test` / `root`
-- 默认演示密码：`password`
+种子数据内置演示账号：
 
-说明：后端登录逻辑对这三个种子账号包含兼容处理（用于演示环境快速登录）。
+- `demo`
+- `test`
+- `root`
 
-## 6. 常用后端接口（节选）
+默认演示密码：
+
+```text
+password
+```
+
+说明：
+
+- 后端对种子账号做了兼容处理，若历史哈希与当前密码不一致，首次使用 `password` 登录时会自动修复。
+
+## 主要接口
 
 - 认证：`/api/auth/*`
 - 学习空间：`/api/spaces/*`
-- 计划：`/api/plans/*`
-- 拍题/背诵分析：`/api/analyze/*`（含 SSE 流式）
-- 助教会话：`/api/assistant/*`（含 SSE 流式）
-- 错题与推荐：`/api/wrongbook`、`/api/recommendations`
+- 学习计划：`/api/plans/*`
+- 拍题与背诵分析：`/api/analyze/*`
+- AI 助学团：`/api/assistant/*`
+- 背诵文章：`/api/recite-articles/*`
+- 错题本：`/api/wrongbook`
+- 推荐题单：`/api/recommendations`
+- 学习周报：`/api/reports/weekly`
 
-## 7. 测试命令
+其中拍题、背诵分析和 AI 助学团支持流式返回。
 
-后端：
+## 测试
+
+### 后端测试
 
 ```powershell
 cd backen
 .\gradlew.bat test
 ```
 
-前端：
+### 前端测试
 
 ```powershell
 cd front
 .\gradlew.bat test
 ```
 
----
+## 演示建议流程
 
+推荐按下面顺序演示：
+
+1. 登录演示账号
+2. 进入学习空间并展示首页学习驾驶舱
+3. 演示拍照搜题
+4. 演示背诵检查
+5. 展示错题本与推荐题单
+6. 展示学习计划与小功能持久化
+7. 演示 AI 助学团协作
+
+## 说明
+
+- 本项目当前以 Android 演示为主。
+- 仓库中的 SQL 种子数据已按竞赛展示场景整理，可直接用于演示初始化。
+- 若桌面图标或应用名称未及时更新，通常是设备缓存导致，卸载重装即可刷新。

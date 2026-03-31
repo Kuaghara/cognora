@@ -12,6 +12,7 @@ sealed interface WrongBookUiState {
 data class WrongBookSnapshot(
     val records: List<WrongBookItem>,
     val recommendations: List<RecommendationItem>,
+    val availableKnowledgeTags: List<String>,
     val syncNotice: String? = null
 )
 

@@ -3,6 +3,7 @@ package com.eduapp.backen.repository
 import com.eduapp.backen.repository.tables.KnowledgeTagsTable
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.greater
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.springframework.stereotype.Repository
 import java.time.Clock
@@ -10,6 +11,18 @@ import java.time.LocalDateTime
 
 @Repository
 class KnowledgeTagRepository(private val clock: Clock) {
+    fun listByUser(userId: Long): List<String> = transaction {
+        KnowledgeTagsTable
+            .selectAll()
+            .where {
+                (KnowledgeTagsTable.userId eq userId) and
+                    (KnowledgeTagsTable.wrongCount greater 0)
+            }
+            .orderBy(KnowledgeTagsTable.wrongCount, SortOrder.DESC)
+            .orderBy(KnowledgeTagsTable.updatedAt, SortOrder.DESC)
+            .map { it[KnowledgeTagsTable.knowledgeTag] }
+    }
+
     fun increaseWrongCount(userId: Long, tags: List<String>) {
         transaction {
             tags.distinct().forEach { tag ->
