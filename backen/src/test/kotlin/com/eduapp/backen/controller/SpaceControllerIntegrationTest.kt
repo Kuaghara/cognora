@@ -12,6 +12,7 @@ import com.eduapp.backen.service.LearningSpaceService
 import com.eduapp.backen.service.RequestAccessValidator
 import com.eduapp.backen.service.SpaceAssistantPersonaService
 import com.eduapp.backen.service.SpaceCuratedContentService
+import com.eduapp.backen.service.SpaceFeatureDataService
 import com.eduapp.backen.service.SpaceWorkspaceConfigService
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
@@ -42,6 +43,9 @@ class SpaceControllerIntegrationTest {
 
     @MockBean
     private lateinit var spaceCuratedContentService: SpaceCuratedContentService
+
+    @MockBean
+    private lateinit var spaceFeatureDataService: SpaceFeatureDataService
 
     @MockBean
     private lateinit var spaceWorkspaceConfigService: SpaceWorkspaceConfigService

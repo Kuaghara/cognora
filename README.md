@@ -158,8 +158,6 @@ copy local.properties.example local.properties
 种子数据内置演示账号：
 
 - `demo`
-- `test`
-- `root`
 
 默认演示密码：
 

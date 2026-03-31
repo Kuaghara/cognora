@@ -2,6 +2,8 @@ package com.eduapp.backen.service
 
 import com.eduapp.backen.dto.request.ReciteArticleUpsertRequest
 import com.eduapp.backen.exception.BadRequestException
+import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
+import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.repository.ReciteArticleRepository
 import com.eduapp.backen.repository.ReciteArticleRow
 import com.eduapp.backen.repository.UserRepository
@@ -19,7 +21,8 @@ class ReciteArticleServiceTest {
     private val userRepository = mockk<UserRepository>()
     private val learningSpaceService = mockk<LearningSpaceService>()
     private val reciteArticleRepository = mockk<ReciteArticleRepository>()
-    private val service = ReciteArticleService(userRepository, learningSpaceService, reciteArticleRepository)
+    private val deepSeekClient = mockk<DeepSeekClient>()
+    private val service = ReciteArticleService(userRepository, learningSpaceService, reciteArticleRepository, deepSeekClient)
     private val now = LocalDateTime.of(2026, 3, 8, 10, 0, 0)
 
     @Test
@@ -131,7 +134,7 @@ class ReciteArticleServiceTest {
             id = 301L,
             userId = 2L,
             spaceId = 201L,
-            title = "待删除",
+            title = "待删除文章",
             content = "This content is long enough to satisfy the validation rule for deleting custom articles.",
             sourceLabel = "自定义",
             isBuiltin = false,
@@ -144,5 +147,57 @@ class ReciteArticleServiceTest {
         service.delete(301L, 2L)
 
         verify(exactly = 1) { reciteArticleRepository.softDelete(301L) }
+    }
+
+    @Test
+    fun `generate should create ai article in active space and return recite reason`() {
+        every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 201L
+        every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
+            content = """
+                {
+                  "title":"四六级写作观点表达训练",
+                  "content":"With the rapid development of digital education, students are expected to learn more actively and independently. In my view, effective learning depends not only on access to information, but also on continuous review and disciplined practice.",
+                  "sourceLabel":"AI整理生成",
+                  "reciteReason":"这篇材料句式清晰，适合练习观点表达和长句停连。"
+                }
+            """.trimIndent(),
+            model = "deepseek-chat",
+            retryCount = 0,
+            durationMs = 320
+        )
+        every { reciteArticleRepository.insert(any(), any(), any(), any(), any(), any()) } answers {
+            ReciteArticleRow(
+                id = 501L,
+                userId = firstArg(),
+                spaceId = secondArg(),
+                title = arg(2),
+                content = arg(3),
+                sourceLabel = arg(4),
+                isBuiltin = arg(5),
+                isDeleted = false,
+                createdAt = now,
+                updatedAt = now
+            )
+        }
+
+        val result = service.generateAndCreate(
+            userId = 2L,
+            prompt = "给我生成一篇适合四六级空间的背诵文章"
+        )
+
+        assertEquals(501L, result.article.id)
+        assertEquals("四六级写作观点表达训练", result.article.title)
+        assertEquals("这篇材料句式清晰，适合练习观点表达和长句停连。", result.reciteReason)
+        verify(exactly = 1) {
+            reciteArticleRepository.insert(
+                2L,
+                201L,
+                "四六级写作观点表达训练",
+                any(),
+                "AI整理生成",
+                false
+            )
+        }
     }
 }

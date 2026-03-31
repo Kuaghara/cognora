@@ -9,6 +9,7 @@ import com.eduapp.backen.integration.deepseek.DeepSeekClient
 import com.eduapp.backen.integration.deepseek.DeepSeekMessage
 import com.eduapp.backen.repository.RecommendationRepository
 import com.eduapp.backen.repository.RecommendationRow
+import com.eduapp.backen.repository.KnowledgeTagRepository
 import com.eduapp.backen.repository.UserRepository
 import com.eduapp.backen.repository.WrongBookRow
 import com.eduapp.backen.repository.WrongBookRepository
@@ -23,6 +24,7 @@ class RecommendationService(
     private val userRepository: UserRepository,
     private val learningSpaceService: LearningSpaceService,
     private val wrongBookRepository: WrongBookRepository,
+    private val knowledgeTagRepository: KnowledgeTagRepository,
     private val recommendationRepository: RecommendationRepository,
     private val deepSeekClient: DeepSeekClient,
     private val deepSeekProperties: DeepSeekProperties,
@@ -80,6 +82,23 @@ class RecommendationService(
         )
 
         return savedRows.map(::toResponse)
+    }
+
+    fun generateForWeakTags(userId: Long, count: Int): List<RecommendationResponse> {
+        userRepository.ensureUser(userId)
+        val selectedTags = knowledgeTagRepository.listByUser(userId)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(count.coerceIn(1, 10))
+        if (selectedTags.isEmpty()) {
+            throw BadRequestException("当前空间暂无可用于推题的薄弱知识点")
+        }
+        return generateByTags(
+            userId = userId,
+            knowledgeTags = selectedTags,
+            count = count
+        )
     }
 
     fun deleteRecommendation(userId: Long, recommendationId: Long): Boolean {

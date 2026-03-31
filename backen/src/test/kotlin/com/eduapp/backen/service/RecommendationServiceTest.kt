@@ -6,6 +6,7 @@ import com.eduapp.backen.exception.NoActiveSpaceException
 import com.eduapp.backen.exception.ResourceNotFoundException
 import com.eduapp.backen.integration.deepseek.DeepSeekCallResult
 import com.eduapp.backen.integration.deepseek.DeepSeekClient
+import com.eduapp.backen.repository.KnowledgeTagRepository
 import com.eduapp.backen.repository.RecommendationRepository
 import com.eduapp.backen.repository.RecommendationRow
 import com.eduapp.backen.repository.UserAccountRow
@@ -29,6 +30,7 @@ class RecommendationServiceTest {
     private val userRepository = mockk<UserRepository>()
     private val learningSpaceService = mockk<LearningSpaceService>()
     private val wrongBookRepository = mockk<WrongBookRepository>()
+    private val knowledgeTagRepository = mockk<KnowledgeTagRepository>()
     private val recommendationRepository = mockk<RecommendationRepository>()
     private val deepSeekClient = mockk<DeepSeekClient>()
     private val objectMapper = ObjectMapper()
@@ -133,11 +135,55 @@ class RecommendationServiceTest {
         }
     }
 
+    @Test
+    fun `generate for weak tags should use current knowledge tags and persist ai result`() {
+        val service = createService(apiKey = "demo-key")
+
+        every { userRepository.ensureUser(2L) } just runs
+        every { learningSpaceService.requireActiveSpaceId(2L) } returns 10L
+        every { knowledgeTagRepository.listByUser(2L) } returns listOf("一次函数", "方程")
+        every { userRepository.findById(2L) } returns mockUser(grade = "高三")
+        every { wrongBookRepository.findByUser(2L, 10L) } returns listOf(mockWrongBook())
+        every { deepSeekClient.chatTextWithMeta(any()) } returns DeepSeekCallResult(
+            content = """
+                [
+                  {"questionText":"已知一次函数 y=2x+1，求 x=3 时的函数值","knowledgeTag":"一次函数","reason":"针对代入求值错误做定向巩固","answerText":"参考答案：y=7。解析：把 x=3 代入 y=2x+1 即可。","priority":4}
+                ]
+            """.trimIndent(),
+            model = "deepseek-chat",
+            retryCount = 0,
+            durationMs = 260
+        )
+        every { recommendationRepository.insertBatchForUser(2L, 10L, any()) } answers {
+            arg<List<RecommendationDraft>>(2).mapIndexed { index, draft ->
+                RecommendationRow(
+                    id = (900 + index).toLong(),
+                    spaceId = 10L,
+                    questionText = draft.questionText,
+                    knowledgeTag = draft.knowledgeTag,
+                    reason = draft.reason,
+                    answerText = draft.answerText,
+                    priority = draft.priority,
+                    createdAt = now.plusSeconds(index.toLong())
+                )
+            }
+        }
+        every { recommendationRepository.trimOverflow(2L, 10L, 50) } just runs
+
+        val result = service.generateForWeakTags(userId = 2L, count = 1)
+
+        assertEquals(1, result.size)
+        assertEquals("一次函数", result[0].knowledgeTag)
+        assertTrue(result[0].answerText.contains("解析"))
+        verify(exactly = 1) { knowledgeTagRepository.listByUser(2L) }
+    }
+
     private fun createService(apiKey: String): RecommendationService {
         return RecommendationService(
             userRepository = userRepository,
             learningSpaceService = learningSpaceService,
             wrongBookRepository = wrongBookRepository,
+            knowledgeTagRepository = knowledgeTagRepository,
             recommendationRepository = recommendationRepository,
             deepSeekClient = deepSeekClient,
             deepSeekProperties = DeepSeekProperties(apiKey = apiKey),

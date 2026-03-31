@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<project version="4">
-  <component name="DataSourcePerFileMappings">
-    <file url="file://$PROJECT_DIR$/backen/src/main/resources/sql/edu_app_seed_data.sql" value="858b6ba4-6ed0-4d4f-bfdd-e748769729b8" />
-  </component>
-</project>
