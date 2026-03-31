@@ -1,3 +1,6 @@
+-- 知间演示库首发种子数据
+-- 用途：配合 edu_app_schema.sql 首次初始化数据库，直接导入即可。
+-- 约定：本文件只保留首次初始化所需的演示数据，不包含补丁式或动态修复式 SQL。
 SET NAMES utf8mb4;
 
 -- =========================
@@ -98,7 +101,8 @@ VALUES
     (19, 301, '省级公告', '山西省2026年全国硕士研究生招生考试网上确认公告', '来源：山西省招生考试管理中心（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251028/2293438809.html', '["考研","网上确认","山西"]', 190, 1, '2026-03-27 10:00:00'),
     (20, 301, '省级公告', '安徽省2026年全国硕士研究生招生考试网上报名公告', '来源：安徽省教育招生考试院（研招网转载）', 'https://yz.chsi.com.cn/kyzx/kydt/202510/20251009/2293437541.html', '["考研","报名","安徽"]', 200, 1, '2026-03-27 10:00:00');
 
--- 构造序列表：1..1000
+-- 生成 1..1000 的临时序列表。
+-- 仅用于少量批量插入历史周报等演示数据，文件末尾会统一删除。
 DROP TEMPORARY TABLE IF EXISTS tmp_seq_1_1000;
 CREATE TEMPORARY TABLE tmp_seq_1_1000 (n INT PRIMARY KEY);
 INSERT INTO tmp_seq_1_1000 (n)
@@ -108,10 +112,10 @@ FROM (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNI
          CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) d2
 WHERE d0.n + d1.n * 10 + d2.n * 100 + 1 <= 1000;
 
--- 不再插入批量占位资料，避免资料库出现重复模板卡片
+-- 不再插入批量占位资料，避免资料库出现重复模板卡片。
 
 -- =========================
--- 4) 批量业务数据（高仿真实演示版）
+-- 4) 批量业务数据
 -- =========================
 
 -- 4.1 拍题记录
@@ -189,7 +193,8 @@ VALUES
     (290031, 1, 101, '政治思修：价值判断与价值选择的关系。', '演示记录：思修关系型知识点训练。', '价值选择是在价值判断基础上作出的。', 0, 60, 'CONCEPT', '结论对，但缺少实践导向补充。', '["政治","思修"]', '2026-03-30 15:20:00'),
     (290032, 1, 101, '数据结构：哈希冲突常见的处理方法有哪些？', '演示记录：哈希表基础复盘。', '常见方法有开放定址法和链地址法。', 1, 90, 'CONCEPT', '回答完整，可继续补充装填因子影响。', '["数据结构","哈希表"]', '2026-03-30 20:10:00');
 
--- 4.2 背诵记录：180 条（demo 用户 * 3 空间 * 60）
+-- 4.2 背诵记录
+-- 第一段为历史演示记录，第二段为近 7 天学习报告统计所使用的真实演示记录。
 INSERT INTO recite_records (
     id, user_id, space_id, reference_text, recited_text, accuracy, missing_words_json, wrong_words_json, suggestion, created_at
 )
@@ -238,7 +243,8 @@ VALUES
     (390010, 1, 101, '请复述课程目标与教学目标的区别。', '课程目标更宏观，教学目标更具体并面向单次教学。', 87.00, '[]', '[]', '概念区分较清楚，可结合案例继续巩固。', '2026-03-30 20:30:00'),
     (390011, 1, 101, '请口述哈希冲突的常见处理方法。', '常见方法有开放定址法和链地址法。', 90.00, '[]', '[]', '答题简洁准确，适合作为今日复盘收尾。', '2026-03-30 21:05:00');
 
--- 4.3 背诵素材：72 条（demo 用户 * 3 类型 * 24）
+-- 4.3 背诵素材
+-- 仅保留两个默认场景文章：四六级 1 篇、考研 1 篇，避免页面出现无关古文占位内容。
 INSERT INTO recite_articles (
     id, user_id, space_id, title, content, source_label, is_builtin, is_deleted, created_at, updated_at
 )
@@ -269,6 +275,7 @@ VALUES
     );
 
 -- 4.4 错题本：真实演示错题数据
+-- 先清空 demo 用户旧错题，再写入与 problem_records 对齐的示例错题。
 DELETE FROM wrong_book WHERE user_id = 1;
 
 INSERT INTO wrong_book (
@@ -301,7 +308,8 @@ VALUES
     (501207, 1, 301, 'photo', 203207, '概率论：离散型随机变量期望的定义公式是什么？', '把期望写成各取值直接相加。', '应为 E(X)=Σ[x_i·P(X=x_i)]，是取值与其概率的乘积求和。', '数学-概率论', 2, '复盘“值 × 概率”这个核心结构。', 0, NULL, 1, '2026-03-24 08:30:00', '2026-03-27 21:10:00'),
     (501208, 1, 301, 'photo', 203208, '考研英语写作中图画作文首段最重要的两步是什么？', '直接展开原因分析，忽略图画描述。', '先客观描述图画内容，再点出寓意或主题句，为后文分析铺垫。', '英语-写作结构', 1, '首段固定为“描述图画 + 点明寓意”。', 0, NULL, 1, '2026-03-24 16:00:00', '2026-03-27 21:30:00');
 
--- 4.5 知识点掌握度：23 条（与错题本标签一一对应）
+-- 4.5 知识点掌握度
+-- 与错题本标签一一对应，供 AI 自动推题页直接读取。
 INSERT INTO knowledge_tags (
     id, user_id, knowledge_tag, mastery_level, wrong_count, created_at, updated_at
 )
@@ -332,7 +340,8 @@ VALUES
     (600022, 1, '数学-概率论', 0.60, 1, '2026-03-24 08:30:00', '2026-03-27 21:10:00'),
     (600023, 1, '英语-写作结构', 0.67, 1, '2026-03-24 16:00:00', '2026-03-27 21:30:00');
 
--- 4.6 推荐题单：0 条（按要求移除内部种子数据）
+-- 4.6 推荐题单
+-- 当前首发数据中不预置推荐题，保持空表，避免与实时生成逻辑冲突。
 INSERT INTO recommendations (
     id, user_id, space_id, question_text, knowledge_tag, reason, answer_text, priority, created_at
 )
@@ -399,6 +408,8 @@ FROM (
      ) u
          JOIN tmp_seq_1_1000 s ON s.n <= 0;
 
+-- 4.7 助学团对话历史
+-- 仅保留少量真实演示对话，避免历史记录被重复模板数据污染。
 INSERT INTO assistant_messages (
     id, user_id, role, content, created_at
 )
@@ -414,6 +425,8 @@ VALUES
     (851009, 1, 'user', '我希望你根据今天的完成情况，给我一句简短提醒。', '2026-03-30 21:15:00'),
     (851010, 1, 'assistant', '今天的重点不是继续加任务，而是把已完成内容复盘到位。只要闭环做完，明天的推进会更轻松。', '2026-03-30 21:16:00');
 
+-- 4.8 历史学习周报
+-- 作为报告页历史走势演示数据；当前周最新一条快照单独在下方写入。
 INSERT INTO study_reports (
     id, user_id, report_date, week_start, week_end, total_problems, correct_problems, total_recites, avg_recite_accuracy, created_at, updated_at
 )
@@ -434,14 +447,16 @@ FROM (
      ) u
          JOIN tmp_seq_1_1000 s ON s.n <= 156;
 
--- 4.8 主空间当前周报快照（与近7天 problem_records / recite_records 精确对齐）
+-- 4.8A 主空间当前周报快照
+-- 与近 7 天 problem_records / recite_records 精确对齐，用于学习报告页展示。
 INSERT INTO study_reports (
     id, user_id, report_date, week_start, week_end, total_problems, correct_problems, total_recites, avg_recite_accuracy, created_at, updated_at
 )
 VALUES
     (990001, 1, '2026-03-30', '2026-03-24', '2026-03-30', 32, 22, 11, 85.73, '2026-03-30 21:40:00', '2026-03-30 21:40:00');
 
--- 4.9 学习计划：1080 条（demo 用户 * 3 空间 * 360 天）
+-- 4.9 学习计划
+-- 仅保留三个空间最近 7 天的适量任务，共 21 条，便于演示且不产生重复堆积。
 INSERT INTO study_plans (
     id, user_id, space_id, plan_type, title, start_date, end_date, is_long_term, status, source, created_at, updated_at
 )
@@ -470,4 +485,5 @@ VALUES
     (1100206, 1, 301, 'REVIEW', '周日：积分换元错题回看', '2026-03-29', '2026-03-29', 0, 'PENDING', 'MANUAL', '2026-03-29 10:30:00', '2026-03-29 22:30:00'),
     (1100207, 1, 301, 'RECITE', '周一：复试表达录音纠偏', '2026-03-30', '2026-03-30', 0, 'PENDING', 'MANUAL', '2026-03-30 10:40:00', '2026-03-30 22:40:00');
 
+-- 清理本文件中使用的临时序列表，避免影响后续导入脚本。
 DROP TEMPORARY TABLE IF EXISTS tmp_seq_1_1000;
