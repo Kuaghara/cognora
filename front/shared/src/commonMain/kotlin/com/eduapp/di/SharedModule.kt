@@ -1,11 +1,18 @@
 package com.eduapp.di
 
-import com.eduapp.data.remote.AuthApi
-import com.eduapp.data.remote.EduHttpClient
-import com.eduapp.data.repository.AuthRepository
-import com.eduapp.data.repository.AuthRepositoryImpl
+import com.eduapp.data.remote.*
 import com.eduapp.presentation.feature.auth.AuthUseCase
 import com.eduapp.presentation.feature.auth.AuthViewModel
+import com.eduapp.presentation.feature.main.MainUseCase
+import com.eduapp.presentation.feature.main.MainViewModel
+import com.eduapp.presentation.feature.plan.PlanUseCase
+import com.eduapp.presentation.feature.plan.PlanViewModel
+import com.eduapp.presentation.feature.profile.ProfileUseCase
+import com.eduapp.presentation.feature.profile.ProfileViewModel
+import com.eduapp.presentation.feature.space.SpaceUseCase
+import com.eduapp.presentation.feature.space.SpaceViewModel
+import com.eduapp.presentation.feature.wrongbook.WrongBookUseCase
+import com.eduapp.presentation.feature.wrongbook.WrongBookViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
@@ -15,13 +22,36 @@ private const val DefaultBackendBaseUrl = "http://10.0.2.2:8080"
 val platformModule: Module = module { }
 
 val sharedModule = module {
+    // HTTP Client
     single { EduHttpClient(getProperty("backendBaseUrl", DefaultBackendBaseUrl)) }
+
+    // API Clients
     single { AuthApi(get()) }
+    single { SpaceApi(get()) }
+    single { AnalyzeApi(get()) }
+    single { AssistantApi(get()) }
+    single { ReciteArticleApi(get()) }
+    single { WrongBookApi(get()) }
+    single { PlanApi(get()) }
+    single { ReportApi(get()) }
+    single { KnowledgeTagApi(get()) }
+    single { RecommendationApi(get()) }
 
-    single<AuthRepository> { AuthRepositoryImpl(get()) }
-
+    // UseCases
     factory { AuthUseCase(get()) }
+    factory { ProfileUseCase(get()) }
+    factory { MainUseCase(get(), get(), get(), get()) }
+    factory { SpaceUseCase(get()) }
+    factory { PlanUseCase(get()) }
+    factory { WrongBookUseCase(get()) }
+
+    // ViewModels
     viewModel { AuthViewModel(get()) }
+    viewModel { params -> ProfileViewModel(get(), params.getOrNull()) }
+    viewModel { MainViewModel(get()) }
+    viewModel { SpaceViewModel(get()) }
+    viewModel { PlanViewModel(get()) }
+    viewModel { WrongBookViewModel(get()) }
 }
 
 val appModules: List<Module> = listOf(platformModule, sharedModule)
