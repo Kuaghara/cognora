@@ -128,7 +128,7 @@ class RecommendationServiceTest {
 
         every { userRepository.ensureUser(2L) } just runs
         every { learningSpaceService.requireActiveSpaceId(2L) } throws
-            NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
+            NoActiveSpaceException("当前用户没有激活的学习空间，请先选择或创建空间")
 
         assertFailsWith<NoActiveSpaceException> {
             service.list(2L)

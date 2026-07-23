@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+/** 认证控制器，处理用户注册、登录及资料管理。*/
 @RestController
 @Validated
 @RequestMapping("/api/auth")
@@ -32,6 +33,7 @@ class AuthController(
     private val sessionTokenService: SessionTokenService,
     private val requestAccessValidator: RequestAccessValidator
 ) {
+    // 注册新用户，返回用户信息并在响应头写入会话令牌
     @PostMapping("/register")
     fun register(@Valid @RequestBody request: RegisterRequest): ResponseEntity<ApiResponse<AuthUserResponse>> {
         val user = authService.register(request)
@@ -44,6 +46,7 @@ class AuthController(
             .body(response)
     }
 
+    // 用户登录，返回用户信息并在响应头写入会话令牌
     @PostMapping("/login")
     fun login(@Valid @RequestBody request: LoginRequest): ResponseEntity<ApiResponse<AuthUserResponse>> {
         val user = authService.login(request)
@@ -56,15 +59,17 @@ class AuthController(
             .body(response)
     }
 
+    // 查询当前用户资料（需会话令牌验证）
     @GetMapping("/profile")
     fun profile(
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<AuthUserResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(authService.profile(userId))
     }
 
+    // 更新用户资料（用户名/头像/密码等，需会话令牌验证）
     @PatchMapping("/profile")
     fun updateProfile(
         @Valid @RequestBody request: UpdateProfileRequest,

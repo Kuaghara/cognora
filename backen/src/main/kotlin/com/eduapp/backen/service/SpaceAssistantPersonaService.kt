@@ -23,12 +23,16 @@ data class AssistantPersonaProfile(
     val proactivePlan: Boolean = true
 )
 
+/**
+ * 空间AI助教人设服务，管理每个空间的助教人设（名称/头像/简介/语调/回应风格），缺失时自动创建默认人设。
+ */
 @Service
 class SpaceAssistantPersonaService(
     private val userRepository: UserRepository,
     private val learningSpaceRepository: LearningSpaceRepository,
     private val assistantPersonaRepository: AssistantPersonaRepository
 ) {
+    // 获取空间助教人设，若不存在则自动创建默认人设
     fun get(spaceId: Long, userId: Long): SpaceAssistantPersonaResponse {
         userRepository.ensureUser(userId)
         ensureSpaceOwner(spaceId, userId)
@@ -53,6 +57,7 @@ class SpaceAssistantPersonaService(
         )
     }
 
+    // 更新空间助教人设的名称、头像或简介
     fun update(spaceId: Long, request: SpaceAssistantPersonaUpdateRequest): SpaceAssistantPersonaResponse {
         userRepository.ensureUser(request.userId)
         ensureSpaceOwner(spaceId, request.userId)
@@ -76,6 +81,7 @@ class SpaceAssistantPersonaService(
         )
     }
 
+    // 获取指定空间的有效助教人设信息，无空间时返回默认人设
     fun getEffectiveForSpace(userId: Long, spaceId: Long?): AssistantPersonaProfile {
         if (spaceId == null) {
             return AssistantPersonaProfile(
@@ -111,7 +117,7 @@ class SpaceAssistantPersonaService(
         val value = raw.trim()
         if (value.isBlank()) return DEFAULT_NAME
         if (!NAME_PATTERN.matches(value)) {
-            throw BadRequestException("assistantName 仅支持 2-16 位中文/英文/数字")
+            throw BadRequestException("助教名称仅支持 2 到 16 位中文、英文字母或数字")
         }
         return value
     }
@@ -126,10 +132,10 @@ class SpaceAssistantPersonaService(
             .replace("\r\n", "\n")
             .trim()
         if (normalized.length !in 20..100) {
-            throw BadRequestException("assistantBio 长度必须在 20-100")
+            throw BadRequestException("助教人设简介长度必须在 20 到 100 个字符之间")
         }
         if (!BIO_TEXT_PATTERN.matches(normalized)) {
-            throw BadRequestException("assistantBio 仅支持纯文字内容，不支持 Markdown/HTML/链接")
+            throw BadRequestException("助教人设简介仅支持纯文字内容，不支持 Markdown、HTML 或链接")
         }
         return normalized
     }

@@ -114,7 +114,7 @@ class UserRepository(private val clock: Clock) {
                 .limit(1)
                 .count() > 0
             if (!exists) {
-                throw ResourceNotFoundException("\u7528\u6237\u4e0d\u5b58\u5728\uff1auserId=$userId")
+                throw ResourceNotFoundException("用户不存在：用户编号=$userId")
             }
         }
     }

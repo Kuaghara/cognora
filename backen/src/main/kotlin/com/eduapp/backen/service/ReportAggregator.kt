@@ -7,8 +7,10 @@ import com.eduapp.backen.repository.ReciteRecordRow
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 
+/** 周报聚合器，按日期分组统计每日做题数、正确数、背诵次数和平均准确率。 */
 @Component
 class ReportAggregator {
+    // 按日期分组聚合拍题与背诵数据，生成每日统计和每周汇总。
     fun aggregate(
         weekStart: LocalDate,
         weekEnd: LocalDate,

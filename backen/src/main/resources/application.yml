@@ -16,11 +16,11 @@ server:
 
 deepseek:
   base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
-  judge-model: ${DEEPSEEK_JUDGE_MODEL:deepseek-chat}
-  cleaner-model: ${DEEPSEEK_CLEANER_MODEL:deepseek-chat}
-  stream-model: ${DEEPSEEK_STREAM_MODEL:deepseek-chat}
-  assistant-primary-model: ${DEEPSEEK_ASSISTANT_PRIMARY_MODEL:deepseek-chat}
-  assistant-fallback-model: ${DEEPSEEK_ASSISTANT_FALLBACK_MODEL:deepseek-reasoner}
+  judge-model: ${DEEPSEEK_JUDGE_MODEL:deepseek-v4-flash}
+  cleaner-model: ${DEEPSEEK_CLEANER_MODEL:deepseek-v4-flash}
+  stream-model: ${DEEPSEEK_STREAM_MODEL:deepseek-v4-flash}
+  assistant-primary-model: ${DEEPSEEK_ASSISTANT_PRIMARY_MODEL:deepseek-v4-flash}
+  assistant-fallback-model: ${DEEPSEEK_ASSISTANT_FALLBACK_MODEL:deepseek-v4-pro}
   enable-koog-orchestrator: ${DEEPSEEK_ENABLE_KOOG_ORCHESTRATOR:true}
   enable-a2a: ${DEEPSEEK_ENABLE_A2A:true}
   enable-multi-agent: ${DEEPSEEK_ENABLE_MULTI_AGENT:false}

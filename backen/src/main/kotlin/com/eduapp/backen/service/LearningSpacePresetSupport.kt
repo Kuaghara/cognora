@@ -1,5 +1,9 @@
 package com.eduapp.backen.service
 
+/**
+ * 学习空间模板支持，定义三种预设类型（考研/四六级/自定义）及自动检测和默认配置逻辑。
+ */
+
 enum class LearningSpacePreset(val code: String) {
     Postgrad("POSTGRAD"),
     Cet("CET"),
@@ -22,6 +26,7 @@ data class LearningSpaceTemplateOption(
     val preset: LearningSpacePreset
 )
 
+// 根据空间名称自动检测预设类型（考研/四六级/自定义）
 fun detectSpacePreset(spaceName: String): LearningSpacePreset {
     val normalized = spaceName.trim()
     return when {
@@ -35,6 +40,7 @@ fun detectSpacePreset(spaceName: String): LearningSpacePreset {
     }
 }
 
+// 获取预设类型对应的默认空间名称
 fun defaultSpaceNameByPreset(preset: LearningSpacePreset): String {
     return when (preset) {
         LearningSpacePreset.Postgrad -> "考研冲刺空间"
@@ -43,6 +49,7 @@ fun defaultSpaceNameByPreset(preset: LearningSpacePreset): String {
     }
 }
 
+// 获取所有可用的空间模板选项列表（考研/四六级/自定义）
 fun learningSpaceTemplateOptions(): List<LearningSpaceTemplateOption> {
     return listOf(
         LearningSpaceTemplateOption(

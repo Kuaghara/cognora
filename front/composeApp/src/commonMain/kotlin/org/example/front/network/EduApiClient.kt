@@ -555,6 +555,8 @@ class EduApiClient(private val baseUrl: String) {
             append(' ')
             append(error.cause?.message.orEmpty())
         }
-        return message.contains("NO_ACTIVE_SPACE", ignoreCase = true)
+        return message.contains("NO_ACTIVE_SPACE", ignoreCase = true) ||
+            message.contains("当前用户没有激活的学习空间") ||
+            message.contains("code=4091", ignoreCase = true)
     }
 }

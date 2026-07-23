@@ -5,8 +5,10 @@ import com.eduapp.backen.util.TextCleaner
 import org.springframework.stereotype.Component
 import kotlin.math.roundToInt
 
+/** 背诵比对引擎，基于LCS最长公共子序列计算准确率，提取缺漏词和错词并生成分级建议。 */
 @Component
 class ReciteComparisonEngine {
+    // 基于LCS最长公共子序列比对标准文本与识别文本。
     fun compare(standardText: String, asrText: String): ReciteComparisonResult {
         val standardTokens = TextCleaner.tokenize(standardText)
         val recitedTokens = TextCleaner.tokenize(asrText)

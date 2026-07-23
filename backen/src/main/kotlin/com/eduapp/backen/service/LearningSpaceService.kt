@@ -18,6 +18,9 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
 
+/**
+ * 学习空间核心服务，管理空间的创建、激活、更新、软删除，支持模板自动检测和唯一空间名校验。
+ */
 @Service
 class LearningSpaceService(
     private val userRepository: UserRepository,
@@ -26,11 +29,13 @@ class LearningSpaceService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 列出用户的所有学习空间
     fun list(userId: Long): List<LearningSpaceResponse> {
         userRepository.ensureUser(userId)
         return learningSpaceRepository.listByUser(userId).map(::toResponse)
     }
 
+    // 列出可用的空间模板选项
     fun listTemplates(userId: Long): List<SpaceTemplateOptionResponse> {
         userRepository.ensureUser(userId)
         return learningSpaceTemplateOptions().map { option ->
@@ -44,19 +49,22 @@ class LearningSpaceService(
         }
     }
 
+    // 获取用户当前激活的学习空间
     fun current(userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
         val active = learningSpaceRepository.findActiveByUser(userId)
-            ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
+            ?: throw NoActiveSpaceException("当前用户没有激活的学习空间，请先选择或创建空间")
         return toResponse(active)
     }
 
+    // 获取用户当前激活的空间ID，无激活空间时抛出异常
     fun requireActiveSpaceId(userId: Long): Long {
         userRepository.ensureUser(userId)
         return learningSpaceRepository.findActiveByUser(userId)?.id
-            ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
+            ?: throw NoActiveSpaceException("当前用户没有激活的学习空间，请先选择或创建空间")
     }
 
+    // 创建新的学习空间，首空间自动激活
     fun create(request: SpaceCreateRequest): LearningSpaceResponse {
         userRepository.ensureUser(request.userId)
         val preset = resolveCreatePreset(request.templateType, request.name)
@@ -89,6 +97,7 @@ class LearningSpaceService(
         return toResponse(row)
     }
 
+    // 更新学习空间的名称、目标或考试日期
     fun update(spaceId: Long, request: SpaceUpdateRequest): LearningSpaceResponse {
         userRepository.ensureUser(request.userId)
         val existing = learningSpaceRepository.findByIdAndUser(spaceId, request.userId)
@@ -110,6 +119,7 @@ class LearningSpaceService(
         return toResponse(saved)
     }
 
+    // 清除空间的目标和考试倒计时
     fun clearCountdown(spaceId: Long, userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
         val existing = learningSpaceRepository.findByIdAndUser(spaceId, userId)
@@ -125,6 +135,7 @@ class LearningSpaceService(
         return toResponse(saved)
     }
 
+    // 激活指定的学习空间
     fun activate(spaceId: Long, userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
         val activated = learningSpaceRepository.activate(spaceId, userId)
@@ -138,6 +149,7 @@ class LearningSpaceService(
         return toResponse(activated)
     }
 
+    // 软删除学习空间，若删除的是激活空间则自动切换激活
     fun delete(spaceId: Long, userId: Long): SpaceDeleteResponse {
         userRepository.ensureUser(userId)
         val deleted = learningSpaceRepository.softDelete(spaceId, userId)
@@ -157,15 +169,13 @@ class LearningSpaceService(
         return SpaceDeleteResponse(deleted = true, id = spaceId)
     }
 
-    /**
-     * 兜底能力：确保用户最终有激活空间。
-     * 不再自动创建任何预设空间。
-     */
+    // 确保用户有激活的空间，兜底激活最近更新的空间
+    // 只负责兜底激活已有空间，不再自动创建预设空间。
     fun ensureDefaultSpace(userId: Long): LearningSpaceResponse {
         userRepository.ensureUser(userId)
         val active = learningSpaceRepository.findActiveByUser(userId)
             ?: learningSpaceRepository.activateMostRecentlyUpdated(userId)
-            ?: throw NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间")
+            ?: throw NoActiveSpaceException("当前用户没有激活的学习空间，请先选择或创建空间")
         return toResponse(active)
     }
 

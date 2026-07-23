@@ -5,7 +5,6 @@ import com.eduapp.backen.dto.request.AssistantChatRequest
 import com.eduapp.backen.dto.request.PhotoAnalyzeRequest
 import com.eduapp.backen.dto.request.ReciteAnalyzeRequest
 import com.eduapp.backen.dto.response.AssistantChatResponse
-import com.eduapp.backen.dto.response.PhotoAnalyzeResponse
 import com.eduapp.backen.dto.response.ReciteAnalyzeResponse
 import com.eduapp.backen.integration.ai.AiStreamingGateway
 import com.eduapp.backen.integration.ai.AiStreamingRequest
@@ -14,6 +13,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.util.concurrent.CancellationException
 
+/** 流式分析编排器，协调规则引擎草稿与AI流式输出合并，提供拍题和背诵的SSE流式接口。 */
 @Service
 class AiStreamingOrchestrator(
     private val assistantService: AssistantService,
@@ -23,6 +23,7 @@ class AiStreamingOrchestrator(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 流式执行AI助学对话，分阶段推送进度。
     fun streamAssistant(
         request: AssistantChatRequest,
         onProgress: (stage: String, message: String, percent: Int) -> Unit,
@@ -31,7 +32,7 @@ class AiStreamingOrchestrator(
     ): AssistantChatResponse {
         ensureNotCancelled(isCancelled)
         onProgress("prepare_context", "正在整理学习上下文", 8)
-        onProgress("generate_reply", "正在生成助教回复", 45)
+        onProgress("generate_reply", "正在生成助学回复", 45)
 
         val startNanos = System.nanoTime()
         val result = assistantService.chatStream(
@@ -52,22 +53,31 @@ class AiStreamingOrchestrator(
         return result
     }
 
+    // 流式拍题判题，先规则草稿再AI流式讲解。
     fun streamPhoto(
         request: PhotoAnalyzeRequest,
         onProgress: (stage: String, message: String, percent: Int) -> Unit,
         onDelta: (field: String, text: String) -> Unit,
         isCancelled: () -> Boolean
-    ): PhotoAnalyzeResponse {
+    ) = analyzeService.run {
         ensureNotCancelled(isCancelled)
         onProgress("judge_photo", "正在判题与生成结构化结果", 20)
-        val draft = analyzeService.analyzePhotoForStream(request)
+        val draft = analyzePhotoForStream(request)
         ensureNotCancelled(isCancelled)
 
-        onProgress("generate_explanation", "正在生成讲解（流式）", 55)
+        onProgress("generate_explanation", "正在结合已写答案生成讲解", 55)
         val aiResult = streamTextFromGateway(
             request = AiStreamingRequest(
                 systemPrompt = PHOTO_SYSTEM_PROMPT,
-                userPrompt = buildPhotoUserPrompt(request, draft),
+                userPrompt = buildPhotoExplanationPrompt(
+                    questionText = request.questionText,
+                    writtenAnswer = request.ocrText,
+                    standardAnswer = draft.standardAnswer ?: "暂无",
+                    draftExplanation = draft.explanation,
+                    score = draft.score,
+                    errorType = draft.errorType,
+                    knowledgeTags = draft.knowledgeTags
+                ),
                 model = deepSeekProperties.streamModel.ifBlank { deepSeekProperties.judgeModel },
                 thinkingEnabled = deepSeekProperties.streamThinkingEnabled,
                 includeReasoning = deepSeekProperties.streamExposeReasoning
@@ -77,14 +87,17 @@ class AiStreamingOrchestrator(
             isCancelled = isCancelled
         )
 
-        val finalExplanation = aiResult.content.trim().ifBlank { draft.explanation }
+        val finalExplanation = mergePhotoFinalExplanation(
+            draftExplanation = draft.explanation,
+            streamedExplanation = aiResult.content
+        )
         val finalResponse = draft.copy(
             explanation = finalExplanation,
             analysis = finalExplanation
         )
 
         ensureNotCancelled(isCancelled)
-        analyzeService.persistPhotoResult(request, finalResponse)
+        persistPhotoResult(request, finalResponse)
         onProgress("completed", "判题已完成", 95)
         log.info(
             "photo_stream_metrics requestId={} userId={} firstDeltaMs={} totalMs={} retryCount={}",
@@ -94,9 +107,10 @@ class AiStreamingOrchestrator(
             aiResult.totalMs,
             aiResult.retryCount
         )
-        return finalResponse
+        finalResponse
     }
 
+    // 流式背诵分析，先规则比对再AI流式建议。
     fun streamRecite(
         request: ReciteAnalyzeRequest,
         onProgress: (stage: String, message: String, percent: Int) -> Unit,
@@ -108,7 +122,7 @@ class AiStreamingOrchestrator(
         val draft = analyzeService.buildReciteDraft(request)
         ensureNotCancelled(isCancelled)
 
-        onProgress("generate_suggestion", "正在生成背诵建议（流式）", 60)
+        onProgress("generate_suggestion", "正在生成背诵建议", 60)
         val aiResult = streamTextFromGateway(
             request = AiStreamingRequest(
                 systemPrompt = RECITE_SYSTEM_PROMPT,
@@ -156,21 +170,6 @@ class AiStreamingOrchestrator(
         isCancelled = isCancelled
     )
 
-    private fun buildPhotoUserPrompt(
-        request: PhotoAnalyzeRequest,
-        draft: PhotoAnalyzeResponse
-    ): String {
-        return """
-            题目：${request.questionText}
-            学生作答：${request.ocrText}
-            标准答案：${draft.standardAnswer ?: "暂无"}
-            判题结论：isCorrect=${draft.isCorrect}, score=${draft.score}, errorType=${draft.errorType}
-            知识点：${draft.knowledgeTags.joinToString("、")}
-
-            请输出适合中小学生的讲解正文，80~220字，避免重复。
-        """.trimIndent()
-    }
-
     private fun buildReciteUserPrompt(
         request: ReciteAnalyzeRequest,
         draft: ReciteAnalyzeResponse
@@ -184,7 +183,7 @@ class AiStreamingOrchestrator(
             漏读词：$missing
             错读词：$wrong
 
-            请给出一句中文建议，20~80字，直接可执行。
+            请给出一句中文建议，20 到 80 字，直接可执行。
         """.trimIndent()
     }
 
@@ -196,9 +195,52 @@ class AiStreamingOrchestrator(
 
     companion object {
         private const val PHOTO_SYSTEM_PROMPT =
-            "你是中小学学习助手。请根据判题结果生成讲解，只输出正文，不要 Markdown。"
+            "你是学习题目讲解助手。请基于学生已写答案和已有判题结论生成讲解，只输出正文，不要 Markdown。"
         private const val RECITE_SYSTEM_PROMPT =
-            "你是语文背诵老师。请根据漏读错读情况给出简短建议，只输出正文，不要 Markdown。"
+            "你是背诵辅导老师。请根据漏读和错读情况给出简短建议，只输出正文，不要 Markdown。"
     }
 }
 
+internal fun buildPhotoExplanationPrompt(
+    questionText: String,
+    writtenAnswer: String,
+    standardAnswer: String,
+    draftExplanation: String,
+    score: Int,
+    errorType: String,
+    knowledgeTags: List<String>
+): String {
+    return """
+        题目：$questionText
+        学生已写答案：$writtenAnswer
+        参考答案：$standardAnswer
+        判题结果：score=$score, errorType=$errorType
+        知识点：${knowledgeTags.joinToString("、")}
+        已有判题结论：$draftExplanation
+
+        请在已有判题结论基础上，生成一段更自然的中文讲解。
+        要求：
+        1. 必须围绕学生已写答案指出问题或正确之处；
+        2. 不要脱离已有判题结论重新编造；
+        3. 不要只重复参考答案；
+        4. 输出 80 到 180 字的讲解正文。
+    """.trimIndent()
+}
+
+internal fun mergePhotoFinalExplanation(
+    draftExplanation: String,
+    streamedExplanation: String
+): String {
+    val draft = draftExplanation.trim()
+    val streamed = streamedExplanation.trim()
+    if (draft.isBlank()) return streamed
+    if (streamed.isBlank()) return draft
+    if (streamed == draft) return draft
+    if (draft.contains(streamed)) return draft
+    if (streamed.contains(draft)) return streamed
+    return buildString {
+        append(draft)
+        append("\n\n补充讲解：")
+        append(streamed)
+    }
+}

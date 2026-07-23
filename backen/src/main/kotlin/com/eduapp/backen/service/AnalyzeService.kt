@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import kotlin.math.roundToInt
 
+/** 拍题判题与背诵检查服务，提供4级策略级联分析、规则引擎兜底和结果自动沉淀。 */
 @Service
 class AnalyzeService(
     private val userRepository: UserRepository,
@@ -35,6 +36,7 @@ class AnalyzeService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 同步拍题判题，执行完整4级级联策略并持久化结果。
     fun analyzePhoto(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
         val startNanos = System.nanoTime()
         return runCatching {
@@ -71,6 +73,7 @@ class AnalyzeService(
         }
     }
 
+    // 为流式判题准备草稿，不持久化结果。
     fun analyzePhotoForStream(request: PhotoAnalyzeRequest): PhotoAnalyzeResponse {
         return runCatching {
             analyzePhotoInternal(request, persistResult = false)
@@ -88,6 +91,7 @@ class AnalyzeService(
         }
     }
 
+    // 持久化拍题判题结果到作答记录表。
     fun persistPhotoResult(request: PhotoAnalyzeRequest, response: PhotoAnalyzeResponse) {
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
         problemRecordRepository.insert(
@@ -258,6 +262,7 @@ class AnalyzeService(
         )
     }
 
+    // 同步背诵分析，先规则比对再AI增强建议。
     fun analyzeRecite(request: ReciteAnalyzeRequest): ReciteAnalyzeResponse {
         val startNanos = System.nanoTime()
         return try {
@@ -302,6 +307,7 @@ class AnalyzeService(
         }
     }
 
+    // 基于规则引擎生成背诵草稿结果。
     fun buildReciteDraft(request: ReciteAnalyzeRequest): ReciteAnalyzeResponse {
         userRepository.ensureUser(request.userId)
         validateReciteInput(request)
@@ -322,6 +328,7 @@ class AnalyzeService(
         )
     }
 
+    // 持久化背诵结果并联动错题本与推荐刷新。
     fun persistReciteResult(request: ReciteAnalyzeRequest, response: ReciteAnalyzeResponse, spaceId: Long? = null): Long {
         val activeSpaceId = spaceId ?: learningSpaceService.requireActiveSpaceId(request.userId)
         val recordId = reciteRecordRepository.insert(

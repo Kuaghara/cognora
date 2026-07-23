@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.util.concurrent.CancellationException
 
+/** AI助学团核心服务，提供同步/流式对话、意图推断、历史管理及多Agent协作入口。 */
 @Service
 class AssistantService(
     private val userRepository: UserRepository,
@@ -43,6 +44,7 @@ class AssistantService(
     private val metrics = AssistantMetrics()
     private val historyLimit = 10
 
+    // 同步对话入口，根据配置选择编排器或旧版链路。
     fun chat(request: AssistantChatRequest): AssistantChatResponse {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(request.userId)
@@ -201,6 +203,7 @@ class AssistantService(
         )
     }
 
+    // 获取用户最近的对话历史记录。
     fun getHistory(userId: Long): List<AssistantHistoryItemResponse> {
         userRepository.ensureUser(userId)
         return assistantHistoryRepository.findRecentByUser(userId, historyLimit)
@@ -212,6 +215,7 @@ class AssistantService(
             }
     }
 
+    // 流式对话入口，支持编排器流式与旧版流式双链路。
     fun chatStream(
         request: AssistantChatRequest,
         onDelta: (field: String, text: String) -> Unit,
@@ -265,6 +269,7 @@ class AssistantService(
         }
     }
 
+    // 带事件封装的流式对话，直接发射StreamEnvelopeEvent。
     fun chatStreamWithEnvelope(
         request: AssistantChatRequest,
         emit: (StreamEnvelopeEvent) -> Unit,
@@ -571,7 +576,7 @@ class AssistantService(
                         AssistantAgentTrace(
                             agent = "Coordinator",
                             status = "FALLBACK",
-                            message = "legacy stream fallback"
+                            message = "旧版流式链路兜底"
                         )
                     ),
                     persona = personaProfile
@@ -706,6 +711,7 @@ class AssistantService(
             log = log,
             persistHistory = persistHistory
         )
+    // 基于用户消息推断触发动作列表。
     fun inferActionsForMessage(message: String): List<AssistantAction> =
         assistantInferActionsForMessage(message)
 

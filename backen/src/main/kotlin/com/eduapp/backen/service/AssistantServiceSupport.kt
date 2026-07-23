@@ -1,5 +1,7 @@
 package com.eduapp.backen.service
 
+/** AI助学团支撑工具集，包含指标统计、系统提示词构建、回复规范化、意图推断和fallback策略。 */
+
 import com.eduapp.backen.ai.orchestration.AgentAction
 import com.eduapp.backen.ai.orchestration.AgentExecutionTrace
 import com.eduapp.backen.dto.request.AssistantHistoryItemRequest
@@ -205,11 +207,14 @@ internal fun emitInChunks(
 internal fun fallbackReasonFromError(error: Throwable): FallbackReason {
     val message = error.message.orEmpty().lowercase()
     return when {
-        message.contains("timeout") -> FallbackReason.TIMEOUT
-        message.contains("api key") || message.contains("auth") || message.contains("401") || message.contains("403") -> FallbackReason.AUTH
-        message.contains("network") || message.contains("connect") || message.contains("connection") -> FallbackReason.NETWORK
+        message.contains("timeout") || message.contains("超时") -> FallbackReason.TIMEOUT
+        message.contains("api key") || message.contains("auth") || message.contains("401") || message.contains("403") ||
+            message.contains("鉴权") || message.contains("认证") -> FallbackReason.AUTH
+        message.contains("network") || message.contains("connect") || message.contains("connection") ||
+            message.contains("网络") || message.contains("连接") -> FallbackReason.NETWORK
         message.contains("429") || message.contains("500") || message.contains("502") || message.contains("503") ||
-            message.contains("504") || message.contains("unavailable") || message.contains("circuit") -> FallbackReason.SERVICE_UNAVAILABLE
+            message.contains("504") || message.contains("unavailable") || message.contains("circuit") ||
+            message.contains("不可用") || message.contains("熔断") -> FallbackReason.SERVICE_UNAVAILABLE
         else -> FallbackReason.UNKNOWN
     }
 }
@@ -358,7 +363,7 @@ internal fun appendPersonaTrace(
     val marker = AssistantAgentTrace(
         agent = "CustomAssistant",
         status = "APPLIED",
-        message = "name=${persona.assistantName}, bio=${persona.assistantBio}"
+        message = "名称=${persona.assistantName}；人设=${persona.assistantBio}"
     )
     return traces + marker
 }

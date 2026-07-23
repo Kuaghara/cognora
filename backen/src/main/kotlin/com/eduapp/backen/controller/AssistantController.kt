@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+/** AI 助手控制器，提供对话历史查询、同步聊天及SSE流式多Agent协作接口。*/
 @RestController
 @RequestMapping("/api/assistant")
 class AssistantController(
@@ -41,6 +42,7 @@ class AssistantController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 查询助手对话历史（最近10条）
     @GetMapping("/history")
     fun history(
         @RequestParam("userId") userId: Long,
@@ -50,6 +52,7 @@ class AssistantController(
         return ApiResponseFactory.success(assistantService.getHistory(userId))
     }
 
+    // 同步AI助手对话（4角色多Agent协作）
     @PostMapping("/chat")
     fun chat(
         @Valid @RequestBody request: AssistantChatRequest,
@@ -59,6 +62,7 @@ class AssistantController(
         return ApiResponseFactory.success(assistantService.chat(request))
     }
 
+    // SSE流式AI助手对话（事件驱动协议：start/stage/delta/error/done，含降级兼容）
     @PostMapping(
         value = ["/chat/stream"],
         consumes = [MediaType.APPLICATION_JSON_VALUE],

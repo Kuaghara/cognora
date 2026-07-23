@@ -12,6 +12,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+/** 周报服务，跨表聚合拍题记录与背诵记录，生成每日统计和每周总结。 */
 @Service
 class ReportService(
     private val problemRecordRepository: ProblemRecordRepository,
@@ -21,6 +22,7 @@ class ReportService(
     private val reportAggregator: ReportAggregator,
     private val clock: Clock
 ) {
+    // 生成用户最近一周的学习周报。
     fun weekly(userId: Long): WeeklyReportResponse {
         val today = LocalDate.now(clock)
         val weekEnd = today

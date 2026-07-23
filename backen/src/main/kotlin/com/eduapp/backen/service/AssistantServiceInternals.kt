@@ -1,5 +1,7 @@
 package com.eduapp.backen.service
 
+/** AI助学团内部辅助函数（命名规范：assistant前缀），负责编排上下文构建、历史管理、消息组装和回复持久化。 */
+
 import com.eduapp.backen.ai.orchestration.ModelPolicy
 import com.eduapp.backen.ai.orchestration.OrchestrationContext
 import com.eduapp.backen.ai.orchestration.CustomAgentSlot

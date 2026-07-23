@@ -7,9 +7,7 @@ import java.util.concurrent.Executor
 
 @Configuration
 class SseAsyncConfig {
-    /**
-     * 流式接口专用线程池，隔离长连接任务，避免挤占公共线程池。
-     */
+    // 给流式接口单独分配线程池，避免长连接任务挤占公共线程池。
     @Bean("sseTaskExecutor")
     fun sseTaskExecutor(): Executor {
         val executor = ThreadPoolTaskExecutor()

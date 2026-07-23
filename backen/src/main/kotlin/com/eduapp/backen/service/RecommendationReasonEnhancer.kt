@@ -12,6 +12,9 @@ data class RecommendationReasonPayload(
     val reason: String = ""
 )
 
+/**
+ * 推荐理由增强器，调用Koog AI将规则生成的简单理由润色为不超过40字的中文自然语言。
+ */
 @Component
 class RecommendationReasonEnhancer(
     private val koogChatClient: KoogChatClient,
@@ -20,6 +23,7 @@ class RecommendationReasonEnhancer(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 调用Koog AI将基础推荐理由润色为自然语言，失败则回退到模板理由
     fun enhance(
         baseReason: String,
         knowledgeTag: String,

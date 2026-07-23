@@ -13,6 +13,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.NullNode
 import org.springframework.stereotype.Service
 
+/**
+ * 空间小功能数据服务，持久化各小功能（资料清单/写作模板/院校卡片/真题打卡/政治清单）的JSON数据。
+ */
 @Service
 class SpaceFeatureDataService(
     private val userRepository: UserRepository,
@@ -20,6 +23,7 @@ class SpaceFeatureDataService(
     private val spaceFeatureDataRepository: SpaceFeatureDataRepository,
     private val objectMapper: ObjectMapper
 ) {
+    // 获取指定功能的数据（资料清单/写作模板/院校卡片/真题打卡/政治清单）
     fun get(spaceId: Long, userId: Long, featureCode: String): SpaceFeatureDataResponse {
         userRepository.ensureUser(userId)
         requireSpaceOwner(spaceId = spaceId, userId = userId)
@@ -39,6 +43,7 @@ class SpaceFeatureDataService(
         )
     }
 
+    // 创建或更新指定功能的JSON数据
     fun upsert(
         spaceId: Long,
         featureCode: String,
@@ -71,10 +76,10 @@ class SpaceFeatureDataService(
     private fun normalizeFeatureCode(rawCode: String): String {
         val normalized = rawCode.trim().lowercase()
         if (normalized.isBlank()) {
-            throw BadRequestException("featureCode 不能为空")
+            throw BadRequestException("功能编码不能为空")
         }
         if (!SUPPORTED_FEATURE_CODES.contains(normalized)) {
-            throw BadRequestException("featureCode 不支持：$normalized")
+            throw BadRequestException("不支持的功能编码：$normalized")
         }
         return normalized
     }

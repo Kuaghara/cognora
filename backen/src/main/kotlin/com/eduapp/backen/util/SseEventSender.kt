@@ -3,13 +3,8 @@ package com.eduapp.backen.util
 import org.springframework.http.MediaType
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 
-/**
- * 统一流式事件格式，避免不同控制器的协议不一致。
- */
 object SseEventSender {
-    /**
-     * 统一协议发送入口：允许上层自定义事件名与完整数据结构。
-     */
+    // 按统一信封格式发送事件，方便不同控制器复用同一套 SSE 协议。
     fun sendEnvelopeEvent(
         emitter: SseEmitter,
         eventName: String,

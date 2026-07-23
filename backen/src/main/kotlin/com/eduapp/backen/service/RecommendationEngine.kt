@@ -4,8 +4,12 @@ import com.eduapp.backen.domain.model.RecommendationDraft
 import com.eduapp.backen.repository.WrongBookRow
 import org.springframework.stereotype.Component
 
+/**
+ * 推荐引擎，基于错题错误次数和薄弱知识标签构建规则推荐草稿，作为AI推荐的兜底方案。
+ */
 @Component
 class RecommendationEngine {
+    // 根据错题错误次数和更新时间构建规则推荐草稿
     fun build(userId: Long, wrongItems: List<WrongBookRow>): List<RecommendationDraft> {
         return wrongItems
             .sortedWith(compareByDescending<WrongBookRow> { it.errorCount }.thenByDescending { it.updatedAt })

@@ -9,12 +9,12 @@ import org.springframework.context.annotation.Configuration
 @ConfigurationProperties(prefix = "deepseek")
 data class DeepSeekProperties(
     var baseUrl: String = "https://api.deepseek.com",
-    var judgeModel: String = "deepseek-chat",
-    var cleanerModel: String = "deepseek-chat",
-    var streamModel: String = "deepseek-chat",
+    var judgeModel: String = "deepseek-v4-flash",
+    var cleanerModel: String = "deepseek-v4-flash",
+    var streamModel: String = "deepseek-v4-flash",
     // 助教编排策略：支持主模型/回退模型与灰度开关。
-    var assistantPrimaryModel: String = "deepseek-chat",
-    var assistantFallbackModel: String = "deepseek-reasoner",
+    var assistantPrimaryModel: String = "deepseek-v4-flash",
+    var assistantFallbackModel: String = "deepseek-v4-pro",
     var enableKoogOrchestrator: Boolean = true,
     var enableA2A: Boolean = true,
     var enableMultiAgent: Boolean = false,

@@ -20,6 +20,7 @@ data class ReciteArticleGenerationResult(
     val reciteReason: String
 )
 
+/** 背诵文章服务，管理用户自定义背诵文章的创建、查询、更新、软删除及AI自动生成。 */
 @Service
 class ReciteArticleService(
     private val userRepository: UserRepository,
@@ -30,6 +31,7 @@ class ReciteArticleService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 查询用户当前空间下的可见背诵文章列表。
     fun listByUser(userId: Long): List<ReciteArticleDto> {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(userId)
@@ -46,6 +48,7 @@ class ReciteArticleService(
         return result
     }
 
+    // 创建用户自定义背诵文章。
     fun create(request: ReciteArticleUpsertRequest): ReciteArticleDto {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(request.userId)
@@ -75,6 +78,7 @@ class ReciteArticleService(
         return result
     }
 
+    // AI自动生成背诵文章并保存。
     fun generateAndCreate(userId: Long, prompt: String): ReciteArticleGenerationResult {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(userId)
@@ -108,19 +112,20 @@ class ReciteArticleService(
         return result
     }
 
+    // 更新用户自定义背诵文章。
     fun update(articleId: Long, request: ReciteArticleUpsertRequest): ReciteArticleDto {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(request.userId)
 
         val existing = reciteArticleRepository.findById(articleId)
-            ?: throw ResourceNotFoundException("文章不存在：articleId=$articleId")
+            ?: throw ResourceNotFoundException("文章不存在：文章编号=$articleId")
         validateOwnership(existing, request.userId, "修改")
 
         val updated = reciteArticleRepository.update(
             articleId = articleId,
             title = normalizeTitle(request.title),
             content = normalizeContent(request.content)
-        ) ?: throw ResourceNotFoundException("文章不存在：articleId=$articleId")
+        ) ?: throw ResourceNotFoundException("文章不存在：文章编号=$articleId")
         log.info(
             "recite_articles_update requestId={} userId={} articleId={} durationMs={}",
             RequestIdContext.get(),
@@ -131,17 +136,18 @@ class ReciteArticleService(
         return toDto(updated)
     }
 
+    // 软删除用户自定义背诵文章。
     fun delete(articleId: Long, userId: Long) {
         val startNanos = System.nanoTime()
         userRepository.ensureUser(userId)
 
         val existing = reciteArticleRepository.findById(articleId)
-            ?: throw ResourceNotFoundException("文章不存在：articleId=$articleId")
+            ?: throw ResourceNotFoundException("文章不存在：文章编号=$articleId")
         validateOwnership(existing, userId, "删除")
 
         val deleted = reciteArticleRepository.softDelete(articleId)
         if (!deleted) {
-            throw ResourceNotFoundException("文章不存在：articleId=$articleId")
+            throw ResourceNotFoundException("文章不存在：文章编号=$articleId")
         }
         log.info(
             "recite_articles_delete requestId={} userId={} articleId={} durationMs={}",

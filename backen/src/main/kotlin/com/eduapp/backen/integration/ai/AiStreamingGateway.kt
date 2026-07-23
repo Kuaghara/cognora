@@ -23,10 +23,6 @@ data class AiStreamingResult(
     val totalMs: Long
 )
 
-/**
- * 可替换的流式网关抽象：
- * 业务层只依赖该接口，后续可平滑扩展不同编排实现。
- */
 interface AiStreamingGateway {
     fun streamText(
         request: AiStreamingRequest,

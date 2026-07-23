@@ -9,50 +9,50 @@ import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
 data class PhotoAnalyzeRequest(
-    @field:Min(1, message = "userId \u5fc5\u987b\u5927\u4e8e\u7b49\u4e8e 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
-    @field:NotBlank(message = "questionText cannot be blank")
+    @field:NotBlank(message = "题目内容不能为空")
     val questionText: String,
-    @field:NotBlank(message = "ocrText cannot be blank")
+    @field:NotBlank(message = "识别文本不能为空")
     val ocrText: String,
     val standardAnswer: String? = null
 )
 
 data class ReciteAnalyzeRequest(
-    @field:Min(1, message = "userId \u5fc5\u987b\u5927\u4e8e\u7b49\u4e8e 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
-    @field:NotBlank(message = "\u6807\u51c6\u6587\u672c\u4e0d\u80fd\u4e3a\u7a7a")
+    @field:NotBlank(message = "标准文本不能为空")
     val standardText: String,
-    @field:NotBlank(message = "\u8bc6\u522b\u6587\u672c\u4e0d\u80fd\u4e3a\u7a7a")
+    @field:NotBlank(message = "识别文本不能为空")
     val asrText: String
 )
 
 data class WrongBookPhotoAddRequest(
-    @field:Min(1, message = "userId must be >= 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
-    @field:NotBlank(message = "questionTextRaw cannot be blank")
+    @field:NotBlank(message = "题目原文不能为空")
     val questionTextRaw: String,
-    @field:NotBlank(message = "wrongAnswerRaw cannot be blank")
+    @field:NotBlank(message = "错误答案原文不能为空")
     val wrongAnswerRaw: String,
-    @field:NotBlank(message = "correctAnswerRaw cannot be blank")
+    @field:NotBlank(message = "正确答案原文不能为空")
     val correctAnswerRaw: String,
     val knowledgeTag: String? = null,
     val sourceRecordId: Long? = null
 )
 
 data class RecommendationGenerateRequest(
-    @field:Min(1, message = "userId must be >= 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
-    @field:Size(min = 1, max = 20, message = "knowledgeTags size must be between 1 and 20")
-    val knowledgeTags: List<@NotBlank(message = "knowledgeTag cannot be blank") String>,
-    @field:Min(1, message = "count must be >= 1")
-    @field:Max(10, message = "count must be <= 10")
+    @field:Size(min = 1, max = 20, message = "知识点标签数量必须在 1 到 20 个之间")
+    val knowledgeTags: List<@NotBlank(message = "知识点标签不能为空") String>,
+    @field:Min(1, message = "生成数量必须大于等于 1")
+    @field:Max(10, message = "生成数量必须小于等于 10")
     val count: Int = 3
 )
 
 class WrongBookPatchRequest {
-    @field:NotNull(message = "userId cannot be null")
-    @field:Min(1, message = "userId must be >= 1")
+    @field:NotNull(message = "用户编号不能为空")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     var userId: Long? = null
 
     @get:JsonIgnore
@@ -70,8 +70,8 @@ class WrongBookPatchRequest {
     var hasPriority: Boolean = false
         private set
 
-    @field:Min(1, message = "priority must be between 1 and 5")
-    @field:Max(5, message = "priority must be between 1 and 5")
+    @field:Min(1, message = "优先级必须在 1 到 5 之间")
+    @field:Max(5, message = "优先级必须在 1 到 5 之间")
     @set:JsonSetter("priority")
     var priority: Int? = null
         set(value) {
@@ -83,7 +83,7 @@ class WrongBookPatchRequest {
     var hasNote: Boolean = false
         private set
 
-    @field:Size(max = 500, message = "note length must be <= 500")
+    @field:Size(max = 500, message = "备注长度不能超过 500 个字符")
     @set:JsonSetter("note")
     var note: String? = null
         set(value) {

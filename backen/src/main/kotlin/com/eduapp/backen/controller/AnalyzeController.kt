@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+/** 分析控制器，提供拍题判题、背诵检查的同步及SSE流式接口。*/
 @RestController
 @RequestMapping("/api/analyze")
 class AnalyzeController(
@@ -42,6 +43,7 @@ class AnalyzeController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 同步拍题判题（4级策略级联：AI对比→AI直判→AI推答→规则引擎）
     @PostMapping("/photo")
     fun analyzePhoto(
         @Valid @RequestBody request: PhotoAnalyzeRequest,
@@ -51,6 +53,7 @@ class AnalyzeController(
         return ApiResponseFactory.success(analyzeService.analyzePhoto(request))
     }
 
+    // 同步背诵检查（LCS相似度比对+AI增强建议）
     @PostMapping("/recite")
     fun analyzeRecite(
         @Valid @RequestBody request: ReciteAnalyzeRequest,
@@ -60,6 +63,7 @@ class AnalyzeController(
         return ApiResponseFactory.success(analyzeService.analyzeRecite(request))
     }
 
+    // SSE流式拍题判题（先出规则草稿，再流式补充AI分析）
     @PostMapping(
         value = ["/photo/stream"],
         consumes = [MediaType.APPLICATION_JSON_VALUE],
@@ -99,6 +103,7 @@ class AnalyzeController(
         )
     }
 
+    // SSE流式背诵检查（规则检查+流式AI建议）
     @PostMapping(
         value = ["/recite/stream"],
         consumes = [MediaType.APPLICATION_JSON_VALUE],

@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+/** 学习空间控制器，管理空间的创建、配置、助教人设和工作区等功能。*/
 @RestController
 @Validated
 @RequestMapping("/api/spaces")
@@ -46,33 +47,37 @@ class SpaceController(
     private val spaceWorkspaceConfigService: SpaceWorkspaceConfigService,
     private val requestAccessValidator: RequestAccessValidator
 ) {
+    // 列出用户所有未删除的学习空间
     @GetMapping
     fun list(
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<List<LearningSpaceResponse>> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.list(userId))
     }
 
+    // 获取当前活跃的学习空间
     @GetMapping("/current")
     fun current(
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<LearningSpaceResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.current(userId))
     }
 
+    // 列出可用空间模板（考研/四六级/自定义）
     @GetMapping("/templates")
     fun templates(
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<List<SpaceTemplateOptionResponse>> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.listTemplates(userId))
     }
 
+    // 创建学习空间（含模板检测、同名校验、自动激活）
     @PostMapping
     fun create(
         @Valid @RequestBody request: SpaceCreateRequest,
@@ -82,9 +87,10 @@ class SpaceController(
         return ApiResponseFactory.success(learningSpaceService.create(request))
     }
 
+    // 更新空间名称/目标/考试日期
     @PutMapping("/{id}")
     fun update(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @Valid @RequestBody request: SpaceUpdateRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<LearningSpaceResponse> {
@@ -92,9 +98,10 @@ class SpaceController(
         return ApiResponseFactory.success(learningSpaceService.update(id, request))
     }
 
+    // 激活指定空间（会先关闭其他活跃空间）
     @PostMapping("/{id}/activate")
     fun activate(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @Valid @RequestBody request: SpaceActivateRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<LearningSpaceResponse> {
@@ -102,39 +109,43 @@ class SpaceController(
         return ApiResponseFactory.success(learningSpaceService.activate(id, request.userId))
     }
 
+    // 软删除空间（标记删除+取消活跃状态）
     @DeleteMapping("/{id}")
     fun delete(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceDeleteResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.delete(id, userId))
     }
 
+    // 清除空间的目标日和考试日期（关闭倒计时）
     @DeleteMapping("/{id}/countdown")
     fun clearCountdown(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<LearningSpaceResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(learningSpaceService.clearCountdown(id, userId))
     }
 
+    // 获取空间的 AI 助教人设
     @GetMapping("/{id}/assistant-persona")
     fun getAssistantPersona(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceAssistantPersonaResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(spaceAssistantPersonaService.get(spaceId = id, userId = userId))
     }
 
+    // 更新空间的 AI 助教人设（名称/头像/简介）
     @PutMapping("/{id}/assistant-persona")
     fun updateAssistantPersona(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @Valid @RequestBody request: SpaceAssistantPersonaUpdateRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceAssistantPersonaResponse> {
@@ -142,29 +153,32 @@ class SpaceController(
         return ApiResponseFactory.success(spaceAssistantPersonaService.update(spaceId = id, request = request))
     }
 
+    // 获取空间精选资料库列表
     @GetMapping("/{id}/curated-content")
     fun getCuratedContent(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<List<SpaceCuratedContentItemResponse>> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(spaceCuratedContentService.list(spaceId = id, userId = userId))
     }
 
+    // 获取空间工作区配置（主功能+副功能+助教卡片）
     @GetMapping("/{id}/workspace-config")
     fun getWorkspaceConfig(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceWorkspaceConfigResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
         return ApiResponseFactory.success(spaceWorkspaceConfigService.get(spaceId = id, userId = userId))
     }
 
+    // 更新空间工作区副功能列表
     @PutMapping("/{id}/workspace-config")
     fun updateWorkspaceConfig(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @Valid @RequestBody request: SpaceWorkspaceConfigUpdateRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceWorkspaceConfigResponse> {
@@ -172,11 +186,12 @@ class SpaceController(
         return ApiResponseFactory.success(spaceWorkspaceConfigService.update(spaceId = id, request = request))
     }
 
+    // 获取空间指定小功能的持久化数据
     @GetMapping("/{id}/feature-data/{featureCode}")
     fun getFeatureData(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @PathVariable featureCode: String,
-        @RequestParam @Min(1, message = "userId must be >= 1") userId: Long,
+        @RequestParam @Min(1, message = "用户编号必须大于等于 1") userId: Long,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?
     ): ApiResponse<SpaceFeatureDataResponse> {
         requestAccessValidator.validateUserAccess(userId, sessionToken)
@@ -189,9 +204,10 @@ class SpaceController(
         )
     }
 
+    // 更新空间指定小功能的持久化数据
     @PutMapping("/{id}/feature-data/{featureCode}")
     fun updateFeatureData(
-        @PathVariable @Min(1, message = "id must be >= 1") id: Long,
+        @PathVariable @Min(1, message = "空间编号必须大于等于 1") id: Long,
         @PathVariable featureCode: String,
         @Valid @RequestBody request: SpaceFeatureDataUpsertRequest,
         @RequestHeader(name = "X-Session-Token", required = false) sessionToken: String?

@@ -66,7 +66,7 @@ class AssistantKoogOrchestrator(
             StreamEnvelopeEvent.start(
                 seq = seq.next(),
                 stage = "init",
-                message = "assistant orchestration started",
+                message = "助教协作编排已启动",
                 payload = mapOf(
                     "requestId" to context.requestId,
                     "traceId" to context.traceId,
@@ -85,7 +85,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "single_agent_mode",
-                    message = "A2A disabled, fallback to single agent"
+                    message = "多角色协作已关闭，切换到单智能体模式"
                 )
             )
             runSingleAgentStream(
@@ -117,7 +117,7 @@ class AssistantKoogOrchestrator(
                             status = "DISABLED",
                             model = null,
                             durationMs = 0,
-                            message = "A2A disabled"
+                            message = "多角色协作已关闭"
                         )
                     )
                     addAll(invokeToolsIfNeeded(context, extractIntentText(input)))
@@ -140,7 +140,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(startNanos),
-                message = "tool-first reply"
+                message = "已直接返回工具结果"
             )
             return AssistantOrchestrationResult(
                 output = AgentOutput(answer = toolReply, nextAction = actions.firstOrNull()?.type),
@@ -161,7 +161,7 @@ class AssistantKoogOrchestrator(
             status = "ROUTED",
             model = null,
             durationMs = elapsedMs(routeStart),
-            message = "routed to solver+reviewer"
+            message = "已路由到解题员和复盘员"
         )
 
         return runCatching {
@@ -204,7 +204,7 @@ class AssistantKoogOrchestrator(
             traces += solver.trace
             traces += reviewer.trace
             if (solver.trace.status != "SUCCESS" || reviewer.trace.status != "SUCCESS") {
-                throw IllegalStateException("A2A role failed before coach")
+                throw IllegalStateException("多角色协作在教练员汇总前失败")
             }
 
             val coach = runCoachSync(context, inputWithTools, solver.output, reviewer.output)
@@ -257,7 +257,7 @@ class AssistantKoogOrchestrator(
                 actions = actions,
                 traces = traces,
                 forceFallbackFlag = true,
-                fallbackMessage = "A2A degraded: ${ex.javaClass.simpleName}"
+                fallbackMessage = "多角色协作已降级：${ex.javaClass.simpleName}"
             )
             log.warn(
                 "assistant_a2a_sync_degraded requestId={} reason={} model={} fallback={} totalMs={}",
@@ -287,7 +287,7 @@ class AssistantKoogOrchestrator(
             StreamEnvelopeEvent.stage(
                 seq = seq.next(),
                 stage = "coordinator_route",
-                message = "routing to solver/reviewer",
+                message = "正在路由到解题员和复盘员",
                 payload = mapOf("actionCount" to actions.size)
             )
         )
@@ -317,7 +317,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "tool_invocations",
-                    message = "tool-first reply",
+                    message = "已直接返回工具结果",
                     payload = mapOf("tools" to toolTraces.map { it.agent })
                 )
             )
@@ -341,7 +341,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(startNanos),
-                message = "tool-first reply"
+                message = "已直接返回工具结果"
             )
             return AssistantOrchestrationResult(
                 output = AgentOutput(answer = toolReply, nextAction = actions.firstOrNull()?.type),
@@ -360,7 +360,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "tool_invocations",
-                    message = "tools prepared",
+                    message = "工具结果已准备完成",
                     payload = mapOf("tools" to toolTraces.map { it.agent })
                 )
             )
@@ -372,7 +372,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "solver_stream",
-                    message = "solver streaming started"
+                    message = "解题员开始流式输出"
                 )
             )
             val solver = runCatching {
@@ -400,7 +400,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "reviewer_stream",
-                    message = "reviewer streaming started"
+                    message = "复盘员开始流式输出"
                 )
             )
             val reviewer = runCatching {
@@ -427,7 +427,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "coach_stream",
-                    message = "coach is generating final answer"
+                    message = "教练员正在生成最终答复"
                 )
             )
 
@@ -504,7 +504,7 @@ class AssistantKoogOrchestrator(
                 StreamEnvelopeEvent.stage(
                     seq = seq.next(),
                     stage = "degrade_single_agent",
-                    message = "A2A degraded to single-agent chain"
+                    message = "多角色协作已降级为单智能体链路"
                 )
             )
 
@@ -533,7 +533,7 @@ class AssistantKoogOrchestrator(
                 actions = actions,
                 traces = traces,
                 forceFallbackFlag = true,
-                fallbackMessage = "A2A degraded: ${ex.javaClass.simpleName}"
+                fallbackMessage = "多角色协作已降级：${ex.javaClass.simpleName}"
             )
             log.warn(
                 "assistant_a2a_stream_degraded requestId={} reason={} model={} fallback={} totalMs={}",
@@ -572,7 +572,7 @@ class AssistantKoogOrchestrator(
             status = "SUCCESS",
             model = context.modelPolicy.assistantPrimaryModel,
             durationMs = elapsedMs(started),
-            message = "solver completed"
+            message = "解题员已完成"
         )
         return RoleExecution(
             output = AgentOutput(
@@ -610,7 +610,7 @@ class AssistantKoogOrchestrator(
             status = "SUCCESS",
             model = context.modelPolicy.assistantPrimaryModel,
             durationMs = elapsedMs(started),
-            message = "reviewer completed"
+            message = "复盘员已完成"
         )
         return RoleExecution(
             output = AgentOutput(
@@ -736,7 +736,7 @@ class AssistantKoogOrchestrator(
 
         val answer = collected.toString().trim().ifBlank { result.content.trim() }
         if (answer.isBlank()) {
-            throw IllegalStateException("$role returned blank content")
+            throw IllegalStateException("${resolveRoleLabel(role)}返回内容为空")
         }
         return RoleExecution(
             output = AgentOutput(
@@ -748,7 +748,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = result.model,
                 durationMs = elapsedMs(started),
-                message = "streamed"
+                message = "已流式输出"
             ),
             fallbackUsed = false
         )
@@ -777,7 +777,7 @@ class AssistantKoogOrchestrator(
             status = "SUCCESS",
             model = single.usedModel,
             durationMs = elapsedMs(started),
-            message = "coach completed"
+            message = "教练员已完成"
         )
         return RoleExecution(
             output = AgentOutput(answer = single.output.answer),
@@ -813,7 +813,7 @@ class AssistantKoogOrchestrator(
             status = "SUCCESS",
             model = streamResult.usedModel,
             durationMs = elapsedMs(started),
-            message = "coach streamed"
+            message = "教练员已完成流式输出"
         )
         return StreamRoleExecution(
             content = streamResult.output.answer,
@@ -843,7 +843,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(startNanos),
-                message = fallbackMessage ?: "tool-first reply"
+                message = fallbackMessage ?: "已直接返回工具结果"
             )
             return AssistantOrchestrationResult(
                 output = AgentOutput(answer = toolReply, nextAction = actions.firstOrNull()?.type),
@@ -940,7 +940,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(startNanos),
-                message = fallbackMessage ?: "tool-first reply"
+                message = fallbackMessage ?: "已直接返回工具结果"
             )
             return AssistantOrchestrationResult(
                 output = AgentOutput(answer = toolReply, nextAction = actions.firstOrNull()?.type),
@@ -1108,7 +1108,7 @@ class AssistantKoogOrchestrator(
                     status = "READY",
                     model = "tool",
                     durationMs = 0,
-                    message = "awaiting assistant schedule output"
+                    message = "等待助教生成计划内容"
                 )
             } else if (hasExplicitPlanDateHint(text)) {
                 traces += executePlanCreateTool(context, text)
@@ -1118,7 +1118,7 @@ class AssistantKoogOrchestrator(
                     status = "READY",
                     model = "tool",
                     durationMs = 0,
-                    message = "awaiting assistant schedule output"
+                    message = "等待助教生成计划内容"
                 )
             }
         }
@@ -1189,8 +1189,8 @@ class AssistantKoogOrchestrator(
         if (createTrace != null && !shouldDeferPlanCreateUntilAssistantAnswer(userPrompt)) {
             val intent = parsePlanCreateIntent(userPrompt)
             val successText = when {
-                createTrace.message?.contains("created=") == true -> {
-                    val created = Regex("created=(\\d+)").find(createTrace.message.orEmpty())
+                createTrace.message?.contains("已创建=") == true -> {
+                    val created = Regex("已创建=(\\d+)").find(createTrace.message.orEmpty())
                         ?.groupValues?.getOrNull(1)
                         ?.toIntOrNull() ?: 0
                     if (created > 1 || intent.endDate.isAfter(intent.startDate)) {
@@ -1212,12 +1212,12 @@ class AssistantKoogOrchestrator(
 
         val targetTrace = traces.lastOrNull { it.agent == TOOL_TARGET_DATE_UPDATE }
         if (targetTrace != null) {
-            val goal = Regex("updated goal=([^\\s]+(?:\\s+[^\\s]+)*) examDate=").find(targetTrace.message.orEmpty())
+            val goal = Regex("已更新目标=(.*?)；考试日期=").find(targetTrace.message.orEmpty())
                 ?.groupValues?.getOrNull(1)
-                ?.takeIf { it != "null" }
-            val examDate = Regex("examDate=([^\\s]+)").find(targetTrace.message.orEmpty())
+                ?.takeIf { it != "无" }
+            val examDate = Regex("考试日期=(.+)").find(targetTrace.message.orEmpty())
                 ?.groupValues?.getOrNull(1)
-                ?.takeIf { it != "null" }
+                ?.takeIf { it != "无" }
             val successText = buildString {
                 append("已更新当前学习空间的目标信息")
                 if (!goal.isNullOrBlank() || !examDate.isNullOrBlank()) {
@@ -1283,13 +1283,13 @@ class AssistantKoogOrchestrator(
                 .joinToString("|") { task ->
                     "${task.id}:${task.title.take(18)}@${task.startDate}(${task.status})"
                 }
-                .ifBlank { "none" }
+                .ifBlank { "无" }
             AgentExecutionTrace(
                 agent = TOOL_PLAN_QUERY,
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "weekTaskCount=${tasks.size}; top=$summary"
+                message = "本周任务数=${tasks.size}；摘要=$summary"
             )
         }.getOrElse { error ->
             AgentExecutionTrace(
@@ -1314,19 +1314,19 @@ class AssistantKoogOrchestrator(
                 .sortedByDescending { it.value }
                 .take(3)
                 .joinToString("|") { "${it.key}(${it.value})" }
-                .ifBlank { "none" }
+                .ifBlank { "无" }
             val recent = rows
                 .take(3)
                 .joinToString("|") { row ->
                     "${row.id}:${row.knowledgeTag}-${row.questionText.take(18)}"
                 }
-                .ifBlank { "none" }
+                .ifBlank { "无" }
             AgentExecutionTrace(
                 agent = TOOL_WRONGBOOK_QUERY,
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "wrongCount=${rows.size}; topTags=$topTags; recent=$recent"
+                message = "错题数=${rows.size}；高频标签=$topTags；最近记录=$recent"
             )
         }.getOrElse { error ->
             AgentExecutionTrace(
@@ -1358,7 +1358,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "created planId=${created.id}"
+                message = "已创建计划，编号=${created.id}"
             )
         }.getOrElse { error ->
             AgentExecutionTrace(
@@ -1391,7 +1391,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "no schedule date extracted"
+                message = "未提取到计划日期"
             )
             return
         }
@@ -1436,13 +1436,13 @@ class AssistantKoogOrchestrator(
             failedCount > 0 -> "FAILED"
             else -> "SKIPPED"
         }
-        val idSummary = createdIds.joinToString(",").ifBlank { "none" }
+        val idSummary = createdIds.joinToString(",").ifBlank { "无" }
         traces += AgentExecutionTrace(
             agent = TOOL_PLAN_CREATE,
             status = status,
             model = "tool",
             durationMs = elapsedMs(started),
-            message = "created=$createdCount skipped=$skippedCount failed=$failedCount ids=$idSummary"
+            message = "已创建=$createdCount；已跳过=$skippedCount；失败=$failedCount；编号=$idSummary"
         )
     }
 
@@ -1669,7 +1669,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "plan id/title missing or ambiguous"
+                message = "计划编号或标题缺失，或存在歧义"
             )
 
         return runCatching {
@@ -1679,7 +1679,7 @@ class AssistantKoogOrchestrator(
                 status = if (deleted.deleted) "SUCCESS" else "FAILED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "deleted planId=${deleted.id}"
+                message = "已删除计划，编号=${deleted.id}"
             )
         }.getOrElse { error ->
             AgentExecutionTrace(
@@ -1710,7 +1710,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "plan target missing or ambiguous"
+                message = "计划目标缺失，或存在歧义"
             )
         val patch = buildPlanPatchRequest(context.userId, text)
         if (
@@ -1725,7 +1725,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "no supported patch fields parsed"
+                message = "未解析到可支持的更新字段"
             )
         }
 
@@ -1877,7 +1877,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "target goal/date missing"
+                message = "缺少目标或日期"
             )
         }
 
@@ -1887,7 +1887,7 @@ class AssistantKoogOrchestrator(
                 status = "SKIPPED",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "active space missing"
+                message = "缺少当前激活的学习空间"
             )
 
         val currentGoal = runCatching { learningSpaceService.current(context.userId).goal }.getOrNull()
@@ -1911,7 +1911,7 @@ class AssistantKoogOrchestrator(
                 status = "SUCCESS",
                 model = "tool",
                 durationMs = elapsedMs(started),
-                message = "updated goal=${updated.goal ?: "null"} examDate=${updated.examDate ?: "null"}"
+                message = "已更新目标=${updated.goal ?: "无"}；考试日期=${updated.examDate ?: "无"}"
             )
         }.getOrElse { error ->
             AgentExecutionTrace(
@@ -2245,7 +2245,7 @@ class AssistantKoogOrchestrator(
         )
         if (!result.isSuccess) {
             throw IllegalStateException(
-                "agent call failed model=$model errorType=${result.errorType ?: DeepSeekErrorType.UNKNOWN}"
+                "智能体调用失败：模型=$model，错误类型=${result.errorType ?: DeepSeekErrorType.UNKNOWN}"
             )
         }
         return result.content.orEmpty().trim()
@@ -2269,6 +2269,17 @@ class AssistantKoogOrchestrator(
 
     private fun resolveCoachAgentName(context: OrchestrationContext): String {
         return resolvePersonaSlot(context)?.assistantName?.takeIf { it.isNotBlank() } ?: "学习教练"
+    }
+
+    private fun resolveRoleLabel(role: String): String {
+        return when (role) {
+            ROLE_COORDINATOR -> "协调员"
+            ROLE_SOLVER -> "解题员"
+            ROLE_REVIEWER -> "复盘员"
+            ROLE_COACH -> "教练员"
+            ROLE_CUSTOM_SLOT -> "自定义助教"
+            else -> "角色$role"
+        }
     }
 
     private fun resolvePersonaSlot(context: OrchestrationContext): PersonaSlot? {
@@ -2396,10 +2407,10 @@ class AssistantKoogOrchestrator(
             requestId,
             result.model,
             result.errorType ?: DeepSeekErrorType.UNKNOWN,
-            result.errorMessage ?: "unknown"
+            result.errorMessage ?: "未知错误"
         )
         return IllegalStateException(
-            "$prefix requestId=$requestId model=${result.model} errorType=${result.errorType ?: DeepSeekErrorType.UNKNOWN} message=${result.errorMessage ?: "unknown"}"
+            "调用失败：requestId=$requestId，模型=${result.model}，错误类型=${result.errorType ?: DeepSeekErrorType.UNKNOWN}，消息=${result.errorMessage ?: "未知错误"}"
         )
     }
 
@@ -2410,7 +2421,7 @@ class AssistantKoogOrchestrator(
 
     private fun checkDeadline(context: OrchestrationContext) {
         if (System.currentTimeMillis() > context.deadlineMs) {
-            throw TimeoutException("A2A role execution timeout")
+            throw TimeoutException("多角色协作执行超时")
         }
     }
 

@@ -154,17 +154,7 @@ fun PhotoJudgeRoute(
             }
 
             if (streamResult.isSuccess && streamedFinal != null) {
-                uiState = uiState.copy(
-                    step = PhotoJudgeStep.Result,
-                    result = streamedFinal,
-                    isBusy = false,
-                    streamState = StreamSessionState.Done,
-                    isStreaming = false,
-                    streamProgress = "流式判题完成",
-                    isSavingWrongBook = false,
-                    errorMessage = null,
-                    statusMessage = "判题完成"
-                )
+                uiState = reducePhotoAnalyzeCompleted(uiState, streamedFinal)
                 logStreamMetric(tag = "photo", metrics = streamSession.metrics())
                 return@launch
             }

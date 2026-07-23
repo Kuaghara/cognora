@@ -109,7 +109,7 @@ class SpaceControllerIntegrationTest {
     @Test
     fun `should return NO_ACTIVE_SPACE when current missing`() {
         given(learningSpaceService.current(2L))
-            .willThrow(NoActiveSpaceException("NO_ACTIVE_SPACE: 当前用户没有激活的学习空间，请先选择或创建空间"))
+            .willThrow(NoActiveSpaceException("当前用户没有激活的学习空间，请先选择或创建空间"))
 
         mockMvc.get("/api/spaces/current?userId=2").andExpect {
             status { isConflict() }

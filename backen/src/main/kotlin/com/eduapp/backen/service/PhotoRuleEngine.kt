@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** 拍题规则引擎，提供基于关键词提取、Levenshtein相似度、公式计算的本地判题能力，作为AI判题的兜底方案。 */
 @Component
 class PhotoRuleEngine {
     private val keywordRegex = Regex("[\\u4e00-\\u9fa5A-Za-z0-9]{2,}")
@@ -16,6 +17,7 @@ class PhotoRuleEngine {
     private val equationPattern = Regex("[0-9a-zA-Z+\\-*/().]+=[0-9a-zA-Z+\\-*/().]+")
     private val arithmeticPattern = Regex("[0-9+\\-*/().]+")
 
+    // 基于关键词、相似度和公式匹配进行本地判题。
     fun evaluate(questionText: String, standardAnswer: String, studentAnswer: String): RulePhotoResult {
         val standard = TextCleaner.normalize(standardAnswer)
         val student = TextCleaner.normalize(studentAnswer)
@@ -63,6 +65,7 @@ class PhotoRuleEngine {
         )
     }
 
+    // 尝试从题目文本中推导标准答案（解方程或四则运算）。
     fun tryDeriveStandardAnswer(questionText: String): Pair<String, String>? {
         val normalized = normalizeQuestion(questionText)
 

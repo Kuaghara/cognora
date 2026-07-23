@@ -14,6 +14,9 @@ import org.slf4j.LoggerFactory
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 
+/**
+ * 认证服务，处理用户注册（BCrypt加密）、登录验证（含种子账号密码自动修复）和资料更新。
+ */
 @Service
 class AuthService(
     private val userRepository: UserRepository,
@@ -22,6 +25,7 @@ class AuthService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 注册新用户，BCrypt加密存储密码，注册后清除该用户的所有历史学习空间。
     fun register(request: RegisterRequest): AuthUserResponse {
         val username = request.username.trim()
         if (userRepository.findByUsername(username) != null) {
@@ -44,6 +48,7 @@ class AuthService(
         return created.toResponse()
     }
 
+    // 登录验证，校验用户名和密码，种子账号密码不匹配时自动修复。
     fun login(request: LoginRequest): AuthUserResponse {
         val username = request.username.trim()
         val user = userRepository.findByUsername(username)
@@ -67,12 +72,14 @@ class AuthService(
         return user.toResponse()
     }
 
+    // 根据用户ID获取用户资料。
     fun profile(userId: Long): AuthUserResponse {
         val user = userRepository.findById(userId)
             ?: throw ResourceNotFoundException("用户不存在")
         return user.toResponse()
     }
 
+    // 更新用户资料，支持修改用户名、显示名、头像和密码（需提供当前密码验证）。
     fun updateProfile(request: UpdateProfileRequest): AuthUserResponse {
         val user = userRepository.findById(request.userId)
             ?: throw ResourceNotFoundException("用户不存在")

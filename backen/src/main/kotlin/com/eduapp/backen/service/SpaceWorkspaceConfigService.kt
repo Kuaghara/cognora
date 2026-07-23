@@ -13,6 +13,9 @@ import com.eduapp.backen.util.RequestIdContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
+/**
+ * 空间工作区配置服务，管理主功能和副功能列表，按模板预设提供默认配置。
+ */
 @Service
 class SpaceWorkspaceConfigService(
     private val userRepository: UserRepository,
@@ -22,6 +25,7 @@ class SpaceWorkspaceConfigService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 获取空间工作区配置，包含主功能、副功能和助教卡片
     fun get(spaceId: Long, userId: Long): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(userId)
         val space = requireSpaceOwner(spaceId = spaceId, userId = userId)
@@ -46,6 +50,7 @@ class SpaceWorkspaceConfigService(
         )
     }
 
+    // 更新空间工作区副功能配置
     fun update(spaceId: Long, request: SpaceWorkspaceConfigUpdateRequest): SpaceWorkspaceConfigResponse {
         userRepository.ensureUser(request.userId)
         val space = requireSpaceOwner(spaceId = spaceId, userId = request.userId)
@@ -89,22 +94,22 @@ class SpaceWorkspaceConfigService(
 
     private fun validateSecondaryFeatures(codes: List<String>): List<String> {
         if (codes.size > MAX_SECONDARY_FEATURES) {
-            throw BadRequestException("secondaryFeatures 数量不能超过 $MAX_SECONDARY_FEATURES")
+            throw BadRequestException("辅助功能数量不能超过 $MAX_SECONDARY_FEATURES 个")
         }
 
         val normalized = codes.map { it.trim() }
         if (normalized.any { it.isBlank() }) {
-            throw BadRequestException("secondaryFeatures 不能包含空 code")
+            throw BadRequestException("辅助功能列表中不能包含空编码")
         }
 
         val mapped = normalized.map(::normalizeLegacySecondaryFeatureCode)
         if (mapped.any { !SECONDARY_FEATURE_WHITELIST.contains(it) }) {
             val invalidCodes = mapped.filterNot { SECONDARY_FEATURE_WHITELIST.contains(it) }
-            throw BadRequestException("secondaryFeatures 包含不支持的 code: ${invalidCodes.joinToString(",")}")
+            throw BadRequestException("辅助功能列表包含不支持的编码：${invalidCodes.joinToString("、")}")
         }
 
         if (mapped.size != mapped.distinct().size) {
-            throw BadRequestException("secondaryFeatures 不能包含重复 code")
+            throw BadRequestException("辅助功能列表中不能包含重复编码")
         }
         return mapped
     }

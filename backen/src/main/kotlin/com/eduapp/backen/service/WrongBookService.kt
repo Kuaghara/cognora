@@ -14,6 +14,9 @@ import com.eduapp.backen.repository.WrongBookRepository
 import com.eduapp.backen.util.UtcDateTimeFormatter
 import org.springframework.stereotype.Service
 
+/**
+ * 错题本服务，管理错题的增删改查、AI文本清洗、知识点标签联动和推荐自动刷新。
+ */
 @Service
 class WrongBookService(
     private val userRepository: UserRepository,
@@ -23,12 +26,14 @@ class WrongBookService(
     private val knowledgeTagRepository: KnowledgeTagRepository,
     private val recommendationService: RecommendationService
 ) {
+    // 查询用户在当前空间的所有错题
     fun list(userId: Long): List<WrongBookItemResponse> {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
         return wrongBookRepository.findByUser(userId, activeSpaceId).map(::toWrongBookItemResponse)
     }
 
+    // 拍照添加错题，包含AI清洗、标签统计和推荐刷新
     fun addPhoto(request: WrongBookPhotoAddRequest): WrongBookPhotoAddResponse {
         userRepository.ensureUser(request.userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(request.userId)
@@ -77,18 +82,19 @@ class WrongBookService(
         )
     }
 
+    // 部分更新错题的知识标签、优先级或备注
     fun update(id: Long, request: WrongBookPatchRequest?): WrongBookItemResponse {
-        val patch = request ?: throw BadRequestException("patch body cannot be null")
-        val userId = patch.userId ?: throw BadRequestException("userId cannot be null")
+        val patch = request ?: throw BadRequestException("请求体不能为空")
+        val userId = patch.userId ?: throw BadRequestException("用户编号不能为空")
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
 
         val knowledgeTag = patch.knowledgeTag?.trim()
         if (patch.hasKnowledgeTag && knowledgeTag.isNullOrBlank()) {
-            throw BadRequestException("knowledgeTag cannot be blank when provided")
+            throw BadRequestException("知识点标签一旦传入就不能为空")
         }
         if (patch.hasPriority && patch.priority == null) {
-            throw BadRequestException("priority cannot be null when provided")
+            throw BadRequestException("优先级一旦传入就不能为空")
         }
 
         val saved = wrongBookRepository.updatePartial(
@@ -107,6 +113,7 @@ class WrongBookService(
         return toWrongBookItemResponse(saved)
     }
 
+    // 删除指定错题并刷新推荐
     fun delete(id: Long, userId: Long): Boolean {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)

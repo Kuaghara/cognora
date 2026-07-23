@@ -131,11 +131,11 @@ class DeepSeekClient(
         }
 
         throw when (result.errorType) {
-            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek timeout: ${result.errorMessage}")
-            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek auth failed: ${result.errorMessage}")
-            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek network error: ${result.errorMessage}")
-            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek unavailable: ${result.errorMessage}")
-            DeepSeekErrorType.UNKNOWN, null -> ExternalServiceException("DeepSeek unknown error: ${result.errorMessage}")
+            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek 调用超时：${result.errorMessage}")
+            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek 鉴权失败：${result.errorMessage}")
+            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek 网络异常：${result.errorMessage}")
+            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek 服务暂不可用：${result.errorMessage}")
+            DeepSeekErrorType.UNKNOWN, null -> ExternalServiceException("DeepSeek 未知异常：${result.errorMessage}")
         }
     }
 
@@ -217,11 +217,11 @@ class DeepSeekClient(
         val result = chatJsonWithMeta(messages, model = properties.judgeModel)
         if (result.isSuccess) return result.content!!.trim()
         throw when (result.errorType) {
-            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek timeout: ${result.errorMessage}")
-            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek auth failed: ${result.errorMessage}")
-            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek network error: ${result.errorMessage}")
-            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek unavailable: ${result.errorMessage}")
-            DeepSeekErrorType.UNKNOWN, null -> ExternalServiceException("DeepSeek unknown error: ${result.errorMessage}")
+            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek 调用超时：${result.errorMessage}")
+            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek 鉴权失败：${result.errorMessage}")
+            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek 网络异常：${result.errorMessage}")
+            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek 服务暂不可用：${result.errorMessage}")
+            DeepSeekErrorType.UNKNOWN, null -> ExternalServiceException("DeepSeek 未知异常：${result.errorMessage}")
         }
     }
 
@@ -271,7 +271,7 @@ class DeepSeekClient(
                         val payload = event.data()?.trim().orEmpty()
                         if (payload.isBlank() || payload == "[DONE]") return@doOnNext
                         extractUpstreamError(payload)?.let { upstreamError ->
-                            throw ExternalServiceException("DeepSeek stream error: $upstreamError")
+                            throw ExternalServiceException("DeepSeek 流式响应异常：$upstreamError")
                         }
                         val delta = extractDeltaFromPayload(payload)
                         if (delta.isNotBlank()) {
@@ -287,7 +287,7 @@ class DeepSeekClient(
 
                 val content = fullText.toString().trim()
                 if (content.isBlank()) {
-                    throw ExternalServiceException("DeepSeek stream content is blank")
+                    throw ExternalServiceException("DeepSeek 流式返回内容为空")
                 }
 
                 return DeepSeekCallResult(
@@ -330,7 +330,7 @@ class DeepSeekClient(
         val fallbackFailure = lastFailure ?: ClassifiedFailure(
             type = DeepSeekErrorType.UNKNOWN,
             retryable = false,
-            message = "unknown"
+            message = "未知错误"
         )
         return DeepSeekCallResult(
             content = null,
@@ -376,7 +376,7 @@ class DeepSeekClient(
                         val payload = event.data()?.trim().orEmpty()
                         if (payload.isBlank() || payload == "[DONE]") return@doOnNext
                         extractUpstreamError(payload)?.let { upstreamError ->
-                            throw ExternalServiceException("DeepSeek stream error: $upstreamError")
+                            throw ExternalServiceException("DeepSeek 流式响应异常：$upstreamError")
                         }
                         val parts = extractDeltaParts(payload)
                         if (parts.content.isBlank() && parts.reasoning.isBlank()) {
@@ -416,9 +416,9 @@ class DeepSeekClient(
                 val content = contentBuilder.toString().trim()
                 if (content.isBlank()) {
                     if (reasoningBuilder.isNotBlank()) {
-                        throw ExternalServiceException("DeepSeek stream has reasoning only; final content missing")
+                        throw ExternalServiceException("DeepSeek 流式结果只有推理内容，缺少最终答案")
                     }
-                    throw ExternalServiceException("DeepSeek stream content is blank")
+                    throw ExternalServiceException("DeepSeek 流式返回内容为空")
                 }
 
                 return DeepSeekTokenStreamResult(
@@ -456,14 +456,14 @@ class DeepSeekClient(
         val failure = lastFailure ?: ClassifiedFailure(
             type = DeepSeekErrorType.UNKNOWN,
             retryable = false,
-            message = "unknown"
+            message = "未知错误"
         )
         throw when (failure.type) {
-            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek timeout: ${failure.message}")
-            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek auth failed: ${failure.message}")
-            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek network error: ${failure.message}")
-            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek unavailable: ${failure.message}")
-            DeepSeekErrorType.UNKNOWN -> ExternalServiceException("DeepSeek stream failed: ${failure.message}")
+            DeepSeekErrorType.TIMEOUT -> ExternalTimeoutException("DeepSeek 调用超时：${failure.message}")
+            DeepSeekErrorType.AUTH -> ExternalAuthException("DeepSeek 鉴权失败：${failure.message}")
+            DeepSeekErrorType.NETWORK -> ExternalNetworkException("DeepSeek 网络异常：${failure.message}")
+            DeepSeekErrorType.SERVICE_UNAVAILABLE -> ExternalUnavailableException("DeepSeek 服务暂不可用：${failure.message}")
+            DeepSeekErrorType.UNKNOWN -> ExternalServiceException("DeepSeek 流式调用失败：${failure.message}")
         }
     }
     private fun execute(request: DeepSeekRequest, requestTimeoutMillis: Long? = null): DeepSeekCallResult {
@@ -483,11 +483,11 @@ class DeepSeekClient(
                     .bodyToMono(DeepSeekResponse::class.java)
                     .timeout(Duration.ofMillis(timeoutMillis.coerceAtLeast(500)))
                     .block()
-                    ?: throw ExternalServiceException("DeepSeek returned empty response")
+                    ?: throw ExternalServiceException("DeepSeek 返回结果为空")
 
                 val content = response.choices.firstOrNull()?.message?.content.orEmpty().trim()
                 if (content.isBlank()) {
-                    throw ExternalServiceException("DeepSeek content is blank")
+                    throw ExternalServiceException("DeepSeek 返回内容为空")
                 }
 
                 val elapsed = elapsedMs(startNanos)
@@ -520,7 +520,7 @@ class DeepSeekClient(
         val fallbackFailure = lastFailure ?: ClassifiedFailure(
             type = DeepSeekErrorType.UNKNOWN,
             retryable = false,
-            message = "unknown"
+            message = "未知错误"
         )
         return DeepSeekCallResult(
             content = null,
@@ -552,7 +552,7 @@ class DeepSeekClient(
             }
 
             is ExternalServiceException -> {
-                ClassifiedFailure(DeepSeekErrorType.UNKNOWN, retryable = false, message = ex.message ?: "service error")
+                ClassifiedFailure(DeepSeekErrorType.UNKNOWN, retryable = false, message = ex.message ?: "服务异常")
             }
 
             else -> {
@@ -573,19 +573,19 @@ class DeepSeekClient(
                 ClassifiedFailure(
                     type = DeepSeekErrorType.UNKNOWN,
                     retryable = false,
-                    message = "status=${status.value()} decode_error body=$responseBody"
+                    message = "状态码=${status.value()}，响应解析失败，响应体=$responseBody"
                 )
             }
 
             status.value() == 401 || status.value() == 403 -> {
-                ClassifiedFailure(DeepSeekErrorType.AUTH, retryable = false, message = "status=${status.value()} body=$responseBody")
+                ClassifiedFailure(DeepSeekErrorType.AUTH, retryable = false, message = "状态码=${status.value()}，响应体=$responseBody")
             }
 
             status.value() in listOf(408, 429, 500, 502, 503, 504) -> {
                 ClassifiedFailure(
                     type = DeepSeekErrorType.SERVICE_UNAVAILABLE,
                     retryable = true,
-                    message = "status=${status.value()} body=$responseBody"
+                    message = "状态码=${status.value()}，响应体=$responseBody"
                 )
             }
 
@@ -593,7 +593,7 @@ class DeepSeekClient(
                 ClassifiedFailure(
                     type = DeepSeekErrorType.SERVICE_UNAVAILABLE,
                     retryable = false,
-                    message = "status=${status.value()} body=$responseBody"
+                    message = "状态码=${status.value()}，响应体=$responseBody"
                 )
             }
 
@@ -601,7 +601,7 @@ class DeepSeekClient(
                 ClassifiedFailure(
                     type = DeepSeekErrorType.SERVICE_UNAVAILABLE,
                     retryable = true,
-                    message = "status=${status.value()} body=$responseBody"
+                    message = "状态码=${status.value()}，响应体=$responseBody"
                 )
             }
         }

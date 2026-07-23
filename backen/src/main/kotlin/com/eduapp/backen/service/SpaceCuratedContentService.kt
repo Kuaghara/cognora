@@ -11,6 +11,9 @@ import com.eduapp.backen.util.UtcDateTimeFormatter
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
+/**
+ * 空间精选内容服务，管理每个空间绑定的官方公告、资料链接等精选内容，支持同预设空间内容共享。
+ */
 @Service
 class SpaceCuratedContentService(
     private val userRepository: UserRepository,
@@ -19,6 +22,7 @@ class SpaceCuratedContentService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 获取空间的精选内容列表，无直接内容时回退到同预设空间的内容共享
     fun list(spaceId: Long, userId: Long): List<SpaceCuratedContentItemResponse> {
         userRepository.ensureUser(userId)
         val currentSpace = ensureSpaceOwner(spaceId = spaceId, userId = userId)

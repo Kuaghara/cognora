@@ -19,6 +19,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
+/**
+ * 推荐题单服务，提供基于知识标签的AI推荐生成、规则推荐兜底和弱项自动推题。
+ */
 @Service
 class RecommendationService(
     private val userRepository: UserRepository,
@@ -32,6 +35,7 @@ class RecommendationService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 刷新用户推荐缓存，基于错题标签生成兜底推荐并写入历史
     fun refreshRecommendations(userId: Long): List<RecommendationDraft> {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
@@ -47,6 +51,7 @@ class RecommendationService(
         return fallback
     }
 
+    // 根据指定知识标签生成推荐题单，AI优先、规则兜底
     fun generateByTags(userId: Long, knowledgeTags: List<String>, count: Int): List<RecommendationResponse> {
         val startNs = System.nanoTime()
         userRepository.ensureUser(userId)
@@ -57,7 +62,7 @@ class RecommendationService(
             .filter { it.isNotBlank() }
             .distinct()
         if (selectedTags.isEmpty()) {
-            throw BadRequestException("knowledgeTags \u4e0d\u80fd\u4e3a\u7a7a")
+            throw BadRequestException("知识点标签不能为空")
         }
 
         val safeCount = count.coerceIn(1, 10)
@@ -84,6 +89,7 @@ class RecommendationService(
         return savedRows.map(::toResponse)
     }
 
+    // 根据用户薄弱知识标签自动推题
     fun generateForWeakTags(userId: Long, count: Int): List<RecommendationResponse> {
         userRepository.ensureUser(userId)
         val selectedTags = knowledgeTagRepository.listByUser(userId)
@@ -101,6 +107,7 @@ class RecommendationService(
         )
     }
 
+    // 删除指定推荐题
     fun deleteRecommendation(userId: Long, recommendationId: Long): Boolean {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
@@ -111,6 +118,7 @@ class RecommendationService(
         return true
     }
 
+    // 查询用户当前空间的所有推荐
     fun list(userId: Long): List<RecommendationResponse> {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
@@ -401,15 +409,15 @@ class RecommendationService(
         private const val DEFAULT_TAG = "\u7efc\u5408"
 
         private const val AI_SYSTEM_PROMPT = """
-            You are a K12 learning assistant.
-            Generate exercises by given knowledge tags.
-            Output JSON array only, no markdown.
-            Every element must contain:
-            - questionText
-            - knowledgeTag (must be from given tags)
-            - reason (<= 40 chars)
-            - answerText (must not be empty)
-            - priority (1..4)
+            你是 K12 学习助教。
+            根据给定的知识点标签生成练习题。
+            只输出 JSON 数组，不要输出 markdown。
+            每个元素必须包含：
+            - questionText（题目文本）
+            - knowledgeTag（知识点标签，必须来自给定标签）
+            - reason（做题理由，不超过 40 个字符）
+            - answerText（答案文本，不能为空）
+            - priority（优先级 1..4）
         """
     }
 }

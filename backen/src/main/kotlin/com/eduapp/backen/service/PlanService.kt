@@ -18,6 +18,9 @@ import org.springframework.stereotype.Service
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+/**
+ * 学习计划服务，管理日计划/长期计划/倒数日的创建、查询、部分更新和删除，支持日/周维度检索和今日汇总。
+ */
 @Service
 class PlanService(
     private val userRepository: UserRepository,
@@ -26,6 +29,7 @@ class PlanService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 创建学习计划（日计划/长期计划/倒数日）
     fun create(request: PlanCreateRequest): StudyPlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(request.userId)
@@ -54,17 +58,19 @@ class PlanService(
         return toResponse(row)
     }
 
+    // 按日期查询计划列表
     fun listByDay(userId: Long, date: LocalDate): List<StudyPlanResponse> {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
         return planRepository.findByDay(userId, activeSpaceId, date).map(::toResponse)
     }
 
+    // 按周查询计划列表，包含每天任务和跨天长期计划
     fun listByWeek(userId: Long, weekStart: LocalDate): WeekPlansResponse {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
         if (weekStart.dayOfWeek != DayOfWeek.MONDAY) {
-            throw BadRequestException("weekStart must be Monday")
+            throw BadRequestException("周起始日期必须是周一")
         }
         val weekEnd = weekStart.plusDays(6)
         val tasks = planRepository.findByWeekOverlap(userId, activeSpaceId, weekStart, weekEnd).map(::toResponse)
@@ -75,6 +81,7 @@ class PlanService(
         )
     }
 
+    // 获取今日学习计划汇总统计（今日任务数、长期计划数、周计划数、今日创建数）
     fun todaySummary(userId: Long, date: LocalDate): TodaySummaryResponse {
         userRepository.ensureUser(userId)
         val activeSpaceId = learningSpaceService.requireActiveSpaceId(userId)
@@ -88,6 +95,7 @@ class PlanService(
         )
     }
 
+    // 删除指定计划
     fun delete(userId: Long, planId: Long): DeletePlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(userId)
@@ -107,6 +115,7 @@ class PlanService(
         return DeletePlanResponse(deleted = true, id = planId)
     }
 
+    // 部分更新计划信息（类型、标题、日期范围、状态等）
     fun patch(planId: Long, request: PlanPatchRequest): StudyPlanResponse {
         val startNs = System.nanoTime()
         userRepository.ensureUser(request.userId)
@@ -176,7 +185,7 @@ class PlanService(
     private fun normalizePlanType(raw: String): String {
         val value = raw.trim().uppercase()
         if (value !in SUPPORTED_PLAN_TYPES) {
-            throw BadRequestException("planType is invalid, must be one of: ${SUPPORTED_PLAN_TYPES.joinToString(",")}")
+            throw BadRequestException("计划类型不合法，必须是以下值之一：${SUPPORTED_PLAN_TYPES.joinToString("、")}")
         }
         return value
     }
@@ -184,7 +193,7 @@ class PlanService(
     private fun normalizeStatus(raw: String): String {
         val value = raw.trim().uppercase()
         if (value !in SUPPORTED_STATUS) {
-            throw BadRequestException("status is invalid, must be one of: ${SUPPORTED_STATUS.joinToString(",")}")
+            throw BadRequestException("计划状态不合法，必须是以下值之一：${SUPPORTED_STATUS.joinToString("、")}")
         }
         return value
     }
@@ -192,20 +201,20 @@ class PlanService(
     private fun normalizeTitle(raw: String): String {
         val value = raw.trim()
         if (value.isBlank()) {
-            throw BadRequestException("title cannot be blank")
+            throw BadRequestException("计划标题不能为空")
         }
         if (value.length > 200) {
-            throw BadRequestException("title length must be between 1 and 200")
+            throw BadRequestException("计划标题长度必须在 1 到 200 个字符之间")
         }
         return value
     }
 
     private fun validateDateRange(startDate: LocalDate, endDate: LocalDate, isLongTerm: Boolean) {
         if (startDate.isAfter(endDate)) {
-            throw BadRequestException("startDate must be <= endDate")
+            throw BadRequestException("开始日期不能晚于结束日期")
         }
         if (!isLongTerm && startDate != endDate) {
-            throw BadRequestException("non-long-term plan must have startDate == endDate")
+            throw BadRequestException("非长期计划的开始日期和结束日期必须相同")
         }
     }
 

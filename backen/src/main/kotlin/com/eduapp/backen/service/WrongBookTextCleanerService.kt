@@ -15,12 +15,16 @@ data class WrongBookCleanResult(
     val cleanConfidence: Int?
 )
 
+/**
+ * 错题本文本清洗服务，两阶段处理：本地规则清洗（去噪/规整）→ DeepSeek AI清洗（语义理解+格式化）。
+ */
 @Service
 class WrongBookTextCleanerService(
     private val deepSeekClient: DeepSeekClient,
     private val deepSeekProperties: DeepSeekProperties,
     private val objectMapper: ObjectMapper
 ) {
+    // 两阶段清洗错题文本：先本地去噪，再调用DeepSeek AI语义理解
     fun clean(
         questionTextRaw: String,
         wrongAnswerRaw: String,
@@ -38,9 +42,9 @@ class WrongBookTextCleanerService(
             DeepSeekMessage(
                 role = "system",
                 content = """
-                    You are a text cleaner for wrong-book entries.
-                    Return only one JSON object and no markdown.
-                    Required fields:
+                    你是错题本文本清洗助手。
+                    只返回一个 JSON 对象，不要输出 markdown。
+                    必需字段：
                     - questionText
                     - wrongAnswer
                     - correctAnswer
@@ -50,7 +54,7 @@ class WrongBookTextCleanerService(
             DeepSeekMessage(
                 role = "user",
                 content = """
-                    Clean the following text by trimming noise and normalizing format while keeping meaning.
+                    清理以下文本，去除噪音并规范化格式，同时保留原意。
                     questionTextRaw: $questionTextRaw
                     wrongAnswerRaw: $wrongAnswerRaw
                     correctAnswerRaw: $correctAnswerRaw

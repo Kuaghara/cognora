@@ -28,7 +28,7 @@ class KoogChatClient(
 
     fun chatJson(systemPrompt: String, userPrompt: String): String {
         if (properties.apiKey.isBlank()) {
-            throw ExternalServiceException("DEEPSEEK_API_KEY is missing.")
+            throw ExternalServiceException("未配置 DEEPSEEK_API_KEY。")
         }
 
         val prompt = """
@@ -47,7 +47,7 @@ class KoogChatClient(
 
     fun chatText(systemPrompt: String, userPrompt: String): String {
         if (properties.apiKey.isBlank()) {
-            throw ExternalServiceException("DEEPSEEK_API_KEY is missing.")
+            throw ExternalServiceException("未配置 DEEPSEEK_API_KEY。")
         }
 
         val prompt = """
@@ -72,7 +72,7 @@ class KoogChatClient(
     private fun runWithRetry(prompt: String, expectJson: Boolean): String {
         val now = System.currentTimeMillis()
         if (isCircuitOpen(now)) {
-            throw ExternalServiceException("Koog is temporarily unavailable (circuit open).")
+            throw ExternalServiceException("Koog 当前暂不可用（熔断已开启）。")
         }
 
         var attempt = 0
@@ -88,7 +88,7 @@ class KoogChatClient(
                     }
                 }.trim()
                 if (raw.isBlank()) {
-                    throw ExternalServiceException("Koog returned blank content.")
+                    throw ExternalServiceException("Koog 返回内容为空。")
                 }
                 return if (expectJson) normalizeJsonObject(raw) else normalizeText(raw)
             } catch (ex: Exception) {
@@ -178,7 +178,9 @@ class KoogChatClient(
     }
 
     private fun isCircuitOpenError(ex: Exception): Boolean {
-        return ex is ExternalServiceException && ex.message.orEmpty().contains("circuit open", ignoreCase = true)
+        val message = ex.message.orEmpty()
+        return ex is ExternalServiceException &&
+            (message.contains("circuit open", ignoreCase = true) || message.contains("熔断"))
     }
 
     private fun isCircuitOpen(now: Long): Boolean {

@@ -1,12 +1,39 @@
 package com.eduapp.backen.integration.ai
 
-interface ChatCompletionPort { fun complete(prompt: String): String }
-interface PhotoJudgePort { fun judge(question: String): String }
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekCallResult
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekMessage
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekStreamChunk
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekTokenStreamResult
 
-class DeepSeekChatAdapter : ChatCompletionPort {
-    override fun complete(prompt: String): String = error("DeepSeek integration has not been migrated yet.")
+interface ChatCompletionPort {
+    fun chatText(messages: List<DeepSeekMessage>): String
+    fun chatTextWithMeta(messages: List<DeepSeekMessage>, modelOverride: String? = null): DeepSeekCallResult
+    fun chatTextStream(messages: List<DeepSeekMessage>, onDelta: (String) -> Unit, isCancelled: () -> Boolean): DeepSeekCallResult
 }
 
-class KoogPhotoJudgeAdapter : PhotoJudgePort {
-    override fun judge(question: String): String = error("Koog integration has not been migrated yet.")
+interface JsonCompletionPort {
+    fun chatJson(systemPrompt: String, userPrompt: String): String
+    fun chatJson(messages: List<DeepSeekMessage>): String
+    fun chatJsonWithMeta(messages: List<DeepSeekMessage>, model: String, requestTimeoutMillis: Long? = null): DeepSeekCallResult
+}
+
+interface PhotoJudgePort {
+    fun directJudge(questionText: String, ocrText: String): String
+    fun judgeWithStandard(questionText: String, ocrText: String, standardAnswer: String): String
+    fun solveAndJudge(questionText: String, ocrText: String): String
+}
+
+interface ReciteAdvicePort {
+    fun enhanceRecite(referenceText: String, recitedText: String, missingWords: List<String>): String
+}
+
+interface StreamingCompletionPort {
+    fun streamText(
+        model: String,
+        messages: List<DeepSeekMessage>,
+        onChunk: (DeepSeekStreamChunk) -> Unit,
+        isCancelled: () -> Boolean,
+        thinkingEnabled: Boolean,
+        includeReasoning: Boolean,
+    ): DeepSeekTokenStreamResult
 }

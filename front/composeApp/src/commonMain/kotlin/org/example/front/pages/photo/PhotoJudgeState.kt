@@ -48,3 +48,22 @@ data class PhotoJudgeUiState(
     val errorMessage: String? = null,
     val result: PhotoAnalyzeResult? = null
 )
+
+internal fun reducePhotoAnalyzeCompleted(
+    current: PhotoJudgeUiState,
+    result: PhotoAnalyzeResult,
+    statusMessage: String = "判题完成"
+): PhotoJudgeUiState {
+    return current.copy(
+        step = PhotoJudgeStep.Result,
+        result = result,
+        isBusy = false,
+        streamState = StreamSessionState.Done,
+        isStreaming = false,
+        streamProgress = "流式判题完成",
+        streamDelta = "",
+        isSavingWrongBook = false,
+        errorMessage = null,
+        statusMessage = statusMessage
+    )
+}

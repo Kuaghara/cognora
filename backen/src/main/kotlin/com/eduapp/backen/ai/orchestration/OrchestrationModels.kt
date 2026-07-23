@@ -1,8 +1,5 @@
 ﻿package com.eduapp.backen.ai.orchestration
 
-/**
- * 模型与编排策略配置。
- */
 data class ModelPolicy(
     val assistantPrimaryModel: String,
     val assistantFallbackModel: String?,
@@ -11,18 +8,12 @@ data class ModelPolicy(
     val enableMultiAgent: Boolean
 )
 
-/**
- * 可选自定义助教卡槽（当前用于挂载人设信息）。
- */
 data class CustomAgentSlot(
     val slotId: String,
     val enabled: Boolean = false,
     val card: Map<String, Any?> = emptyMap()
 )
 
-/**
- * 统一编排上下文。
- */
 data class OrchestrationContext(
     val requestId: String,
     val userId: Long,
@@ -34,9 +25,6 @@ data class OrchestrationContext(
     val customAgentSlots: List<CustomAgentSlot> = emptyList()
 )
 
-/**
- * 统一助教输入结构。
- */
 data class AgentInput(
     val module: String,
     val systemPrompt: String,
@@ -44,9 +32,6 @@ data class AgentInput(
     val metadata: Map<String, Any?> = emptyMap()
 )
 
-/**
- * 统一助教输出结构。
- */
 data class AgentOutput(
     val answer: String,
     val evidence: List<String> = emptyList(),
@@ -72,10 +57,7 @@ data class StreamErrorPayload(
     val message: String
 )
 
-/**
- * 统一流式事件协议：
- * 事件名仅允许五类固定取值。
- */
+// 流式事件外层信封，事件名只允许 start、stage、delta、error、done。
 data class StreamEnvelopeEvent(
     val eventName: String,
     val seq: Long,

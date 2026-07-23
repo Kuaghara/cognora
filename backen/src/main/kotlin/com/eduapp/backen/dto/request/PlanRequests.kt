@@ -7,25 +7,25 @@ import jakarta.validation.constraints.Size
 import java.time.LocalDate
 
 data class PlanCreateRequest(
-    @field:Min(1, message = "userId must be >= 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
-    @field:NotBlank(message = "planType cannot be blank")
+    @field:NotBlank(message = "计划类型不能为空")
     val planType: String,
-    @field:NotBlank(message = "title cannot be blank")
-    @field:Size(min = 1, max = 200, message = "title length must be between 1 and 200")
+    @field:NotBlank(message = "计划标题不能为空")
+    @field:Size(min = 1, max = 200, message = "计划标题长度必须在 1 到 200 个字符之间")
     val title: String,
-    @field:NotNull(message = "startDate cannot be null")
+    @field:NotNull(message = "开始日期不能为空")
     val startDate: LocalDate,
-    @field:NotNull(message = "endDate cannot be null")
+    @field:NotNull(message = "结束日期不能为空")
     val endDate: LocalDate,
     val isLongTerm: Boolean = false
 )
 
 data class PlanPatchRequest(
-    @field:Min(1, message = "userId must be >= 1")
+    @field:Min(1, message = "用户编号必须大于等于 1")
     val userId: Long,
     val planType: String? = null,
-    @field:Size(min = 1, max = 200, message = "title length must be between 1 and 200")
+    @field:Size(min = 1, max = 200, message = "计划标题长度必须在 1 到 200 个字符之间")
     val title: String? = null,
     val startDate: LocalDate? = null,
     val endDate: LocalDate? = null,

@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import kotlin.math.roundToInt
 
+/** 背诵历史服务，提供背诵记录的查询和展示功能。 */
 @Service
 class ReciteService(
     private val reciteRecordRepository: ReciteRecordRepository,
@@ -15,6 +16,7 @@ class ReciteService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    // 查询用户背诵历史记录列表。
     fun listHistory(userId: Long, limit: Int): List<ReciteHistoryItemResponse> {
         val startNanos = System.nanoTime()
         val normalizedLimit = limit.coerceIn(1, MAX_LIMIT)
