@@ -20,9 +20,13 @@ import com.eduapp.backen.domain.usecase.UpdateProfileUseCase
 import com.eduapp.backen.domain.usecase.ValidateSessionUseCase
 import com.eduapp.backen.domain.usecase.WrongBookUseCase
 import com.eduapp.backen.integration.ai.ChatCompletionPort
-import com.eduapp.backen.integration.ai.DeepSeekChatAdapter
-import com.eduapp.backen.integration.ai.KoogPhotoJudgeAdapter
+import com.eduapp.backen.integration.ai.JsonCompletionPort
 import com.eduapp.backen.integration.ai.PhotoJudgePort
+import com.eduapp.backen.integration.ai.ReciteAdvicePort
+import com.eduapp.backen.integration.ai.StreamingCompletionPort
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekChatAdapter
+import com.eduapp.backen.integration.ai.koog.KoogPhotoJudgeAdapter
+import com.eduapp.backen.integration.ai.koog.KoogReciteAdviceAdapter
 import org.jetbrains.exposed.sql.Database
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -51,8 +55,12 @@ val useCaseModule = module {
 }
 
 val integrationModule = module {
-    single<ChatCompletionPort> { DeepSeekChatAdapter() }
+    single { DeepSeekChatAdapter() }
+    single<ChatCompletionPort> { get<DeepSeekChatAdapter>() }
+    single<JsonCompletionPort> { get<DeepSeekChatAdapter>() }
+    single<StreamingCompletionPort> { get<DeepSeekChatAdapter>() }
     single<PhotoJudgePort> { KoogPhotoJudgeAdapter() }
+    single<ReciteAdvicePort> { KoogReciteAdviceAdapter() }
 }
 
 val routingModule = module { }

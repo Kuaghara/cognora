@@ -21,6 +21,9 @@ repositories {
 }
 
 dependencies {
+    implementation("io.ktor:ktor-client-core-jvm:3.1.3")
+    implementation("io.ktor:ktor-client-cio-jvm:3.1.3")
+    implementation("io.ktor:ktor-client-content-negotiation-jvm:3.1.3")
     implementation("io.ktor:ktor-server-core-jvm:3.1.3")
     implementation("io.ktor:ktor-server-netty-jvm:3.1.3")
     implementation("io.ktor:ktor-server-content-negotiation-jvm:3.1.3")
