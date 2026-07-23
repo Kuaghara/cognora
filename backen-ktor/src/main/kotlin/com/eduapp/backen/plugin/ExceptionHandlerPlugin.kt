@@ -1,0 +1,34 @@
+package com.eduapp.backen.plugin
+
+import com.eduapp.backen.data.model.ApiResponse
+import com.eduapp.backen.domain.exception.AppException
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.plugins.statuspages.exception
+import io.ktor.server.response.respond
+import java.time.Instant
+
+fun Application.installExceptionHandlerPlugin() {
+    install(StatusPages) {
+        exception<AppException> { call, cause ->
+            call.respond(statusFor(cause.errorCode), failure(cause.errorCode, cause.message, call.attributes.getOrNull(RequestIdKey)))
+        }
+        exception<Throwable> { call, _ ->
+            call.respond(HttpStatusCode.InternalServerError, failure(5000, "系统异常，请稍后重试", call.attributes.getOrNull(RequestIdKey)))
+        }
+    }
+}
+
+private fun statusFor(errorCode: Int) = when (errorCode) {
+    4000 -> HttpStatusCode.BadRequest
+    4010 -> HttpStatusCode.Unauthorized
+    4040 -> HttpStatusCode.NotFound
+    4090, 4091 -> HttpStatusCode.Conflict
+    5021 -> HttpStatusCode.GatewayTimeout
+    5023 -> HttpStatusCode.ServiceUnavailable
+    else -> HttpStatusCode.BadGateway
+}
+
+private fun failure(code: Int, message: String, requestId: String?) = ApiResponse<Nothing>(code, message, null, requestId ?: "N/A", Instant.now().toString())
