@@ -1,8 +1,9 @@
 package com.eduapp.presentation.navigation
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.rememberSnackbarHostState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
@@ -29,10 +30,11 @@ sealed interface NavDestination {
     @Serializable data object Profile : NavDestination
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
-    val snackbarHostState = rememberSnackbarHostState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val navigate: (NavDestination) -> Unit = remember(navController) { { destination -> navController.navigate(destination) } }
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { _ ->
         NavHost(navController = navController, startDestination = NavDestination.Auth) {
