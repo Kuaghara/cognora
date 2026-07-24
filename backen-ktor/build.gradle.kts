@@ -40,6 +40,12 @@ dependencies {
     implementation("org.slf4j:slf4j-simple:2.0.16")
 }
 
+dependencies {
+    testImplementation(kotlin("test"))
+    testImplementation("io.ktor:ktor-server-test-host-jvm:3.1.3")
+    testImplementation("io.insert-koin:koin-test:4.1.0")
+}
+
 application {
     mainClass.set("com.eduapp.backen.ApplicationKt")
 }
