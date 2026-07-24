@@ -36,7 +36,8 @@ fun appModule(config: AppConfig): Module = module {
     single { config }
     single { config.session }
     single { Clock.systemUTC() }
-    single<Database> { DatabaseFactory.init(get<AppConfig>().database) }
+    // Database is initialized eagerly in Application.module()
+    single<Database> { DatabaseFactory.getInstance() }
 }
 
 val repositoryModule = module {
