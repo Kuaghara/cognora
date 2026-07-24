@@ -46,4 +46,4 @@ class UpdateProfileUseCase(private val users: UserRepositoryImpl) {
     }
 }
 
-private fun com.eduapp.backen.data.model.UserAccountRow.toResponse() = AuthUserResponse(id, username, displayName?.takeIf { it.isNotBlank() } ?: username, avatarKey, grade)
+fun com.eduapp.backen.data.model.UserAccountRow.toResponse() = AuthUserResponse(id, username, displayName?.takeIf { it.isNotBlank() } ?: username, avatarKey, grade)

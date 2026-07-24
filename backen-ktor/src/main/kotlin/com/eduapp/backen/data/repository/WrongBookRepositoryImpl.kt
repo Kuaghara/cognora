@@ -1,0 +1,50 @@
+package com.eduapp.backen.data.repository
+
+import com.eduapp.backen.data.database.LearningSpacesTable
+import com.eduapp.backen.data.database.WrongBookTable
+import com.eduapp.backen.data.model.WrongBookRow
+import org.jetbrains.exposed.dao.id.EntityID
+import org.jetbrains.exposed.sql.*
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.transactions.transaction
+import java.time.Clock
+import java.time.LocalDateTime
+
+class WrongBookRepositoryImpl(private val clock: Clock) {
+    fun findByUser(userId: Long): List<WrongBookRow> = transaction {
+        WrongBookTable.selectAll().where { WrongBookTable.userId eq userId }.orderBy(WrongBookTable.updatedAt to SortOrder.DESC, WrongBookTable.id to SortOrder.DESC).map(::toRow)
+    }
+
+    fun insert(userId: Long, spaceId: Long, questionText: String, wrongAnswer: String, correctAnswer: String, knowledgeTag: String, sourceRecordId: Long?, priority: Int): WrongBookRow = transaction {
+        val now = LocalDateTime.now(clock)
+        val id = (WrongBookTable.insert {
+            it[WrongBookTable.userId] = userId
+            it[WrongBookTable.spaceId] = EntityID(spaceId, LearningSpacesTable)
+            it[WrongBookTable.sourceType] = "PHOTO"
+            it[WrongBookTable.questionText] = questionText
+            it[WrongBookTable.wrongAnswer] = wrongAnswer
+            it[WrongBookTable.correctAnswer] = correctAnswer
+            it[WrongBookTable.knowledgeTag] = knowledgeTag
+            it[WrongBookTable.priority] = priority
+            if (sourceRecordId != null) it[WrongBookTable.sourceRecordId] = sourceRecordId else it[WrongBookTable.sourceRecordId] = 0L
+            it[WrongBookTable.errorCount] = 1
+            it[WrongBookTable.createdAt] = now
+            it[WrongBookTable.updatedAt] = now
+        } get WrongBookTable.id).value
+        findByIdInternal(id) ?: error("wrong_book row missing after insert: id=$id")
+    }
+
+    fun update(itemId: Long, userId: Long, knowledgeTag: String?, priority: Int?, note: String?): WrongBookRow? = transaction {
+        val now = LocalDateTime.now(clock)
+        val affected = WrongBookTable.update({ (WrongBookTable.id eq itemId) and (WrongBookTable.userId eq userId) }) { stmt ->
+            knowledgeTag?.let { stmt[WrongBookTable.knowledgeTag] = it }; priority?.let { stmt[WrongBookTable.priority] = it }
+            note?.let { stmt[WrongBookTable.note] = it }; stmt[WrongBookTable.updatedAt] = now
+        }
+        if (affected <= 0) null else findByIdInternal(itemId)
+    }
+
+    fun deleteByIdAndUser(itemId: Long, userId: Long): Boolean = transaction { WrongBookTable.deleteWhere { (WrongBookTable.id eq itemId) and (WrongBookTable.userId eq userId) } > 0 }
+
+    private fun findByIdInternal(id: Long): WrongBookRow? = WrongBookTable.selectAll().where { WrongBookTable.id eq id }.limit(1).map(::toRow).firstOrNull()
+    private fun toRow(row: ResultRow) = WrongBookRow(row[WrongBookTable.id].value, row[WrongBookTable.spaceId]?.value ?: 0L, row[WrongBookTable.sourceType], row[WrongBookTable.questionText], row[WrongBookTable.wrongAnswer], row[WrongBookTable.correctAnswer], row[WrongBookTable.knowledgeTag], row[WrongBookTable.priority], row[WrongBookTable.note], row[WrongBookTable.cleanedByAi], row[WrongBookTable.cleanConfidence], row[WrongBookTable.errorCount], row[WrongBookTable.updatedAt])
+}
