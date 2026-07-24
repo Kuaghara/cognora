@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 class ReciteViewModel(private val useCase: ReciteUseCase) :
     BaseMviViewModel<ReciteState, ReciteIntent, ReciteEffect>(ReciteState()) {
 
-    override fun onIntent(intent: ReciteIntent) = when (intent) {
+    override fun onIntent(intent: ReciteIntent) { when (intent) {
         is ReciteIntent.LoadArticles -> {
             updateState { copy(isLoadingArticles = true) }
             viewModelScope.launch {
@@ -24,7 +24,7 @@ class ReciteViewModel(private val useCase: ReciteUseCase) :
         ReciteIntent.StopRecording -> updateState { copy(isRecording = false) }
         is ReciteIntent.Analyze -> analyze(intent.userId)
         ReciteIntent.DismissError -> updateState { copy(error = null) }
-    }
+    } }
 
     private fun analyze(userId: Long) {
         val state = currentState()

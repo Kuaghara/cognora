@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 class WrongBookViewModel(private val useCase: WrongBookUseCase) :
     BaseMviViewModel<WrongBookState, WrongBookIntent, WrongBookEffect>(WrongBookState()) {
 
-    override fun onIntent(intent: WrongBookIntent) = when (intent) {
+    override fun onIntent(intent: WrongBookIntent) { when (intent) {
         is WrongBookIntent.Load -> {
             updateState { copy(isLoading = true) }
             viewModelScope.launch {
@@ -22,7 +22,7 @@ class WrongBookViewModel(private val useCase: WrongBookUseCase) :
             }
         }
         WrongBookIntent.DismissError -> updateState { copy(error = null) }
-    }
+    } }
 
     private fun load(state: WrongBookState) {
         updateState { copy(isLoading = true) }

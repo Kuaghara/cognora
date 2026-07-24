@@ -1,6 +1,7 @@
 package com.eduapp.presentation.feature.recite
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +22,7 @@ fun ReciteScreen(state: ReciteState, onIntent: (ReciteIntent) -> Unit) {
         if (state.selectedArticle == null && !state.isLoadingArticles) {
             if (state.articles.isEmpty()) item { Text("暂无背诵文章", Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.articles) { article ->
-                Card(Modifier.fillMaxWidth().clickable { onIntent(ReciteIntent.SelectArticle(article)) }, shape = RoundedCornerShape(12.dp)) {
+                Card(modifier = Modifier.fillMaxWidth().clickable { onIntent(ReciteIntent.SelectArticle(article)) }, shape = RoundedCornerShape(12.dp)) {
                     Text(article.title, Modifier.padding(16.dp), fontWeight = FontWeight.Bold)
                 }
             }
@@ -65,4 +66,4 @@ fun ReciteScreen(state: ReciteState, onIntent: (ReciteIntent) -> Unit) {
     }
 }
 
-private fun Modifier.clickable(onClick: () -> Unit): Modifier = this.then(androidx.compose.foundation.clickable(onClick = onClick))
+private fun Modifier.clickable(onClick: () -> Unit) = then(clickable(onClick = onClick))

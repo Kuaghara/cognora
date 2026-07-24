@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 class PlanViewModel(private val planUseCase: PlanUseCase) :
     BaseMviViewModel<PlanState, PlanIntent, PlanEffect>(PlanState()) {
 
-    override fun onIntent(intent: PlanIntent) = when (intent) {
+    override fun onIntent(intent: PlanIntent) { when (intent) {
         is PlanIntent.Load -> {
             updateState { copy(isLoading = true, weekStart = intent.weekStart) }
             viewModelScope.launch {
@@ -17,5 +17,5 @@ class PlanViewModel(private val planUseCase: PlanUseCase) :
             }
         }
         PlanIntent.DismissError -> updateState { copy(error = null) }
-    }
+    } }
 }
