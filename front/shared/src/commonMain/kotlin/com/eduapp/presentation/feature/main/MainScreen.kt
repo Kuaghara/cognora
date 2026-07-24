@@ -1,83 +1,78 @@
 package com.eduapp.presentation.feature.main
 
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(state: MainState, onIntent: (MainIntent) -> Unit) {
     if (state.isLoading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator()
+                Text("加载中...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         return
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Greeting
+    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Hero greeting
         item {
-            Text(
-                text = state.greeting,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            if (state.weekRange.isNotBlank()) {
-                Text(
-                    text = state.weekRange,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Stats Grid
-        item {
-            Card(shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("本周学习概览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        StatItem("做题", state.totalProblems.toString())
-                        StatItem("正确", state.correctProblems.toString())
-                        StatItem("背诵", state.totalRecites.toString())
-                        StatItem("正确率", "${state.summaryAccuracy.toInt()}%")
-                    }
+            Box(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)).padding(horizontal = 20.dp, vertical = 28.dp)
+            ) {
+                Column {
+                    Text(state.greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    if (state.weekRange.isNotBlank()) Text(state.weekRange, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        // Progress
+        // Stats — 2x2 grid without cards
         item {
-            Card(shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("学习进度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    ProgressRow("拍题正确率", state.photoProgress)
-                    ProgressRow("背诵准确率", state.reciteProgress)
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("做题", state.totalProblems.toString(), Modifier.weight(1f))
+                StatTile("正确", state.correctProblems.toString(), Modifier.weight(1f))
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("背诵", state.totalRecites.toString(), Modifier.weight(1f))
+                StatTile("正确率", "${state.summaryAccuracy.toInt()}%", Modifier.weight(1f))
             }
         }
 
-        // Weak Points
+        // Progress section
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionHeader("学习进度")
+                ProgressBar("拍题正确率", state.photoProgress)
+                ProgressBar("背诵准确率", state.reciteProgress)
+            }
+        }
+
+        // Weak points
         if (state.weakPoints.isNotEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("薄弱知识点", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        state.weakPoints.forEach { wp ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("薄弱知识点")
+                    state.weakPoints.forEach { wp ->
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(wp.tag, style = MaterialTheme.typography.bodyMedium)
-                                Text("${wp.count}题", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text("${wp.count}题", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -85,26 +80,16 @@ fun MainScreen(state: MainState, onIntent: (MainIntent) -> Unit) {
             }
         }
 
-        // Today Tasks
+        // Today plans
         if (state.todayTasks.isNotEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("今日计划 (${state.todayTasks.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        state.todayTasks.forEach { task ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("今日计划 · ${state.todayTasks.size}")
+                    state.todayTasks.forEach { task ->
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(task.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = if (task.isLongTerm) MaterialTheme.colorScheme.tertiaryContainer
-                                    else MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Text(
-                                        text = task.type,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                }
+                                Badge(text = task.type, longTerm = task.isLongTerm)
                             }
                         }
                     }
@@ -115,18 +100,18 @@ fun MainScreen(state: MainState, onIntent: (MainIntent) -> Unit) {
         // Recommendations
         if (state.recommendations.isNotEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("推荐练习", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        state.recommendations.forEach { rec ->
-                            Column {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("推荐练习")
+                    state.recommendations.forEach { rec ->
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp)) {
                                 Text(rec.question, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(rec.tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text("优先${rec.priority}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant); Text("优先${rec.priority}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            if (rec != state.recommendations.last()) HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         }
                     }
                 }
@@ -136,29 +121,46 @@ fun MainScreen(state: MainState, onIntent: (MainIntent) -> Unit) {
         // Error
         state.error?.let { error ->
             item {
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Text(error, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                Surface(Modifier.padding(16.dp).fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                    Text(error, Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+
+        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
 @Composable
-private fun StatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private fun SectionHeader(title: String) {
+    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
 }
 
 @Composable
-private fun ProgressRow(label: String, progress: Float) {
-    Column {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp), trackColor = MaterialTheme.colorScheme.surfaceVariant)
+    }
+}
+
+@Composable
+private fun ProgressBar(label: String, progress: Float) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), trackColor = MaterialTheme.colorScheme.surfaceVariant, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun Badge(text: String, longTerm: Boolean) {
+    Surface(shape = RoundedCornerShape(6.dp), color = if (longTerm) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer) {
+        Text(text, Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = if (longTerm) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
