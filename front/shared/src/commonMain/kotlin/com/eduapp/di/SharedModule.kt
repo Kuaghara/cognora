@@ -23,7 +23,7 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-private const val DefaultBackendBaseUrl = "http://10.0.2.2:8080"
+private const val DefaultBackendBaseUrl = "http://192.168.31.233:8080"
 
 val platformModule: Module = module { }
 
