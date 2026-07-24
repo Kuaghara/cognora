@@ -9,14 +9,15 @@ import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.eduapp.presentation.feature.assistant.AssistantPage
 import com.eduapp.presentation.feature.auth.AuthPage
-import com.eduapp.presentation.feature.placeholder.AssistantPage
-import com.eduapp.presentation.feature.placeholder.HomePage
-import com.eduapp.presentation.feature.placeholder.PhotoJudgePage
-import com.eduapp.presentation.feature.placeholder.PlanPage
-import com.eduapp.presentation.feature.placeholder.ProfilePage
-import com.eduapp.presentation.feature.placeholder.RecitePage
-import com.eduapp.presentation.feature.placeholder.WrongBookPage
+import com.eduapp.presentation.feature.main.MainPage
+import com.eduapp.presentation.feature.photo.PhotoPage
+import com.eduapp.presentation.feature.plan.PlanPage
+import com.eduapp.presentation.feature.profile.ProfilePage
+import com.eduapp.presentation.feature.recite.RecitePage
+import com.eduapp.presentation.feature.space.SpacePage
+import com.eduapp.presentation.feature.wrongbook.WrongBookPage
 import kotlinx.serialization.Serializable
 
 sealed interface NavDestination {
@@ -39,13 +40,13 @@ fun AppNavigation() {
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { _ ->
         NavHost(navController = navController, startDestination = NavDestination.Auth) {
             composable<NavDestination.Auth> { AuthPage(onNavigateToHome = { navigate(NavDestination.Home) }, snackbarHostState = snackbarHostState) }
-            composable<NavDestination.Home> { HomePage { navigate(NavDestination.Auth) } }
-            composable<NavDestination.PhotoJudge> { PhotoJudgePage { navigate(NavDestination.Home) } }
-            composable<NavDestination.Recite> { RecitePage { navigate(NavDestination.Home) } }
-            composable<NavDestination.Assistant> { AssistantPage { navigate(NavDestination.Home) } }
-            composable<NavDestination.Plan> { PlanPage { navigate(NavDestination.Home) } }
-            composable<NavDestination.WrongBook> { WrongBookPage { navigate(NavDestination.Home) } }
-            composable<NavDestination.Profile> { ProfilePage { navigate(NavDestination.Home) } }
+            composable<NavDestination.Home> { MainPage(userId = 0L, displayName = "", snackbarHostState = snackbarHostState, onNavigatePhoto = { navigate(NavDestination.PhotoJudge) }, onNavigateRecite = { navigate(NavDestination.Recite) }, onNavigateAssistant = { navigate(NavDestination.Assistant) }, onNavigateWrongBook = { navigate(NavDestination.WrongBook) }) }
+            composable<NavDestination.PhotoJudge> { PhotoPage(snackbarHostState = snackbarHostState) }
+            composable<NavDestination.Recite> { RecitePage(snackbarHostState = snackbarHostState) }
+            composable<NavDestination.Assistant> { AssistantPage(snackbarHostState = snackbarHostState) }
+            composable<NavDestination.Plan> { PlanPage(userId = 0L, weekStart = "", snackbarHostState = snackbarHostState) }
+            composable<NavDestination.WrongBook> { WrongBookPage(userId = 0L, snackbarHostState = snackbarHostState) }
+            composable<NavDestination.Profile> { ProfilePage(initialUser = null, isDarkTheme = false, snackbarHostState = snackbarHostState, onNavigateToLogin = { navigate(NavDestination.Auth) }, onProfileUpdated = {}, onThemeChanged = {}) }
         }
     }
 }
