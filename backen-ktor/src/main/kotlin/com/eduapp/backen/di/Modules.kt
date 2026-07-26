@@ -13,6 +13,7 @@ import com.eduapp.backen.integration.ai.PhotoJudgeGateway
 import com.eduapp.backen.integration.ai.ReciteAdviceGateway
 import com.eduapp.backen.integration.ai.StreamingCompletionPort
 import com.eduapp.backen.integration.ai.assistant.AssistantOrchestrator
+import com.eduapp.backen.integration.ai.assistant.AssistantToolExecutor
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekChatAdapter
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekPhotoJudgeGateway
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekReciteAdviceGateway
@@ -120,5 +121,6 @@ val aiModule = module {
     single { PhotoRuleEngine() }
     single { ReciteComparisonEngine() }
     single { AnalyzeService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    single { AssistantOrchestrator(get(), get(), get(), get(), get()) }
+    single { AssistantToolExecutor(get(), get(), get(), get(), get(), get()) }
+    single { AssistantOrchestrator(get(), get(), get(), get(), get(), get()) }
 }
