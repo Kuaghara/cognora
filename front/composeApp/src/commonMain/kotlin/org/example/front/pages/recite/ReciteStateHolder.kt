@@ -84,6 +84,7 @@ class ReciteStateHolder(
         if (uiState.isArticleLoading) return
 
         uiState = uiState.copy(isArticleLoading = true)
+        try {
         val localArticles = loadLocalCustomArticles(userId)
         val remoteResult = apiClient.getReciteArticles(userId)
 
@@ -128,6 +129,11 @@ class ReciteStateHolder(
                     "文章服务暂不可用：${error.message.orEmpty()}"
                 }
             )
+        }
+        } finally {
+            // 协程被取消（如导航离开、LaunchedEffect 重启）时挂起点抛异常，
+            // onSuccess/onFailure 都不会执行——必须在 finally 复位标志位。
+            uiState = uiState.copy(isArticleLoading = false)
         }
     }
 

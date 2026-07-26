@@ -33,8 +33,9 @@ data class AuthUiState(
 
 class AuthStateHolder(
     private val apiClient: EduApiClient,
-    private val onAuthSuccess: (UserProfile) -> Unit
+    initialOnAuthSuccess: (UserProfile) -> Unit
 ) {
+    var onAuthSuccess: (UserProfile) -> Unit = initialOnAuthSuccess
     var uiState by mutableStateOf(
         LoginSessionStore.load()?.let { saved ->
             AuthUiState(

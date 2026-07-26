@@ -13,12 +13,15 @@ fun AuthRoute(
     onAuthSuccess: (UserProfile) -> Unit,
     onClose: (() -> Unit)? = null
 ) {
-    val stateHolder = remember(apiClient, onAuthSuccess) {
+    val stateHolder = remember(apiClient) {
         AuthStateHolder(
             apiClient = apiClient,
-            onAuthSuccess = onAuthSuccess
+            initialOnAuthSuccess = onAuthSuccess
         )
     }
+    // 保持 onAuthSuccess 引用最新，避免 onAuthSuccess lambda 变化（父级重组）
+    // 时 remember 重建 StateHolder 导致用户已输入的表单内容丢失。
+    stateHolder.onAuthSuccess = onAuthSuccess
     val scope = rememberCoroutineScope()
     val uiState = stateHolder.uiState
 
