@@ -10,25 +10,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Two independent Gradle projects (not a multi-module build):
 
-- **`backen/`** — Kotlin + Spring Boot backend (JDK 23, Spring Boot 3.5.11, Exposed ORM, MySQL 8)
+- **`backen/`** — Original Spring Boot backend (legacy, no longer maintained)
+- **`backen-ktor/`** — **Current backend**: Kotlin + Ktor + Koin + Exposed (JDK 21, Gradle 9.6.1, MySQL 8). Clean/hexagonal architecture.
 - **`front/`** — Kotlin Multiplatform + Compose Multiplatform frontend (Android + iOS, Ktor Client)
 
 Each has its own `gradlew.bat` / `gradlew` — always run Gradle commands from within the respective directory.
 
 ## Build & Run Commands
 
-### Backend
+### Backend (backen-ktor)
 
 ```powershell
-cd backen
-.\gradlew.bat bootRun          # Start server on localhost:8080
-.\gradlew.bat test             # Run all tests (JUnit 5 + MockK)
-.\gradlew.bat test --tests "com.eduapp.backen.service.AnalyzeServiceTest"  # Run single test class
+cd backen-ktor
+.\gradlew.bat compileKotlin     # Compile
+.\gradlew.bat build -x test     # Build jar + dist (skip tests)
+.\gradlew.bat run               # Start server on localhost:8080
 ```
 
-Backend requires MySQL 8. Configure via env vars: `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DB`, `MYSQL_USER`, `MYSQL_PASSWORD`. See `backen/.env.example`.
+Environment variables for running (see `application.conf` for defaults):
+- `DEEPSEEK_API_KEY` (required for AI features; unset → graceful fallback)
+- `DEEPSEEK_BASE_URL` (default: `https://api.deepseek.com`)
+- `MYSQL_URL`, `MYSQL_USER`, `MYSQL_PASSWORD` (database)
+- `SERVER_PORT` (default: 8080)
 
-Database auto-migrates at startup via `DatabaseConfig` using Exposed's `SchemaUtils.createMissingTablesAndColumns()`. Schema DDL and seed data are in `backen/src/main/resources/sql/`.
+A local run script `backen-ktor/run-local.sh` sets these for development (git-ignored, contains secrets).
 
 ### Frontend
 
@@ -38,55 +43,53 @@ cd front
 .\gradlew.bat test                         # Run common tests
 ```
 
-Frontend needs `local.properties` with `sdk.dir` and `backendBaseUrl`. See `front/local.properties.example`.
+Frontend needs `local.properties` with `sdk.dir` and `backendBaseUrl`.
 
-## Architecture
+## Architecture (backen-ktor)
 
-### Backend (`backen/src/main/kotlin/com/eduapp/backen/`)
+Clean/hexagonal architecture with dependency inversion:
 
-Layered architecture: **Controller → Service → Repository**
-
-- **`controller/`** — 8 REST controllers. All responses wrapped in `ApiResponse<T>` envelope.
-- **`service/`** — Business logic. `AnalyzeService` uses a 4-level cascade (AI direct → AI with standard answer → AI solve+judge → rule engine fallback). `AssistantKoogOrchestrator` runs multi-agent orchestration (Coordinator/Solver/Reviewer/Coach) with tool invocation.
-- **`repository/`** — Exposed ORM. Tables in `repository/tables/Tables.kt`, row models in `repository/RepositoryModels.kt`. All repos use `transaction {}` blocks.
-- **`integration/`** — External AI service clients: `DeepSeekClient` (REST), `DeepSeekStreamingGateway` (SSE streaming via Spring WebClient), `KoogChatClient`/`KoogOrchestrator` (Koog framework).
-- **`ai/orchestration/`** — `AssistantKoogOrchestrator` for A2A multi-agent chat with tool calling, intent recognition, and automatic fallback to single-agent mode.
-- **`config/`** — Database auto-migration, BCrypt, WebClient, SSE async executor, DeepSeek properties, session token config.
-- **`dto/`** — Request/response DTOs. Errors use `AppException` hierarchy → `GlobalExceptionHandler`.
-- **`util/`** — `TextCleaner`, `SimilarityUtils`, `JsonListCodec`, `SseEventSender`.
+```
+api/dto/            — Request/Response DTOs (@Serializable, presentation layer)
+domain/model/       — Domain entities (pure data, no framework dependencies)
+domain/repository/  — Repository interfaces (ports that use cases depend on)
+domain/usecase/     — Business logic (depends only on repository interfaces, not on data layer)
+domain/service/     — Pure algorithm engines (TextCleaner, PhotoRuleEngine, ReciteComparisonEngine)
+domain/exception/   — AppException hierarchy
+data/repository/    — Repository implementations (Exposed ORM, implementing domain interfaces)
+data/database/      — Exposed Table definitions + DatabaseFactory (auto-migration)
+integration/ai/     — AI ports + adapters (DeepSeek HTTP client, gateways, orchestrator)
+plugin/             — Ktor plugins (RequestId, SessionAuth, ExceptionHandler)
+routing/            — HTTP route definitions (thin handlers, call.di<T>() for DI)
+config/             — AppConfig (reads application.conf), DeepSeekConfig, SessionConfig
+di/                 — Koin modules (wires interfaces → implementations)
+```
 
 Key design decisions:
+- **Repository interfaces in domain, implementations in data** — use cases never import data layer
+- **`call.di<T>()`** reified helper replaces verbose `call.application.getKoin().get<T>()` in routes
+- **`respondOk<T>(data)`** reified helper (in `routing/ApiResponses.kt`) preserves generic type for serialization
+- **SSE streaming** via hand-rolled `SseSession` in `routing/Sse.kt` (no external SSE dependency)
 - User IDs are manually assigned BIGINT (not auto-increment)
-- Session-based auth with custom `SessionTokenService` + BCrypt passwords
-- SSE streaming for photo judging, recitation checking, and AI chat (`/stream` endpoints)
-- `RequestAccessValidator` enforces per-request user access
-
-### Frontend (`front/composeApp/src/`)
-
-Kotlin Multiplatform with `commonMain`, `androidMain`, `iosMain` source sets.
-
-- **State management**: `*StateHolder` classes (e.g., `AssistantStateHolder`, `SpaceStateHolder`) using Compose `mutableStateOf`.
-- **Network**: `EduApiClient` (Ktor) — typed methods for all backend endpoints + SSE stream parsing via `SseEventParser`.
-- **Platform abstraction**: `expect`/`actual` declarations in `platform/` for OCR (ML Kit Android, stub iOS), speech (Vosk Android, stub iOS), photo input, settings persistence, secrets.
-- **Pages**: Feature-organized in `pages/` — `auth/`, `main/`, `photo/`, `recite/`, `plan/`, `assistant/`, `wrongbook/`, `profile/`, `space/`, `root/`.
-- **Models**: `model/ApiModels.kt` mirrors backend DTOs with `@Serializable` + `ApiEnvelope<T>`.
-- **Theme**: `EduTheme` with Material3, dark mode support.
+- Session-based auth with `SessionTokenService` (in-memory) + BCrypt passwords
+- `DeepSeekChatAdapter` implements `ChatCompletionPort` / `JsonCompletionPort` / `StreamingCompletionPort`
+- AI key only via `DEEPSEEK_API_KEY` env var (never in code or tracked config)
 
 ### Data Flow for AI Features
 
-Photo/Recite analysis: Frontend → `AnalyzeController` → `AnalyzeService` (cascade) → DeepSeek/Koog → SSE stream back.
+Photo analysis: Route → `AnalyzeService` (4-level cascade: AI-with-standard → AI-direct → AI-solve-then-judge → rule engine fallback) → DeepSeek HTTP → SSE stream back.
 
-AI Assistant chat: Frontend → `AssistantController` → `AssistantService` → `AssistantKoogOrchestrator` (multi-agent with tools) → DeepSeek → SSE stream back.
+Recite check: Route → `AnalyzeService` → `ReciteComparisonEngine` (LCS) + `DeepSeekReciteAdviceGateway` (AI suggestion).
+
+AI Assistant: Route → `AssistantOrchestrator` (4-role: Solver+Reviewer parallel → Coach) → `DeepSeekChatAdapter` streaming SSE. 8 keyword tools execute before LLM; direct-reply tools skip LLM.
 
 ## Testing
 
-- **Backend**: JUnit 5 + MockK. Unit tests mock repositories; integration tests mock external services. No embedded database.
-- **Frontend**: `kotlin-test` in `commonTest`. Covers SSE parsing, state holders, UI logic.
-- Run a single backend test: `.\gradlew.bat test --tests "com.eduapp.backen.service.AnalyzeServiceTest"`
+- No tests yet — test infrastructure to be added
 
 ## Key Environment
 
 - Windows — use `.\gradlew.bat` (not `./gradlew`)
 - Shell is bash, but Gradle commands are Windows batch
+- Gradle wrapper 9.6.1, JDK 21 at `D:\jdk`
 - Backend URL for Android emulator: `http://10.0.2.2:8080`
-- Demo account: `demo` / `password`
