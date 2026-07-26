@@ -25,9 +25,20 @@ fun MainPageRoute(
     var uiState by remember(userId) { mutableStateOf<MainPageUiState>(MainPageUiState.Loading) }
     var refreshToken by remember(userId) { mutableIntStateOf(0) }
 
-    LaunchedEffect(userId, displayName, refreshToken, externalRefreshToken) {
+    LaunchedEffect(userId, refreshToken, externalRefreshToken) {
         uiState = MainPageUiState.Loading
         uiState = stateHolder.load(userId, displayName)
+    }
+
+    // displayName 仅影响问候语，不应触发 4 个并发网络请求重新加载整个仪表盘。
+    LaunchedEffect(displayName) {
+        val current = uiState
+        if (current is MainPageUiState.Success) {
+            val greeting = stateHolder.buildGreeting(displayName)
+            if (current.dashboard.greeting != greeting) {
+                uiState = current.copy(dashboard = current.dashboard.copy(greeting = greeting))
+            }
+        }
     }
 
     MainPageScreen(

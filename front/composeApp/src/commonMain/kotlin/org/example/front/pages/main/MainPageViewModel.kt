@@ -18,6 +18,11 @@ import kotlin.time.Clock
 class MainPageStateHolder(
     private val apiClient: EduApiClient
 ) {
+    /** 纯函数：构建问候语，不触发网络请求。 */
+    fun buildGreeting(displayName: String): String {
+        return "你好，${displayName.ifBlank { "同学" }}"
+    }
+
     suspend fun load(userId: Long, displayName: String): MainPageUiState = coroutineScope {
         if (userId <= 0) {
             return@coroutineScope MainPageUiState.Success(
@@ -124,7 +129,7 @@ class MainPageStateHolder(
             }
 
         return MainPageDashboard(
-            greeting = "你好，${displayName.ifBlank { "${userId}号同学" }}",
+            greeting = buildGreeting(displayName),
             weekRange = "${weekly.weekStart} ~ ${weekly.weekEnd}",
             summaryAccuracy = summaryAccuracy,
             totalProblems = weekly.totalProblems,
