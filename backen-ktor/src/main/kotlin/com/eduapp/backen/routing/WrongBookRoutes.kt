@@ -1,11 +1,13 @@
 package com.eduapp.backen.routing
 
 import com.eduapp.backen.api.dto.WrongBookAddRequest
+import com.eduapp.backen.api.dto.WrongBookUpdateRequest
 import com.eduapp.backen.api.dto.toResponse
 import com.eduapp.backen.domain.exception.BadRequestException
 import com.eduapp.backen.domain.usecase.AddWrongBookUseCase
 import com.eduapp.backen.domain.usecase.DeleteWrongBookUseCase
 import com.eduapp.backen.domain.usecase.GetWrongBookUseCase
+import com.eduapp.backen.domain.usecase.UpdateWrongBookUseCase
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
@@ -18,6 +20,11 @@ fun Route.wrongBookRoutes() = route("/api/wrongbook") {
     post("/photo/add") {
         val r = call.receive<WrongBookAddRequest>()
         call.respond(call.di<AddWrongBookUseCase>()(r.userId, r.questionTextRaw, r.wrongAnswerRaw, r.correctAnswerRaw, r.knowledgeTag, r.sourceRecordId, r.priority).toResponse())
+    }
+    patch("/{id}") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val r = call.receive<WrongBookUpdateRequest>()
+        call.respond(call.di<UpdateWrongBookUseCase>()(id, r.userId, r.knowledgeTag, r.priority, r.note).toResponse())
     }
     delete("/{id}") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")

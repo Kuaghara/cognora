@@ -19,9 +19,19 @@ data class SpaceCreateRequest(val userId: Long, val name: String? = null, val te
 @Serializable
 data class SpaceUpdateRequest(val userId: Long, val name: String? = null, val goal: String? = null, val examDate: String? = null)
 
+// ── Plan ──
+@Serializable
+data class PlanCreateRequest(val userId: Long, val planType: String, val title: String, val startDate: String, val endDate: String, val isLongTerm: Boolean = false)
+
+@Serializable
+data class PlanPatchRequest(val userId: Long, val planType: String? = null, val title: String? = null, val startDate: String? = null, val endDate: String? = null, val isLongTerm: Boolean? = null, val status: String? = null)
+
 // ── WrongBook ──
 @Serializable
 data class WrongBookAddRequest(val userId: Long, val questionTextRaw: String, val wrongAnswerRaw: String, val correctAnswerRaw: String, val knowledgeTag: String? = null, val sourceRecordId: Long? = null, val priority: Int = 3)
+
+@Serializable
+data class WrongBookUpdateRequest(val userId: Long, val knowledgeTag: String? = null, val priority: Int? = null, val note: String? = null)
 
 // ── Recite Article ──
 @Serializable
