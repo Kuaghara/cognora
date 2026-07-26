@@ -1,8 +1,13 @@
-package com.eduapp.backen.data.model
+package com.eduapp.backen.domain.model
 
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/**
+ * 领域实体：与持久化框架无关的纯数据模型。
+ * 数据层(data/repository)负责把 Exposed 查询结果映射为这些实体；
+ * 表现层(api/dto)负责把这些实体映射为对外的响应 DTO。
+ */
 data class UserAccountRow(val id: Long, val username: String, val passwordHash: String?, val displayName: String?, val avatarKey: String, val grade: String?, val createdAt: LocalDateTime, val updatedAt: LocalDateTime)
 data class LearningSpaceRow(val id: Long, val userId: Long, val name: String, val presetType: String, val goal: String?, val examDate: LocalDate?, val isActive: Boolean, val isDeleted: Boolean, val createdAt: LocalDateTime, val updatedAt: LocalDateTime)
 data class AssistantPersonaRow(val id: Long, val userId: Long, val spaceId: Long, val assistantName: String, val assistantAvatarKey: String, val assistantBio: String, val createdAt: LocalDateTime, val updatedAt: LocalDateTime)

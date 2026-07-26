@@ -1,20 +1,20 @@
 package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.ReciteArticlesTable
-import com.eduapp.backen.data.model.ReciteArticleRow
+import com.eduapp.backen.domain.model.ReciteArticleRow
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.Clock
 import java.time.LocalDateTime
 
-class ReciteArticleRepositoryImpl(private val clock: Clock) {
-    fun listByUser(userId: Long): List<ReciteArticleRow> = transaction {
+class ReciteArticleRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.ReciteArticleRepository {
+    override fun listByUser(userId: Long): List<ReciteArticleRow> = transaction {
         ReciteArticlesTable.selectAll().where { (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isDeleted eq false) }
             .orderBy(ReciteArticlesTable.createdAt to SortOrder.DESC, ReciteArticlesTable.id to SortOrder.DESC).map(::toRow)
     }
 
-    fun create(userId: Long, spaceId: Long, title: String, content: String, isBuiltin: Boolean, sourceLabel: String = "USER"): ReciteArticleRow = transaction {
+    override fun create(userId: Long, spaceId: Long, title: String, content: String, isBuiltin: Boolean, sourceLabel: String): ReciteArticleRow = transaction {
         val now = LocalDateTime.now(clock)
         val id = (ReciteArticlesTable.insert {
             it[ReciteArticlesTable.userId] = userId; it[ReciteArticlesTable.spaceId] = spaceId
@@ -25,7 +25,7 @@ class ReciteArticleRepositoryImpl(private val clock: Clock) {
         findByIdInternal(id) ?: error("recite_articles row missing: id=$id")
     }
 
-    fun update(articleId: Long, userId: Long, title: String, content: String): ReciteArticleRow? = transaction {
+    override fun update(articleId: Long, userId: Long, title: String, content: String): ReciteArticleRow? = transaction {
         val now = LocalDateTime.now(clock)
         val affected = ReciteArticlesTable.update({ (ReciteArticlesTable.id eq articleId) and (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isDeleted eq false) }) {
             it[ReciteArticlesTable.title] = title; it[ReciteArticlesTable.content] = content; it[ReciteArticlesTable.updatedAt] = now
@@ -33,7 +33,7 @@ class ReciteArticleRepositoryImpl(private val clock: Clock) {
         if (affected <= 0) null else findByIdInternal(articleId)
     }
 
-    fun deleteByIdAndUser(articleId: Long, userId: Long): Boolean = transaction {
+    override fun deleteByIdAndUser(articleId: Long, userId: Long): Boolean = transaction {
         ReciteArticlesTable.update({ (ReciteArticlesTable.id eq articleId) and (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isDeleted eq false) }) {
             it[ReciteArticlesTable.isDeleted] = true; it[ReciteArticlesTable.updatedAt] = LocalDateTime.now(clock)
         } > 0

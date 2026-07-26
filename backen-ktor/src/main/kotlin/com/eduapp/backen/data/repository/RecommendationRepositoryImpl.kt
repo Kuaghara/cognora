@@ -2,7 +2,7 @@ package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.LearningSpacesTable
 import com.eduapp.backen.data.database.RecommendationsTable
-import com.eduapp.backen.data.model.RecommendationRow
+import com.eduapp.backen.domain.model.RecommendationRow
 import com.eduapp.backen.domain.model.RecommendationDraft
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.ResultRow

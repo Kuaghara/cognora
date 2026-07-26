@@ -1,49 +1,44 @@
 package com.eduapp.backen.domain.usecase
 
-import com.eduapp.backen.data.model.AuthUserResponse
-import com.eduapp.backen.data.model.LoginRequest
-import com.eduapp.backen.data.model.RegisterRequest
-import com.eduapp.backen.data.model.UpdateProfileRequest
-import com.eduapp.backen.data.repository.SpaceRepositoryImpl
-import com.eduapp.backen.data.repository.UserRepositoryImpl
 import com.eduapp.backen.domain.exception.BadRequestException
 import com.eduapp.backen.domain.exception.ResourceNotFoundException
 import com.eduapp.backen.domain.exception.UnauthorizedException
+import com.eduapp.backen.domain.model.UserAccountRow
+import com.eduapp.backen.domain.repository.SpaceRepository
+import com.eduapp.backen.domain.repository.UserRepository
 import org.mindrot.jbcrypt.BCrypt
 
-class RegisterUseCase(private val users: UserRepositoryImpl, private val spaces: SpaceRepositoryImpl) {
-    fun execute(request: RegisterRequest): AuthUserResponse {
-        val username = request.username.trim()
-        if (username.isBlank()) throw BadRequestException("用户名不能为空")
-        if (users.findByUsername(username) != null) throw BadRequestException("用户名已存在")
-        val user = users.createUser(username, BCrypt.hashpw(request.password, BCrypt.gensalt()), request.displayName?.trim()?.ifBlank { null }, "book", request.grade?.trim()?.ifBlank { null })
+class RegisterUseCase(private val users: UserRepository, private val spaces: SpaceRepository) {
+    operator fun invoke(username: String, password: String, displayName: String?, grade: String?): UserAccountRow {
+        val name = username.trim()
+        if (name.isBlank()) throw BadRequestException("用户名不能为空")
+        if (users.findByUsername(name) != null) throw BadRequestException("用户名已存在")
+        val user = users.createUser(name, BCrypt.hashpw(password, BCrypt.gensalt()), displayName?.trim()?.ifBlank { null }, "book", grade?.trim()?.ifBlank { null })
         spaces.hardDeleteByUser(user.id)
-        return user.toResponse()
+        return user
     }
 }
 
-class LoginUseCase(private val users: UserRepositoryImpl) {
-    fun execute(request: LoginRequest): AuthUserResponse {
-        val user = users.findByUsername(request.username.trim()) ?: throw UnauthorizedException("用户名或密码错误")
+class LoginUseCase(private val users: UserRepository) {
+    operator fun invoke(username: String, password: String): UserAccountRow {
+        val user = users.findByUsername(username.trim()) ?: throw UnauthorizedException("用户名或密码错误")
         val hash = user.passwordHash ?: throw UnauthorizedException("该账号未设置密码，请重新注册")
-        if (!BCrypt.checkpw(request.password, hash)) throw UnauthorizedException("用户名或密码错误")
+        if (!BCrypt.checkpw(password, hash)) throw UnauthorizedException("用户名或密码错误")
         users.touchUpdatedAt(user.id)
-        return user.toResponse()
+        return user
     }
 }
 
-class UpdateProfileUseCase(private val users: UserRepositoryImpl) {
-    fun execute(request: UpdateProfileRequest): AuthUserResponse {
-        val user = users.findById(request.userId) ?: throw ResourceNotFoundException("用户不存在")
-        val username = request.username?.trim()?.ifBlank { null } ?: user.username
-        if (username != user.username && users.findByUsername(username)?.id != null) throw BadRequestException("用户名已存在")
-        val passwordHash = request.newPassword?.let { newPassword ->
-            val current = request.currentPassword ?: throw BadRequestException("修改密码时必须提供当前密码")
+class UpdateProfileUseCase(private val users: UserRepository) {
+    operator fun invoke(userId: Long, username: String?, displayName: String?, avatarKey: String?, currentPassword: String?, newPassword: String?): UserAccountRow {
+        val user = users.findById(userId) ?: throw ResourceNotFoundException("用户不存在")
+        val newUsername = username?.trim()?.ifBlank { null } ?: user.username
+        if (newUsername != user.username && users.findByUsername(newUsername)?.id != null) throw BadRequestException("用户名已存在")
+        val passwordHash = newPassword?.let { np ->
+            val current = currentPassword ?: throw BadRequestException("修改密码时必须提供当前密码")
             if (!BCrypt.checkpw(current, user.passwordHash ?: throw UnauthorizedException("该账号未设置密码，无法修改密码"))) throw UnauthorizedException("当前密码错误")
-            BCrypt.hashpw(newPassword, BCrypt.gensalt())
+            BCrypt.hashpw(np, BCrypt.gensalt())
         }
-        return users.updateProfile(request.userId, username, request.displayName?.trim()?.ifBlank { null } ?: user.displayName, request.avatarKey?.trim()?.ifBlank { null } ?: user.avatarKey, passwordHash).toResponse()
+        return users.updateProfile(userId, newUsername, displayName?.trim()?.ifBlank { null } ?: user.displayName, avatarKey?.trim()?.ifBlank { null } ?: user.avatarKey, passwordHash)
     }
 }
-
-fun com.eduapp.backen.data.model.UserAccountRow.toResponse() = AuthUserResponse(id, username, displayName?.takeIf { it.isNotBlank() } ?: username, avatarKey, grade)

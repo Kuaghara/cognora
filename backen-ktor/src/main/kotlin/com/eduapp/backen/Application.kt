@@ -5,7 +5,6 @@ import com.eduapp.backen.data.database.DatabaseFactory
 import com.eduapp.backen.di.appModule
 import com.eduapp.backen.di.integrationModule
 import com.eduapp.backen.di.repositoryModule
-import com.eduapp.backen.di.routingModule
 import com.eduapp.backen.di.useCaseModule
 import com.eduapp.backen.plugin.ApiResponsePlugin
 import com.eduapp.backen.plugin.RequestIdPlugin
@@ -25,9 +24,9 @@ fun main(args: Array<String>) = EngineMain.main(args)
 
 fun Application.module() {
     val appConfig = AppConfig.from(environment.config)
-    // Eagerly initialize database
+    // 提前初始化数据库
     DatabaseFactory.init(appConfig.database)
-    install(Koin) { modules(appModule(appConfig), repositoryModule, useCaseModule, integrationModule, routingModule) }
+    install(Koin) { modules(appModule(appConfig), repositoryModule, useCaseModule, integrationModule) }
     install(RequestIdPlugin)
     install(SessionAuthPlugin)
     install(ApiResponsePlugin)

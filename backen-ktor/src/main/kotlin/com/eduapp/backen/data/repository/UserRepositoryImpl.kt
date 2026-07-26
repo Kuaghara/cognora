@@ -1,8 +1,9 @@
 package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.UsersTable
-import com.eduapp.backen.data.model.UserAccountRow
 import com.eduapp.backen.domain.exception.ResourceNotFoundException
+import com.eduapp.backen.domain.model.UserAccountRow
+import com.eduapp.backen.domain.repository.UserRepository
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.insert
@@ -13,18 +14,18 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
-class UserRepositoryImpl(private val clock: Clock) {
-    fun findById(userId: Long): UserAccountRow? = transaction {
+class UserRepositoryImpl(private val clock: Clock) : UserRepository {
+    override fun findById(userId: Long): UserAccountRow? = transaction {
         UsersTable.selectAll().where { UsersTable.id eq userId }.limit(1).map(::toUserRow).firstOrNull()
     }
 
-    fun findByUsername(username: String): UserAccountRow? = transaction {
+    override fun findByUsername(username: String): UserAccountRow? = transaction {
         UsersTable.selectAll().where { UsersTable.username eq username }
             .orderBy(UsersTable.updatedAt to SortOrder.DESC, UsersTable.id to SortOrder.DESC)
             .limit(1).map(::toUserRow).firstOrNull()
     }
 
-    fun createUser(username: String, passwordHash: String, displayName: String?, avatarKey: String, grade: String?): UserAccountRow = transaction {
+    override fun createUser(username: String, passwordHash: String, displayName: String?, avatarKey: String, grade: String?): UserAccountRow = transaction {
         val now = LocalDateTime.now(clock)
         val newId = nextUserId()
         UsersTable.insert {
@@ -35,11 +36,13 @@ class UserRepositoryImpl(private val clock: Clock) {
         UserAccountRow(newId, username, passwordHash, displayName, avatarKey, grade, now, now)
     }
 
-    fun touchUpdatedAt(userId: Long) = transaction {
-        UsersTable.update({ UsersTable.id eq userId }) { it[updatedAt] = LocalDateTime.now(clock) }
+    override fun touchUpdatedAt(userId: Long) {
+        transaction {
+            UsersTable.update({ UsersTable.id eq userId }) { it[updatedAt] = LocalDateTime.now(clock) }
+        }
     }
 
-    fun updateProfile(userId: Long, username: String, displayName: String?, avatarKey: String, passwordHash: String?): UserAccountRow = transaction {
+    override fun updateProfile(userId: Long, username: String, displayName: String?, avatarKey: String, passwordHash: String?): UserAccountRow = transaction {
         val now = LocalDateTime.now(clock)
         UsersTable.update({ UsersTable.id eq userId }) {
             it[UsersTable.username] = username; it[UsersTable.displayName] = displayName; it[UsersTable.avatarKey] = avatarKey

@@ -2,7 +2,7 @@ package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.StudyPlansTable
 import com.eduapp.backen.data.database.LearningSpacesTable
-import com.eduapp.backen.data.model.StudyPlanRow
+import com.eduapp.backen.domain.model.StudyPlanRow
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -13,8 +13,8 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-class PlanRepositoryImpl(private val clock: Clock) {
-    fun create(spaceId: Long, userId: Long, planType: String, title: String, startDate: String, endDate: String, isLongTerm: Boolean): StudyPlanRow = transaction {
+class PlanRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.PlanRepository {
+    override fun create(spaceId: Long, userId: Long, planType: String, title: String, startDate: String, endDate: String, isLongTerm: Boolean): StudyPlanRow = transaction {
         val now = LocalDateTime.now(clock)
         val id = StudyPlansTable.insert {
             it[StudyPlansTable.userId] = userId
@@ -32,14 +32,14 @@ class PlanRepositoryImpl(private val clock: Clock) {
         findByIdInternal(id.value) ?: error("plan missing after insert: $id")
     }
 
-    fun findByUserAndWeek(userId: Long, weekStart: String): List<StudyPlanRow> = transaction {
+    override fun findByUserAndWeek(userId: Long, weekStart: String): List<StudyPlanRow> = transaction {
         val start = LocalDate.parse(weekStart); val end = start.plusDays(6)
         StudyPlansTable.selectAll().where {
             (StudyPlansTable.userId eq userId) and (StudyPlansTable.startDate lessEq end) and (StudyPlansTable.endDate greaterEq start)
         }.orderBy(StudyPlansTable.isLongTerm to SortOrder.ASC, StudyPlansTable.createdAt to SortOrder.DESC, StudyPlansTable.id to SortOrder.DESC).map(::toRow)
     }
 
-    fun patch(planId: Long, userId: Long, planType: String?, title: String?, startDate: String?, endDate: String?, isLongTerm: Boolean?, status: String?): StudyPlanRow? = transaction {
+    override fun patch(planId: Long, userId: Long, planType: String?, title: String?, startDate: String?, endDate: String?, isLongTerm: Boolean?, status: String?): StudyPlanRow? = transaction {
         val now = LocalDateTime.now(clock)
         val affected = StudyPlansTable.update({ (StudyPlansTable.id eq planId) and (StudyPlansTable.userId eq userId) }) { stmt ->
             planType?.let { stmt[StudyPlansTable.planType] = it }; title?.let { stmt[StudyPlansTable.title] = it }
@@ -50,7 +50,7 @@ class PlanRepositoryImpl(private val clock: Clock) {
         if (affected <= 0) null else findByIdInternal(planId)
     }
 
-    fun deleteByIdAndUser(planId: Long, userId: Long): Boolean = transaction { StudyPlansTable.deleteWhere { (StudyPlansTable.id eq planId) and (StudyPlansTable.userId eq userId) } > 0 }
+    override fun deleteByIdAndUser(planId: Long, userId: Long): Boolean = transaction { StudyPlansTable.deleteWhere { (StudyPlansTable.id eq planId) and (StudyPlansTable.userId eq userId) } > 0 }
 
     private fun findByIdInternal(id: Long): StudyPlanRow? = StudyPlansTable.selectAll().where { StudyPlansTable.id eq id }.limit(1).map(::toRow).firstOrNull()
 

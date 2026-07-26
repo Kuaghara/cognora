@@ -1,6 +1,6 @@
 package com.eduapp.backen.plugin
 
-import com.eduapp.backen.data.model.ApiResponse
+import com.eduapp.backen.api.dto.ApiResponse
 import io.ktor.server.application.createApplicationPlugin
 import java.time.Instant
 

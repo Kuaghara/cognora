@@ -2,7 +2,7 @@ package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.LearningSpacesTable
 import com.eduapp.backen.data.database.ProblemRecordsTable
-import com.eduapp.backen.data.model.ProblemRecordRow
+import com.eduapp.backen.domain.model.ProblemRecordRow
 import com.eduapp.backen.util.JsonListCodec
 import org.jetbrains.exposed.dao.id.EntityID
 import org.jetbrains.exposed.sql.SortOrder

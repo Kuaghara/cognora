@@ -1,6 +1,6 @@
 package com.eduapp.backen.plugin
 
-import com.eduapp.backen.data.model.ApiResponse
+import com.eduapp.backen.api.dto.ApiResponse
 import com.eduapp.backen.domain.exception.AppException
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application

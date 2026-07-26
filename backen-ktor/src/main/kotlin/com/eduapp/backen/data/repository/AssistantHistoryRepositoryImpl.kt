@@ -1,7 +1,7 @@
 package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.AssistantMessagesTable
-import com.eduapp.backen.data.model.AssistantMessageRow
+import com.eduapp.backen.domain.model.AssistantMessageRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
