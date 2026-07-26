@@ -23,6 +23,7 @@ interface UserRepository {
 interface SpaceRepository {
     fun listByUser(userId: Long): List<LearningSpaceRow>
     fun findActiveByUser(userId: Long): LearningSpaceRow?
+    fun findByIdAndUser(id: Long, userId: Long, includeDeleted: Boolean = false): LearningSpaceRow?
     fun create(userId: Long, name: String, presetType: String, goal: String?, examDate: LocalDate?, activate: Boolean): LearningSpaceRow
     fun update(id: Long, userId: Long, name: String, goal: String?, examDate: LocalDate?): LearningSpaceRow?
     fun activate(id: Long, userId: Long): LearningSpaceRow?

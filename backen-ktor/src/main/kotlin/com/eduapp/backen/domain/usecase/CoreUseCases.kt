@@ -10,7 +10,6 @@ import com.eduapp.backen.domain.model.WrongBookRow
 import com.eduapp.backen.domain.repository.PlanRepository
 import com.eduapp.backen.domain.repository.ReciteArticleRepository
 import com.eduapp.backen.domain.repository.SpaceRepository
-import com.eduapp.backen.domain.repository.StudyReportRepository
 import com.eduapp.backen.domain.repository.WrongBookRepository
 import java.time.LocalDate
 
@@ -82,10 +81,7 @@ class DeleteWrongBookUseCase(private val wrongBook: WrongBookRepository) {
     operator fun invoke(userId: Long, itemId: Long): Boolean = wrongBook.deleteByIdAndUser(itemId, userId)
 }
 
-// ── Report ──
-class GetWeeklyReportUseCase(private val reports: StudyReportRepository) {
-    operator fun invoke(userId: Long): List<StudyReportRow> = reports.findByUser(userId)
-}
+// ── Report（实时计算版在 P2UseCases.kt） ──
 
 // ── Recite ──
 class GetReciteArticlesUseCase(private val articles: ReciteArticleRepository) {

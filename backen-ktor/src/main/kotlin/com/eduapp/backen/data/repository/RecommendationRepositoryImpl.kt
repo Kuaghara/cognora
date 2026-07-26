@@ -16,25 +16,25 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
-class RecommendationRepositoryImpl(private val clock: Clock) {
-    fun findByUser(userId: Long): List<RecommendationRow> = transaction { RecommendationsTable.selectAll().where { RecommendationsTable.userId eq userId }.orderBy(RecommendationsTable.createdAt to SortOrder.DESC, RecommendationsTable.id to SortOrder.DESC).map(::toRow) }
+class RecommendationRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.RecommendationRepository {
+    override fun findByUser(userId: Long): List<RecommendationRow> = transaction { RecommendationsTable.selectAll().where { RecommendationsTable.userId eq userId }.orderBy(RecommendationsTable.createdAt to SortOrder.DESC, RecommendationsTable.id to SortOrder.DESC).map(::toRow) }
     fun replaceForUser(userId: Long, spaceId: Long, drafts: List<RecommendationDraft>) = transaction {
         RecommendationsTable.deleteWhere { (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) }
         val now = LocalDateTime.now(clock)
         drafts.forEach { draft -> RecommendationsTable.insert { it[RecommendationsTable.userId] = draft.userId; it[RecommendationsTable.spaceId] = EntityID(spaceId, LearningSpacesTable); it[questionText] = draft.questionText; it[knowledgeTag] = draft.knowledgeTag; it[reason] = draft.reason; it[answerText] = draft.answerText; it[priority] = draft.priority; it[createdAt] = now } }
     }
-    fun insertBatchForUser(userId: Long, spaceId: Long, drafts: List<RecommendationDraft>): List<RecommendationRow> = transaction {
+    override fun insertBatchForUser(userId: Long, spaceId: Long, drafts: List<RecommendationDraft>): List<RecommendationRow> = transaction {
         if (drafts.isEmpty()) return@transaction emptyList()
         val now = LocalDateTime.now(clock)
         val ids = drafts.map { draft -> (RecommendationsTable.insert { it[RecommendationsTable.userId] = userId; it[RecommendationsTable.spaceId] = EntityID(spaceId, LearningSpacesTable); it[questionText] = draft.questionText; it[knowledgeTag] = draft.knowledgeTag; it[reason] = draft.reason; it[answerText] = draft.answerText; it[priority] = draft.priority.coerceIn(1, 4); it[createdAt] = now } get RecommendationsTable.id).value }
         ids.mapNotNull { id -> RecommendationsTable.selectAll().where { RecommendationsTable.id eq id }.limit(1).map(::toRow).firstOrNull() }.sortedWith(compareByDescending<RecommendationRow> { it.createdAt }.thenByDescending { it.id })
     }
-    fun deleteByIdAndUser(id: Long, userId: Long, spaceId: Long): Boolean = transaction { RecommendationsTable.deleteWhere { (RecommendationsTable.id eq id) and (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) } > 0 }
-    fun trimOverflow(userId: Long, spaceId: Long, maxRows: Int) = transaction {
+    override fun deleteByIdAndUser(id: Long, userId: Long, spaceId: Long): Boolean = transaction { RecommendationsTable.deleteWhere { (RecommendationsTable.id eq id) and (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) } > 0 }
+    override fun trimOverflow(userId: Long, spaceId: Long, maxRows: Int) = transaction {
         val overflow = (RecommendationsTable.selectAll().where { (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) }.count() - maxRows.coerceAtLeast(1)).toInt()
         if (overflow > 0) RecommendationsTable.selectAll().where { (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) }.orderBy(RecommendationsTable.createdAt to SortOrder.ASC, RecommendationsTable.id to SortOrder.ASC).limit(overflow).map { it[RecommendationsTable.id].value }.forEach { id -> RecommendationsTable.deleteWhere { RecommendationsTable.id eq id } }
     }
-    fun findByUser(userId: Long, spaceId: Long): List<RecommendationRow> = transaction { RecommendationsTable.selectAll().where { (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) }.orderBy(RecommendationsTable.createdAt to SortOrder.DESC, RecommendationsTable.id to SortOrder.DESC).map(::toRow) }
+    override fun findByUser(userId: Long, spaceId: Long): List<RecommendationRow> = transaction { RecommendationsTable.selectAll().where { (RecommendationsTable.userId eq userId) and (RecommendationsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) }.orderBy(RecommendationsTable.createdAt to SortOrder.DESC, RecommendationsTable.id to SortOrder.DESC).map(::toRow) }
     private fun toRow(row: ResultRow): RecommendationRow = RecommendationRow(row[RecommendationsTable.id].value, row[RecommendationsTable.spaceId]?.value ?: 0L, row[RecommendationsTable.questionText], row[RecommendationsTable.knowledgeTag], row[RecommendationsTable.reason], row[RecommendationsTable.answerText]?.trim()?.takeIf { it.isNotBlank() } ?: ANSWER_FALLBACK, row[RecommendationsTable.priority], row[RecommendationsTable.createdAt])
     private companion object { const val ANSWER_FALLBACK = "参考答案：请先复盘题干，再按步骤完成求解并核对结论。" }
 }

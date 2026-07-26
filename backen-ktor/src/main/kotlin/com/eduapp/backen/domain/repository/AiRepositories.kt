@@ -4,6 +4,7 @@ import com.eduapp.backen.domain.model.AssistantMessageRow
 import com.eduapp.backen.domain.model.AssistantPersonaRow
 import com.eduapp.backen.domain.model.ProblemRecordRow
 import com.eduapp.backen.domain.model.ReciteRecordDetailRow
+import com.eduapp.backen.domain.model.ReciteRecordRow
 import java.time.LocalDateTime
 
 /** 拍照判题记录仓储。 */
@@ -16,6 +17,7 @@ interface ProblemRecordRepository {
 interface ReciteRecordRepository {
     fun insert(userId: Long, spaceId: Long, referenceText: String, recitedText: String, accuracy: Double, missingWords: List<String>, wrongWords: List<String>, suggestion: String): Long
     fun findRecentByUser(userId: Long, spaceId: Long, limit: Int): List<ReciteRecordDetailRow>
+    fun findByUserAndRange(userId: Long, spaceId: Long, start: LocalDateTime, end: LocalDateTime): List<ReciteRecordRow>
 }
 
 /** 知识点掌握度仓储。 */

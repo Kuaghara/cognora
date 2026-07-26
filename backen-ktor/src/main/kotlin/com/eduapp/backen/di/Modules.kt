@@ -43,8 +43,10 @@ val repositoryModule = module {
     single<KnowledgeTagRepository> { KnowledgeTagRepositoryImpl(get()) }
     single<AssistantHistoryRepository> { AssistantHistoryRepositoryImpl(get()) }
     single<AssistantPersonaRepository> { AssistantPersonaRepositoryImpl(get()) }
-    // 推荐仓储暂无用例消费，为后续推荐训练预留
-    single { RecommendationRepositoryImpl(get()) }
+    single<RecommendationRepository> { RecommendationRepositoryImpl(get()) }
+    single<SpaceWorkspaceConfigRepository> { SpaceWorkspaceConfigRepositoryImpl(get()) }
+    single<SpaceFeatureDataRepository> { SpaceFeatureDataRepositoryImpl(get()) }
+    single<SpaceCuratedContentRepository> { SpaceCuratedContentRepositoryImpl() }
 }
 
 val useCaseModule = module {
@@ -72,7 +74,18 @@ val useCaseModule = module {
     factory { UpdateWrongBookUseCase(get()) }
     factory { DeleteWrongBookUseCase(get()) }
     // Report
-    factory { GetWeeklyReportUseCase(get()) }
+    factory { GetWeeklyReportUseCase(get(), get(), get()) }
+    // P2: Space sub-features
+    factory { GetSpaceTemplatesUseCase() }
+    factory { GetWorkspaceConfigUseCase(get(), get(), get()) }
+    factory { UpdateWorkspaceConfigUseCase(get()) }
+    factory { RemoveCountdownUseCase(get()) }
+    factory { GetFeatureDataUseCase(get()) }
+    // P2: Recommendation & KnowledgeTag
+    factory { GetRecommendationsUseCase(get(), get()) }
+    factory { GenerateRecommendationsUseCase(get(), get(), get(), get(), get()) }
+    factory { DeleteRecommendationUseCase(get(), get()) }
+    factory { ListKnowledgeTagsUseCase(get()) }
     // Recite
     factory { GetReciteArticlesUseCase(get()) }
     factory { CreateReciteArticleUseCase(get(), get()) }

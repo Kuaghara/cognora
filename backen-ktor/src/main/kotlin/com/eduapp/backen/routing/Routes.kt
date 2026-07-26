@@ -11,4 +11,5 @@ fun Route.configureRoutes() {
     wrongBookRoutes()
     reciteRoutes()
     reportRoutes()
+    recommendationRoutes()
 }

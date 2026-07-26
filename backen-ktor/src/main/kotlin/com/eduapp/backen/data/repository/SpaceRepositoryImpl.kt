@@ -28,7 +28,7 @@ class SpaceRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.r
             .orderBy(LearningSpacesTable.updatedAt to SortOrder.DESC).limit(1).map(::toRow).firstOrNull()
     }
 
-    fun findByIdAndUser(id: Long, userId: Long, includeDeleted: Boolean = false): LearningSpaceRow? = transaction {
+    override fun findByIdAndUser(id: Long, userId: Long, includeDeleted: Boolean): LearningSpaceRow? = transaction {
         LearningSpacesTable.selectAll().where { (LearningSpacesTable.id eq id) and (LearningSpacesTable.userId eq userId) }.limit(1).map(::toRow).firstOrNull()?.takeIf { includeDeleted || !it.isDeleted }
     }
 

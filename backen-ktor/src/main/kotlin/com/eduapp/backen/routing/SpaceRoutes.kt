@@ -1,32 +1,38 @@
 package com.eduapp.backen.routing
 
-import com.eduapp.backen.api.dto.SpaceCreateRequest
-import com.eduapp.backen.api.dto.SpaceDeleteResponse
-import com.eduapp.backen.api.dto.SpaceUpdateRequest
-import com.eduapp.backen.api.dto.toResponse
+import com.eduapp.backen.api.dto.*
 import com.eduapp.backen.domain.exception.BadRequestException
 import com.eduapp.backen.domain.usecase.*
+import com.eduapp.backen.integration.ai.ChatCompletionPort
 import io.ktor.server.request.receive
-import io.ktor.server.response.respond
 import io.ktor.server.routing.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 fun Route.spaceRoutes() = route("/api/spaces") {
+    val clock = java.time.Clock.systemUTC()
+
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respondOk(call.di<GetSpacesUseCase>()(uid).map { it.toResponse() })
+        call.respondOk(call.di<GetSpacesUseCase>()(uid).map { it.toResponse(clock) })
     }
     get("/current") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respondOk(call.di<GetCurrentSpaceUseCase>()(uid).toResponse())
+        call.respondOk(call.di<GetCurrentSpaceUseCase>()(uid).toResponse(clock))
+    }
+    get("/templates") {
+        call.respondOk(call.di<GetSpaceTemplatesUseCase>()())
     }
     post {
         val r = call.receive<SpaceCreateRequest>()
-        call.respondOk(call.di<CreateSpaceUseCase>()(r.name ?: "", r.templateType ?: "CUSTOM", r.goal, r.examDate, r.userId, true).toResponse())
+        call.respondOk(call.di<CreateSpaceUseCase>()(r.name ?: "", r.templateType ?: "CUSTOM", r.goal, r.examDate, r.userId, true).toResponse(clock))
     }
     put("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val r = call.receive<SpaceUpdateRequest>()
-        call.respondOk(call.di<UpdateSpaceUseCase>()(id, r.userId, r.name ?: "", r.goal, r.examDate).toResponse())
+        call.respondOk(call.di<UpdateSpaceUseCase>()(id, r.userId, r.name ?: "", r.goal, r.examDate).toResponse(clock))
     }
     delete("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
@@ -37,6 +43,54 @@ fun Route.spaceRoutes() = route("/api/spaces") {
     post("/{id}/activate") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respondOk(call.di<ActivateSpaceUseCase>()(id, uid).toResponse())
+        call.respondOk(call.di<ActivateSpaceUseCase>()(id, uid).toResponse(clock))
+    }
+    delete("/{id}/countdown") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
+        call.respondOk(call.di<RemoveCountdownUseCase>()(id, uid).toResponse(clock))
+    }
+    // 助学团人设
+    get("/{id}/assistant-persona") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
+        val repo = call.di<com.eduapp.backen.domain.repository.AssistantPersonaRepository>()
+        call.respondOk(withContext(Dispatchers.IO) { repo.getOrCreateDefault(uid, id).toResponse() })
+    }
+    put("/{id}/assistant-persona") {
+        val r = call.receive<SpaceAssistantPersonaUpdateRequest>()
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val repo = call.di<com.eduapp.backen.domain.repository.AssistantPersonaRepository>()
+        call.respondOk(withContext(Dispatchers.IO) { repo.upsert(id, r.userId, r.assistantName, r.assistantAvatarKey, r.assistantBio).toResponse() })
+    }
+    // 工作区配置
+    get("/{id}/workspace-config") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
+        call.respondOk(call.di<GetWorkspaceConfigUseCase>()(id, uid))
+    }
+    put("/{id}/workspace-config") {
+        val r = call.receive<SpaceWorkspaceConfigUpdateBody>()
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        call.respondOk(call.di<UpdateWorkspaceConfigUseCase>()(id, r.userId, r.secondaryFeatures))
+    }
+    // 小功能数据
+    get("/{id}/feature-data/{featureCode}") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
+        val code = call.parameters["featureCode"] ?: throw BadRequestException("featureCode")
+        call.respondOk(call.di<GetFeatureDataUseCase>()(id, uid, code))
+    }
+    put("/{id}/feature-data/{featureCode}") {
+        val r = call.receive<SpaceFeatureDataUpdateBody>()
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val code = call.parameters["featureCode"] ?: throw BadRequestException("featureCode")
+        val repo = call.di<com.eduapp.backen.domain.repository.SpaceFeatureDataRepository>()
+        val payload = r.payload?.toString().orEmpty()
+        call.respondOk(withContext(Dispatchers.IO) { repo.upsert(r.userId, id, code.trim().lowercase(), payload) })
     }
 }
+
+@Serializable private data class SpaceAssistantPersonaUpdateRequest(val userId: Long, val assistantName: String, val assistantAvatarKey: String, val assistantBio: String)
+@Serializable private data class SpaceWorkspaceConfigUpdateBody(val userId: Long, val secondaryFeatures: List<String> = emptyList())
+@Serializable private data class SpaceFeatureDataUpdateBody(val userId: Long, val payload: JsonElement? = null)

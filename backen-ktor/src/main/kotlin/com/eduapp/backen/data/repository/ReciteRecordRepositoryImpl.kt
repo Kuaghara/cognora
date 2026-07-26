@@ -24,7 +24,7 @@ class ReciteRecordRepositoryImpl(private val clock: Clock) : com.eduapp.backen.d
         } get ReciteRecordsTable.id
     }.value
 
-    fun findByUserAndRange(userId: Long, spaceId: Long, start: LocalDateTime, end: LocalDateTime): List<ReciteRecordRow> = transaction {
+    override fun findByUserAndRange(userId: Long, spaceId: Long, start: LocalDateTime, end: LocalDateTime): List<ReciteRecordRow> = transaction {
         ReciteRecordsTable.selectAll().where { (ReciteRecordsTable.userId eq userId) and (ReciteRecordsTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and (ReciteRecordsTable.createdAt greaterEq start) and (ReciteRecordsTable.createdAt lessEq end) }.orderBy(ReciteRecordsTable.createdAt to SortOrder.ASC).map { ReciteRecordRow(it[ReciteRecordsTable.id].value, it[ReciteRecordsTable.userId], it[ReciteRecordsTable.spaceId]?.value ?: 0L, it[ReciteRecordsTable.accuracy], it[ReciteRecordsTable.createdAt]) }
     }
 

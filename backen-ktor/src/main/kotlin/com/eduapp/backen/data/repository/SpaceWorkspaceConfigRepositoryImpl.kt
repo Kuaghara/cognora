@@ -1,0 +1,49 @@
+package com.eduapp.backen.data.repository
+
+import com.eduapp.backen.data.database.SpaceWorkspaceConfigsTable
+import com.eduapp.backen.domain.model.SpaceWorkspaceConfigRow
+import com.eduapp.backen.util.JsonListCodec
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import java.time.Clock
+import java.time.LocalDateTime
+
+class SpaceWorkspaceConfigRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.SpaceWorkspaceConfigRepository {
+    override fun findByUserAndSpace(userId: Long, spaceId: Long): SpaceWorkspaceConfigRow? = transaction {
+        SpaceWorkspaceConfigsTable.selectAll().where { (SpaceWorkspaceConfigsTable.userId eq userId) and (SpaceWorkspaceConfigsTable.spaceId eq spaceId) }.limit(1).map(::toRow).firstOrNull()
+    }
+
+    override fun upsert(userId: Long, spaceId: Long, secondaryFeatures: List<String>): SpaceWorkspaceConfigRow = transaction {
+        val now = LocalDateTime.now(clock)
+        val encoded = JsonListCodec.encode(secondaryFeatures)
+        runCatching {
+            SpaceWorkspaceConfigsTable.insert {
+                it[SpaceWorkspaceConfigsTable.userId] = userId
+                it[SpaceWorkspaceConfigsTable.spaceId] = spaceId
+                it[SpaceWorkspaceConfigsTable.secondaryFeaturesJson] = encoded
+                it[SpaceWorkspaceConfigsTable.createdAt] = now
+                it[SpaceWorkspaceConfigsTable.updatedAt] = now
+            }
+        }.onFailure {
+            SpaceWorkspaceConfigsTable.update({ (SpaceWorkspaceConfigsTable.userId eq userId) and (SpaceWorkspaceConfigsTable.spaceId eq spaceId) }) {
+                it[SpaceWorkspaceConfigsTable.secondaryFeaturesJson] = encoded
+                it[SpaceWorkspaceConfigsTable.updatedAt] = now
+            }
+        }
+        SpaceWorkspaceConfigsTable.selectAll().where { (SpaceWorkspaceConfigsTable.userId eq userId) and (SpaceWorkspaceConfigsTable.spaceId eq spaceId) }.limit(1).map(::toRow).first()
+    }
+
+    private fun toRow(row: ResultRow) = SpaceWorkspaceConfigRow(
+        id = row[SpaceWorkspaceConfigsTable.id].value,
+        userId = row[SpaceWorkspaceConfigsTable.userId],
+        spaceId = row[SpaceWorkspaceConfigsTable.spaceId],
+        secondaryFeatures = JsonListCodec.decode(row[SpaceWorkspaceConfigsTable.secondaryFeaturesJson]),
+        createdAt = row[SpaceWorkspaceConfigsTable.createdAt],
+        updatedAt = row[SpaceWorkspaceConfigsTable.updatedAt]
+    )
+}
