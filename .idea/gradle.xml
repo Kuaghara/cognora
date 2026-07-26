@@ -28,7 +28,6 @@
           <set>
             <option value="$PROJECT_DIR$/front" />
             <option value="$PROJECT_DIR$/front/composeApp" />
-            <option value="$PROJECT_DIR$/front/shared" />
           </set>
         </option>
       </GradleProjectSettings>
