@@ -842,7 +842,7 @@ internal fun PostgradPoliticsChecklistFeaturePage(
             }
         }
         grouped.forEach { (module, moduleItems) ->
-            item {
+            item(key = "header_$module") {
                 Text(module, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             items(moduleItems, key = { it.id }) { item ->

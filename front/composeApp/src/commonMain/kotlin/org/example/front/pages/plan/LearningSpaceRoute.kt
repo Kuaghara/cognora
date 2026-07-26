@@ -865,21 +865,6 @@ private fun LearningSpaceHomePage(
                 onOpenSummary = onOpenSummary
             )
         }
-
-        if (false) item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenSummary),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f))
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("近期学习总结", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("默认 7 天，进入页面自动生成；优先显示当天缓存，可手动刷新。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                }
-            }
-        }
     }
 }
 
@@ -1003,7 +988,7 @@ private fun CuratedLibraryPage(
         if (!state.error.isNullOrBlank()) item { HintCard(state.error.orEmpty()) }
         if (!state.isLoading && state.items.isEmpty()) item { HintCard("暂无内容") }
         grouped.forEach { (category, list) ->
-            item { Text(category, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item(key = "header_$category") { Text(category, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             items(list, key = { it.id }) { item ->
                 Card(
                     modifier = Modifier
