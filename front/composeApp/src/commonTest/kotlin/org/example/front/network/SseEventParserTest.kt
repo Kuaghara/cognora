@@ -186,4 +186,35 @@ class SseEventParserTest {
     private fun JsonObject.stringValue(key: String): String? {
         return (this[key] as? JsonPrimitive)?.contentOrNull
     }
+
+    @Test
+    fun `error false boolean is not treated as error`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = null,
+            rawData = """{"event":"delta","error":false,"message":"ok"}"""
+        )
+        assertFalse(event.isError, "boolean false should not trigger isError")
+    }
+
+    @Test
+    fun `error true boolean triggers isError`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = null,
+            rawData = """{"event":"delta","error":true,"message":"fail"}"""
+        )
+        assertTrue(event.isError)
+    }
+
+    @Test
+    fun `errorMessage string still triggers isError`() {
+        val event = SseEventParser.parse(
+            json = json,
+            eventName = null,
+            rawData = """{"event":"delta","errorMessage":"something broke"}"""
+        )
+        assertTrue(event.isError)
+        assertEquals("something broke", event.error)
+    }
 }
