@@ -42,7 +42,8 @@ kotlin {
         }
 
         commonMain.dependencies {
-            implementation(projects.shared)
+            // 见 settings.gradle.kts：shared 为未接入的重构半成品，暂不参与构建。
+            // implementation(projects.shared)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
