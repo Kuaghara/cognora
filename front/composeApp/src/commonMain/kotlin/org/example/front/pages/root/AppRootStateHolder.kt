@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.example.front.model.UserProfile
+import org.example.front.pages.plan.LearningSpaceLocalStores
+import org.example.front.pages.plan.PlanStore
 import org.example.front.platform.LoginSessionStore
 
 enum class RootTab(val title: String) {
@@ -235,6 +237,9 @@ class AppRootStateHolder {
 
     fun onLogout() {
         LoginSessionStore.clear()
+        // 清空进程级单例里上一个用户的本地数据，避免跨账号污染（下一个登录用户看到旧数据）。
+        PlanStore.clear()
+        LearningSpaceLocalStores.clearAll()
         uiState = uiState.copy(
             currentUser = null,
             currentTab = RootTab.Learning,

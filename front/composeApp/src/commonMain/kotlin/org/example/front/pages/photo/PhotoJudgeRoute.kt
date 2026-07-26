@@ -51,7 +51,8 @@ fun PhotoJudgeRoute(
 
     DisposableEffect(Unit) {
         onDispose {
-            streamSessionId += 1L
+            // 仅取消进行中的分析协程即可停止流式；不要在 onDispose 里写 mutableStateOf，
+            // 那会在已关闭的 Composition 上触发快照通知，某些 Compose 版本会抛异常。
             analyzeJob?.cancel()
         }
     }

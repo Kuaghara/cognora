@@ -75,15 +75,20 @@ class AssistantStateHolder(
         if (historyLoaded || historyLoading) return
         historyLoading = true
 
-        val result = loadAssistantHistory(userId)
-        result.onSuccess { items ->
-            applyHistory(items)
-            historyLoaded = true
-        }.onFailure {
-            uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+        try {
+            val result = loadAssistantHistory(userId)
+            result.onSuccess { items ->
+                applyHistory(items)
+                historyLoaded = true
+            }.onFailure {
+                uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+            }
+        } finally {
+            // 协程被取消（如切换学习空间触发 LaunchedEffect 重启）时，
+            // 挂起点抛出会跳过上面的 onSuccess/onFailure，必须在 finally 复位，
+            // 否则 historyLoading 永久为 true，后续 loadHistoryIfNeeded 直接 return，历史再也加载不出。
+            historyLoading = false
         }
-
-        historyLoading = false
     }
 
     fun onInputChange(text: String) {

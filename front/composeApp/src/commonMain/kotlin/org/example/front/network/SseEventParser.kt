@@ -48,7 +48,11 @@ object SseEventParser {
             val stage = stringValue(scopes, "stage", "phase", "step")
             val progress = stringValue(scopes, "progress", "status", "statusMessage")
             val seq = longValue(scopes, "seq")
-            val errorText = stringValue(scopes, "error", "errorMessage")
+            // "error" 字段可能是布尔标志（true/false），也可能是字符串错误信息。
+            // 若把布尔 false 当字符串读会得到 "false"（非空），从而把"无错误"误判为错误。
+            val errorFlag = booleanValue(scopes, "error")
+            val errorText = stringValue(scopes, "errorMessage")
+                ?: (if (errorFlag == null) stringValue(scopes, "error") else null)
             val message = stringValue(scopes, "message", "msg")
                 ?: progress
                 ?: stage
@@ -62,7 +66,7 @@ object SseEventParser {
                 rawEventName == "complete" ||
                 rawEventName == "completed" ||
                 rawEventName == "final"
-            val isError = (booleanValue(scopes, "error") == true) ||
+            val isError = (errorFlag == true) ||
                 rawEventName == "error" ||
                 !errorText.isNullOrBlank()
             val resolvedEvent = resolveEventName(

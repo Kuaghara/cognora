@@ -96,6 +96,12 @@ object PlanStore {
         )
     }
 
+    /** 退出登录时清空，避免下一个登录用户看到上一个用户的本地计划数据（跨账号污染）。 */
+    fun clear() {
+        tasks.clear()
+        nextId = 1
+    }
+
     fun todaySummary(today: LocalDate): PlanTodaySummary {
         val weekStart = startOfWeek(today)
         val weekEnd = weekStart.plus(6, DateTimeUnit.DAY)

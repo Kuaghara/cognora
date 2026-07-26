@@ -376,6 +376,11 @@ class ReciteStateHolder(
 
     suspend fun stopRecording() {
         if (!uiState.isRecording) return
+
+        // 先占用本次会话号；若在下面的挂起点（voskEngine.stop / 流式评测）期间用户点了返回，
+        // onBack() 会自增 streamSessionId 使本次会话失效，避免"返回后又被流式评测推回结果页"的竞态。
+        val sessionId = ++streamSessionId
+
         uiState = uiState.copy(
             step = ReciteStep.Result,
             isRecording = false,
@@ -390,6 +395,7 @@ class ReciteStateHolder(
         )
 
         val recognized = voskEngine.stop().getOrNull().orEmpty().trim()
+        if (sessionId != streamSessionId) return
         val article = uiState.selectedArticle
         if (article == null) {
             uiState = uiState.copy(
@@ -421,7 +427,6 @@ class ReciteStateHolder(
             asrText = recognized
         )
 
-        val sessionId = ++streamSessionId
         val streamSession = StreamSession(throttleWindowMs = 60L)
         var streamedFinal: ReciteAnalyzeResult? = null
 

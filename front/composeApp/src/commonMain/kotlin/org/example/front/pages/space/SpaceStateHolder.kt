@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
@@ -82,6 +84,7 @@ class SpaceStateHolder(
     )
 
     private var boundUserId: Long? = null
+    private val refreshMutex = Mutex()
 
     var uiState by mutableStateOf(SpaceUiState())
         private set
@@ -436,8 +439,8 @@ class SpaceStateHolder(
         }
     }
 
-    private suspend fun refreshInternal(emitSpaceChanged: Boolean): Result<Unit> = coroutineScope {
-        val userId = boundUserId ?: return@coroutineScope Result.failure(IllegalStateException("用户未登录"))
+    private suspend fun refreshInternal(emitSpaceChanged: Boolean): Result<Unit> = refreshMutex.withLock {
+        val userId = boundUserId ?: return@withLock Result.failure(IllegalStateException("用户未登录"))
         val beforeSpaceId = uiState.currentSpace?.id
         val keepExisting = uiState.hasSyncedOnce && uiState.spaces.isNotEmpty()
         uiState = uiState.copy(
@@ -445,6 +448,7 @@ class SpaceStateHolder(
             errorMessage = null
         )
 
+        coroutineScope {
         val spacesDeferred = async { apiClient.getSpaces(userId) }
         val currentDeferred = async { apiClient.getCurrentSpace(userId) }
         val templatesDeferred = async { apiClient.getSpaceTemplates(userId) }
@@ -533,6 +537,7 @@ class SpaceStateHolder(
             Result.success(Unit)
         } else {
             Result.failure(IllegalStateException(errorMessage))
+        }
         }
     }
 

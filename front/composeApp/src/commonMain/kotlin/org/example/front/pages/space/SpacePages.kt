@@ -345,7 +345,7 @@ fun SpaceManagePage(
     onActivateSpace: (Long) -> Unit,
     onUpdateAssistantPersona: (Long, String, String, String) -> Unit,
     onUpdateWorkspaceConfig: (Long, List<String>) -> Unit,
-    onOpenAiSettings: () -> Unit,
+    onOpenAiSettings: (Long) -> Unit,
     autoOpenAssistantSpaceId: Long? = null,
     onAssistantEditorOpened: () -> Unit = {},
     onDeleteSpace: (Long) -> Unit
@@ -476,7 +476,7 @@ fun SpaceManagePage(
                                 Text(if (uiState.currentSpace?.id == space.id) "当前空间" else "设为当前")
                             }
                             OutlinedButton(
-                                onClick = onOpenAiSettings,
+                                onClick = { onOpenAiSettings(space.id) },
                                 enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {

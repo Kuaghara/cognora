@@ -187,6 +187,14 @@ internal object LearningSpaceMiniFeatureStore {
         politicsBySpace[spaceId] = items
     }
 
+    fun clear() {
+        resourceBySpace.clear()
+        templateBySpace.clear()
+        schoolCardBySpace.clear()
+        pastExamBySpace.clear()
+        politicsBySpace.clear()
+    }
+
     private fun seedResources(preset: LearningSpacePreset): List<LearningResourceItem> {
         return when (preset) {
             LearningSpacePreset.Postgrad -> listOf(

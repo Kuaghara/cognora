@@ -182,6 +182,18 @@ private object SummaryCacheStore {
     fun write(spaceId: Long, value: RecentSummaryUi) {
         cache[spaceId] = value
     }
+
+    fun clear() {
+        cache.clear()
+    }
+}
+
+/** 登出时统一清理学习空间的进程级本地缓存，避免跨账号污染（缓存仅按 spaceId 键控，不区分用户）。 */
+internal object LearningSpaceLocalStores {
+    fun clearAll() {
+        SummaryCacheStore.clear()
+        LearningSpaceMiniFeatureStore.clear()
+    }
 }
 
 @Composable

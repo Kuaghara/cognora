@@ -115,8 +115,8 @@ fun WrongBookRoute(
                 updateSuccessSnapshot { old -> old.copy(records = old.records.filterNot { it.id == item.id }) }
                 actionNotice = "已删除错题"
             } else {
-                updateSuccessSnapshot { old -> old.copy(records = old.records.filterNot { it.id == item.id }) }
-                actionNotice = "已删除错题"
+                // 删除失败必须保留本地条目并提示失败，否则会静默丢数据（用户以为删成功了）。
+                actionNotice = deleteResult.exceptionOrNull()?.message ?: "删除失败，请稍后重试"
             }
 
             pendingRecordId = null
@@ -149,14 +149,8 @@ fun WrongBookRoute(
                 }
                 actionNotice = "已更新错题"
             } else {
-                updateSuccessSnapshot { old ->
-                    old.copy(
-                        records = old.records.map {
-                            if (it.id == item.id) it.copy(priority = safePriority, knowledgeTag = safeTag) else it
-                        }
-                    )
-                }
-                actionNotice = "已更新错题"
+                // 更新失败不做乐观写入，保留旧值并提示失败，避免刷新后数据回退造成困惑。
+                actionNotice = updateResult.exceptionOrNull()?.message ?: "更新失败，请稍后重试"
             }
 
             pendingRecordId = null
@@ -199,6 +193,7 @@ fun WrongBookRoute(
 
         scope.launch {
             val removedIds = mutableSetOf<Long>()
+            var failedCount = 0
 
             targetItems.forEach { item ->
                 pendingRecordId = item.id
@@ -206,7 +201,8 @@ fun WrongBookRoute(
                 if (deleteResult.isSuccess) {
                     removedIds += item.id
                 } else {
-                    removedIds += item.id
+                    // 只移除删除成功的条目，失败的保留在本地，避免静默丢数据。
+                    failedCount += 1
                 }
             }
 
@@ -216,7 +212,11 @@ fun WrongBookRoute(
                 }
             }
 
-            actionNotice = "已删除 ${removedIds.size} 条错题"
+            actionNotice = when {
+                failedCount == 0 -> "已删除 ${removedIds.size} 条错题"
+                removedIds.isEmpty() -> "删除失败，请稍后重试"
+                else -> "已删除 ${removedIds.size} 条，${failedCount} 条删除失败"
+            }
             pendingRecordId = null
         }
     }

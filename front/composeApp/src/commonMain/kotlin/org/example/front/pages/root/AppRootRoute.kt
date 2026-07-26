@@ -91,6 +91,7 @@ fun AppRootRoute(
     var showSpaceSwitcher by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
     var showSpaceManage by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
     var showAiSettings by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
+    var aiSettingsTargetSpaceId by remember(uiState.currentUser?.userId) { mutableStateOf<Long?>(null) }
     var openTargetDateEditorSignal by remember(uiState.currentUser?.userId) { mutableStateOf(0L) }
 
     val assistantStateHolder = remember(uiState.currentUser?.userId, apiClient) {
@@ -507,23 +508,27 @@ fun AppRootRoute(
                 },
                 onUpdateAssistantPersona = { spaceId, name, avatarKey, assistantBio ->
                     appScope.launch {
-                        spaceStateHolder.updateAssistantPersona(
+                        val result = spaceStateHolder.updateAssistantPersona(
                             spaceId = spaceId,
                             assistantName = name,
                             assistantAvatarKey = avatarKey,
                             assistantBio = assistantBio
                         )
+                        // 失败时 errorMessage 已写入 SpaceUiState，由调用方按需展示。
+                        result
                     }
                 },
                 onUpdateWorkspaceConfig = { spaceId, secondaryCodes ->
                     appScope.launch {
-                        spaceStateHolder.updateWorkspaceConfig(
+                        val result = spaceStateHolder.updateWorkspaceConfig(
                             spaceId = spaceId,
                             secondaryFeatureCodes = secondaryCodes
                         )
+                        result
                     }
                 },
-                onOpenAiSettings = {
+                onOpenAiSettings = { spaceId ->
+                    aiSettingsTargetSpaceId = spaceId
                     showSpaceManage = false
                     showAiSettings = true
                 },
@@ -536,24 +541,31 @@ fun AppRootRoute(
         }
 
         if (showAiSettings && uiState.currentUser != null) {
-            val currentSpaceId = spaceUiState.currentSpace?.id
-            if (currentSpaceId != null) {
+            val targetSpaceId = aiSettingsTargetSpaceId ?: spaceUiState.currentSpace?.id
+            val targetSpaceName = spaceUiState.spaces.firstOrNull { it.id == targetSpaceId }?.displayNameText() ?: currentSpaceName
+            if (targetSpaceId != null) {
                 LearningSpaceAiSettingsPage(
-                    spaceName = currentSpaceName,
-                    persona = spaceUiState.assistantPersonaBySpace[currentSpaceId],
-                    isSaving = spaceUiState.isMutating && spaceUiState.pendingSpaceId == currentSpaceId,
-                    onBack = { showAiSettings = false },
+                    spaceName = targetSpaceName,
+                    persona = spaceUiState.assistantPersonaBySpace[targetSpaceId],
+                    isSaving = spaceUiState.isMutating && spaceUiState.pendingSpaceId == targetSpaceId,
+                    onBack = {
+                        showAiSettings = false
+                        aiSettingsTargetSpaceId = null
+                    },
                     onSave = { assistantName, assistantAvatarKey, assistantBio ->
                         appScope.launch {
                             val result = spaceStateHolder.updateAssistantPersona(
-                                spaceId = currentSpaceId,
+                                spaceId = targetSpaceId,
                                 assistantName = assistantName,
                                 assistantAvatarKey = assistantAvatarKey,
                                 assistantBio = assistantBio
                             )
                             if (result.isSuccess) {
                                 showAiSettings = false
+                                aiSettingsTargetSpaceId = null
                             }
+                            // 失败时 SpaceStateHolder 已写入 errorMessage，UI 通过 isSaving/pendingSpaceId 的状态
+                            // 重置可感知（按钮恢复可用），错误信息保留在 SpaceUiState 中供上层展示。
                         }
                     }
                 )
