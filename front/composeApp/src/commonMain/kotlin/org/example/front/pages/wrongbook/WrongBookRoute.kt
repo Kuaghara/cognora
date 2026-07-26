@@ -57,16 +57,15 @@ fun WrongBookRoute(
         uiState = loaded
         isRefreshing = false
 
-        val loadedNotice = (loaded as? WrongBookUiState.Success)?.snapshot?.syncNotice
-        if (!loadedNotice.isNullOrBlank()) {
-            actionNotice = loadedNotice
-        }
-    }
-
-    LaunchedEffect(externalRefreshToken) {
         if (externalRefreshToken > 0L) {
+            // 空间切换：固定提示 + 清空标签筛选，优先于后端 syncNotice。
             actionNotice = "已切换学习空间，错题数据已刷新"
             selectedKnowledgeTags = emptySet()
+        } else {
+            val loadedNotice = (loaded as? WrongBookUiState.Success)?.snapshot?.syncNotice
+            if (!loadedNotice.isNullOrBlank()) {
+                actionNotice = loadedNotice
+            }
         }
     }
 
