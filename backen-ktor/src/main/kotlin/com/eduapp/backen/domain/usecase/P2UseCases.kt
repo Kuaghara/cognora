@@ -123,6 +123,15 @@ class GenerateRecommendationsUseCase(
     private fun parseTags(raw: String): List<String> =
         raw.split(Regex("[、,，;；\\s]+")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
 
+    /** 便捷刷新：根据用户错题标签自动生成推荐，供 AnalyzerService 等内部调用。 */
+    fun refreshForUser(userId: Long, count: Int = 5) {
+        val tags = wrongBook.findByUser(userId)
+            .flatMap { parseTags(it.knowledgeTag) }
+            .distinct()
+            .ifEmpty { listOf("综合") }
+        invoke(userId, tags, count)
+    }
+
     private fun defaultPriority(index: Int) = when (index) { 0 -> 4; 1, 2 -> 3; 3, 4 -> 2; else -> 1 }
 }
 

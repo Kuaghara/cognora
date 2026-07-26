@@ -120,7 +120,7 @@ val integrationModule = module {
 val aiModule = module {
     single { PhotoRuleEngine() }
     single { ReciteComparisonEngine() }
-    single { AnalyzeService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { AnalyzeService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     single { AssistantToolExecutor(get(), get(), get(), get(), get(), get()) }
     single { AssistantOrchestrator(get(), get(), get(), get(), get(), get()) }
 }

@@ -35,6 +35,7 @@ class AnalyzeService(
     private val reciteRecords: ReciteRecordRepository,
     private val wrongBook: WrongBookRepository,
     private val knowledgeTags: KnowledgeTagRepository,
+    private val recommendationRefresh: GenerateRecommendationsUseCase? = null,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -166,7 +167,7 @@ class AnalyzeService(
             runCatching {
                 wrongBook.upsert(userId, spaceId, "RECITE", "recite_paragraph", asrText, standardText, "recite_dictation", recordId)
                 knowledgeTags.increaseWrongCount(userId, listOf("recite_dictation"))
-                // TODO(P3): recommendationService.refreshRecommendations(userId) —— 推荐服务尚未移植
+                runCatching { recommendationRefresh?.refreshForUser(userId) }
             }.onFailure { log.warn("recite_side_effect_failed: {}", it.message) }
         }
     }
