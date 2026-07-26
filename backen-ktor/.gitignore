@@ -4,3 +4,9 @@ build/
 *.jar
 *.war
 !gradle/wrapper/gradle-wrapper.jar
+
+# 含真实密钥的本地文件，切勿提交
+run-local.sh
+.env
+.env.*
+*.local

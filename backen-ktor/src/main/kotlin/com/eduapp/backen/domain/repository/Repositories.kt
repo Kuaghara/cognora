@@ -42,6 +42,8 @@ interface WrongBookRepository {
     fun insert(userId: Long, spaceId: Long, questionText: String, wrongAnswer: String, correctAnswer: String, knowledgeTag: String, sourceRecordId: Long?, priority: Int): WrongBookRow
     fun update(itemId: Long, userId: Long, knowledgeTag: String?, priority: Int?, note: String?): WrongBookRow?
     fun deleteByIdAndUser(itemId: Long, userId: Long): Boolean
+    /** 按 (userId, spaceId, questionText, knowledgeTag) 去重：存在则 errorCount+1，否则新建。 */
+    fun upsert(userId: Long, spaceId: Long, sourceType: String, questionText: String, wrongAnswer: String, correctAnswer: String, knowledgeTag: String, sourceRecordId: Long?): WrongBookRow
 }
 
 interface ReciteArticleRepository {

@@ -45,6 +45,41 @@ class WrongBookRepositoryImpl(private val clock: Clock) : com.eduapp.backen.doma
 
     override fun deleteByIdAndUser(itemId: Long, userId: Long): Boolean = transaction { WrongBookTable.deleteWhere { (WrongBookTable.id eq itemId) and (WrongBookTable.userId eq userId) } > 0 }
 
+    override fun upsert(userId: Long, spaceId: Long, sourceType: String, questionText: String, wrongAnswer: String, correctAnswer: String, knowledgeTag: String, sourceRecordId: Long?): WrongBookRow = transaction {
+        val now = LocalDateTime.now(clock)
+        val existing = WrongBookTable.selectAll().where {
+            (WrongBookTable.userId eq userId) and
+            (WrongBookTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and
+            (WrongBookTable.questionText eq questionText) and
+            (WrongBookTable.knowledgeTag eq knowledgeTag)
+        }.limit(1).firstOrNull()
+        if (existing != null) {
+            val existingId = existing[WrongBookTable.id].value
+            val nextCount = existing[WrongBookTable.errorCount] + 1
+            WrongBookTable.update({ WrongBookTable.id eq existingId }) { stmt ->
+                stmt[WrongBookTable.errorCount] = nextCount
+                stmt[WrongBookTable.updatedAt] = now
+            }
+            findByIdInternal(existingId) ?: error("wrong_book row missing after update: id=$existingId")
+        } else {
+            val id = (WrongBookTable.insert {
+                it[WrongBookTable.userId] = userId
+                it[WrongBookTable.spaceId] = EntityID(spaceId, LearningSpacesTable)
+                it[WrongBookTable.sourceType] = sourceType
+                it[WrongBookTable.questionText] = questionText
+                it[WrongBookTable.wrongAnswer] = wrongAnswer
+                it[WrongBookTable.correctAnswer] = correctAnswer
+                it[WrongBookTable.knowledgeTag] = knowledgeTag
+                it[WrongBookTable.priority] = 3
+                if (sourceRecordId != null) it[WrongBookTable.sourceRecordId] = sourceRecordId else it[WrongBookTable.sourceRecordId] = 0L
+                it[WrongBookTable.errorCount] = 1
+                it[WrongBookTable.createdAt] = now
+                it[WrongBookTable.updatedAt] = now
+            } get WrongBookTable.id).value
+            findByIdInternal(id) ?: error("wrong_book row missing after insert: id=$id")
+        }
+    }
+
     private fun findByIdInternal(id: Long): WrongBookRow? = WrongBookTable.selectAll().where { WrongBookTable.id eq id }.limit(1).map(::toRow).firstOrNull()
     private fun toRow(row: ResultRow) = WrongBookRow(row[WrongBookTable.id].value, row[WrongBookTable.spaceId]?.value ?: 0L, row[WrongBookTable.sourceType], row[WrongBookTable.questionText], row[WrongBookTable.wrongAnswer], row[WrongBookTable.correctAnswer], row[WrongBookTable.knowledgeTag], row[WrongBookTable.priority], row[WrongBookTable.note], row[WrongBookTable.cleanedByAi], row[WrongBookTable.cleanConfidence], row[WrongBookTable.errorCount], row[WrongBookTable.updatedAt])
 }

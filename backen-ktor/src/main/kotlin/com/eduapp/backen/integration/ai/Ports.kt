@@ -17,16 +17,6 @@ interface JsonCompletionPort {
     fun chatJsonWithMeta(messages: List<DeepSeekMessage>, model: String, requestTimeoutMillis: Long? = null): DeepSeekCallResult
 }
 
-interface PhotoJudgePort {
-    fun directJudge(questionText: String, ocrText: String): String
-    fun judgeWithStandard(questionText: String, ocrText: String, standardAnswer: String): String
-    fun solveAndJudge(questionText: String, ocrText: String): String
-}
-
-interface ReciteAdvicePort {
-    fun enhanceRecite(referenceText: String, recitedText: String, missingWords: List<String>): String
-}
-
 interface StreamingCompletionPort {
     fun streamText(
         model: String,

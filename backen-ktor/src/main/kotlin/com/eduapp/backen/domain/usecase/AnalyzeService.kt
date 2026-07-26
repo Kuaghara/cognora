@@ -1,0 +1,181 @@
+package com.eduapp.backen.domain.usecase
+
+import com.eduapp.backen.api.dto.PhotoAnalyzeResponse
+import com.eduapp.backen.api.dto.ReciteAnalyzeResponse
+import com.eduapp.backen.domain.exception.BadRequestException
+import com.eduapp.backen.domain.exception.NoActiveSpaceException
+import com.eduapp.backen.domain.exception.ResourceNotFoundException
+import com.eduapp.backen.domain.model.PhotoJudgeResult
+import com.eduapp.backen.domain.repository.KnowledgeTagRepository
+import com.eduapp.backen.domain.repository.ProblemRecordRepository
+import com.eduapp.backen.domain.repository.ReciteRecordRepository
+import com.eduapp.backen.domain.repository.SpaceRepository
+import com.eduapp.backen.domain.repository.UserRepository
+import com.eduapp.backen.domain.repository.WrongBookRepository
+import com.eduapp.backen.domain.service.PhotoRuleEngine
+import com.eduapp.backen.domain.service.ReciteComparisonEngine
+import com.eduapp.backen.integration.ai.PhotoJudgeGateway
+import com.eduapp.backen.integration.ai.ReciteAdviceGateway
+import com.eduapp.backen.util.TextCleaner
+import org.slf4j.LoggerFactory
+import kotlin.math.roundToInt
+
+/**
+ * 拍照判题（四级级联：AI直判 → AI带标准答案 → AI解题后判 → 规则引擎兜底）
+ * 与背诵检查（LCS 比对 + AI 建议）的应用服务。
+ */
+class AnalyzeService(
+    private val photoJudge: PhotoJudgeGateway,
+    private val ruleEngine: PhotoRuleEngine,
+    private val comparison: ReciteComparisonEngine,
+    private val reciteAdvice: ReciteAdviceGateway,
+    private val users: UserRepository,
+    private val spaces: SpaceRepository,
+    private val problemRecords: ProblemRecordRepository,
+    private val reciteRecords: ReciteRecordRepository,
+    private val wrongBook: WrongBookRepository,
+    private val knowledgeTags: KnowledgeTagRepository,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    private companion object {
+        const val LOW_ACCURACY_THRESHOLD = 85.0
+        const val DIRECT_VERIFY_CONFIDENCE_THRESHOLD = 45
+        const val WRONG_BOOK_TRIGGER_ACCURACY = 90.0
+        const val MIN_RECITE_CHAR_COUNT = 3
+    }
+
+    // ── 拍照判题 ──────────────────────────────────────────────────────────────
+
+    fun analyzePhoto(userId: Long, questionText: String, ocrText: String, standardAnswer: String?, persist: Boolean): PhotoAnalyzeResponse {
+        val activeSpaceId = requireContext(userId)
+        val explicit = standardAnswer?.trim().orEmpty()
+        val response = try {
+            if (explicit.isNotBlank()) cascadeWithStandard(questionText, explicit, ocrText)
+            else cascadeWithoutStandard(questionText, ocrText)
+        } catch (ex: NoActiveSpaceException) {
+            throw ex
+        } catch (ex: ResourceNotFoundException) {
+            throw ex
+        } catch (ex: Throwable) {
+            log.warn("photo_analyze_failed: {}", ex.message)
+            PhotoAnalyzeResponse(false, 0, "FORMAT_ERROR", "判题服务暂时不可用，请稍后重试。", null, "判题服务暂时不可用，请稍后重试。", emptyList())
+        }
+        if (persist) persistPhotoResult(userId, activeSpaceId, questionText, ocrText, response)
+        return response
+    }
+
+    /** 级别 A：用户已提供标准答案。 */
+    private fun cascadeWithStandard(question: String, standard: String, ocr: String): PhotoAnalyzeResponse {
+        val judged = selectFinalDirectJudge(question, ocr, photoJudge.judgeWithStandard(question, standard, ocr))
+        if (judged != null) return judged.toResponse()
+        // A3 规则兜底
+        val rule = ruleEngine.evaluate(question, standard, ocr)
+        return PhotoAnalyzeResponse(rule.isCorrect, rule.score, rule.errorType.name, rule.explanation, standard, rule.explanation, rule.knowledgeTags)
+    }
+
+    /** 级别 B/C/D：未提供标准答案。 */
+    private fun cascadeWithoutStandard(question: String, ocr: String): PhotoAnalyzeResponse {
+        // B: AI 直判
+        val direct = selectFinalDirectJudge(question, ocr, photoJudge.judgeDirect(question, ocr))
+        if (direct != null && direct.standardAnswer.isNotBlank()) return direct.toResponse()
+
+        // C: AI 先解题再判题
+        var solvedStandard = ""
+        var solvedProcess = ""
+        if (!photoJudge.isTemporarilyUnavailable()) {
+            photoJudge.solveStandardAnswer(question)?.let { (ans, process) ->
+                solvedStandard = ans
+                solvedProcess = process
+            }
+            if (solvedStandard.isNotBlank()) {
+                val judge2 = selectFinalDirectJudge(question, ocr, photoJudge.judgeWithStandard(question, solvedStandard, ocr))
+                if (judge2 != null) {
+                    val explanation = listOfNotNull(
+                        solvedProcess.takeIf { it.isNotBlank() }?.let { "AI解题思路：$it" },
+                        judge2.explanation.takeIf { it.isNotBlank() },
+                    ).joinToString("\n")
+                    return judge2.copy(explanation = explanation).toResponse()
+                }
+            }
+        }
+
+        // D: 规则引擎兜底
+        val ruleDerived = ruleEngine.tryDeriveStandardAnswer(question)
+        val fallbackStandard = solvedStandard.ifBlank { ruleDerived?.first.orEmpty() }
+        val fallbackProcess = solvedProcess.ifBlank { ruleDerived?.second.orEmpty() }
+        if (fallbackStandard.isBlank()) {
+            return PhotoAnalyzeResponse(false, 0, "FORMAT_ERROR", "暂时无法确定标准答案，请补充题目信息或提供标准答案后重试。", null, null, emptyList())
+        }
+        val fallbackRule = ruleEngine.evaluate(question, fallbackStandard, ocr)
+        val enhancement = if (!photoJudge.isTemporarilyUnavailable())
+            photoJudge.enhancePhoto(question, fallbackStandard, ocr, fallbackRule.explanation) else null
+        val explanation = listOfNotNull(
+            fallbackProcess.takeIf { it.isNotBlank() }?.let { "AI解题思路：$it" },
+            enhancement?.first?.takeIf { it.isNotBlank() } ?: fallbackRule.explanation,
+        ).joinToString("\n")
+        val tags = (enhancement?.second ?: fallbackRule.knowledgeTags).distinct()
+        return PhotoAnalyzeResponse(fallbackRule.isCorrect, fallbackRule.score, fallbackRule.errorType.name, explanation, fallbackStandard, explanation, tags)
+    }
+
+    /** 置信度不足时二次复核，取置信度更高者。 */
+    private fun selectFinalDirectJudge(question: String, ocr: String, result: PhotoJudgeResult?): PhotoJudgeResult? {
+        if (result == null || result.standardAnswer.isBlank()) return null
+        if (!shouldVerify(result)) return result
+        val verified = photoJudge.verifyDirect(question, ocr, result)
+        return if (verified != null && verified.confidence >= result.confidence) verified else result
+    }
+
+    private fun shouldVerify(r: PhotoJudgeResult): Boolean =
+        r.confidence < DIRECT_VERIFY_CONFIDENCE_THRESHOLD || (r.errorType == "FORMAT_ERROR" && r.score < 60)
+
+    private fun PhotoJudgeResult.toResponse() =
+        PhotoAnalyzeResponse(isCorrect, score, errorType, explanation, standardAnswer, explanation, knowledgeTags)
+
+    fun persistPhotoResult(userId: Long, spaceId: Long, questionText: String, ocrText: String, response: PhotoAnalyzeResponse) {
+        runCatching {
+            problemRecords.insert(userId, spaceId, questionText, ocrText, response.standardAnswer.orEmpty(), response.isCorrect, response.score, response.errorType, response.explanation, response.knowledgeTags)
+        }.onFailure { log.warn("persist_photo_failed: {}", it.message) }
+    }
+
+    // ── 背诵检查 ──────────────────────────────────────────────────────────────
+
+    fun analyzeRecite(userId: Long, standardText: String, asrText: String, persist: Boolean): ReciteAnalyzeResponse {
+        val activeSpaceId = requireContext(userId)
+        val normalizedAsr = TextCleaner.normalize(asrText)
+        if (normalizedAsr.isBlank()) throw BadRequestException("识别文本不能为空")
+        if (normalizedAsr.length < MIN_RECITE_CHAR_COUNT) throw BadRequestException("识别文本过短")
+
+        val cmp = comparison.compare(standardText, asrText)
+        val accuracy = (cmp.accuracy.coerceIn(0.0, 100.0) * 10.0).roundToInt() / 10.0
+        val aiSuggestion = runCatching { reciteAdvice.enhanceRecite(standardText, asrText, cmp.missingWords) }.getOrNull()
+        val suggestion = aiSuggestion?.takeIf { it.isNotBlank() } ?: cmp.suggestion
+        val response = ReciteAnalyzeResponse(accuracy, cmp.missingWords, cmp.wrongWords, suggestion, accuracy < LOW_ACCURACY_THRESHOLD)
+        if (persist) persistReciteResult(userId, activeSpaceId, standardText, asrText, response)
+        return response
+    }
+
+    fun persistReciteResult(userId: Long, spaceId: Long, standardText: String, asrText: String, response: ReciteAnalyzeResponse) {
+        val recordId = runCatching {
+            reciteRecords.insert(userId, spaceId, standardText, asrText, response.accuracy, response.missingWords, response.wrongWords, response.suggestion)
+        }.getOrElse {
+            log.warn("persist_recite_failed: {}", it.message)
+            return
+        }
+        if (response.accuracy < WRONG_BOOK_TRIGGER_ACCURACY) {
+            runCatching {
+                wrongBook.upsert(userId, spaceId, "RECITE", "recite_paragraph", asrText, standardText, "recite_dictation", recordId)
+                knowledgeTags.increaseWrongCount(userId, listOf("recite_dictation"))
+                // TODO(P3): recommendationService.refreshRecommendations(userId) —— 推荐服务尚未移植
+            }.onFailure { log.warn("recite_side_effect_failed: {}", it.message) }
+        }
+    }
+
+    // ── 公共 ──────────────────────────────────────────────────────────────────
+
+    /** 确认用户存在并返回其激活空间 id。 */
+    private fun requireContext(userId: Long): Long {
+        users.findById(userId) ?: throw ResourceNotFoundException("用户不存在：用户编号=$userId")
+        return spaces.findActiveByUser(userId)?.id ?: throw NoActiveSpaceException("请先激活一个学习空间")
+    }
+}

@@ -4,15 +4,18 @@ import com.eduapp.backen.config.AppConfig
 import com.eduapp.backen.data.database.DatabaseFactory
 import com.eduapp.backen.data.repository.*
 import com.eduapp.backen.domain.repository.*
+import com.eduapp.backen.domain.service.PhotoRuleEngine
+import com.eduapp.backen.domain.service.ReciteComparisonEngine
 import com.eduapp.backen.domain.usecase.*
 import com.eduapp.backen.integration.ai.ChatCompletionPort
 import com.eduapp.backen.integration.ai.JsonCompletionPort
-import com.eduapp.backen.integration.ai.PhotoJudgePort
-import com.eduapp.backen.integration.ai.ReciteAdvicePort
+import com.eduapp.backen.integration.ai.PhotoJudgeGateway
+import com.eduapp.backen.integration.ai.ReciteAdviceGateway
 import com.eduapp.backen.integration.ai.StreamingCompletionPort
+import com.eduapp.backen.integration.ai.assistant.AssistantOrchestrator
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekChatAdapter
-import com.eduapp.backen.integration.ai.koog.KoogPhotoJudgeAdapter
-import com.eduapp.backen.integration.ai.koog.KoogReciteAdviceAdapter
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekPhotoJudgeGateway
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekReciteAdviceGateway
 import org.jetbrains.exposed.sql.Database
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -35,11 +38,13 @@ val repositoryModule = module {
     single<WrongBookRepository> { WrongBookRepositoryImpl(get()) }
     single<ReciteArticleRepository> { ReciteArticleRepositoryImpl(get()) }
     single<StudyReportRepository> { StudyReportRepositoryImpl() }
-    // 以下仓储暂无用例消费，为 P2/P3（拍照判题/背诵检查/推荐/助学团历史）预留
-    single { ProblemRecordRepositoryImpl(get()) }
-    single { ReciteRecordRepositoryImpl(get()) }
+    single<ProblemRecordRepository> { ProblemRecordRepositoryImpl(get()) }
+    single<ReciteRecordRepository> { ReciteRecordRepositoryImpl(get()) }
+    single<KnowledgeTagRepository> { KnowledgeTagRepositoryImpl(get()) }
+    single<AssistantHistoryRepository> { AssistantHistoryRepositoryImpl(get()) }
+    single<AssistantPersonaRepository> { AssistantPersonaRepositoryImpl(get()) }
+    // 推荐仓储暂无用例消费，为后续推荐训练预留
     single { RecommendationRepositoryImpl(get()) }
-    single { AssistantHistoryRepositoryImpl(get()) }
 }
 
 val useCaseModule = module {
@@ -93,6 +98,14 @@ val integrationModule = module {
     single<ChatCompletionPort> { get<DeepSeekChatAdapter>() }
     single<JsonCompletionPort> { get<DeepSeekChatAdapter>() }
     single<StreamingCompletionPort> { get<DeepSeekChatAdapter>() }
-    single<PhotoJudgePort> { KoogPhotoJudgeAdapter() }
-    single<ReciteAdvicePort> { KoogReciteAdviceAdapter() }
+    single<PhotoJudgeGateway> { DeepSeekPhotoJudgeGateway(get(), get()) }
+    single<ReciteAdviceGateway> { DeepSeekReciteAdviceGateway(get(), get()) }
+}
+
+/** AI 应用服务：拍照判题级联、背诵检查、助学团编排。 */
+val aiModule = module {
+    single { PhotoRuleEngine() }
+    single { ReciteComparisonEngine() }
+    single { AnalyzeService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { AssistantOrchestrator(get(), get(), get(), get(), get()) }
 }

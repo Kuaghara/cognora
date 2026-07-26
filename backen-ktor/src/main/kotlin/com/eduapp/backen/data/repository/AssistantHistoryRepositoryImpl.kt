@@ -11,11 +11,11 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
-class AssistantHistoryRepositoryImpl(private val clock: Clock) {
-    fun findRecentByUser(userId: Long, limit: Int = 10): List<AssistantMessageRow> = transaction {
+class AssistantHistoryRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.AssistantHistoryRepository {
+    override fun findRecentByUser(userId: Long, limit: Int): List<AssistantMessageRow> = transaction {
         AssistantMessagesTable.selectAll().where { AssistantMessagesTable.userId eq userId }.orderBy(AssistantMessagesTable.createdAt to SortOrder.DESC, AssistantMessagesTable.id to SortOrder.DESC).limit(limit).map { AssistantMessageRow(it[AssistantMessagesTable.id].value, it[AssistantMessagesTable.userId], it[AssistantMessagesTable.role], it[AssistantMessagesTable.content], it[AssistantMessagesTable.createdAt]) }.reversed()
     }
-    fun saveTurn(userId: Long, userMessage: String, assistantMessage: String, maxMessages: Int = 10) = transaction {
+    override fun saveTurn(userId: Long, userMessage: String, assistantMessage: String, maxMessages: Int) = transaction {
         val now = LocalDateTime.now(clock)
         AssistantMessagesTable.insert { it[AssistantMessagesTable.userId] = userId; it[role] = "user"; it[content] = userMessage.take(800); it[createdAt] = now }
         AssistantMessagesTable.insert { it[AssistantMessagesTable.userId] = userId; it[role] = "assistant"; it[content] = assistantMessage.take(1500); it[createdAt] = now }
