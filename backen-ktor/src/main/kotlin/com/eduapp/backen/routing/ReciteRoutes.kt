@@ -12,20 +12,20 @@ import io.ktor.server.routing.*
 fun Route.reciteRoutes() = route("/api/recite/articles") {
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetReciteArticlesUseCase>()(uid).map { it.toResponse() })
+        call.respondOk(call.di<GetReciteArticlesUseCase>()(uid).map { it.toResponse() })
     }
     post {
         val r = call.receive<ReciteArticleCreateRequest>()
-        call.respond(call.di<CreateReciteArticleUseCase>()(r.userId, r.title, r.content).toResponse())
+        call.respondOk(call.di<CreateReciteArticleUseCase>()(r.userId, r.title, r.content).toResponse())
     }
     put("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val r = call.receive<ReciteArticleUpdateRequest>()
-        call.respond(call.di<UpdateReciteArticleUseCase>()(id, r.userId, r.title, r.content).toResponse())
+        call.respondOk(call.di<UpdateReciteArticleUseCase>()(id, r.userId, r.title, r.content).toResponse())
     }
     delete("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(mapOf("deleted" to call.di<DeleteReciteArticleUseCase>()(id, uid)))
+        call.respondOk(DeletedResponse(call.di<DeleteReciteArticleUseCase>()(id, uid)))
     }
 }

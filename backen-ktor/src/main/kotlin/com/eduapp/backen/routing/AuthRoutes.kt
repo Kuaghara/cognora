@@ -23,20 +23,20 @@ fun Route.authRoutes() {
             val body = call.receive<RegisterRequest>()
             val user = call.di<RegisterUseCase>()(body.username, body.password, body.displayName, body.grade)
             call.response.headers.append("X-Session-Token", call.di<SessionTokenService>().issueToken(user.id))
-            call.respond(user.toAuthResponse())
+            call.respondOk(user.toAuthResponse())
         }
         post("/login") {
             val body = call.receive<LoginRequest>()
             val user = call.di<LoginUseCase>()(body.username, body.password)
             call.response.headers.append("X-Session-Token", call.di<SessionTokenService>().issueToken(user.id))
-            call.respond(user.toAuthResponse())
+            call.respondOk(user.toAuthResponse())
         }
         patch("/profile") {
             val body = call.receive<UpdateProfileRequest>()
             val authenticatedUserId = call.attributes.getOrNull(AuthenticatedUserIdKey)
                 ?: throw UnauthorizedException("会话令牌无效或已过期")
             if (authenticatedUserId != body.userId) throw UnauthorizedException("无权访问该用户数据")
-            call.respond(
+            call.respondOk(
                 call.di<UpdateProfileUseCase>()(
                     body.userId, body.username, body.displayName,
                     body.avatarKey, body.currentPassword, body.newPassword

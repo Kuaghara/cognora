@@ -7,7 +7,6 @@ import com.eduapp.backen.di.appModule
 import com.eduapp.backen.di.integrationModule
 import com.eduapp.backen.di.repositoryModule
 import com.eduapp.backen.di.useCaseModule
-import com.eduapp.backen.plugin.ApiResponsePlugin
 import com.eduapp.backen.plugin.RequestIdPlugin
 import com.eduapp.backen.plugin.SessionAuthPlugin
 import com.eduapp.backen.plugin.installExceptionHandlerPlugin
@@ -30,7 +29,6 @@ fun Application.module() {
     install(Koin) { modules(appModule(appConfig), repositoryModule, useCaseModule, integrationModule, aiModule) }
     install(RequestIdPlugin)
     install(SessionAuthPlugin)
-    install(ApiResponsePlugin)
     installExceptionHandlerPlugin()
     install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
     routing { configureRoutes() }

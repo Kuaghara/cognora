@@ -15,20 +15,20 @@ import io.ktor.server.routing.*
 fun Route.wrongBookRoutes() = route("/api/wrongbook") {
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetWrongBookUseCase>()(uid).map { it.toResponse() })
+        call.respondOk(call.di<GetWrongBookUseCase>()(uid).map { it.toResponse() })
     }
     post("/photo/add") {
         val r = call.receive<WrongBookAddRequest>()
-        call.respond(call.di<AddWrongBookUseCase>()(r.userId, r.questionTextRaw, r.wrongAnswerRaw, r.correctAnswerRaw, r.knowledgeTag, r.sourceRecordId, r.priority).toResponse())
+        call.respondOk(call.di<AddWrongBookUseCase>()(r.userId, r.questionTextRaw, r.wrongAnswerRaw, r.correctAnswerRaw, r.knowledgeTag, r.sourceRecordId, r.priority).toResponse())
     }
     patch("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val r = call.receive<WrongBookUpdateRequest>()
-        call.respond(call.di<UpdateWrongBookUseCase>()(id, r.userId, r.knowledgeTag, r.priority, r.note).toResponse())
+        call.respondOk(call.di<UpdateWrongBookUseCase>()(id, r.userId, r.knowledgeTag, r.priority, r.note).toResponse())
     }
     delete("/{id}") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
-        call.respond(mapOf("deleted" to call.di<DeleteWrongBookUseCase>()(uid, id)))
+        call.respondOk(DeletedResponse(call.di<DeleteWrongBookUseCase>()(uid, id)))
     }
 }

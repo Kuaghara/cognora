@@ -19,7 +19,7 @@ fun Route.assistantRoutes() = route("/api/assistant") {
         val items = withContext(Dispatchers.IO) {
             call.di<AssistantHistoryRepository>().findRecentByUser(uid, 10).map { AssistantHistoryEntry(it.role, it.content) }
         }
-        call.respond(items)
+        call.respondOk(items)
     }
 
     // 同步多智能体对话
@@ -31,7 +31,7 @@ fun Route.assistantRoutes() = route("/api/assistant") {
             val spaceId = spaces.findActiveByUser(r.userId)?.id
             orchestrator.chat(r.userId, spaceId, r.message, r.history.map { it.role to it.content }, persistHistory = true, useStoredHistory = true)
         }
-        call.respond(resp)
+        call.respondOk(resp)
     }
 
     // SSE 流式多智能体对话

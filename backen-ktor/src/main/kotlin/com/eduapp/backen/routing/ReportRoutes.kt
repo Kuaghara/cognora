@@ -9,6 +9,6 @@ import io.ktor.server.routing.*
 fun Route.reportRoutes() = route("/api/reports/weekly") {
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetWeeklyReportUseCase>()(uid).map { it.toResponse() })
+        call.respondOk(call.di<GetWeeklyReportUseCase>()(uid).map { it.toResponse() })
     }
 }

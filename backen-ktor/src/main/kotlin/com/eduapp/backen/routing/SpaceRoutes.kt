@@ -13,30 +13,30 @@ import io.ktor.server.routing.*
 fun Route.spaceRoutes() = route("/api/spaces") {
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetSpacesUseCase>()(uid).map { it.toResponse() })
+        call.respondOk(call.di<GetSpacesUseCase>()(uid).map { it.toResponse() })
     }
     get("/current") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetCurrentSpaceUseCase>()(uid).toResponse())
+        call.respondOk(call.di<GetCurrentSpaceUseCase>()(uid).toResponse())
     }
     post {
         val r = call.receive<SpaceCreateRequest>()
-        call.respond(call.di<CreateSpaceUseCase>()(r.name ?: "", r.templateType ?: "CUSTOM", r.goal, r.examDate, r.userId, true).toResponse())
+        call.respondOk(call.di<CreateSpaceUseCase>()(r.name ?: "", r.templateType ?: "CUSTOM", r.goal, r.examDate, r.userId, true).toResponse())
     }
     put("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val r = call.receive<SpaceUpdateRequest>()
-        call.respond(call.di<UpdateSpaceUseCase>()(id, r.userId, r.name ?: "", r.goal, r.examDate).toResponse())
+        call.respondOk(call.di<UpdateSpaceUseCase>()(id, r.userId, r.name ?: "", r.goal, r.examDate).toResponse())
     }
     delete("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
         val deleted = call.di<DeleteSpaceUseCase>()(id, uid)
-        call.respond(SpaceDeleteResponse(true, deleted.id))
+        call.respondOk(SpaceDeleteResponse(true, deleted.id))
     }
     post("/{id}/activate") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<ActivateSpaceUseCase>()(id, uid).toResponse())
+        call.respondOk(call.di<ActivateSpaceUseCase>()(id, uid).toResponse())
     }
 }

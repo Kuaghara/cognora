@@ -2,7 +2,7 @@ package com.eduapp.backen.api.dto
 
 import kotlinx.serialization.Serializable
 
-/** 统一响应信封。所有 HTTP 响应由 ApiResponsePlugin 包装成该结构。 */
+/** 统一响应信封。所有成功响应经 routing 层 respondOk() 包装成该结构。 */
 @Serializable
 data class ApiResponse<T>(
     val code: Int,

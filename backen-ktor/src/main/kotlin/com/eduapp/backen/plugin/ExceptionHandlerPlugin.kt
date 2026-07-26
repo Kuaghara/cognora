@@ -8,14 +8,18 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.plugins.statuspages.exception
 import io.ktor.server.response.respond
+import org.slf4j.LoggerFactory
 import java.time.Instant
+
+private val exceptionLog = LoggerFactory.getLogger("ExceptionHandler")
 
 fun Application.installExceptionHandlerPlugin() {
     install(StatusPages) {
         exception<AppException> { call, cause ->
             call.respond(statusFor(cause.errorCode), failure(cause.errorCode, cause.message, call.attributes.getOrNull(RequestIdKey)))
         }
-        exception<Throwable> { call, _ ->
+        exception<Throwable> { call, cause ->
+            exceptionLog.error("unhandled_exception path={} : {}", call.request.local.uri, cause.toString(), cause)
             call.respond(HttpStatusCode.InternalServerError, failure(5000, "系统异常，请稍后重试", call.attributes.getOrNull(RequestIdKey)))
         }
     }

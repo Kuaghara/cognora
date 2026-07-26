@@ -15,20 +15,20 @@ import io.ktor.server.routing.*
 fun Route.planRoutes() = route("/api/plans") {
     get("/week") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(call.di<GetWeekPlansUseCase>()(uid, call.request.queryParameters["weekStart"] ?: "").map { it.toResponse() })
+        call.respondOk(call.di<GetWeekPlansUseCase>()(uid, call.request.queryParameters["weekStart"] ?: "").map { it.toResponse() })
     }
     post {
         val r = call.receive<PlanCreateRequest>()
-        call.respond(call.di<CreatePlanUseCase>()(r.userId, r.planType, r.title, r.startDate, r.endDate, r.isLongTerm).toResponse())
+        call.respondOk(call.di<CreatePlanUseCase>()(r.userId, r.planType, r.title, r.startDate, r.endDate, r.isLongTerm).toResponse())
     }
     patch("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val r = call.receive<PlanPatchRequest>()
-        call.respond(call.di<PatchPlanUseCase>()(id, r.userId, r.planType, r.title, r.startDate, r.endDate, r.isLongTerm, r.status).toResponse())
+        call.respondOk(call.di<PatchPlanUseCase>()(id, r.userId, r.planType, r.title, r.startDate, r.endDate, r.isLongTerm, r.status).toResponse())
     }
     delete("/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
-        call.respond(mapOf("deleted" to call.di<DeletePlanUseCase>()(uid, id), "id" to id))
+        call.respondOk(DeletedResponse(call.di<DeletePlanUseCase>()(uid, id), id))
     }
 }

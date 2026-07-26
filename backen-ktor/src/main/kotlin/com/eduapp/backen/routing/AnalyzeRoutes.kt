@@ -21,7 +21,7 @@ fun Route.analyzeRoutes() = route("/api/analyze") {
         val resp = withContext(Dispatchers.IO) {
             call.di<AnalyzeService>().analyzePhoto(r.userId, r.questionText, r.ocrText, r.standardAnswer, persist = true)
         }
-        call.respond(resp)
+        call.respondOk(resp)
     }
 
     // 同步背诵检查
@@ -30,7 +30,7 @@ fun Route.analyzeRoutes() = route("/api/analyze") {
         val resp = withContext(Dispatchers.IO) {
             call.di<AnalyzeService>().analyzeRecite(r.userId, r.standardText, r.asrText, persist = true)
         }
-        call.respond(resp)
+        call.respondOk(resp)
     }
 
     // SSE 流式拍照判题
