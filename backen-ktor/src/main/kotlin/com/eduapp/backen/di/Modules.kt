@@ -21,6 +21,7 @@ import java.time.Clock
 fun appModule(config: AppConfig): Module = module {
     single { config }
     single { config.session }
+    single { config.deepSeek }
     single { Clock.systemUTC() }
     // 数据库在 Application.module() 中已提前初始化
     single<Database> { DatabaseFactory.getInstance() }
@@ -75,7 +76,20 @@ val useCaseModule = module {
 }
 
 val integrationModule = module {
-    single { DeepSeekChatAdapter() }
+    single {
+        val cfg = get<com.eduapp.backen.config.DeepSeekConfig>()
+        DeepSeekChatAdapter(
+            baseUrl = cfg.baseUrl,
+            apiKey = cfg.apiKey,
+            model = cfg.judgeModel,
+            maxRetries = cfg.maxRetries,
+            backoffMillis = cfg.retryBackoffMillis,
+            connectTimeout = cfg.connectTimeoutMillis,
+            readTimeout = cfg.readTimeoutMillis,
+            requestTimeout = cfg.requestTimeoutMillis,
+            streamIdleTimeout = cfg.streamIdleTimeoutMillis,
+        )
+    }
     single<ChatCompletionPort> { get<DeepSeekChatAdapter>() }
     single<JsonCompletionPort> { get<DeepSeekChatAdapter>() }
     single<StreamingCompletionPort> { get<DeepSeekChatAdapter>() }
