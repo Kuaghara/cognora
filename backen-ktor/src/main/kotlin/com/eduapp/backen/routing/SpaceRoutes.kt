@@ -89,6 +89,27 @@ fun Route.spaceRoutes() = route("/api/spaces") {
         val payload = r.payload?.toString().orEmpty()
         call.respondOk(withContext(Dispatchers.IO) { repo.upsert(r.userId, id, code.trim().lowercase(), payload) })
     }
+    // 精选资料（只读，含跨空间同 preset 回退）
+    get("/{id}/curated-content") {
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
+        val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
+        val repo = call.di<com.eduapp.backen.domain.repository.SpaceCuratedContentRepository>()
+        val items = withContext(Dispatchers.IO) {
+            val direct = repo.findEnabledBySpace(id)
+            if (direct.isNotEmpty()) return@withContext direct
+            // 跨空间回退：同用户同 preset 的其他空间的资料
+            val spacesRepo = call.di<com.eduapp.backen.domain.repository.SpaceRepository>()
+            val currentSpace = spacesRepo.findByIdAndUser(id, uid) ?: return@withContext emptyList<com.eduapp.backen.domain.model.SpaceCuratedContentRow>()
+            val preset = com.eduapp.backen.domain.model.SpacePreset.resolve(currentSpace.presetType, currentSpace.name)
+            if (preset == com.eduapp.backen.domain.model.SpacePreset.CUSTOM) return@withContext emptyList<com.eduapp.backen.domain.model.SpaceCuratedContentRow>()
+            val allSpaces = spacesRepo.listByUser(uid)
+            val fallbackSpace = allSpaces.firstOrNull { s ->
+                com.eduapp.backen.domain.model.SpacePreset.resolve(s.presetType, s.name) == preset && repo.findEnabledBySpace(s.id).isNotEmpty()
+            } ?: return@withContext emptyList<com.eduapp.backen.domain.model.SpaceCuratedContentRow>()
+            repo.findEnabledBySpace(fallbackSpace.id)
+        }
+        call.respondOk(items.map { it.toResponse() })
+    }
 }
 
 @Serializable private data class SpaceAssistantPersonaUpdateRequest(val userId: Long, val assistantName: String, val assistantAvatarKey: String, val assistantBio: String)
