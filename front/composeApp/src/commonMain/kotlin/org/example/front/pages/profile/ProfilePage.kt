@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +62,9 @@ fun ProfilePage(
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .date
     }
-    PlanStore.ensureSeed(today)
+    LaunchedEffect(Unit) {
+        PlanStore.ensureSeed(today)
+    }
     val summary = PlanStore.todaySummary(today)
     val nickname = user?.displayName?.ifBlank { null } ?: "游客"
     val avatarKey = user?.avatarKey ?: "book"
