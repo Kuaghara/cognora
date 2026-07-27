@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>整洁四层架构</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #f5f5f5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: -apple-system, "Microsoft YaHei", sans-serif;
+  }
+  .container {
+    width: 750px;
+    padding: 40px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 22px;
+    color: #333;
+    margin-bottom: 6px;
+  }
+  .sub {
+    text-align: center;
+    font-size: 13px;
+    color: #999;
+    margin-bottom: 30px;
+  }
+
+  .layer {
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    position: relative;
+    transition: all 0.2s;
+    cursor: default;
+  }
+  .layer:hover { transform: translateX(4px); }
+
+  .layer-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .layer-num {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: bold;
+    flex-shrink: 0;
+  }
+  .layer-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #333;
+  }
+  .layer-desc {
+    font-size: 12px;
+    color: #666;
+    margin-top: 1px;
+  }
+
+  .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tag {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.7);
+  }
+
+  /* 领域层 - 最内层 */
+  .domain {
+    background: #e8f5e9;
+    border: 2px solid #4caf50;
+  }
+  .domain .layer-num { background: #4caf50; }
+  .domain .tag { color: #2e7d32; }
+
+  /* 数据层 */
+  .data-layer {
+    background: #e3f2fd;
+    border: 2px solid #2196f3;
+  }
+  .data-layer .layer-num { background: #2196f3; }
+  .data-layer .tag { color: #1565c0; }
+
+  /* 表现层 */
+  .presentation {
+    background: #fff3e0;
+    border: 2px solid #ff9800;
+  }
+  .presentation .layer-num { background: #ff9800; }
+  .presentation .tag { color: #e65100; }
+
+  /* DI 层 */
+  .di {
+    background: #f3e5f5;
+    border: 2px dashed #9c27b0;
+  }
+  .di .layer-num { background: #9c27b0; }
+  .di .tag { color: #6a1b9a; }
+
+  .arrow {
+    text-align: center;
+    color: #bbb;
+    font-size: 13px;
+    padding: 2px 0;
+    letter-spacing: 2px;
+  }
+
+  .rule-box {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-top: 20px;
+    font-size: 13px;
+    color: #555;
+    line-height: 1.8;
+  }
+  .rule-box strong { color: #333; }
+
+  .dep-arrow {
+    text-align: center;
+    font-size: 20px;
+    color: #ccc;
+    letter-spacing: 3px;
+  }
+  /* 环状图特殊 */
+  .ring-wrapper { position: relative; padding: 10px 0; }
+  .ring-line {
+    position: absolute;
+    left: 27px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: repeating-linear-gradient(to bottom, #ddd 0, #ddd 6px, transparent 6px, transparent 10px);
+  }
+  .layer { position: relative; z-index: 1; }
+
+  .core-tip {
+    text-align: center;
+    font-size: 12px;
+    color: #aaa;
+    margin: 8px 0 14px;
+    letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <h1>整洁四层架构</h1>
+  <div class="sub">领域层 ← 数据层 ← 表现层 ← DI 层（依赖方向）</div>
+
+  <div class="ring-wrapper">
+    <div class="ring-line"></div>
+
+    <!-- 第 1 层：领域层 -->
+    <div class="layer domain">
+      <div class="layer-header">
+        <div class="layer-num">1</div>
+        <div>
+          <div class="layer-name">领域层（Domain）</div>
+          <div class="layer-desc">纯 Kotlin，不依赖任何框架</div>
+        </div>
+      </div>
+      <div class="tag-list">
+        <span class="tag">实体类</span>
+        <span class="tag">仓储接口</span>
+        <span class="tag">业务逻辑</span>
+        <span class="tag">算法引擎</span>
+        <span class="tag">异常定义</span>
+      </div>
+      <div style="font-size:12px; color:#2e7d32; margin-top:8px; background:rgba(255,255,255,0.5); padding:6px 10px; border-radius:4px;">
+        核心规则：领域层不知道其他任何层的存在
+      </div>
+    </div>
+
+    <div class="dep-arrow">↓ 实现</div>
+
+    <!-- 第 2 层：数据层 -->
+    <div class="layer data-layer">
+      <div class="layer-header">
+        <div class="layer-num">2</div>
+        <div>
+          <div class="layer-name">数据层（Data）</div>
+          <div class="layer-desc">实现领域层定义的接口，对接数据库</div>
+        </div>
+      </div>
+      <div class="tag-list">
+        <span class="tag">仓储实现</span>
+        <span class="tag">Exposed 表定义</span>
+        <span class="tag">数据库连接</span>
+        <span class="tag">自动迁移</span>
+      </div>
+      <div style="font-size:12px; color:#1565c0; margin-top:8px; background:rgba(255,255,255,0.5); padding:6px 10px; border-radius:4px;">
+        实现领域层接口，不定义新接口
+      </div>
+    </div>
+
+    <div class="dep-arrow">↓ 调用</div>
+
+    <!-- 第 3 层：表现层 -->
+    <div class="layer presentation">
+      <div class="layer-header">
+        <div class="layer-num">3</div>
+        <div>
+          <div class="layer-name">表现层（Presentation）</div>
+          <div class="layer-desc">HTTP 路由输入输出，与外部通信</div>
+        </div>
+      </div>
+      <div class="tag-list">
+        <span class="tag">路由定义</span>
+        <span class="tag">请求 DTO</span>
+        <span class="tag">响应 DTO</span>
+        <span class="tag">SSE 流式</span>
+        <span class="tag">Ktor 插件</span>
+      </div>
+      <div style="font-size:12px; color:#e65100; margin-top:8px; background:rgba(255,255,255,0.5); padding:6px 10px; border-radius:4px;">
+        路由薄，只做参数解析和响应封装，业务逻辑调领域层
+      </div>
+    </div>
+
+    <div class="dep-arrow">↓ 装配</div>
+
+    <!-- 第 4 层：DI 层 -->
+    <div class="layer di">
+      <div class="layer-header">
+        <div class="layer-num">4</div>
+        <div>
+          <div class="layer-name">依赖注入层（DI）</div>
+          <div class="layer-desc">Koin 把接口和实现绑在一起</div>
+        </div>
+      </div>
+      <div class="tag-list">
+        <span class="tag">Koin 模块</span>
+        <span class="tag">接口 → 实现绑定</span>
+        <span class="tag">单例管理</span>
+      </div>
+      <div style="font-size:12px; color:#6a1b9a; margin-top:8px; background:rgba(255,255,255,0.5); padding:6px 10px; border-radius:4px;">
+        组装各层，不包含业务逻辑
+      </div>
+    </div>
+  </div>
+
+  <!-- 依赖规则 -->
+  <div class="rule-box">
+    <strong>依赖规则：</strong>外层依赖内层，内层不依赖外层。<br>
+    领域层 → 不知道数据层的存在 &nbsp;|&nbsp; 数据层 → 实现领域层的接口<br>
+    表现层 → 调领域层的业务逻辑 &nbsp;|&nbsp; DI 层 → 把接口和实现装配起来
+  </div>
+
+  <div style="text-align:center; margin-top:18px; font-size:12px; color:#bbb;">
+    换框架 / 换数据库时，只需要改数据层和表现层，领域层不动
+  </div>
+
+</div>
+</body>
+</html>
