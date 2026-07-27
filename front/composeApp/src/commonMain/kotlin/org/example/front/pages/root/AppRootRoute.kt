@@ -210,7 +210,10 @@ fun AppRootRoute(
             onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
             onActivateSpace = { id ->
                 launchSpaceMutation(
-                    onSuccess = ::closeAllSpacePanels
+                    onSuccess = {
+                        closeAllSpacePanels()
+                        appScope.launch { spaceStateHolder.refreshSpaces() }
+                    }
                 ) {
                     spaceStateHolder.activateSpace(id)
                 }
