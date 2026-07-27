@@ -84,6 +84,7 @@ echo backendBaseUrl=http://10.0.2.2:8080 >> local.properties
 | `postgrad` | `pg123` | 考研场景（POSTGRAD 空间，D-145） |
 
 种子数据文件：`backen-ktor/src/main/resources/seed.sql`
+（含 3 账号、4 空间、15 条计划、11 条错题、6 条背诵记录、6 条推荐、5 条周报、11 个知识标签、AI 对话历史）
 
 ## 主要 API
 
