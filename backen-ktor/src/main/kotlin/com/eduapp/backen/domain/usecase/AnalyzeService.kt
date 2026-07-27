@@ -21,8 +21,30 @@ import org.slf4j.LoggerFactory
 import kotlin.math.roundToInt
 
 /**
- * 拍照判题（四级级联：AI直判 → AI带标准答案 → AI解题后判 → 规则引擎兜底）
- * 与背诵检查（LCS 比对 + AI 建议）的应用服务。
+ * AI 应用服务：拍照判题与背诵检查的核心编排层。
+ *
+ * ## 拍照判题——四级级联降级 (analyzePhoto)
+ * ```
+ * 用户请求 ──→ A. AI 带标准答案判题 (judgeWithStandard)
+ *  (无标准答案) → B. AI 自行推导+判题 (judgeDirect)
+ *              → C. AI 解题→用解出的答案判 (solveStandardAnswer + judgeWithStandard)
+ *              → D. 规则引擎本地兜底 (PhotoRuleEngine.evaluate)
+ * ```
+ * 每一级失败返回 null 自动降级。confidence < 45 触发 verifyDirect 二次复核。
+ * 流式版 (analyzePhotoStream) 跳过级联，直接用 DeepSeek 原生 token 级流式输出。
+ *
+ * ## 背诵检查——LCS + AI 增强 (analyzeRecite)
+ * ```
+ * 语音输入 → ReciteComparisonEngine.compare() LCS 比对
+ *          → DeepSeekReciteAdviceGateway.enhanceRecite() AI 建议
+ *          → 失败→规则建议兜底
+ * ```
+ * 低分 (<90%) 自动写入错题本 + 刷新推荐 (GenerateRecommendationsUseCase.refreshForUser)。
+ *
+ * ## 公共职责
+ * - 用户身份校验 (requireContext: 用户存在 + 有激活空间)
+ * - 结果持久化 (problem_records / recite_records 表)
+ * - 观察者模式: 所有 AI 异常被 catch，不中断流程，不污染调用方
  */
 class AnalyzeService(
     private val photoJudge: PhotoJudgeGateway,
