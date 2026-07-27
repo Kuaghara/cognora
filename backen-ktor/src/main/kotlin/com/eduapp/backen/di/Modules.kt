@@ -92,7 +92,7 @@ val useCaseModule = module {
     factory { GetFeatureDataUseCase(get()) }
     // P2: Recommendation & KnowledgeTag
     factory { GetRecommendationsUseCase(get(), get()) }
-    factory { GenerateRecommendationsUseCase(get(), get(), get(), get(), get()) }
+    factory { GenerateRecommendationsUseCase(get(), get(), get(), get(), get()) } // JsonCompletionPort 替代 PhotoJudgeGateway
     factory { DeleteRecommendationUseCase(get(), get()) }
     factory { ListKnowledgeTagsUseCase(get()) }
     // Recite

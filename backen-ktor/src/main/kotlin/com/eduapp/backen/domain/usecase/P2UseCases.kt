@@ -7,9 +7,11 @@ import com.eduapp.backen.domain.exception.NoActiveSpaceException
 import com.eduapp.backen.domain.exception.ResourceNotFoundException
 import com.eduapp.backen.domain.model.*
 import com.eduapp.backen.domain.repository.*
-import com.eduapp.backen.integration.ai.PhotoJudgeGateway
+import com.eduapp.backen.integration.ai.JsonCompletionPort
+import com.eduapp.backen.integration.ai.deepseek.DeepSeekMessage
 import com.eduapp.backen.util.SimilarityUtils
 import com.eduapp.backen.util.TextCleaner
+import kotlinx.serialization.json.*
 import java.time.*
 
 // ── Space Sub-features ──────────────────────────────────────────────────────
@@ -137,12 +139,12 @@ class DeleteRecommendationUseCase(private val recs: RecommendationRepository, pr
 }
 
 /**
- * 基于错题标签为用户生成推荐题目。
+ * 基于错题标签为用户生成推荐题目——AI 优先，回落本地模版。
  *
  * ## 职责
- * - 按指定标签和数量生成推荐（当前为本地兜底实现，不依赖 AI）
- * - 从错题本提取样本构造推荐草稿
- * - 插入数据库并清理超量记录（上限 50 条）
+ * - AI 模式：调用 DeepSeek JSON 模式根据错题标签和样本生成真实题目
+ * - 本地兜底：AI 不可用时从错题本提取样本构造模版推荐
+ * - 优先级分配：AI 生成的题目标记更高优先级
  * - 提供 refreshForUser 便捷入口供 AnalyzerService 内部调用
  */
 class GenerateRecommendationsUseCase(
@@ -150,17 +152,84 @@ class GenerateRecommendationsUseCase(
     private val spaces: SpaceRepository,
     private val wrongBook: WrongBookRepository,
     private val deepseek: DeepSeekConfig,
-    private val photoJudge: PhotoJudgeGateway,
+    private val chatJson: JsonCompletionPort,
 ) {
     /** 按指定标签和数量生成推荐并持久化，返回插入的推荐列表。 */
     operator fun invoke(userId: Long, tags: List<String>, count: Int): List<RecommendationResponse> {
         val spaceId = spaces.findActiveByUser(userId)?.id ?: throw NoActiveSpaceException("请先激活学习空间")
         val selectedTags = tags.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(20).let { it.ifEmpty { listOf("综合") } }
         val safeCount = count.coerceIn(1, 10)
-        val drafts = buildFallbackDrafts(userId, safeCount, selectedTags)
+
+        // 优先尝试 AI 生成
+        val drafts = if (deepseek.enabled) {
+            buildAiDrafts(userId, safeCount, selectedTags).ifEmpty { buildFallbackDrafts(userId, safeCount, selectedTags) }
+        } else {
+            buildFallbackDrafts(userId, safeCount, selectedTags)
+        }
+
         val inserted = recs.insertBatchForUser(userId, spaceId, drafts)
         recs.trimOverflow(userId, spaceId, 50)
         return inserted.map { it.toResponse() }
+    }
+
+    /** AI 生成推荐题目：调用 DeepSeek JSON 模式，解析返回的题目列表。 */
+    private fun buildAiDrafts(userId: Long, count: Int, tags: List<String>): List<RecommendationDraft> {
+        val wrongItems = wrongBook.findByUser(userId)
+        val sampleContext = wrongItems.take(10).joinToString("\n") { row ->
+            "  - 错题：「${row.questionText.take(50)}」(标签: ${row.knowledgeTag}, 错误${row.errorCount}次)"
+        }
+        val tagList = tags.joinToString("、")
+        val systemPrompt = "你是考研/中小学题目出题专家，只输出 JSON。"
+        val userPrompt = buildString {
+            append("请根据以下信息生成 ${count} 道高质量练习题。\n\n")
+            append("知识点标签：$tagList\n")
+            if (sampleContext.isNotBlank()) {
+                append("用户错题样本：\n$sampleContext\n\n")
+            }
+            append("要求：\n")
+            append("1. 题目要有区分度，覆盖不同难度\n")
+            append("2. 每道题需包含题目、知识点标签、出题理由(一句话)、参考答案\n")
+            append("3. 只返回 JSON 数组，格式如下：\n")
+            append("""
+[{"questionText":"...","knowledgeTag":"...","reason":"...","answerText":"...","priority":5}]
+""".trimIndent())
+            append("\npriority 取值范围 1-5，高优先级题目更难或更重要。")
+        }
+        val result = runCatching {
+            chatJson.chatJsonWithMeta(
+                messages = listOf(
+                    DeepSeekMessage("system", systemPrompt),
+                    DeepSeekMessage("user", userPrompt)
+                ),
+                model = deepseek.judgeModel,
+                requestTimeoutMillis = 45_000
+            )
+        }
+        val aiJson = result.getOrNull()?.content ?: return emptyList()
+        return parseAiRecommendations(userId, aiJson, count)
+    }
+
+    /** 解析 AI 返回的 JSON 数组为推荐草稿列表。失败返回空列表，由上层回退本地模版。 */
+    private fun parseAiRecommendations(userId: Long, rawJson: String, expected: Int): List<RecommendationDraft> {
+        val normalized = rawJson.trim()
+            .removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val start = normalized.indexOf('[')
+        val end = normalized.lastIndexOf(']')
+        if (start < 0 || end <= start) return emptyList()
+        val arrText = normalized.substring(start, end + 1)
+        return runCatching {
+            val json = Json { ignoreUnknownKeys = true }
+            val arr = json.parseToJsonElement(arrText).jsonArray
+            arr.take(expected).mapNotNull { elem ->
+                val obj = elem.jsonObject
+                val q = readText(obj, "questionText") ?: return@mapNotNull null
+                val tag = readText(obj, "knowledgeTag") ?: "综合"
+                val reason = readText(obj, "reason") ?: "AI 智能推荐"
+                val answer = readText(obj, "answerText") ?: "请先独立完成，再对照答案解析。"
+                val priority = readInt(obj, "priority", 3).coerceIn(1, 5)
+                RecommendationDraft(userId, q, tag, reason, answer, priority)
+            }
+        }.getOrElse { emptyList() }
     }
 
     /** AI 不可用时基于错题本样本构造本地兜底推荐草稿。 */
@@ -199,6 +268,18 @@ class GenerateRecommendationsUseCase(
 
     /** 根据生成顺序分配默认优先级（越靠前优先级越高）。 */
     private fun defaultPriority(index: Int) = when (index) { 0 -> 4; 1, 2 -> 3; 3, 4 -> 2; else -> 1 }
+
+    private fun readText(obj: kotlinx.serialization.json.JsonObject, key: String): String? {
+        return obj[key]?.jsonPrimitive?.contentOrNull?.trim()?.takeUnless { it.isBlank() }
+    }
+
+    private fun readInt(obj: kotlinx.serialization.json.JsonObject, key: String, default: Int): Int {
+        return obj[key]?.jsonPrimitive?.contentOrNull?.trim()?.toIntOrNull() ?: default
+    }
+
+    companion object {
+        private val Json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    }
 }
 
 // ── KnowledgeTag ─────────────────────────────────────────────────────────────
