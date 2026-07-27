@@ -47,6 +47,9 @@ fun SpaceCuratedContentRow.toResponse(): SpaceCuratedContentItemResponse {
 @Serializable data class PlanResponse(val id: Long, val userId: Long, val spaceId: Long, val planType: String, val title: String, val startDate: String, val endDate: String, val isLongTerm: Boolean, val status: String, val createdAt: String, val updatedAt: String)
 fun StudyPlanRow.toResponse() = PlanResponse(id, userId, spaceId, planType, title, startDate.toString(), endDate.toString(), isLongTerm, status, createdAt.toString(), updatedAt.toString())
 
+/** 周计划响应：包含周范围与任务列表。前端 WeekPlansResponse 解构期望 data 为对象而非数组。 */
+@Serializable data class WeekPlansResponse(val weekStart: String, val weekEnd: String, val tasks: List<PlanResponse>)
+
 // ── WrongBook ──
 @Serializable data class WrongBookResponse(val id: Long, val sourceType: String, val questionText: String, val wrongAnswer: String, val correctAnswer: String, val knowledgeTag: String, val priority: Int, val note: String?, val errorCount: Int, val updatedAt: String)
 fun WrongBookRow.toResponse() = WrongBookResponse(id, sourceType, questionText, wrongAnswer, correctAnswer, knowledgeTag, priority, note, errorCount, updatedAt.toString())
