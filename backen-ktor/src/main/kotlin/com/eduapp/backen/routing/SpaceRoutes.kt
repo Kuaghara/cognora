@@ -89,7 +89,7 @@ fun Route.spaceRoutes() = route("/api/spaces") {
     put("/{id}/workspace-config") {
         val r = call.receive<SpaceWorkspaceConfigUpdateBody>()
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
-        call.respondOk(call.di<UpdateWorkspaceConfigUseCase>()(id, r.userId, r.secondaryFeatures))
+        call.respondOk(call.di<UpdateWorkspaceConfigUseCase>()(id, r.userId, r.secondaryFeatures).toResponse())
     }
     // 小功能数据
     get("/{id}/feature-data/{featureCode}") {
@@ -104,7 +104,7 @@ fun Route.spaceRoutes() = route("/api/spaces") {
         val code = call.parameters["featureCode"] ?: throw BadRequestException("featureCode")
         val repo = call.di<com.eduapp.backen.domain.repository.SpaceFeatureDataRepository>()
         val payload = r.payload?.toString().orEmpty()
-        call.respondOk(withContext(Dispatchers.IO) { repo.upsert(r.userId, id, code.trim().lowercase(), payload) })
+        call.respondOk(withContext(Dispatchers.IO) { repo.upsert(r.userId, id, code.trim().lowercase(), payload).toResponse() })
     }
     // 精选资料（只读，含跨空间同 preset 回退）
     get("/{id}/curated-content") {
