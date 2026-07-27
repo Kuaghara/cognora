@@ -11,3 +11,4 @@ run-local.sh
 .env.*
 *.local
 backen-ktor/.kotlin/
+.kotlin/
