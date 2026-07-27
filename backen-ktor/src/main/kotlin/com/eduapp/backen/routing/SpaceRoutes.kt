@@ -11,6 +11,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
+/**
+ * 学习空间相关路由集合，挂载在 /api/spaces 路径。
+ *
+ * ## 路由概览
+ * - `GET /` — 获取用户所有空间
+ * - `GET /current` — 获取当前激活空间
+ * - `GET /templates` — 获取预设模板列表
+ * - `POST /` — 创建空间
+ * - `PUT /{id}` — 更新空间
+ * - `DELETE /{id}` — 软删除空间
+ * - `POST /{id}/activate` — 激活空间
+ * - `DELETE /{id}/countdown` — 移除倒计时
+ * - `GET/PUT /{id}/assistant-persona` — 助学团人设读写
+ * - `GET/PUT /{id}/workspace-config` — 工作区配置读写
+ * - `GET/PUT /{id}/feature-data/{featureCode}` — 小功能数据读写
+ * - `GET /{id}/curated-content` — 精选资料（支持跨空间回退）
+ */
 fun Route.spaceRoutes() = route("/api/spaces") {
     val clock = java.time.Clock.systemUTC()
 
@@ -112,6 +129,11 @@ fun Route.spaceRoutes() = route("/api/spaces") {
     }
 }
 
+/** 助学团人设更新请求体。 */
 @Serializable private data class SpaceAssistantPersonaUpdateRequest(val userId: Long, val assistantName: String, val assistantAvatarKey: String, val assistantBio: String)
+
+/** 工作区副功能配置更新请求体。 */
 @Serializable private data class SpaceWorkspaceConfigUpdateBody(val userId: Long, val secondaryFeatures: List<String> = emptyList())
+
+/** 小功能数据更新请求体，payload 为任意 JSON。 */
 @Serializable private data class SpaceFeatureDataUpdateBody(val userId: Long, val payload: JsonElement? = null)

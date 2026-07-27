@@ -17,6 +17,7 @@ class DeepSeekReciteAdviceGateway(
     private val log = LoggerFactory.getLogger(javaClass)
     private val parser = Json { ignoreUnknownKeys = true }
 
+    /** 调用 DeepSeek 生成一句改进建议；失败返回 null 由上层回退规则建议。 */
     override fun enhanceRecite(standardText: String, asrText: String, missingWords: List<String>): String? {
         if (!config.enabled) return null
         val systemPrompt = "你是语文背诵老师，只输出 JSON。"

@@ -13,6 +13,14 @@ import java.time.Instant
 
 private val exceptionLog = LoggerFactory.getLogger("ExceptionHandler")
 
+/**
+ * 全局异常处理插件：安装 Ktor StatusPages 统一拦截应用和未预期异常。
+ *
+ * ## 职责
+ * - AppException 根据 errorCode 映射 HTTP 状态码并返回统一错误响应
+ * - Throwable 兜底记录日志并返回 500 通用错误
+ * - 请求 ID 透传至错误响应便于排查
+ */
 fun Application.installExceptionHandlerPlugin() {
     install(StatusPages) {
         exception<AppException> { call, cause ->

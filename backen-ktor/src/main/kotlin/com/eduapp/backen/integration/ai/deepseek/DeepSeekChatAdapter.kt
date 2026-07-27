@@ -37,6 +37,15 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeoutException
 
+/**
+ * DeepSeek API 的 Chat / JSON / Streaming 三合一适配器。
+ *
+ * ## 职责
+ * - 实现 ChatCompletionPort、JsonCompletionPort、StreamingCompletionPort 三个端口
+ * - 封装 DeepSeek 聊天补全 API 的 HTTP 调用、鉴权、超时与重试逻辑
+ * - 支持流式（SSE）和非流式两种调用模式
+ * - 将异常分类映射为领域异常（超时、鉴权、网络、服务不可用等）
+ */
 class DeepSeekChatAdapter(
     private val baseUrl: String = "https://api.deepseek.com",
     private val apiKey: String = "",
@@ -62,6 +71,7 @@ class DeepSeekChatAdapter(
         }
     }
 
+    /** 发送消息列表，返回纯文本回复；失败抛出对应领域异常。 */
     override fun chatText(messages: List<DeepSeekMessage>): String {
         val result = chatTextWithMeta(messages)
         if (result.isSuccess) {
@@ -71,6 +81,7 @@ class DeepSeekChatAdapter(
         throwFailure(result.errorType, result.errorMessage, "DeepSeek 未知异常")
     }
 
+    /** 发送消息列表，返回带元信息的调用结果，支持模型覆盖。 */
     override fun chatTextWithMeta(messages: List<DeepSeekMessage>, modelOverride: String?): DeepSeekCallResult {
         val selectedModel = modelOverride?.trim().takeUnless { it.isNullOrBlank() } ?: model
         val request = DeepSeekRequest(
@@ -84,6 +95,7 @@ class DeepSeekChatAdapter(
         return execute(request)
     }
 
+    /** 流式对话，逐段回调内容增量并返回最终元信息结果。 */
     override fun chatTextStream(
         messages: List<DeepSeekMessage>,
         onDelta: (String) -> Unit,
@@ -100,6 +112,7 @@ class DeepSeekChatAdapter(
         return executeStream(request, onDelta, isCancelled)
     }
 
+    /** 逐 chunk 流式对话，支持思考链和推理内容暴露，返回完整流结果。 */
     fun chatTokenStream(
         messages: List<DeepSeekMessage>,
         onChunk: (DeepSeekStreamChunk) -> Unit,
@@ -122,6 +135,7 @@ class DeepSeekChatAdapter(
         return executeTokenStream(request, onChunk, isCancelled, includeReasoning)
     }
 
+    /** 流式补全入口，代理到 chatTokenStream，实现 StreamingCompletionPort。 */
     override fun streamText(
         model: String,
         messages: List<DeepSeekMessage>,
@@ -138,6 +152,7 @@ class DeepSeekChatAdapter(
         includeReasoning = includeReasoning,
     )
 
+    /** 通过 system + user prompt 调用 AI，返回 JSON 字符串。 */
     override fun chatJson(systemPrompt: String, userPrompt: String): String = chatJson(
         listOf(
             DeepSeekMessage(role = "system", content = systemPrompt),
@@ -145,12 +160,14 @@ class DeepSeekChatAdapter(
         ),
     )
 
+    /** 发送完整消息列表，返回 JSON 字符串；失败抛出对应领域异常。 */
     override fun chatJson(messages: List<DeepSeekMessage>): String {
         val result = chatJsonWithMeta(messages, model)
         if (result.isSuccess) return result.content!!.trim()
         throwFailure(result.errorType, result.errorMessage, "DeepSeek 未知异常")
     }
 
+    /** 发送消息列表并指定模型与超时，返回带元信息的调用结果。 */
     override fun chatJsonWithMeta(
         messages: List<DeepSeekMessage>,
         model: String,

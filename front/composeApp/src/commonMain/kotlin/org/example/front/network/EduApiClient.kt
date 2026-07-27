@@ -71,6 +71,15 @@ import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
 import org.example.front.model.WrongBookUpdateRequest
 
+/**
+ * 教育 API 客户端，封装所有后端 HTTP 接口调用。
+ *
+ * ## 职责
+ * - 提供类型安全的 REST API 调用方法（GET/POST/PUT/PATCH/DELETE）
+ * - 管理 Ktor HttpClient 实例（超时、日志、JSON 序列化）
+ * - 统一处理后端 ApiEnvelope 包装解包及错误映射
+ * - 支持 SSE 流式接口的消费
+ */
 class EduApiClient(private val baseUrl: String) {
     private companion object {
         private const val PHOTO_ANALYZE_TIMEOUT_MILLIS = 70_000L
@@ -105,6 +114,7 @@ class EduApiClient(private val baseUrl: String) {
         }
     }
 
+    /** 发送照片判题请求（非流式），返回结构化判题结果。 */
     suspend fun analyzePhoto(request: PhotoAnalyzeRequest): Result<PhotoAnalyzeResult> =
         post(
             path = "/api/analyze/photo",
@@ -112,9 +122,11 @@ class EduApiClient(private val baseUrl: String) {
             requestTimeoutMillis = PHOTO_ANALYZE_TIMEOUT_MILLIS
         )
 
+    /** 发送背诵评测请求（非流式），返回结构化评测结果。 */
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
         post("/api/analyze/recite", request)
 
+    /** SSE 流式调用 AI 助学团聊，逐事件回调 onEvent。 */
     suspend fun streamAssistantChat(
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -125,6 +137,7 @@ class EduApiClient(private val baseUrl: String) {
         onEvent = onEvent
     )
 
+    /** SSE 流式调用照片判题，逐事件回调 onEvent。 */
     suspend fun streamPhotoAnalyze(
         request: PhotoAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -135,6 +148,7 @@ class EduApiClient(private val baseUrl: String) {
         onEvent = onEvent
     )
 
+    /** SSE 流式调用背诵评测，逐事件回调 onEvent。 */
     suspend fun streamReciteAnalyze(
         request: ReciteAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -145,9 +159,11 @@ class EduApiClient(private val baseUrl: String) {
         onEvent = onEvent
     )
 
+    /** 获取用户的背诵文章列表。 */
     suspend fun getReciteArticles(userId: Long): Result<List<ReciteArticleItem>> =
         get("/api/recite/articles?userId=$userId")
 
+    /** 创建背诵文章（参数形式）。 */
     suspend fun createReciteArticle(userId: Long, title: String, content: String): Result<ReciteArticleItem> =
         createReciteArticle(
             ReciteArticleCreateRequest(
@@ -157,9 +173,11 @@ class EduApiClient(private val baseUrl: String) {
             )
         )
 
+    /** 创建背诵文章（请求体形式）。 */
     suspend fun createReciteArticle(request: ReciteArticleCreateRequest): Result<ReciteArticleItem> =
         post("/api/recite/articles", request)
 
+    /** 更新背诵文章（参数形式）。 */
     suspend fun updateReciteArticle(
         articleId: Long,
         userId: Long,
@@ -174,33 +192,43 @@ class EduApiClient(private val baseUrl: String) {
         )
     )
 
+    /** 更新背诵文章（请求体形式）。 */
     suspend fun updateReciteArticle(articleId: Long, request: ReciteArticleUpdateRequest): Result<ReciteArticleItem> =
         put("/api/recite/articles/$articleId", request)
 
+    /** 删除背诵文章。 */
     suspend fun deleteReciteArticle(articleId: Long, userId: Long): Result<Unit> =
         delete("/api/recite/articles/$articleId?userId=$userId")
 
+    /** 用户注册。 */
     suspend fun register(request: RegisterRequest): Result<UserProfile> =
         post("/api/auth/register", request)
 
+    /** 用户登录。 */
     suspend fun login(request: LoginRequest): Result<UserProfile> =
         post("/api/auth/login", request)
 
+    /** 更新用户资料。 */
     suspend fun updateProfile(request: ProfileUpdateRequest): Result<UserProfile> =
         patch(path = "/api/auth/profile", request = request)
 
+    /** 获取用户的所有学习空间列表。 */
     suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> =
         get("/api/spaces?userId=$userId")
 
+    /** 获取用户当前激活的学习空间。 */
     suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> =
         get("/api/spaces/current?userId=$userId")
 
+    /** 获取学习空间模板列表。 */
     suspend fun getSpaceTemplates(userId: Long): Result<List<SpaceTemplateOption>> =
         get("/api/spaces/templates?userId=$userId")
 
+    /** 获取指定空间的助教人设信息。 */
     suspend fun getSpaceAssistantPersona(spaceId: Long, userId: Long): Result<SpaceAssistantPersona> =
         get("/api/spaces/$spaceId/assistant-persona?userId=$userId")
 
+    /** 更新指定空间的助教人设信息。 */
     suspend fun updateSpaceAssistantPersona(
         spaceId: Long,
         request: SpaceAssistantPersonaUpdateRequest
@@ -209,12 +237,15 @@ class EduApiClient(private val baseUrl: String) {
         request = request
     )
 
+    /** 获取指定空间的精选资料列表。 */
     suspend fun getSpaceCuratedContent(spaceId: Long, userId: Long): Result<List<SpaceCuratedContentItem>> =
         get("/api/spaces/$spaceId/curated-content?userId=$userId")
 
+    /** 获取指定空间的工作区配置。 */
     suspend fun getSpaceWorkspaceConfig(spaceId: Long, userId: Long): Result<SpaceWorkspaceConfig> =
         get("/api/spaces/$spaceId/workspace-config?userId=$userId")
 
+    /** 更新指定空间的工作区配置。 */
     suspend fun updateSpaceWorkspaceConfig(
         spaceId: Long,
         request: SpaceWorkspaceConfigUpdateRequest
@@ -223,12 +254,14 @@ class EduApiClient(private val baseUrl: String) {
         request = request
     )
 
+    /** 获取指定空间的功能特性数据。 */
     suspend fun getSpaceFeatureData(
         spaceId: Long,
         userId: Long,
         featureCode: String
     ): Result<SpaceFeatureData> = get("/api/spaces/$spaceId/feature-data/$featureCode?userId=$userId")
 
+    /** 更新指定空间的功能特性数据。 */
     suspend fun updateSpaceFeatureData(
         spaceId: Long,
         featureCode: String,
@@ -238,6 +271,7 @@ class EduApiClient(private val baseUrl: String) {
         request = request
     )
 
+    /** 创建学习空间（参数形式）。 */
     suspend fun createSpace(
         userId: Long,
         name: String? = null,
@@ -254,9 +288,11 @@ class EduApiClient(private val baseUrl: String) {
         )
     )
 
+    /** 创建学习空间（请求体形式）。 */
     suspend fun createSpace(request: SpaceCreateRequest): Result<SpaceItem> =
         post("/api/spaces", request)
 
+    /** 更新学习空间（参数形式）。 */
     suspend fun updateSpace(
         id: Long,
         userId: Long,
@@ -273,15 +309,19 @@ class EduApiClient(private val baseUrl: String) {
         )
     )
 
+    /** 更新学习空间（请求体形式）。 */
     suspend fun updateSpace(id: Long, request: SpaceUpdateRequest): Result<SpaceItem> =
         put("/api/spaces/$id", request)
 
+    /** 删除学习空间。 */
     suspend fun deleteSpace(id: Long, userId: Long): Result<Unit> =
         delete("/api/spaces/$id?userId=$userId")
 
+    /** 清除学习空间倒计时。 */
     suspend fun clearSpaceCountdown(id: Long, userId: Long): Result<SpaceItem> =
         deleteWithData("/api/spaces/$id/countdown?userId=$userId")
 
+    /** 激活指定学习空间（切换当前空间）。 */
     suspend fun activateSpace(id: Long, userId: Long): Result<Unit> =
         post<SpaceActivateRequest, SpaceItem>(
             path = "/api/spaces/$id/activate",
@@ -291,18 +331,23 @@ class EduApiClient(private val baseUrl: String) {
             onFailure = { error -> Result.failure(error) }
         )
 
+    /** 发送 AI 助学团聊请求（非流式）。 */
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
         post("/api/assistant/chat", request)
 
+    /** 获取用户 AI 助学团聊天历史。 */
     suspend fun getAssistantHistory(userId: Long): Result<List<AssistantHistoryItem>> =
         get("/api/assistant/history?userId=$userId")
 
+    /** 获取用户错题本列表。 */
     suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> =
         get("/api/wrongbook?userId=$userId")
 
+    /** 获取用户知识点标签列表。 */
     suspend fun getKnowledgeTags(userId: Long): Result<List<String>> =
         get("/api/knowledge-tags?userId=$userId")
 
+    /** 从照片判题结果中添加错题本条目。 */
     suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
         post(
             path = "/api/wrongbook/photo/add",
@@ -310,15 +355,19 @@ class EduApiClient(private val baseUrl: String) {
             requestTimeoutMillis = WRONG_BOOK_ADD_TIMEOUT_MILLIS
         )
 
+    /** 更新错题本条目。 */
     suspend fun updateWrongBookItem(itemId: Long, request: WrongBookUpdateRequest): Result<WrongBookItem> =
         patch(path = "/api/wrongbook/$itemId", request = request)
 
+    /** 删除错题本条目。 */
     suspend fun deleteWrongBookItem(userId: Long, itemId: Long): Result<Unit> =
         delete(path = "/api/wrongbook/$itemId?userId=$userId")
 
+    /** 获取用户的推荐练习题列表。 */
     suspend fun getRecommendations(userId: Long): Result<List<RecommendationItem>> =
         get("/api/recommendations?userId=$userId")
 
+    /** 根据知识点标签生成推荐练习题。 */
     suspend fun generateRecommendations(request: RecommendationGenerateRequest): Result<List<RecommendationItem>> =
         post(
             path = "/api/recommendations/generate",
@@ -326,21 +375,27 @@ class EduApiClient(private val baseUrl: String) {
             requestTimeoutMillis = RECOMMENDATION_GENERATE_TIMEOUT_MILLIS
         )
 
+    /** 删除推荐练习题。 */
     suspend fun deleteRecommendationItem(userId: Long, itemId: Long): Result<Unit> =
         delete(path = "/api/recommendations/$itemId?userId=$userId")
 
+    /** 获取用户指定周的周计划。 */
     suspend fun getWeekPlans(userId: Long, weekStart: String): Result<WeekPlansResponse> =
         get("/api/plans/week?userId=$userId&weekStart=$weekStart")
 
+    /** 创建学习计划项。 */
     suspend fun createPlan(request: PlanCreateRequest): Result<StudyPlanItem> =
         post(path = "/api/plans", request = request)
 
+    /** 更新学习计划项。 */
     suspend fun patchPlan(planId: Long, request: PlanPatchRequest): Result<StudyPlanItem> =
         patch(path = "/api/plans/$planId", request = request)
 
+    /** 删除学习计划项。 */
     suspend fun deletePlan(userId: Long, planId: Long): Result<DeletePlanResponse> =
         deleteWithData(path = "/api/plans/$planId?userId=$userId")
 
+    /** 获取用户周报。 */
     suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> =
         get("/api/reports/weekly?userId=$userId")
 
@@ -548,6 +603,7 @@ class EduApiClient(private val baseUrl: String) {
         }
     }
 
+    /** 判断异常是否因"没有激活的学习空间"导致。 */
     fun isNoActiveSpaceError(error: Throwable?): Boolean {
         if (error == null) return false
         val message = buildString {

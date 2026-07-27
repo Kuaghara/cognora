@@ -17,6 +17,14 @@ import org.example.front.platform.AppSettingsStore
 import org.example.front.platform.ThemeMode
 import org.example.front.ui.theme.EduTheme
 
+/**
+ * 应用入口 Composable 函数，初始化主题并挂载根路由。
+ *
+ * ## 职责
+ * - 加载并监听应用设置（主题模式）
+ * - 根据系统/手动主题模式渲染 [EduTheme]
+ * - 挂载 [AppRootRoute] 作为页面根路由
+ */
 @Preview
 @Composable
 fun App() {

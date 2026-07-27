@@ -16,6 +16,15 @@ import org.example.front.model.WrongBookItem
 import org.example.front.model.WrongBookUpdateRequest
 import org.example.front.network.EduApiClient
 
+/**
+ * 错题本页面的 Composable 入口，管理错题记录和推荐题的加载、筛选、删除等操作。
+ *
+ * ## 职责
+ * - 加载错题记录和推荐题列表
+ * - 提供搜索、筛选、排序功能
+ * - 支持单选/批量删除错题和推荐题
+ * - 按知识点标签生成 AI 推荐练习题
+ */
 @Composable
 fun WrongBookRoute(
     userId: Long,

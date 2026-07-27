@@ -3,6 +3,7 @@ package org.example.front.pages.common.stream
 import org.example.front.model.SseStreamEvent
 import kotlin.time.TimeSource
 
+/** SSE 流式会话的生命周期状态枚举。 */
 enum class StreamSessionState {
     Connecting,
     Streaming,
@@ -12,12 +13,14 @@ enum class StreamSessionState {
     Cancelled
 }
 
+/** 流式会话的性能度量数据（首次 delta 耗时、最终耗时、是否触发兜底）。 */
 data class StreamSessionMetrics(
     val firstDeltaMs: Long? = null,
     val finalMs: Long? = null,
     val fallbackTriggered: Boolean = false
 )
 
+/** 流式会话的一次更新通知，包含状态、进度文本、各字段增量文本等。 */
 data class StreamSessionUpdate(
     val state: StreamSessionState,
     val progressText: String? = null,
@@ -27,6 +30,14 @@ data class StreamSessionUpdate(
     val doneWithoutFinal: Boolean = false
 )
 
+/**
+ * SSE 流式会话管理器，驱动状态机并分字段累积/节流文本。
+ *
+ * ## 职责
+ * - 维护会话状态机（Connecting -> Streaming -> Finalizing -> Done/Error/Cancelled）
+ * - 按 field 分桶累积 delta 文本，支持节流刷新
+ * - 提供最终合并文本的快照和性能度量
+ */
 class StreamSession(
     private val throttleWindowMs: Long = 50L,
     private val revealReasoning: Boolean = false,
@@ -42,6 +53,7 @@ class StreamSession(
     private val totalTextByField = linkedMapOf<String, StringBuilder>()
     private val pendingTextByField = linkedMapOf<String, StringBuilder>()
 
+    /** 消费一条 SSE 事件，驱动状态机并返回更新（可能为 null 表示无需刷新 UI）。 */
     fun consume(event: SseStreamEvent): StreamSessionUpdate? {
         if (state == StreamSessionState.Cancelled || state == StreamSessionState.Error || state == StreamSessionState.Done) {
             return null
@@ -110,25 +122,30 @@ class StreamSession(
         )
     }
 
+    /** 强制刷新所有未刷新的待发文本，返回更新（若无则 null）。 */
     fun flushPending(): StreamSessionUpdate? {
         val flushed = flushPending(force = true)
         if (flushed.isEmpty()) return null
         return buildUpdate(fieldsText = snapshotFieldsText())
     }
 
+    /** 标记已触发兜底回退。 */
     fun markFallbackTriggered() {
         fallbackTriggered = true
     }
 
+    /** 取消当前会话，状态置为 Cancelled。 */
     fun cancel(): StreamSessionUpdate {
         state = StreamSessionState.Cancelled
         return buildUpdate()
     }
 
+    /** 获取指定 field 的累积文本。 */
     fun fieldText(field: String): String {
         return totalTextByField[field]?.toString().orEmpty()
     }
 
+    /** 合并多个 field 的累积文本并返回。 */
     fun mergedText(vararg fields: String): String {
         val builder = StringBuilder()
         fields.forEach { field ->
@@ -140,6 +157,7 @@ class StreamSession(
         return builder.toString()
     }
 
+    /** 返回当前会话的性能度量数据。 */
     fun metrics(): StreamSessionMetrics {
         return StreamSessionMetrics(
             firstDeltaMs = firstDeltaAtMs?.minus(startedAtMs),
@@ -210,6 +228,7 @@ private fun defaultNowMs(): Long {
     return streamSessionClockOrigin.elapsedNow().inWholeMilliseconds
 }
 
+/** 打印流式会话的性能度量日志，用于调试和监控。 */
 fun logStreamMetric(tag: String, metrics: StreamSessionMetrics) {
     println(
         "[StreamMetric][$tag] firstDeltaMs=${metrics.firstDeltaMs ?: -1}, finalMs=${metrics.finalMs ?: -1}, " +

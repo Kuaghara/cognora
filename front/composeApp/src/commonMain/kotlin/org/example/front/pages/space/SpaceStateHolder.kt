@@ -58,6 +58,7 @@ internal fun defaultSpaceTemplateOptions(): List<SpaceTemplateOption> = listOf(
     )
 )
 
+/** 学习空间页面的完整 UI 状态。 */
 data class SpaceUiState(
     val userId: Long? = null,
     val currentSpace: SpaceItem? = null,
@@ -74,6 +75,15 @@ data class SpaceUiState(
     val spaceChangedToken: Long = 0L
 )
 
+/**
+ * 学习空间状态管理器，负责空间列表、激活、创建、删除以及助教/工作区配置。
+ *
+ * ## 职责
+ * - 绑定用户并加载空间列表、模板、当前空间等数据
+ * - 创建/激活/删除/更新学习空间
+ * - 管理空间助教人设和工作区功能配置
+ * - 通过 [spaceChangedToken] 向外通知空间切换事件
+ */
 class SpaceStateHolder(
     private val apiClient: EduApiClient
 ) {
@@ -89,6 +99,7 @@ class SpaceStateHolder(
     var uiState by mutableStateOf(SpaceUiState())
         private set
 
+    /** 绑定当前用户 ID，首次绑定时自动加载空间数据。 */
     suspend fun bindUser(userId: Long?) {
         if (userId == null || userId <= 0L) {
             boundUserId = null
@@ -105,10 +116,12 @@ class SpaceStateHolder(
         refreshInternal(emitSpaceChanged = false)
     }
 
+    /** 刷新空间列表（不发射空间切换事件）。 */
     suspend fun refreshSpaces() {
         refreshInternal(emitSpaceChanged = false)
     }
 
+    /** 激活指定空间（切换当前空间）。 */
     suspend fun activateSpace(spaceId: Long): Result<Unit> {
         val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
         uiState = uiState.copy(
@@ -136,6 +149,7 @@ class SpaceStateHolder(
         return refreshed
     }
 
+    /** 创建学习空间，可选择创建后立即激活。 */
     suspend fun createSpace(
         name: String?,
         templateType: String? = null,
@@ -193,6 +207,7 @@ class SpaceStateHolder(
         return nextResult
     }
 
+    /** 更新学习空间的目标日期。 */
     suspend fun updateSpaceTargetDate(
         id: Long,
         targetDate: String?
@@ -233,6 +248,7 @@ class SpaceStateHolder(
         return refreshed
     }
 
+    /** 同时更新学习空间的目标和考试日期。 */
     suspend fun updateSpaceGoalAndTargetDate(
         id: Long,
         goal: String,
@@ -280,6 +296,7 @@ class SpaceStateHolder(
         return refreshed
     }
 
+    /** 删除学习空间，若删除的是当前空间则自动切换到第一个可用空间。 */
     suspend fun deleteSpace(id: Long): Result<Unit> {
         val userId = boundUserId ?: return Result.failure(IllegalStateException("用户未登录"))
         val deletingCurrent = uiState.currentSpace?.id == id
@@ -322,6 +339,7 @@ class SpaceStateHolder(
         return refreshed
     }
 
+    /** 更新指定空间的助教人设。 */
     suspend fun updateAssistantPersona(
         spaceId: Long,
         assistantName: String,
@@ -388,6 +406,7 @@ class SpaceStateHolder(
         }
     }
 
+    /** 更新指定空间的工作区功能配置。 */
     suspend fun updateWorkspaceConfig(
         spaceId: Long,
         secondaryFeatureCodes: List<String>
@@ -610,29 +629,34 @@ class SpaceStateHolder(
     }
 }
 
+/** 获取学习空间的显示名称。 */
 fun SpaceItem.displayNameText(): String {
     return name.trim()
         .ifBlank { title.orEmpty().trim() }
         .ifBlank { "未命名空间" }
 }
 
+/** 获取学习空间的目标文本。 */
 fun SpaceItem.goalText(): String? {
     return goal?.trim()?.ifBlank { null }
         ?: description?.trim()?.ifBlank { null }
 }
 
+/** 获取学习空间的考试日期文本。 */
 fun SpaceItem.targetExamDateText(): String? {
     return targetExamDate?.trim()?.ifBlank { null }
         ?: targetDate?.trim()?.ifBlank { null }
         ?: examDate?.trim()?.ifBlank { null }
 }
 
+/** 获取考试日期的人友好标签（如"考试日：2026年7月27日"）。 */
 fun SpaceItem.targetExamDateLabel(): String {
     val targetRaw = targetExamDateText() ?: return "考试日未设置"
     val targetDate = parseSpaceDate(targetRaw) ?: return "考试日：$targetRaw"
     return "考试日：${targetDate.year}年${targetDate.month.ordinal + 1}月${targetDate.day}日"
 }
 
+/** 获取考试日倒计时标签（如"D-30"、"D-Day"、"D+5"）。 */
 fun SpaceItem.dDayLabel(now: LocalDate = todayLocalDate()): String? {
     val targetRaw = targetExamDateText() ?: return null
     val targetDate = parseSpaceDate(targetRaw) ?: return null

@@ -10,6 +10,9 @@
       <module name="backen" options="-parameters" />
       <module name="backen.main" options="-parameters" />
       <module name="backen.test" options="-parameters" />
+      <module name="com.eduapp.backen" options="-parameters" />
+      <module name="com.eduapp.backen.main" options="-parameters" />
+      <module name="com.eduapp.backen.test" options="-parameters" />
     </option>
   </component>
 </project>

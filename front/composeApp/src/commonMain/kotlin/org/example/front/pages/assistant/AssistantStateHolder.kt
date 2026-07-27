@@ -20,6 +20,15 @@ import kotlin.time.TimeSource
 private const val ASSISTANT_THROTTLE_MS = 380L
 private val assistantClockOrigin = TimeSource.Monotonic.markNow()
 
+/**
+ * AI 助学团状态管理器，驱动消息流式合成与 UI 状态。
+ *
+ * ## 职责
+ * - 管理消息历史和 AI 助学团页面状态
+ * - 发起流式/兜底助学团回复
+ * - 处理智能体生命周期事件和阶段时间线
+ * - 维护智能体对话行和 agentsTrace
+ */
 class AssistantStateHolder(
     private val userId: Long,
     private val apiClient: EduApiClient,
@@ -71,6 +80,7 @@ class AssistantStateHolder(
     )
         private set
 
+    /** 按需加载历史消息记录（已加载或正在加载时跳过）。 */
     suspend fun loadHistoryIfNeeded() {
         if (historyLoaded || historyLoading) return
         historyLoading = true
@@ -91,15 +101,18 @@ class AssistantStateHolder(
         }
     }
 
+    /** 更新输入框文本。 */
     fun onInputChange(text: String) {
         uiState = uiState.copy(inputText = text)
     }
 
+    /** 选择快速提问模板。 */
     fun onSelectPrompt(text: String) {
         if (uiState.isSending) return
         uiState = uiState.copy(inputText = text, statusMessage = null)
     }
 
+    /** 切换指定消息的智能体追踪展开/折叠状态。 */
     fun toggleMessageTraceExpanded(messageId: Long) {
         uiState = uiState.copy(
             messages = uiState.messages.map { message ->
@@ -112,6 +125,7 @@ class AssistantStateHolder(
         )
     }
 
+    /** 取消当前流式生成。 */
     fun cancelStreaming() {
         streamSessionId += 1L
         if (!uiState.isSending) return
@@ -123,6 +137,7 @@ class AssistantStateHolder(
         )
     }
 
+    /** 消费空间刷新令牌，防止重复触发刷新。返回 true 表示该令牌是新的。 */
     fun consumeSpaceRefreshToken(refreshToken: Long): Boolean {
         if (refreshToken <= 0L) return false
         if (refreshToken == consumedSpaceRefreshToken) return false
@@ -130,6 +145,7 @@ class AssistantStateHolder(
         return true
     }
 
+    /** 切换学习空间时重置全部状态。 */
     fun resetForSpaceChange() {
         streamSessionId += 1L
         historyLoaded = false
@@ -155,6 +171,7 @@ class AssistantStateHolder(
         )
     }
 
+    /** 检查最近一条助理消息是否包含成功的工具变更（计划创建/删除/目标日更新）。 */
     fun hasLatestSuccessfulToolMutation(): Boolean {
         val latestAssistant = uiState.messages
             .asReversed()
@@ -171,6 +188,7 @@ class AssistantStateHolder(
         }
     }
 
+    /** 发送用户消息，先尝试流式回复，失败后自动切换兜底非流式回复。 */
     suspend fun send() {
         loadHistoryIfNeeded()
 

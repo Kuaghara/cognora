@@ -17,6 +17,7 @@ import org.example.front.platform.CustomReciteArticleData
 import org.example.front.platform.ReciteArticleStore
 import org.example.front.platform.VoskReciteEngine
 
+/** 背诵评测页面的步骤枚举。 */
 enum class ReciteStep {
     SelectArticle,
     Prepare,
@@ -24,6 +25,13 @@ enum class ReciteStep {
     Result
 }
 
+/**
+ * 背诵文章的 UI 模型，可来源于内置、远程或本地自定义。
+ *
+ * ## 职责
+ * - 统一表示各来源文章（内置/远程/本地）
+ * - 携带来源标签和远程 ID 用于同步
+ */
 data class ReciteArticle(
     val id: String,
     val title: String,
@@ -33,6 +41,7 @@ data class ReciteArticle(
     val isCustom: Boolean = false
 )
 
+/** 背诵评测页面的完整 UI 状态。 */
 data class ReciteUiState(
     val step: ReciteStep = ReciteStep.SelectArticle,
     val articles: List<ReciteArticle> = emptyList(),
@@ -61,6 +70,15 @@ data class ReciteUiState(
     val deletingArticleId: String? = null
 )
 
+/**
+ * 背诵评测状态管理器，驱动选文章、录音、流式评测全流程。
+ *
+ * ## 职责
+ * - 管理文章列表（内置/远程/本地自定义）的加载与同步
+ * - 控制 VOSK 语音引擎的启停和录音状态
+ * - 发起流式背诵评测，失败时自动切换兜底
+ * - 管理文章的 CRUD 操作
+ */
 class ReciteStateHolder(
     private val userId: Long,
     private val apiClient: EduApiClient,
@@ -79,6 +97,7 @@ class ReciteStateHolder(
     )
         private set
 
+    /** 加载文章列表（内置 + 远程 + 本地），可选强制刷新。 */
     suspend fun loadArticles(force: Boolean = false) {
         if (!force && articleLoaded) return
         if (uiState.isArticleLoading) return
@@ -137,6 +156,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 返回按钮处理：根据当前步骤回退到上一级或退出页面。 */
     suspend fun onBack(onExit: () -> Unit) {
         streamSessionId += 1L
         when (uiState.step) {
@@ -173,6 +193,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 选择背诵文章，进入准备页。 */
     fun selectArticle(article: ReciteArticle) {
         val segments = splitIntoSegments(article.content)
         uiState = uiState.copy(
@@ -189,6 +210,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 打开添加自定义文章对话框。 */
     fun openAddArticleDialog() {
         uiState = uiState.copy(
             showAddArticleDialog = true,
@@ -198,6 +220,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 关闭添加自定义文章对话框。 */
     fun closeAddArticleDialog() {
         uiState = uiState.copy(
             showAddArticleDialog = false,
@@ -205,6 +228,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 更新新建文章对话框中的标题。 */
     fun updateDraftArticleTitle(value: String) {
         uiState = uiState.copy(
             draftArticleTitle = value,
@@ -212,6 +236,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 更新新建文章对话框中的内容。 */
     fun updateDraftArticleContent(value: String) {
         uiState = uiState.copy(
             draftArticleContent = value,
@@ -219,6 +244,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 确认添加自定义文章，调用后端 API 创建并刷新列表。 */
     suspend fun confirmAddArticle() {
         val title = uiState.draftArticleTitle.trim()
         val content = uiState.draftArticleContent.trim()
@@ -266,6 +292,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 删除自定义文章（本地或远程）。 */
     suspend fun deleteCustomArticle(article: ReciteArticle) {
         if (!article.isCustom || uiState.isArticleMutating) return
 
@@ -307,6 +334,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 启动 VOSK 语音引擎开始录音。 */
     suspend fun startRecording() {
         if (uiState.selectedArticle == null) return
         if (uiState.segments.isEmpty()) {
@@ -340,6 +368,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 切换录音暂停/继续状态。 */
     fun togglePause() {
         if (!uiState.isRecording) return
         val nextPaused = !uiState.isPaused
@@ -354,6 +383,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 停止并重新开始录音。 */
     suspend fun restartRecording() {
         runCatching { voskEngine.stop() }
         uiState = uiState.copy(
@@ -371,6 +401,7 @@ class ReciteStateHolder(
         startRecording()
     }
 
+    /** 每秒计时回调，更新录音时长和麦克风电平。 */
     fun onTick() {
         val snapshot = uiState
         if (!snapshot.isRecording || snapshot.isPaused) return
@@ -380,6 +411,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 停止录音，提交 ASR 文本并启动流式背诵评测。 */
     suspend fun stopRecording() {
         if (!uiState.isRecording) return
 
@@ -547,26 +579,32 @@ class ReciteStateHolder(
         }
     }
 
+    /** 切换提示文本的显示/隐藏。 */
     fun toggleHint() {
         uiState = uiState.copy(showHintText = !uiState.showHintText)
     }
 
+    /** 切换到上一段文章片段。 */
     fun previousSegment() {
         moveSegmentBy(-1)
     }
 
+    /** 切换到下一段文章片段。 */
     fun nextSegment() {
         moveSegmentBy(1)
     }
 
+    /** 打开全文查看对话框。 */
     fun openFullText() {
         uiState = uiState.copy(showFullTextDialog = true)
     }
 
+    /** 关闭全文查看对话框。 */
     fun closeFullText() {
         uiState = uiState.copy(showFullTextDialog = false)
     }
 
+    /** 重试当前文章背诵（回到准备页）。 */
     fun retryCurrentArticle() {
         if (uiState.selectedArticle == null) return
         uiState = uiState.copy(
@@ -584,6 +622,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 选择另一篇文章（回到选文章页）。 */
     suspend fun chooseAnotherArticle() {
         runCatching { voskEngine.stop() }
         uiState = uiState.copy(
@@ -605,6 +644,7 @@ class ReciteStateHolder(
         )
     }
 
+    /** 取消当前流式评测请求。 */
     fun cancelStreaming() {
         streamSessionId += 1L
         if (uiState.isSubmitting) {
@@ -618,6 +658,7 @@ class ReciteStateHolder(
         }
     }
 
+    /** 释放 VOSK 引擎资源。 */
     fun release() {
         streamSessionId += 1L
         voskEngine.release()

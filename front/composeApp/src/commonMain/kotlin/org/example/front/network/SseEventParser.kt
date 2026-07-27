@@ -9,8 +9,23 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import org.example.front.model.SseStreamEvent
 
+/**
+ * SSE（Server-Sent Events）事件解析器，将原始 SSE 数据行解析为 [SseStreamEvent]。
+ *
+ * ## 职责
+ * - 解析 SSE event/data 行，提取结构化字段（delta、stage、progress、agentId 等）
+ * - 处理 [DONE] 终止信号和布尔/字符串 error 字段的特殊解析
+ * - 在非 JSON 文本流场景下根据事件名推断事件类型（delta/stage/done/error）
+ */
 object SseEventParser {
 
+    /**
+     * 解析单条 SSE 事件数据。
+     * @param json JSON 解析器实例
+     * @param eventName 原始事件名（event: 行内容）
+     * @param rawData 原始 data 行内容
+     * @return 解析后的 [SseStreamEvent]
+     */
     fun parse(
         json: Json,
         eventName: String?,

@@ -19,6 +19,15 @@ import org.example.front.pages.common.stream.logStreamMetric
 import org.example.front.platform.MlKitOcrBridge
 import org.example.front.platform.PhotoInputBridge
 
+/**
+ * 拍照判题状态管理器，控制拍照、OCR 识别、流式判题全流程。
+ *
+ * ## 职责
+ * - 管理拍照/相册选图、裁剪框选、OCR 识别链路
+ * - 发起流式 AI 判题，失败时切换兜底非流式判题
+ * - 提供一键加入错题本功能
+ * - 通过 [onOpenWrongBook] 回调跳转到错题本
+ */
 class PhotoJudgeStateHolder(
     private val userId: Long,
     private val apiClient: EduApiClient,
@@ -41,11 +50,13 @@ class PhotoJudgeStateHolder(
     var uiState by mutableStateOf(PhotoJudgeUiState())
         private set
 
+    /** 取消当前判题分析。 */
     fun cancelAnalysis() {
         streamSessionId += 1L
         analyzeJob?.cancel()
     }
 
+    /** 开始流式判题分析：先尝试流式，失败后自动切换兜底。 */
     fun analyze() {
         if (uiState.isBusy || uiState.isSavingWrongBook) return
 
@@ -183,6 +194,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 将当前判题结果加入错题本。 */
     fun addToWrongBook() {
         val snapshot = uiState
         val result = snapshot.result ?: return
@@ -243,6 +255,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 条件触发自动分析：在 Result 页且未 busy 且 OCR 都完成且文本非空时发起判题。 */
     fun maybeAutoAnalyze() {
         val snapshot = uiState
         if (snapshot.step != PhotoJudgeStep.Result) return
@@ -256,6 +269,7 @@ class PhotoJudgeStateHolder(
         analyze()
     }
 
+    /** 开始对题目区域进行 OCR 识别。 */
     fun startQuestionOcr(image: String, box: CropBox) {
         val token = ++questionOcrToken
         scope.launch {
@@ -291,6 +305,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 开始对手写答案区域进行 OCR 识别。 */
     fun startAnswerOcr(image: String, box: CropBox) {
         val token = ++answerOcrToken
         scope.launch {
@@ -326,6 +341,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 拍摄/从相册选择题目照片。 */
     fun captureQuestion(fromGallery: Boolean) {
         questionOcrToken += 1
         answerOcrToken += 1
@@ -381,6 +397,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 拍摄/从相册选择手写答案照片。 */
     fun captureAnswer(fromGallery: Boolean) {
         answerOcrToken += 1
 
@@ -429,6 +446,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 确认题目裁剪区域，开始 OCR 识别并进入拍摄答案步骤。 */
     fun confirmQuestionCrop() {
         val image = uiState.questionImageBase64 ?: return
         val box = uiState.questionCropBox.normalized()
@@ -451,6 +469,7 @@ class PhotoJudgeStateHolder(
         startQuestionOcr(image, box)
     }
 
+    /** 确认答案裁剪区域，开始 OCR 识别并在完成后自动判题。 */
     fun confirmAnswerCrop() {
         val image = uiState.answerImageBase64 ?: return
         val box = uiState.answerCropBox.normalized()
@@ -477,6 +496,7 @@ class PhotoJudgeStateHolder(
         startAnswerOcr(image, box)
     }
 
+    /** 重新拍摄题目照片。 */
     fun retakeQuestion() {
         questionOcrToken += 1
         answerOcrToken += 1
@@ -485,6 +505,7 @@ class PhotoJudgeStateHolder(
         autoAnswerTriggered = false
     }
 
+    /** 重新拍摄手写答案照片。 */
     fun retakeAnswer() {
         answerOcrToken += 1
         uiState = uiState.copy(
@@ -504,6 +525,7 @@ class PhotoJudgeStateHolder(
         autoAnswerTriggered = false
     }
 
+    /** 重置状态，开始新一道题的判题流程。 */
     fun analyzeAnother() {
         questionOcrToken += 1
         answerOcrToken += 1
@@ -512,6 +534,7 @@ class PhotoJudgeStateHolder(
         autoAnswerTriggered = false
     }
 
+    /** 更新题目裁剪框（规范化后设置）。 */
     fun updateQuestionCrop(box: CropBox) {
         val normalized = box.normalized()
         if (normalized != uiState.questionCropBox || uiState.errorMessage != null) {
@@ -519,6 +542,7 @@ class PhotoJudgeStateHolder(
         }
     }
 
+    /** 更新答案裁剪框（规范化后设置）。 */
     fun updateAnswerCrop(box: CropBox) {
         val normalized = box.normalized()
         if (normalized != uiState.answerCropBox || uiState.errorMessage != null) {

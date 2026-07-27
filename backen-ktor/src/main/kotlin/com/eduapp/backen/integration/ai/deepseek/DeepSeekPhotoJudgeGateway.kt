@@ -11,6 +11,16 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.slf4j.LoggerFactory
 
+/**
+ * DeepSeek 拍照判题网关：通过 AI 完成判题、复核、解题与增强的全流程实现。
+ *
+ * ## 职责
+ * - 依据标准答案判题或 AI 自行推导标准答案后判题
+ * - 对初判结果做二次复核
+ * - 仅解题，返回标准答案与简要过程
+ * - 对规则层结论做 AI 增强（生成讲解与知识点标签）
+ * - JSON 响应解析、字段归一化、答案格式清理
+ */
 class DeepSeekPhotoJudgeGateway(
     private val json: JsonCompletionPort,
     private val config: DeepSeekConfig
@@ -20,8 +30,10 @@ class DeepSeekPhotoJudgeGateway(
 
     // ── Public interface ──────────────────────────────────────────────────
 
+    /** AI 是否处于临时不可用（未配置密钥或熔断打开）。 */
     override fun isTemporarilyUnavailable(): Boolean = !config.enabled
 
+    /** 依据给定标准答案判题，返回判题结果或 null。 */
     override fun judgeWithStandard(
         question: String,
         standardAnswer: String,
@@ -43,6 +55,7 @@ class DeepSeekPhotoJudgeGateway(
         return result.copy(standardAnswer = normalizeFinalAnswer(standardAnswer))
     }
 
+    /** 未给标准答案时，AI 自行推导并判题，返回判题结果或 null。 */
     override fun judgeDirect(question: String, studentAnswer: String): PhotoJudgeResult? {
         if (!config.enabled) return null
         val sys = "你是中小学题目判题助教，只输出 JSON。"
@@ -58,6 +71,7 @@ class DeepSeekPhotoJudgeGateway(
         return parsePhotoJudge(content)
     }
 
+    /** 对初判结果做二次复核，返回修正后的判题结果或 null。 */
     override fun verifyDirect(
         question: String,
         studentAnswer: String,
@@ -81,6 +95,7 @@ class DeepSeekPhotoJudgeGateway(
         return parsePhotoJudge(content)
     }
 
+    /** 仅解题，返回（标准答案, 简要过程），失败返回 null。 */
     override fun solveStandardAnswer(question: String): Pair<String, String>? {
         if (!config.enabled) return null
         val sys = "你是中小学题目解题助手，只输出 JSON。"
@@ -111,6 +126,7 @@ class DeepSeekPhotoJudgeGateway(
         }
     }
 
+    /** 在规则层结论基础上做 AI 增强，返回（讲解, 知识点标签列表），失败返回 null。 */
     override fun enhancePhoto(
         question: String,
         standardAnswer: String,

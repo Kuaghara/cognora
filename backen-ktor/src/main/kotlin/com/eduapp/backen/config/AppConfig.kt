@@ -2,12 +2,23 @@ package com.eduapp.backen.config
 
 import io.ktor.server.config.ApplicationConfig
 
+/**
+ * 应用顶层配置聚合。
+ *
+ * ## 职责
+ * - 聚合数据库、会话、DeepSeek AI 三大配置模块
+ * - 从 Ktor ApplicationConfig 读取并解析为类型安全的数据类
+ */
 data class AppConfig(
     val database: DatabaseConfig,
     val session: SessionConfig,
     val deepSeek: DeepSeekConfig
 ) {
     companion object {
+        /**
+         * 从 Ktor ApplicationConfig 解析并构建 AppConfig。
+         * 所有字段均有默认值兜底，防止缺少配置项时启动失败。
+         */
         fun from(config: ApplicationConfig): AppConfig = AppConfig(
             database = DatabaseConfig(
                 jdbcUrl = config.property("app.database.jdbcUrl").getString(),
@@ -42,6 +53,13 @@ data class AppConfig(
     }
 }
 
+/**
+ * 数据库连接配置。
+ *
+ * ## 字段说明
+ * - jdbcUrl: MySQL JDBC 连接地址
+ * - maximumPoolSize: HikariCP 连接池上限，默认 10
+ */
 data class DatabaseConfig(
     val jdbcUrl: String,
     val username: String,
@@ -50,12 +68,28 @@ data class DatabaseConfig(
     val maximumPoolSize: Int
 )
 
+/**
+ * 会话认证配置。
+ *
+ * ## 字段说明
+ * - enabled: 是否启用会话认证
+ * - headerName: 会话令牌所在的 HTTP 请求头名称
+ * - ttlSeconds: 会话过期秒数
+ */
 data class SessionConfig(
     val enabled: Boolean,
     val headerName: String,
     val ttlSeconds: Long
 )
 
+/**
+ * DeepSeek AI 模型配置。
+ *
+ * ## 职责
+ * - 定义 AI 各场景（判题、清理、流式分析、助学团）所使用的模型
+ * - 管理超时、重试等网络参数
+ * - [enabled] 标识密钥是否已配置，未配置时 AI 功能应自动降级
+ */
 data class DeepSeekConfig(
     val baseUrl: String,
     val apiKey: String,
