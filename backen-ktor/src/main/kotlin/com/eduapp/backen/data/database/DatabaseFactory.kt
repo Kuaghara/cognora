@@ -8,9 +8,23 @@ import org.jetbrains.exposed.sql.SchemaUtils
 import org.jetbrains.exposed.sql.transactions.TransactionManager
 import org.jetbrains.exposed.sql.transactions.transaction
 
+/**
+ * 数据库连接工厂，管理 HikariCP 连接池与 Exposed Database 实例。
+ *
+ * ## 职责
+ * - 初始化 HikariCP 连接池并注册到 Exposed Database
+ * - 自动创建缺失的表结构（SchemaUtils.createMissingTablesAndColumns）
+ * - 执行历史数据迁移（空间列、预设类型、背诵文章空间关联）
+ */
 object DatabaseFactory {
     private var instance: Database? = null
 
+    /**
+     * 初始化数据库连接。使用双检锁保证只初始化一次。
+     *
+     * @param config 数据库配置（JDBC URL、用户名、密码、连接池大小等）
+     * @return 初始化后的 Exposed Database 实例
+     */
     @Synchronized
     fun init(config: DatabaseConfig): Database {
         instance?.let { return it }
@@ -35,6 +49,11 @@ object DatabaseFactory {
         }
     }
 
+    /**
+     * 获取已初始化的数据库连接实例。
+     *
+     * @throws IllegalStateException 若尚未调用 init()
+     */
     fun getInstance(): Database = requireNotNull(instance) { "DatabaseFactory.init must be called before resolving the database." }
 
     private fun dropKnownGeneratedSpaceForeignKeysIfPresent(database: Database) = transaction(database) {

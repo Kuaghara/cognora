@@ -12,6 +12,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * SpaceFeatureDataRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 空间小功能数据的查询（按用户+空间+功能码）
+ * - 功能数据的 upsert（插入或更新 payload JSON）
+ */
 class SpaceFeatureDataRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.SpaceFeatureDataRepository {
     override fun find(userId: Long, spaceId: Long, featureCode: String): SpaceFeatureDataRow? = transaction {
         SpaceFeatureDataTable.selectAll().where { (SpaceFeatureDataTable.userId eq userId) and (SpaceFeatureDataTable.spaceId eq spaceId) and (SpaceFeatureDataTable.featureCode eq featureCode) }.limit(1).map(::toRow).firstOrNull()

@@ -17,6 +17,14 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 
+/**
+ * 认证与用户管理路由：注册、登录、修改个人信息。
+ *
+ * ## 路由
+ * - POST /api/auth/register — 用户注册
+ * - POST /api/auth/login — 用户登录
+ * - PATCH /api/auth/profile — 修改个人信息（需认证）
+ */
 fun Route.authRoutes() {
     route("/api/auth") {
         post("/register") {

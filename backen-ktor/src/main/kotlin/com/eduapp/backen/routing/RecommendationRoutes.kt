@@ -12,6 +12,15 @@ import io.ktor.server.request.receive
 
 @Serializable private data class RecommendGenerateReq(val userId: Long, val knowledgeTags: List<String> = emptyList(), val count: Int = 3)
 
+/**
+ * 推荐与知识点标签路由。
+ *
+ * ## 路由
+ * - GET /api/recommendations — 获取推荐列表
+ * - POST /api/recommendations/generate — 生成推荐
+ * - DELETE /api/recommendations/{id} — 删除推荐
+ * - GET /api/knowledge-tags — 获取知识点标签列表
+ */
 fun Route.recommendationRoutes() {
     get("/api/recommendations") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")

@@ -22,6 +22,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.time.Clock
 
+/** 顶层 Koin 模块：组装应用配置与数据库单例。 */
 fun appModule(config: AppConfig): Module = module {
     single { config }
     single { config.session }
@@ -50,6 +51,13 @@ val repositoryModule = module {
     single<SpaceCuratedContentRepository> { SpaceCuratedContentRepositoryImpl() }
 }
 
+/**
+ * 用例层模块：将所有业务用例注册为 Koin factory。
+ *
+ * ## 职责
+ * - 注册 Auth / Space / Plan / WrongBook / Report / Recite / Recommendation 等用例
+ * - 每个用例均为 factory 作用域（每次注入新实例）
+ */
 val useCaseModule = module {
     // Auth
     factory { RegisterUseCase(get(), get()) }
@@ -94,6 +102,14 @@ val useCaseModule = module {
     factory { DeleteReciteArticleUseCase(get()) }
 }
 
+/**
+ * 集成层模块：注册 DeepSeek AI 适配器及各端口绑定。
+ *
+ * ## 职责
+ * - 创建 DeepSeekChatAdapter 单例
+ * - 将同一适配器绑定到 ChatCompletionPort / JsonCompletionPort / StreamingCompletionPort
+ * - 注册拍照判题网关与背诵建议网关
+ */
 val integrationModule = module {
     single {
         val cfg = get<com.eduapp.backen.config.DeepSeekConfig>()

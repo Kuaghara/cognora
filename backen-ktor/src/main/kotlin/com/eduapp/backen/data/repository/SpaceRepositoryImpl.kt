@@ -17,6 +17,15 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/**
+ * SpaceRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 学习空间的完整 CRUD（创建、更新、激活、软/硬删除）
+ * - 按用户列出所有空间、查找活跃空间
+ * - 激活/取消激活的互斥逻辑
+ * - 重名校验、最近更新空间的自动激活
+ */
 class SpaceRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.SpaceRepository {
     override fun listByUser(userId: Long): List<LearningSpaceRow> = transaction {
         LearningSpacesTable.selectAll().where { (LearningSpacesTable.userId eq userId) and (LearningSpacesTable.isDeleted eq false) }

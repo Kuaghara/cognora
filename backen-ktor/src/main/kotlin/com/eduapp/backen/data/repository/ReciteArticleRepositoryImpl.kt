@@ -8,6 +8,13 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * ReciteArticleRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 背诵文章的 CRUD（按用户查询、创建、更新、软删除）
+ * - 内置文章与用户自建文章的区分支持
+ */
 class ReciteArticleRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.ReciteArticleRepository {
     override fun listByUser(userId: Long): List<ReciteArticleRow> = transaction {
         ReciteArticlesTable.selectAll().where { (ReciteArticlesTable.userId eq userId) and (ReciteArticlesTable.isDeleted eq false) }

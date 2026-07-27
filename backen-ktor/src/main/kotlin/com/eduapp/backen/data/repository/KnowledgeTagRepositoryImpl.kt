@@ -13,6 +13,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.greater
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * KnowledgeTagRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 知识点标签的错题计数递增（创建或更新）
+ * - 掌握度自动衰减计算
+ * - 按用户列出所有有错题的知识点
+ */
 class KnowledgeTagRepositoryImpl(private val clock: Clock) : KnowledgeTagRepository {
 
     override fun increaseWrongCount(userId: Long, tags: List<String>) {

@@ -16,6 +16,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SseSession(private val channel: ByteWriteChannel) {
     val cancelled = AtomicBoolean(false)
 
+    /**
+     * 发送一个 SSE 事件帧。
+     *
+     * @param event 事件名称，对应前端 `event` 字段
+     * @param data 事件数据的 JSON 字符串；内部换行会被自动压平为空格
+     */
     suspend fun send(event: String, data: String) {
         if (cancelled.get()) return
         try {

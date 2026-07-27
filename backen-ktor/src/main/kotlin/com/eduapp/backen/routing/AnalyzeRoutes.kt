@@ -14,6 +14,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * 拍照判题与背诵检查路由。
+ *
+ * ## 路由
+ * - POST /api/analyze/photo — 同步拍照判题
+ * - POST /api/analyze/recite — 同步背诵检查
+ * - POST /api/analyze/photo/stream — SSE 流式拍照判题
+ * - POST /api/analyze/recite/stream — SSE 流式背诵检查
+ */
 fun Route.analyzeRoutes() = route("/api/analyze") {
     // 同步拍照判题
     post("/photo") {

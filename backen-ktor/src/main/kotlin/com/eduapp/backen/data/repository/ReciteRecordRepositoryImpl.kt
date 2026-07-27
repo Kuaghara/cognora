@@ -17,6 +17,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * ReciteRecordRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 背诵记录的插入
+ * - 按时间范围查询背诵记录（概要+详情）
+ * - 最近背诵记录的分页查询
+ */
 class ReciteRecordRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.ReciteRecordRepository {
     override fun insert(userId: Long, spaceId: Long, referenceText: String, recitedText: String, accuracy: Double, missingWords: List<String>, wrongWords: List<String>, suggestion: String): Long = transaction {
         ReciteRecordsTable.insert {

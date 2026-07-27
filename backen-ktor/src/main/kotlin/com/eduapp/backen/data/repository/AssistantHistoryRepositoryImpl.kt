@@ -11,6 +11,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * AssistantHistoryRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 助学团对话历史存储与查询
+ * - 用户/助手对话轮次的保存
+ * - 历史消息数量溢出裁剪
+ */
 class AssistantHistoryRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.AssistantHistoryRepository {
     override fun findRecentByUser(userId: Long, limit: Int): List<AssistantMessageRow> = transaction {
         AssistantMessagesTable.selectAll().where { AssistantMessagesTable.userId eq userId }.orderBy(AssistantMessagesTable.createdAt to SortOrder.DESC, AssistantMessagesTable.id to SortOrder.DESC).limit(limit).map { AssistantMessageRow(it[AssistantMessagesTable.id].value, it[AssistantMessagesTable.userId], it[AssistantMessagesTable.role], it[AssistantMessagesTable.content], it[AssistantMessagesTable.createdAt]) }.reversed()

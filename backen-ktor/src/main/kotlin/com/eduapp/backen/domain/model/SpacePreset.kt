@@ -9,12 +9,14 @@ enum class SpacePreset(val code: String, val defaultSpaceName: String, val label
     val isPreset: Boolean get() = this != CUSTOM
 
     companion object {
+        /** 根据原始预设类型码解析对应枚举，无法识别时返回 null。 */
         fun fromCode(raw: String?): SpacePreset? {
             val n = raw?.trim()?.uppercase().orEmpty()
             return entries.firstOrNull { it.code == n }
         }
 
         /** 依据空间名称关键词推断预设。 */
+        /** 依据空间名称关键词推断预设类型（考研/四六级/自定义）。 */
         fun detect(spaceName: String): SpacePreset {
             val s = spaceName.trim()
             return when {
@@ -24,6 +26,7 @@ enum class SpacePreset(val code: String, val defaultSpaceName: String, val label
             }
         }
 
+        /** 解析行内的 presetType 原值，回退到按名称推断。 */
         /** 解析行内的 presetType 原值，回退到按名称推断。 */
         fun resolve(presetType: String?, name: String): SpacePreset = fromCode(presetType) ?: detect(name)
 
@@ -59,6 +62,7 @@ enum class SpacePreset(val code: String, val defaultSpaceName: String, val label
             "postgrad_past_exam_checkin", "postgrad_politics_checklist",
         )
 
+        /** 归一化存储的副功能列表：trim、别名映射、白名单过滤、去重；结果为空则回退预设默认。 */
         /** 归一化存储的副功能列表：trim、别名映射、白名单过滤、去重；结果为空则回退预设默认。 */
         fun normalizeSecondary(stored: List<String>, preset: SpacePreset): List<String> {
             val mapped = stored.asSequence()

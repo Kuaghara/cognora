@@ -7,6 +7,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.LocalDate
 
+/**
+ * StudyReportRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 学习报告查询（按用户获取最新报告）
+ * - 返回每日/每周的学习统计数据
+ */
 class StudyReportRepositoryImpl : com.eduapp.backen.domain.repository.StudyReportRepository {
     override fun findByUser(userId: Long): List<StudyReportRow> = transaction {
         StudyReportsTable.selectAll().where { StudyReportsTable.userId eq userId }

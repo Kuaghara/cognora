@@ -13,6 +13,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * SpaceWorkspaceConfigRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 空间工作区配置的查询（按用户+空间）
+ * - 副功能列表的 upsert（插入或更新）
+ * - JSON 编解码副功能列表
+ */
 class SpaceWorkspaceConfigRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.SpaceWorkspaceConfigRepository {
     override fun findByUserAndSpace(userId: Long, spaceId: Long): SpaceWorkspaceConfigRow? = transaction {
         SpaceWorkspaceConfigsTable.selectAll().where { (SpaceWorkspaceConfigsTable.userId eq userId) and (SpaceWorkspaceConfigsTable.spaceId eq spaceId) }.limit(1).map(::toRow).firstOrNull()

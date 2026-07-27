@@ -48,6 +48,15 @@ class AnalyzeService(
 
     // ── 拍照判题 ──────────────────────────────────────────────────────────────
 
+    /**
+     * 执行拍照判题：根据用户输入的题目、OCR 文本和可选的标准答案进行判题。
+     *
+     * ## 职责
+     * - 校验用户激活空间上下文
+     * - 根据是否提供标准答案，选择级联判题路径（带标准答案 / 不带标准答案）
+     * - 捕获异常并返回友好的错误响应（不抛出）
+     * - 如果 persist=true，持久化判题结果
+     */
     fun analyzePhoto(userId: Long, questionText: String, ocrText: String, standardAnswer: String?, persist: Boolean): PhotoAnalyzeResponse {
         val activeSpaceId = requireContext(userId)
         val explicit = standardAnswer?.trim().orEmpty()
@@ -133,6 +142,13 @@ class AnalyzeService(
     private fun PhotoJudgeResult.toResponse() =
         PhotoAnalyzeResponse(isCorrect, score, errorType, explanation, standardAnswer, explanation, knowledgeTags)
 
+    /**
+     * 持久化拍照判题结果到问题记录表。
+     *
+     * ## 职责
+     * - 将判题响应写入 problemRecords 存储
+     * - 静默处理写入异常，仅记录日志，不抛出
+     */
     fun persistPhotoResult(userId: Long, spaceId: Long, questionText: String, ocrText: String, response: PhotoAnalyzeResponse) {
         runCatching {
             problemRecords.insert(userId, spaceId, questionText, ocrText, response.standardAnswer.orEmpty(), response.isCorrect, response.score, response.errorType, response.explanation, response.knowledgeTags)
@@ -141,6 +157,16 @@ class AnalyzeService(
 
     // ── 背诵检查 ──────────────────────────────────────────────────────────────
 
+    /**
+     * 执行背诵检查：将语音识别文本与标准文本进行比对，计算准确率并生成建议。
+     *
+     * ## 职责
+     * - 校验用户激活空间上下文
+     * - 对 ASR 文本进行预处理（规范化、长度校验）
+     * - 使用 LCS 算法比对标准文本与 ASR 文本
+     * - 调用 AI 增强建议（降级容忍）
+     * - 如果 persist=true，持久化背诵结果并触发错题本更新
+     */
     fun analyzeRecite(userId: Long, standardText: String, asrText: String, persist: Boolean): ReciteAnalyzeResponse {
         val activeSpaceId = requireContext(userId)
         val normalizedAsr = TextCleaner.normalize(asrText)
@@ -156,6 +182,15 @@ class AnalyzeService(
         return response
     }
 
+    /**
+     * 持久化背诵检查结果到背诵记录表，并根据准确率触发错题本更新。
+     *
+     * ## 职责
+     * - 将背诵结果写入 reciteRecords 存储
+     * - 如果准确率低于阈值，自动加入错题本并更新知识标签错误计数
+     * - 触发推荐刷新（如果推荐用例可用）
+     * - 静默处理写入异常，仅记录日志
+     */
     fun persistReciteResult(userId: Long, spaceId: Long, standardText: String, asrText: String, response: ReciteAnalyzeResponse) {
         val recordId = runCatching {
             reciteRecords.insert(userId, spaceId, standardText, asrText, response.accuracy, response.missingWords, response.wrongWords, response.suggestion)

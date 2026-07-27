@@ -13,6 +13,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * AssistantPersonaRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 助学团助教人设查询（按用户+空间）
+ * - 默认人设的获取或创建
+ * - 人设信息的更新（upsert）
+ */
 class AssistantPersonaRepositoryImpl(private val clock: Clock) : AssistantPersonaRepository {
 
     companion object {

@@ -12,6 +12,14 @@ import io.ktor.server.routing.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * 多智能体助手路由：对话与历史记录。
+ *
+ * ## 路由
+ * - GET /api/assistant/history — 获取最近对话历史
+ * - POST /api/assistant/chat — 同步多智能体对话
+ * - POST /api/assistant/chat/stream — SSE 流式多智能体对话
+ */
 fun Route.assistantRoutes() = route("/api/assistant") {
     // 历史记录（最近 10 条，时间正序）
     get("/history") {

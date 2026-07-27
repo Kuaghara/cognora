@@ -10,6 +10,14 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * WrongBookRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 错题本的 CRUD 操作
+ * - 错题去重合并（upsert：同题目同知识点累加错误次数）
+ * - 优先级与备注的更新
+ */
 class WrongBookRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.WrongBookRepository {
     override fun findByUser(userId: Long): List<WrongBookRow> = transaction {
         WrongBookTable.selectAll().where { WrongBookTable.userId eq userId }.orderBy(WrongBookTable.updatedAt to SortOrder.DESC, WrongBookTable.id to SortOrder.DESC).map(::toRow)

@@ -16,6 +16,13 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * ProblemRecordRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 题目记录插入与范围查询
+ * - 存储题目文本、OCR 文本、标准答案、评分等完整判题数据
+ */
 class ProblemRecordRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.ProblemRecordRepository {
     override fun insert(userId: Long, spaceId: Long, questionText: String, ocrText: String, standardAnswer: String, isCorrect: Boolean, score: Int, errorType: String, explanation: String, knowledgeTags: List<String>): Long = transaction {
         ProblemRecordsTable.insert {

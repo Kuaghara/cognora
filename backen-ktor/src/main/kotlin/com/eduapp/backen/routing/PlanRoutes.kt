@@ -12,6 +12,15 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
 
+/**
+ * 学习计划路由：CRUD 与按周查询。
+ *
+ * ## 路由
+ * - GET /api/plans/week — 获取周计划列表
+ * - POST /api/plans — 创建计划
+ * - PATCH /api/plans/{id} — 更新计划
+ * - DELETE /api/plans/{id} — 删除计划
+ */
 fun Route.planRoutes() = route("/api/plans") {
     get("/week") {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")

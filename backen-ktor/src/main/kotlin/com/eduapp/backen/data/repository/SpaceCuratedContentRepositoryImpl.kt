@@ -12,6 +12,13 @@ import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 
+/**
+ * SpaceCuratedContentRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 空间精选资料的查询（按空间获取已启用的内容）
+ * - 按排序字段排序，支持分类筛选
+ */
 class SpaceCuratedContentRepositoryImpl : com.eduapp.backen.domain.repository.SpaceCuratedContentRepository {
     override fun findEnabledBySpace(spaceId: Long): List<SpaceCuratedContentRow> = transaction {
         SpaceCuratedContentTable.selectAll().where { (SpaceCuratedContentTable.spaceId eq EntityID(spaceId, LearningSpacesTable)) and (SpaceCuratedContentTable.isEnabled eq true) }

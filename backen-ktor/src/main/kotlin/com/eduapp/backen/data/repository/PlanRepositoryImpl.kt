@@ -13,6 +13,13 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/**
+ * PlanRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 学习计划的创建、查询（按用户+周次）、部分更新、删除
+ * - 将 LocalDate 字符串解析及计划状态管理
+ */
 class PlanRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.PlanRepository {
     override fun create(spaceId: Long, userId: Long, planType: String, title: String, startDate: String, endDate: String, isLongTerm: Boolean): StudyPlanRow = transaction {
         val now = LocalDateTime.now(clock)

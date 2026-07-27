@@ -16,6 +16,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * RecommendationRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 推荐题目的查询（按用户、按用户+空间）
+ * - 推荐题目的批量替换与插入
+ * - 推荐数量的溢出裁剪
+ */
 class RecommendationRepositoryImpl(private val clock: Clock) : com.eduapp.backen.domain.repository.RecommendationRepository {
     override fun findByUser(userId: Long): List<RecommendationRow> = transaction { RecommendationsTable.selectAll().where { RecommendationsTable.userId eq userId }.orderBy(RecommendationsTable.createdAt to SortOrder.DESC, RecommendationsTable.id to SortOrder.DESC).map(::toRow) }
     fun replaceForUser(userId: Long, spaceId: Long, drafts: List<RecommendationDraft>) = transaction {

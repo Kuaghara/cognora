@@ -14,6 +14,14 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Clock
 import java.time.LocalDateTime
 
+/**
+ * UserRepository 的 Exposed 数据层实现。
+ *
+ * ## 职责
+ * - 用户表的 CRUD 操作（按 ID/用户名查找、创建、更新资料）
+ * - 密码哈希更新、用户存在性校验
+ * - 用户 ID 手动自增分配
+ */
 class UserRepositoryImpl(private val clock: Clock) : UserRepository {
     override fun findById(userId: Long): UserAccountRow? = transaction {
         UsersTable.selectAll().where { UsersTable.id eq userId }.limit(1).map(::toUserRow).firstOrNull()

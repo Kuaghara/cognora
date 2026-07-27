@@ -12,6 +12,15 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
 
+/**
+ * 错题本路由：CRUD。
+ *
+ * ## 路由
+ * - GET /api/wrongbook — 获取错题列表
+ * - POST /api/wrongbook/photo/add — 添加拍照错题
+ * - PATCH /api/wrongbook/{id} — 更新错题
+ * - DELETE /api/wrongbook/{id} — 删除错题
+ */
 fun Route.wrongBookRoutes() = route("/api/wrongbook") {
     get {
         val uid = call.request.queryParameters["userId"]?.toLongOrNull() ?: throw BadRequestException("userId")
