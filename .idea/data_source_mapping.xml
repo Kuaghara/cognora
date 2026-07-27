@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourcePerFileMappings">
+    <file url="file://$PROJECT_DIR$/backen-ktor/src/main/resources/schema.sql" value="858b6ba4-6ed0-4d4f-bfdd-e748769729b8" />
+    <file url="file://$PROJECT_DIR$/backen-ktor/src/main/resources/seed.sql" value="858b6ba4-6ed0-4d4f-bfdd-e748769729b8" />
+  </component>
+</project>

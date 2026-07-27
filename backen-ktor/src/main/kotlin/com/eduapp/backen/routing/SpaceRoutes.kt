@@ -89,7 +89,9 @@ fun Route.spaceRoutes() = route("/api/spaces") {
     put("/{id}/workspace-config") {
         val r = call.receive<SpaceWorkspaceConfigUpdateBody>()
         val id = call.parameters["id"]?.toLongOrNull() ?: throw BadRequestException("id")
-        call.respondOk(call.di<UpdateWorkspaceConfigUseCase>()(id, r.userId, r.secondaryFeatures).toResponse())
+        call.di<UpdateWorkspaceConfigUseCase>()(id, r.userId, r.secondaryFeatures)
+        // 更新后重新读取完整配置返回，确保响应格式与 GET 一致
+        call.respondOk(call.di<GetWorkspaceConfigUseCase>()(id, r.userId))
     }
     // 小功能数据
     get("/{id}/feature-data/{featureCode}") {

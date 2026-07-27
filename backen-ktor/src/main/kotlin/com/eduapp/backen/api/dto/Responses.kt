@@ -32,15 +32,10 @@ fun AssistantPersonaRow.toResponse() = SpaceAssistantPersonaResponse(id, userId,
 @Serializable data class SpaceWorkspaceConfigResponse(val spaceId: Long, val primaryFeatures: List<String>, val secondaryFeatures: List<String>, val assistantCard: AssistantCard)
 @Serializable data class AssistantCard(val title: String, val assistantName: String, val personaDescription: String, val quickAskEnabled: Boolean)
 
-// Raw row responses for update endpoints
-@Serializable data class WorkspaceConfigRowResponse(val id: Long, val secondaryFeatures: List<String>)
-fun SpaceWorkspaceConfigRow.toResponse() = WorkspaceConfigRowResponse(id, secondaryFeatures)
-
-@Serializable data class FeatureDataRowResponse(val id: Long, val featureCode: String, val payload: String)
-fun SpaceFeatureDataRow.toResponse() = FeatureDataRowResponse(id, featureCode, payloadJson)
-
-// Feature data (read model with JsonElement payload)
+// Feature data
 @Serializable data class SpaceFeatureDataResponse(val spaceId: Long, val featureCode: String, val payload: JsonElement? = null, val updatedAt: String? = null)
+@Serializable data class FeatureDataRowResponse(val id: Long, val featureCode: String, val payloadJson: String)
+fun SpaceFeatureDataRow.toResponse() = FeatureDataRowResponse(id, featureCode, payloadJson)
 
 // Curated content
 @Serializable data class SpaceCuratedContentItemResponse(val id: Long, val spaceId: Long, val category: String, val title: String, val summary: String?, val content: String, val tags: List<String>, val sortOrder: Int, val updatedAt: String)
