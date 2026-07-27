@@ -74,7 +74,7 @@ INSERT INTO wrong_book (user_id, space_id, source_type, source_record_id, questi
 (14, 424, 'PHOTO', 0, '政治多选题: 中国特色社会主义最本质特征是___', '人民当家作主', '中国共产党领导', '政治常识', 3, 0, NULL, 1, '2026-07-24 10:00:00', '2026-07-24 10:00:00');
 
 -- ── 背诵记录 ──────────────────────────────────────────────
-INSERT INTO recite_records (user_id, space_id, reference_text, recited_text, accuracy, missing_words, wrong_words, suggestion, created_at) VALUES
+INSERT INTO recite_records (user_id, space_id, reference_text, recited_text, accuracy, missing_words_json, wrong_words_json, suggestion, created_at) VALUES
 (12, 422, '春眠不觉晓 处处闻啼鸟 夜来风雨声 花落知多少', '春眠不觉晓 处处闻啼鸟 夜来风雨声', 75.0, '["花落知多少"]', '[]', '背诵整体流畅，注意末尾句的还原。', '2026-07-27 08:30:00'),
 (12, 422, '床前明月光 疑是地上霜 举头望明月 低头思故乡', '床前明月光 疑是地上霜 举头望明月 低头思故乡', 100.0, '[]', '[]', '背诵非常准确，继续保持。', '2026-07-26 18:00:00'),
 (12, 422, '白日依山尽 黄河入海流 欲穷千里目 更上一层楼', '白日依山尽 黄河入海流 欲穷千里目', 75.0, '["更上一层楼"]', '[]', '优先补全漏读词：更上一层楼', '2026-07-25 18:00:00'),
