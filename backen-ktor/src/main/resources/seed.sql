@@ -24,9 +24,9 @@ INSERT INTO study_plans (user_id, space_id, plan_type, title, start_date, end_da
 (12, 422, 'REVIEW', '政治每周复盘：马原第三章',              '2026-07-27', '2026-08-02', 1, 'ACTIVE', 'USER', NOW(6), NOW(6));
 
 -- ── 错题本 ────────────────────────────────────────────────
-INSERT INTO wrong_book (user_id, space_id, source_type, question_text, wrong_answer, correct_answer, knowledge_tag, priority, cleaned_by_ai, clean_confidence, error_count, updated_at) VALUES
-(12, 422, 'PHOTO', '求解 lim(x->0) sin3x/x', '=1', '=3', '极限计算', 4, 0, NULL, 1, NOW(6)),
-(12, 422, 'PHOTO', '二次函数 y=x^2-4x+3 的对称轴方程', 'x=1', 'x=2', '二次函数', 3, 0, NULL, 1, NOW(6));
+INSERT INTO wrong_book (user_id, space_id, source_type, source_record_id, question_text, wrong_answer, correct_answer, knowledge_tag, priority, cleaned_by_ai, clean_confidence, error_count, created_at, updated_at) VALUES
+(12, 422, 'PHOTO', 0, '求解 lim(x->0) sin3x/x', '=1', '=3', '极限计算', 4, 0, NULL, 1, NOW(6), NOW(6)),
+(12, 422, 'PHOTO', 0, '二次函数 y=x^2-4x+3 的对称轴方程', 'x=1', 'x=2', '二次函数', 3, 0, NULL, 1, NOW(6), NOW(6));
 
 -- ── 背诵记录 ──────────────────────────────────────────────
 INSERT INTO recite_records (user_id, space_id, reference_text, recited_text, accuracy, missing_words, wrong_words, suggestion, created_at) VALUES

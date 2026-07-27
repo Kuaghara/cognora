@@ -45,13 +45,14 @@ AI 赋能的模板化学习空间与自定义助学团协作 App，面向考研�
 CREATE DATABASE edu_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-如需演示数据：
+导入建表脚本与种子数据：
 ```sql
 USE edu_app;
+SOURCE backen-ktor/src/main/resources/schema.sql;
 SOURCE backen-ktor/src/main/resources/seed.sql;
 ```
 
-Ktor 后端会自动建表（Exposed `createMissingTablesAndColumns`），无需手动执行 schema DDL。
+> Ktor 后端也会自动建表（Exposed `createMissingTablesAndColumns`），手动执行 SQL 可精确控制初始状态。
 
 ### 2. 启动后端
 
