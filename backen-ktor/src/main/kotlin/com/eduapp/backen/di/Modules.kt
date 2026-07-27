@@ -128,8 +128,8 @@ val integrationModule = module {
     single<ChatCompletionPort> { get<DeepSeekChatAdapter>() }
     single<JsonCompletionPort> { get<DeepSeekChatAdapter>() }
     single<StreamingCompletionPort> { get<DeepSeekChatAdapter>() }
-    single<PhotoJudgeGateway> { DeepSeekPhotoJudgeGateway(get(), get()) }
-    single<ReciteAdviceGateway> { DeepSeekReciteAdviceGateway(get(), get()) }
+    single<PhotoJudgeGateway> { DeepSeekPhotoJudgeGateway(get(), get(), get()) }
+    single<ReciteAdviceGateway> { DeepSeekReciteAdviceGateway(get(), get(), get()) }
 }
 
 /** AI 应用服务：拍照判题级联、背诵检查、助学团编排。 */

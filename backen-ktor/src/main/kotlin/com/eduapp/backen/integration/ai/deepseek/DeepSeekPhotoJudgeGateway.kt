@@ -4,6 +4,7 @@ import com.eduapp.backen.config.DeepSeekConfig
 import com.eduapp.backen.domain.model.PhotoJudgeResult
 import com.eduapp.backen.integration.ai.JsonCompletionPort
 import com.eduapp.backen.integration.ai.PhotoJudgeGateway
+import com.eduapp.backen.integration.ai.StreamingCompletionPort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -23,6 +24,7 @@ import org.slf4j.LoggerFactory
  */
 class DeepSeekPhotoJudgeGateway(
     private val json: JsonCompletionPort,
+    private val stream: StreamingCompletionPort,
     private val config: DeepSeekConfig
 ) : PhotoJudgeGateway {
 
@@ -359,5 +361,82 @@ class DeepSeekPhotoJudgeGateway(
             }
         }
         return result.lines().firstOrNull { it.isNotBlank() }?.trim() ?: result.trim()
+    }
+
+    /**
+     * 真流式判题：通过 DeepSeek 原生 token 级流式输出，实时回调每个增量文本。
+     *
+     * @param systemPrompt 系统提示词
+     * @param userPrompt 用户提示词
+     * @param onDelta 每收到一个 token 时回调增量文本，可用于 SSE 下发
+     * @param isCancelled 客户端取消检测
+     * @return 累积的完整 JSON 响应文本；流式失败返回 null，由上层回退到阻塞式判题
+     */
+    fun streamJudge(
+        systemPrompt: String,
+        userPrompt: String,
+        onDelta: (String) -> Unit,
+        isCancelled: () -> Boolean = { false }
+    ): String? {
+        if (!config.enabled) return null
+        val messages = listOf(
+            DeepSeekMessage("system", systemPrompt),
+            DeepSeekMessage("user", userPrompt)
+        )
+        val result = stream.streamText(
+            model = config.judgeModel,
+            messages = messages,
+            onChunk = { chunk -> chunk.content?.let { onDelta(it) } },
+            isCancelled = isCancelled,
+            thinkingEnabled = config.streamThinkingEnabled,
+            includeReasoning = false
+        )
+        return if (result.content.isNullOrBlank()) null else result.content
+    }
+
+    /**
+     * 真流式判题（带标准答案）。调用 streamJudge，失败后自动退化到阻塞式。
+     *
+     * @param onDelta 实时文本增量回调
+     * @return 解析后的 [PhotoJudgeResult]；失败返回 null
+     */
+    fun streamJudgedWithStandard(
+        question: String, standardAnswer: String, studentAnswer: String,
+        onDelta: (String) -> Unit, isCancelled: () -> Boolean = { false }
+    ): PhotoJudgeResult? {
+        if (!config.enabled) return null
+        val sys = "你是中小学题目判题助教，只输出 JSON。"
+        val usr = """
+题目：$question
+标准答案：$standardAnswer
+学生答案：$studentAnswer
+
+你必须以给定标准答案为准进行判题。
+只返回 JSON，结构如下：
+{"isCorrect": true/false, "score": 0-100, "errorType": "CORRECT|CALCULATION|MISSING_KEYWORDS|LOW_SIMILARITY|FORMAT_ERROR", "standardAnswer": "与输入一致或等价的标准答案", "explanation": "给中小学生的解析，80-180字", "knowledgeTags": ["标签1","标签2"], "confidence": 0-100}
+        """.trimIndent()
+        val raw = streamJudge(sys, usr, onDelta, isCancelled) ?: return null
+        return parsePhotoJudge(raw)?.copy(standardAnswer = normalizeFinalAnswer(standardAnswer))
+    }
+
+    /**
+     * 真流式判题（无标准答案）。AI 自行推导标准答案并判题。
+     */
+    fun streamJudgedDirect(
+        question: String, studentAnswer: String,
+        onDelta: (String) -> Unit, isCancelled: () -> Boolean = { false }
+    ): PhotoJudgeResult? {
+        if (!config.enabled) return null
+        val sys = "你是中小学题目判题助教，只输出 JSON。"
+        val usr = """
+题目：$question
+学生答案：$studentAnswer
+
+请先自己推导标准答案，再完成判题。
+只返回 JSON，结构如下：
+{"isCorrect": true/false, "score": 0-100, "errorType": "CORRECT|CALCULATION|MISSING_KEYWORDS|LOW_SIMILARITY|FORMAT_ERROR", "standardAnswer": "最终标准答案", "explanation": "给中小学生的解析，80-180字", "knowledgeTags": ["标签1","标签2"], "confidence": 0-100}
+        """.trimIndent()
+        val raw = streamJudge(sys, usr, onDelta, isCancelled) ?: return null
+        return parsePhotoJudge(raw)
     }
 }

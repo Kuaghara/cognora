@@ -139,8 +139,12 @@ class AnalyzeService(
     private fun shouldVerify(r: PhotoJudgeResult): Boolean =
         r.confidence < DIRECT_VERIFY_CONFIDENCE_THRESHOLD || (r.errorType == "FORMAT_ERROR" && r.score < 60)
 
-    private fun PhotoJudgeResult.toResponse() =
-        PhotoAnalyzeResponse(isCorrect, score, errorType, explanation, standardAnswer, explanation, knowledgeTags)
+/**
+ * 将领域判题结果映射为 API 响应 DTO，供路由层在流式判题完成后构造响应。
+ * 放在顶层而非类内部，便于跨文件调用。
+ */
+internal fun PhotoJudgeResult.toResponse() =
+    PhotoAnalyzeResponse(isCorrect, score, errorType, explanation, standardAnswer, explanation, knowledgeTags)
 
     /**
      * 持久化拍照判题结果到问题记录表。
@@ -149,7 +153,13 @@ class AnalyzeService(
      * - 将判题响应写入 problemRecords 存储
      * - 静默处理写入异常，仅记录日志，不抛出
      */
-    fun persistPhotoResult(userId: Long, spaceId: Long, questionText: String, ocrText: String, response: PhotoAnalyzeResponse) {
+    /** 暴露给路由层：流式判题完成后持久化拍照记录。内部解析用户激活空间。 */
+    fun persistStreamedPhotoResult(userId: Long, questionText: String, ocrText: String, response: PhotoAnalyzeResponse) {
+        val spaceId = runCatching { requireContext(userId) }.getOrNull() ?: return
+        persistPhotoResult(userId, spaceId, questionText, ocrText, response)
+    }
+
+    private fun persistPhotoResult(userId: Long, spaceId: Long, questionText: String, ocrText: String, response: PhotoAnalyzeResponse) {
         runCatching {
             problemRecords.insert(userId, spaceId, questionText, ocrText, response.standardAnswer.orEmpty(), response.isCorrect, response.score, response.errorType, response.explanation, response.knowledgeTags)
         }.onFailure { log.warn("persist_photo_failed: {}", it.message) }
