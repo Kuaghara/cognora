@@ -217,7 +217,12 @@ fun AppRootRoute(
             },
             onCreateSpace = { templateType, name ->
                 launchSpaceMutation(
-                    onSuccess = ::closeAllSpacePanels
+                    onSuccess = {
+                        closeAllSpacePanels()
+                        // 创建+激活后显式刷新，确保 requiresOnboarding 被重新计算，
+                        // 避免依赖 refreshInternal 内部异步更新的时序问题。
+                        appScope.launch { spaceStateHolder.refreshSpaces() }
+                    }
                 ) {
                     createAndActivateSpace(templateType, name)
                 }
