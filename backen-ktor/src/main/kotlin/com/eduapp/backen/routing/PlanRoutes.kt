@@ -28,7 +28,7 @@ fun Route.planRoutes() = route("/api/plans") {
         val rawStart = call.request.queryParameters["weekStart"] ?: ""
         val weekStart = rawStart.ifBlank { LocalDate.now().toString() }
         val weekEnd = runCatching { LocalDate.parse(weekStart).plusDays(6).toString() }.getOrDefault(weekStart)
-        val tasks = call.di<GetWeekPlansUseCase>()(uid, rawStart).map { it.toResponse() }
+        val tasks = call.di<GetWeekPlansUseCase>()(uid, weekStart).map { it.toResponse() }
         call.respondOk(WeekPlansResponse(weekStart, weekEnd, tasks))
     }
     post {

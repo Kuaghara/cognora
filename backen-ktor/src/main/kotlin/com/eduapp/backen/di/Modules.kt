@@ -17,7 +17,7 @@ import com.eduapp.backen.integration.ai.assistant.AssistantToolExecutor
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekChatAdapter
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekPhotoJudgeGateway
 import com.eduapp.backen.integration.ai.deepseek.DeepSeekReciteAdviceGateway
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import java.time.Clock
@@ -130,6 +130,7 @@ val integrationModule = module {
     single<StreamingCompletionPort> { get<DeepSeekChatAdapter>() }
     single<PhotoJudgeGateway> { DeepSeekPhotoJudgeGateway(get(), get(), get()) }
     single<ReciteAdviceGateway> { DeepSeekReciteAdviceGateway(get(), get(), get()) }
+    single { get<PhotoJudgeGateway>() as DeepSeekPhotoJudgeGateway }
     single { get<ReciteAdviceGateway>() as DeepSeekReciteAdviceGateway }
 }
 

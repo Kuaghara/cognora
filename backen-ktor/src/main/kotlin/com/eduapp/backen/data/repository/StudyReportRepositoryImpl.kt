@@ -2,9 +2,10 @@ package com.eduapp.backen.data.repository
 
 import com.eduapp.backen.data.database.StudyReportsTable
 import com.eduapp.backen.domain.model.StudyReportRow
-import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.jdbc.*
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.time.LocalDate
 
 /**
