@@ -1,4 +1,6 @@
-﻿import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+﻿import com.android.build.api.variant.HasUnitTestBuilder
+import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -6,6 +8,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.buildkonfig)
 }
 
 kotlin {
@@ -52,6 +55,10 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.androidx.navigation.compose)
+            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
@@ -111,9 +118,46 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    // AGP 9 会为 Compose 模块自动注册 generate<BuildType>ComposePreview 任务，
+    // 该任务在 configure 阶段断言单元测试必须能访问已编译的 Android 资源，
+    // 否则整个 build 在 sync 阶段就失败（报 "Compose Preview failed ... in finalizeDsl"）。
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+}
+
+// 同一套 Compose Preview 任务对 release 变体也要求存在单元测试组件
+// （否则报 "Unit tests are disabled for this variant (enableUnitTest = false)"），
+// 因此为 release 显式开启单元测试，才能让 sync / tasks 正常完成。
+// 注：VariantBuilder 上的 enableUnitTest 已被 Kotlin 隐藏弃用，须经 HasUnitTestBuilder 访问。
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        (variant as? HasUnitTestBuilder)?.apply { enableUnitTest = true }
+    }
 }
 
 dependencies {
     debugImplementation(libs.compose.uiTooling)
+}
+
+// KMP 版 BuildConfig：生成的 org.example.front.BuildKonfig 在 Android / iOS 两侧都可用，
+// 与 AGP 的 BuildConfig（仅 Android）取值同源，均来自 front/gradle.properties。
+// 目前仅完成生成配置，业务代码仍走 PlatformSecrets 的 expect/actual，尚未切换。
+buildkonfig {
+    packageName.set("org.example.front")
+
+    defaultConfigs {
+        val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?)
+            ?: "http://10.0.2.2:8080"
+        val baiduApiKey = (project.findProperty("baiduApiKey") as String?) ?: ""
+        val baiduSecretKey = (project.findProperty("baiduSecretKey") as String?) ?: ""
+
+        buildConfigField(STRING, "BACKEND_BASE_URL", backendBaseUrl)
+        buildConfigField(STRING, "BAIDU_API_KEY", baiduApiKey)
+        buildConfigField(STRING, "BAIDU_SECRET_KEY", baiduSecretKey)
+    }
 }
 
