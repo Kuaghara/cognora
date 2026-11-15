@@ -1,141 +1,104 @@
-# 知间 (ZhiJian)
+# 知间
 
-AI 赋能的模板化学习空间与自定义助学团协作 App，面向考研、英语四六级等备考场景。
+面向个人学习者的 AI 教育辅助应用。以学习空间为数据作用域，覆盖计划、资料阅读、拍照解题/判题、背诵检查、错题、推荐、AI 助学团和周报。
 
-## 核心功能
+## 目标架构
 
-- **学习空间管理**：支持模板空间（考研/四六级）与自定义空间，按场景组织学习目标与功能
-- **居家学习驾驶舱**：本周概览、完成情况、今日任务与弱项提醒，含倒计时组件
-- **拍照判题**：SSE 流式判题（真 DeepSeek 流式），四级 AI 级联降级 + 规则引擎兜底，自动沉淀错题
-- **背诵检查**：LCS 动态规划精准比对 + AI 实时建议，低分自动入错题本
-- **错题本与推荐**：错题归档、标签归类、定向推荐训练
-- **学习计划**：日/周/阶段计划创建与追踪，支持滑动操作完成/删除
-- **AI 助学团**：4 角色多智能体编排（Solver + Reviewer 并行 → Coach），8 个关键词工具，流式 SSE 实时输出
-- **学习空间小功能**：资料清单、写作模板、院校信息卡、真题打卡、政治背诵清单等均持久化
-
-## 技术架构
-
-### 后端 (backen-ktor/)
-
-| 层级 | 技术 |
-|---|---|
-| 框架 | Kotlin + Ktor 3.1 |
-| 数据库 | MySQL 8 + Exposed ORM（自动迁移） |
-| DI | Koin |
-| 密码 | BCrypt (JBCrypt) |
-| AI | DeepSeek API（原生 HTTP，零第三方封装） |
-| 流式 | 手写 SSE（`SseSession` + `Channel` 桥接），真 token 级流式 |
-
-详细架构见 [CLAUDE.md](./CLAUDE.md)。
-
-### 前端 (front/)
-
-| 层级 | 技术 |
-|---|---|
-| 框架 | Kotlin Multiplatform + Compose Multiplatform |
-| 网络 | Ktor Client |
-| 本地 AI | ML Kit 中文 OCR / Vosk 语音识别 |
-| 平台 | Android（iOS 入口预留） |
-
-## 快速开始
-
-### 1. 数据库
-
-```sql
-CREATE DATABASE edu_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```text
+KMP Compose Client
+  ├─ HTTP / SSE / WebSocket
+  └─ 端侧模型管理器（MiniCPM-V，可选）
+          │
+          ▼
+business-api (Go)
+  ├─ JWT、业务规则、独立 business_db
+  ├─ 对外 REST / SSE / WebSocket
+  ├─ OCR/ASR 业务编排与结果持久化
+  └─ gRPC 双向通道
+          ▲▼
+ai-service (Python + LangChain/LangGraph)
+  ├─ Harness、会话、LangGraph 工作流
+  ├─ Tool Registry、上下文、DeepSeek
+  ├─ OCR/ASR 模型推理
+  ├─ 独立 ai_db
+  └─ 独立 ai-redis（TTL 临时上下文）
 ```
 
-导入建表脚本与种子数据：
-```sql
-USE edu_app;
-SOURCE backen-ktor/src/main/resources/schema.sql;
-SOURCE backen-ktor/src/main/resources/seed.sql;
-```
+关键边界：
 
-> Ktor 后端也会自动建表（Exposed `createMissingTablesAndColumns`），手动执行 SQL 可精确控制初始状态。
+- 客户端只访问 `business-api`，不直连 `ai-service`。
+- 两个后端业务服务：`business-api`、`ai-service`；OCR/ASR 业务编排在 `business-api`，模型推理在 `ai-service`。
+- 端侧多模态模型在 Compose 客户端运行，不属于 `ai-service`。
+- `business-api` 与 `ai-service` 各自使用独立 MySQL 实例：`business_db`、`ai_db` 不共享实例、账号或 schema。
+- `ai-service` 使用独立 `ai-redis` 保存带 TTL 的临时上下文、锁、流缓冲和临时参考解；Redis 不是权威数据源。
+- `ai-service` 通过 BusinessTool gRPC 查询或修改业务数据。
+- LLM 默认使用 DeepSeek，协议层支持 OpenAI-compatible 与 Anthropic Messages API。
+- 端侧可选模型为 `MiniCPM-V-4.7-1B` INT4，仅 T2/T3 设备按需启用。
+- 后端所有端口、服务 URL、Redis、心跳、模型协议和运行参数统一从 `config/app.yaml` 读取；API Key 使用环境引用。
+- 前端使用 Kotlin Multiplatform、Compose、MVI、Koin 和 Navigation 2。
+- 后端使用 Docker；前端继续通过 Gradle 构建和安装。
 
-### 2. 启动后端
+## 当前仓库状态
+
+当前代码仍在迁移前：
+
+- `backen-ktor/`：旧 Kotlin/Ktor 后端，作为迁移基线。
+- `front/`：KMP 客户端，正在进行 MVI、导航和网络层重构。
+- `inference/`：OCR/ASR POC，后续迁入 `ai-service/app/inference/`。
+- `docs/spec/`：目标需求、功能、技术、接口、Harness 与重构路线图。
+
+目标目录 `business-api/`、`ai-service/`、`api/proto/` 会在对应工作包中创建，不要把旧 Ktor 结构当作最终架构。
+
+## 文档
+
+从以下文件开始：
+
+- [规格包总览](docs/spec/README.md)
+- [需求规格](docs/spec/01-requirements.md)
+- [功能设计](docs/spec/02-functional-design.md)
+- [技术设计](docs/spec/03-technical-design.md)
+- [接口与数据契约](docs/spec/04-api-data-contracts.md)
+- [LangChain Harness](docs/spec/07-langchain-harness-workflow.md)
+- [LangGraph 工作流与上下文](docs/spec/09-langgraph-workflows-context.md)
+- [开放决策](docs/spec/08-open-decisions.md)
+- [UI 设计标准（待完成）](docs/spec/10-ui-design-standard.md)
+
+## 开发命令
+
+目标后端命令（目录创建后执行）：
 
 ```powershell
-cd backen-ktor
-$env:DEEPSEEK_API_KEY="sk-xxx"  # 可选，无密钥 AI 会自动降级
-.\gradlew.bat run
-# → http://localhost:8080
+cd business-api
+go test ./...
+go run ./cmd/business-api
+
+cd ..\ai-service
+uv sync
+uv run pytest
+uv run python -m app.main
 ```
 
-数据库默认连接 `localhost:3306/edu_app`，可通过环境变量 `MYSQL_URL`/`MYSQL_USER`/`MYSQL_PASSWORD` 覆盖。
-
-### 3. 启动前端
+前端：
 
 ```powershell
 cd front
-# 创建 local.properties（参考 local.properties.example）
-echo sdk.dir=D\:\\Android\\Sdk > local.properties
-echo backendBaseUrl=http://10.0.2.2:8080 >> local.properties
+.\gradlew.bat :composeApp:testDebugUnitTest
 .\gradlew.bat :composeApp:installDebug
 ```
 
-## 演示账号
-
-| 用户名 | 密码 | 说明 |
-|---|---|---|
-| `demo` | `demo123` | 考研场景（POSTGRAD 空间，D-146） |
-| `cet` | `cet123` | 四六级场景（CET 空间，D-139） |
-| `postgrad` | `pg123` | 考研场景（POSTGRAD 空间，D-145） |
-
-种子数据文件：`backen-ktor/src/main/resources/seed.sql`
-（含 3 账号、4 空间、15 条计划、11 条错题、6 条背诵记录、6 条推荐、5 条周报、11 个知识标签、AI 对话历史）
-
-## 主要 API
-
-| 模块 | 路由 |
-|---|---|
-| 认证 | `POST /api/auth/register` `POST /api/auth/login` `PATCH /api/auth/profile` |
-| 学习空间 | `GET/POST /api/spaces` `GET /api/spaces/current` `POST /api/spaces/{id}/activate` |
-| 学习计划 | `GET /api/plans/week` `POST /api/plans` `PATCH /api/plans/{id}` `DELETE /api/plans/{id}` |
-| 拍照判题 | `POST /api/analyze/photo` `POST /api/analyze/photo/stream`（SSE） |
-| 背诵检查 | `POST /api/analyze/recite` `POST /api/analyze/recite/stream`（SSE） |
-| AI 助学团 | `POST /api/assistant/chat` `POST /api/assistant/chat/stream`（SSE） |
-| 错题本 | `GET/POST /api/wrong-book` |
-| 推荐 | `GET /api/recommendations` |
-| 周报 | `GET /api/reports/weekly` |
-
-## 测试
+契约检查与本地编排：
 
 ```powershell
-# 后端
-cd backen-ktor && .\gradlew.bat test
-
-# 前端
-cd front && .\gradlew.bat :composeApp:testDebugUnitTest
+buf lint api/proto
+docker compose up --build
 ```
 
-## 项目结构
+Android 模拟器访问宿主机 `business-api` 使用 `http://10.0.2.2:8080`。
 
-```
-complection/
-├── backen-ktor/                   # Ktor 后端（当前主力）
-│   ├── src/main/kotlin/.../
-│   │   ├── api/dto/               # API DTO
-│   │   ├── domain/                # 领域模型/仓储接口/用例/引擎
-│   │   ├── data/                  # Exposed 仓储实现
-│   │   ├── integration/ai/        # AI 端口 + DeepSeek 适配器
-│   │   ├── plugin/                # Ktor 插件
-│   │   ├── routing/               # 路由 + SSE
-│   │   └── di/                    # Koin DI
-│   └── src/main/resources/
-│       ├── application.conf       # HOCON 配置
-│       └── seed.sql               # 演示种子数据
-├── front/                         # Kotlin Multiplatform 前端
-│   └── composeApp/
-├── backen-springboot-legacy/      # 旧 Spring Boot 后端（历史参考）
-├── docs/                          # 架构图等资料
-└── CLAUDE.md                      # 详细架构文档
-```
+## 配置与安全
 
-## 环境要求
-
-- JDK 21（`D:\jdk`）
-- Android SDK
-- MySQL 8
-- Gradle 9.6.1（wrapper 内置）
+- 端口、服务 URL、超时、限流和模型参数统一配置在 `config/app.yaml`，代码不得硬编码。
+- DeepSeek、OpenAI、Anthropic 等模型密钥只配置在 `ai-service` 环境中。
+- `business-api` 与 `ai-service` 使用独立数据库账号和内部服务凭证。
+- 不提交 `.env*`、`local.properties`、JWT 密钥、模型密钥、IDE 状态或构建产物。
+- 接口、protobuf、数据表或流式事件变更时，同步更新规格文档和相关实现。

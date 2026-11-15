@@ -1,0 +1,11 @@
+# Windows only. Install rapidocr without its CPU onnxruntime dependency first:
+# pip install rapidocr_onnxruntime==1.4.4 --no-deps
+onnxruntime-directml==1.24.4
+pyclipper>=1.2.0
+opencv-python>=4.5.1.48
+numpy>=1.19.5,<3
+Shapely!=2.0.4,>=1.7.1
+PyYAML
+six>=1.15.0
+tqdm
+pillow>=10,<14

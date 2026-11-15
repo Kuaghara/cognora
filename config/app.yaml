@@ -1,0 +1,106 @@
+# 知间后端统一配置。密钥字段只允许使用 ${ENV_VAR} 引用，不提交真实值。
+# BUSINESS_DB_DSN 与 AI_DB_DSN 必须指向两个独立 MySQL 实例。
+app_profile: docker
+
+profiles:
+  local:
+    business_api:
+      http_addr: "127.0.0.1:8080"
+      grpc_addr: "127.0.0.1:9092"
+      ai_service_grpc_url: "127.0.0.1:9090"
+      database_dsn_env: "BUSINESS_DB_DSN"
+      heartbeat:
+        websocket_ping_interval: "25s"
+        websocket_pong_timeout: "45s"
+        sse_interval: "15s"
+        client_timeout: "45s"
+
+    ai_service:
+      grpc_addr: "127.0.0.1:9090"
+      health_addr: "127.0.0.1:9091"
+      business_api_grpc_url: "127.0.0.1:9092"
+      database_dsn_env: "AI_DB_DSN"
+      redis_url: "redis://127.0.0.1:6379/0"
+      redis:
+        key_prefix: "zhijian:ai:"
+        run_ttl: "60m"
+        judge_session_ttl: "30m"
+        stream_buffer_ttl: "10m"
+      llm:
+        active_provider: "deepseek"
+        timeout: "60s"
+        providers:
+          deepseek:
+            protocol: "openai_compatible"
+            base_url: "https://api.deepseek.com"
+            api_key: "${DEEPSEEK_API_KEY}"
+            model: "deepseek-chat"
+          openai:
+            protocol: "openai_compatible"
+            base_url: "https://api.openai.com/v1"
+            api_key: "${OPENAI_API_KEY}"
+            model: "gpt-4.1-mini"
+          claude:
+            protocol: "anthropic"
+            base_url: "https://api.anthropic.com"
+            api_key: "${ANTHROPIC_API_KEY}"
+            model: "claude-sonnet-4-5"
+      ocr:
+        provider: "rapidocr"
+        device: "auto"
+      asr:
+        provider: "sensevoice"
+        device: "cpu"
+
+  docker:
+    business_api:
+      http_addr: "0.0.0.0:8080"
+      grpc_addr: "0.0.0.0:9092"
+      ai_service_grpc_url: "ai-service:9090"
+      database_dsn_env: "BUSINESS_DB_DSN"
+      heartbeat:
+        websocket_ping_interval: "25s"
+        websocket_pong_timeout: "45s"
+        sse_interval: "15s"
+        client_timeout: "45s"
+
+    ai_service:
+      grpc_addr: "0.0.0.0:9090"
+      health_addr: "0.0.0.0:9091"
+      business_api_grpc_url: "business-api:9092"
+      database_dsn_env: "AI_DB_DSN"
+      redis_url: "redis://ai-redis:6379/0"
+      redis:
+        key_prefix: "zhijian:ai:"
+        run_ttl: "60m"
+        judge_session_ttl: "30m"
+        stream_buffer_ttl: "10m"
+      llm:
+        active_provider: "deepseek"
+        timeout: "60s"
+        providers:
+          deepseek:
+            protocol: "openai_compatible"
+            base_url: "https://api.deepseek.com"
+            api_key: "${DEEPSEEK_API_KEY}"
+            model: "deepseek-chat"
+          openai:
+            protocol: "openai_compatible"
+            base_url: "https://api.openai.com/v1"
+            api_key: "${OPENAI_API_KEY}"
+            model: "gpt-4.1-mini"
+          claude:
+            protocol: "anthropic"
+            base_url: "https://api.anthropic.com"
+            api_key: "${ANTHROPIC_API_KEY}"
+            model: "claude-sonnet-4-5"
+      ocr:
+        provider: "rapidocr"
+        device: "auto"
+      asr:
+        provider: "sensevoice"
+        device: "cpu"
+
+shared:
+  request_timeout: "30s"
+  rate_limit_rps: 20

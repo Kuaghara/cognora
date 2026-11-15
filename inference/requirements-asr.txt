@@ -1,0 +1,6 @@
+-r requirements-base.txt
+torch==2.9.1
+torchaudio==2.9.1
+funasr==1.4.26
+modelscope==1.40.3
+soundfile>=0.12,<1
