@@ -30,6 +30,10 @@ type Service interface {
 	) (Task, error)
 	DeleteTask(ctx context.Context, actorUserID, planPublicID, taskPublicID string) error
 	Delete(ctx context.Context, actorUserID, planPublicID string) error
+
+	// ResolveTaskPlan locates the owning plan for a task within the actor's
+	// active space. It is used by transports that only know the task ID.
+	ResolveTaskPlan(ctx context.Context, actorUserID, taskPublicID string) (string, error)
 }
 
 // Option customizes deterministic service behavior for tests.
@@ -380,6 +384,61 @@ func (s *service) Delete(ctx context.Context, actorUserID, planPublicID string) 
 	return s.repository.SoftDeletePlan(ctx, actor, spaceID, publicID, s.now().UTC())
 }
 
+func (s *service) ResolveTaskPlan(
+	ctx context.Context,
+	actorUserID string,
+	taskPublicID string,
+) (string, error) {
+	actor, err := normalizeActorID(actorUserID)
+	if err != nil {
+		return "", err
+	}
+	taskID, err := normalizePlanID(taskPublicID)
+	if err != nil {
+		return "", ErrInvalidTask
+	}
+	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+	if err != nil {
+		return "", err
+	}
+	spaceID, err = normalizeSpaceID(spaceID)
+	if err != nil {
+		return "", err
+	}
+	now := s.now().UTC()
+	items, err := s.repository.ListWeekPlans(
+		ctx,
+		actor,
+		spaceID,
+		dateOnly(now.AddDate(0, 0, -MaxPlanRangeDays)),
+		dateOnly(now.AddDate(0, 0, MaxPlanRangeDays)),
+	)
+	if err != nil {
+		return "", err
+	}
+	owners := make(map[string]struct{})
+	for _, item := range items {
+		if item.IsDeleted || item.UserID != actor || item.SpaceID != spaceID {
+			continue
+		}
+		for _, task := range item.Tasks {
+			if task.PublicID == taskID {
+				owners[item.PublicID] = struct{}{}
+			}
+		}
+	}
+	switch len(owners) {
+	case 1:
+		for planID := range owners {
+			return planID, nil
+		}
+	case 0:
+		return "", ErrPlanNotFound
+	default:
+		return "", ErrInvalidTask
+	}
+	return "", ErrPlanNotFound
+}
 func (s *service) DeleteTask(
 	ctx context.Context,
 	actorUserID, planPublicID, taskPublicID string,
@@ -490,3 +549,5 @@ func randomPublicID() (string, error) {
 	// CHAR(26) public_id columns.
 	return publicIDEncoding.EncodeToString(value[:]), nil
 }
+
+

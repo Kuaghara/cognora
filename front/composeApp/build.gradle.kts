@@ -1,4 +1,4 @@
-﻿import com.android.build.api.variant.HasUnitTestBuilder
+import com.android.build.api.variant.HasUnitTestBuilder
 import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -91,7 +91,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?) ?: "http://10.0.2.2:8080"
+        val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?) ?: "http://10.0.2.2:18080"
 
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
     }
@@ -169,7 +169,7 @@ buildkonfig {
 
     defaultConfigs {
         val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?)
-            ?: "http://10.0.2.2:8080"
+            ?: "http://10.0.2.2:18080"
 
         buildConfigField(STRING, "BACKEND_BASE_URL", backendBaseUrl)
     }

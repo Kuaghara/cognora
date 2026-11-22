@@ -260,14 +260,22 @@ func (a *API) handleUpdatePlanTask(w http.ResponseWriter, r *http.Request) {
 		apiWriteError(w, r, err)
 		return
 	}
-	if !apiRequireStrings(payload.PlanPublicID) {
+	planPublicID := strings.TrimSpace(payload.PlanPublicID)
+	if planPublicID == "" {
+		resolved, resolveErr := a.plans.ResolveTaskPlan(r.Context(), actor, taskPublicID)
+		if resolveErr != nil {
+			apiWriteError(w, r, resolveErr)
+			return
+		}
+		planPublicID = resolved
+	} else if !apiRequireStrings(planPublicID) {
 		apiWriteError(w, r, errInvalidRequest)
 		return
 	}
 	task, err := a.plans.SetTaskCompleted(
 		r.Context(),
 		actor,
-		payload.PlanPublicID,
+		planPublicID,
 		taskPublicID,
 		payload.IsCompleted,
 	)
@@ -367,3 +375,5 @@ func apiPlanDate(value time.Time) string {
 	}
 	return value.UTC().Format("2006-01-02")
 }
+
+

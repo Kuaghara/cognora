@@ -454,6 +454,13 @@ func (f *fakePlanService) Update(
 	return f.updateResult, f.updateErr
 }
 
+func (f *fakePlanService) ResolveTaskPlan(
+	_ context.Context,
+	_ string,
+	taskPublicID string,
+) (string, error) {
+	return "", plan.ErrPlanNotFound
+}
 func (f *fakePlanService) SetTaskCompleted(
 	_ context.Context,
 	actorUserID, planPublicID, taskPublicID string,
@@ -492,3 +499,4 @@ func (f *fakePlanService) DeleteTask(
 }
 
 var _ plan.Service = (*fakePlanService)(nil)
+

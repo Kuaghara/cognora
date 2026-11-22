@@ -140,7 +140,7 @@
 | POST | `/api/plans` | 创建计划 | 是 |
 | PATCH | `/api/plans/{planPublicId}` | 增量更新计划 | 是 |
 | DELETE | `/api/plans/{planPublicId}` | 删除计划 | 是 |
-| PATCH | `/api/plans/tasks/{taskPublicId}` | 更新单个任务完成状态 | 是 |
+| PATCH | `/api/plans/tasks/{taskPublicId}` | 更新单个任务完成状态；`planPublicId` 可省略，省略时服务端在当前激活空间内唯一解析 | 是 |
 | DELETE | `/api/plans/{planPublicId}/tasks/{taskPublicId}` | 删除单个任务，不删除所属计划 | 是 |
 
 
@@ -209,7 +209,9 @@
 | POST | `/api/reports/weekly/interpret/stream` | 周报 AI 解读 SSE；由 business-api 调用 Harness | 是 |
 | POST | `/api/ai/feature-text/stream` | 学习总结/专属评语等一次性文本生成 SSE；不创建正式 Assistant 会话 | 是 |
 
-消息流幂等：客户端为每次用户消息生成 `clientMessageId`，同一会话内唯一。运行中重复提交返回 `RUNNING_CONFLICT`；`WAITING_INPUT/WAITING_APPROVAL` 重复提交返回原等待提示；终态重复提交重放原回答，不再次调用模型。
+消息流幂等：客户端为每次用户消息生成 `clientMessageId`，同一会话内唯一；该字段为必填，只允许 1–128 个字母、数字、点、下划线和中划线。缺失或非法值直接返回 `4000` 请求错误，不会进入 Run。运行中重复提交返回 `RUNNING_CONFLICT`；`WAITING_INPUT/WAITING_APPROVAL` 重复提交返回原等待提示；终态重复提交重放原回答，不再次调用模型。HTTP `Idempotency-Key` 与 `clientMessageId` 相互独立，两者都必须存在。
+
+Assistant 会话时间戳统一为 UTC：`createdAt`、`updatedAt`、`lastMessageAt` 均以 `Z` 结尾的 UTC ISO-8601 字符串返回。
 
 高风险工具审批：用户批准 `plan_generate` 或 `plan_delete_preview` 后，business-api 在 `business_db` 创建一次性 approval grant。ai-service 执行 `plan_create` / `plan_delete_confirm` 时必须携带对应 sequence；business-api 校验工具名、参数哈希、过期时间和消费状态后原子消费 grant。
 
@@ -1546,3 +1548,5 @@ message FeatureEvent {
 - [ ] 两库使用独立 MySQL 实例、账号和迁移，不存在共享 schema、跨库查询或分布式事务。
 - [ ] 数据迁移、种子数据与兼容读取方案已确认。
 - [ ] 前后端 DTO、测试和文档同步更新。
+
+

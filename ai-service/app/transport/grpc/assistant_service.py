@@ -11,6 +11,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import suppress
 from dataclasses import asdict
+from datetime import UTC
 from typing import Any
 
 import grpc
@@ -1281,7 +1282,11 @@ def _message_to_proto(message: MessageRecord) -> assistant_harness_pb2.Conversat
 
 
 def _timestamp(value) -> str:
-    return value.isoformat() if value is not None else ""
+    """Render model timestamps as canonical UTC strings ending in Z."""
+    if value is None:
+        return ""
+    value = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return value.isoformat().replace("+00:00", "Z")
 
 
 def _final_content(result_json: str, fallback: str) -> str:
@@ -1299,3 +1304,5 @@ def _final_content(result_json: str, fallback: str) -> str:
 def _metadata_value(context, key: str, default: str) -> str:
     metadata = dict(context.invocation_metadata())
     return metadata.get(key) or default
+
+

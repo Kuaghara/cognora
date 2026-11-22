@@ -53,7 +53,7 @@ Use `-Force` only when intentionally rotating the local development CA and servi
 - one physically separate MySQL service, account, password, volume, and network per service
 - an internal-only `ai-redis`
 - no host port for either gRPC endpoint or the AI health endpoint
-- only `business-api` HTTP published to the host, default `8080`
+- only `business-api` HTTP published to the host, default `18080` to avoid Windows port conflicts
 - service-to-service mTLS certificate mounts and environment-injected secrets
 - health checks and startup dependencies for applications, MySQL, and Redis; the business API readiness check is delegated to an Alpine sidecar because its distroless image has no shell or wget
 
