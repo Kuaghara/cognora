@@ -1,8 +1,8 @@
 # 知间需求规格说明书
 
-> 文档版本：v0.4  
-> 状态：`DRAFT`  
-> 基线日期：2026-11-15  
+> 文档版本：v0.4
+> 状态：`DRAFT`
+> 基线日期：2026-11-17
 > 说明：本文件定义“做什么”和“验收什么”，不规定具体类名与实现方式。
 
 ## 1. 产品定位
@@ -72,9 +72,9 @@
 | FR-SPACE-07 | P1 | 学习空间覆盖考试、课程、语言、职业认证、技能和兴趣场景 | 空间目标、模板、计划、内容、练习和功能配置可复用；新增场景优先配置化 | TARGET |
 | FR-READ-01 | P1 | 用户可从官方资料库选择或导入文字资料（方向保留，详细设计后续进行） | 来源分 `OFFICIAL` 与 `USER_IMPORT`；仅支持文字型 PDF、DOCX、TXT、Markdown、EPUB，不接受图片或纯扫描件；删除为硬删除并清理文件与关联数据 | DEFERRED |
 | FR-READ-02 | P1 | 阅读器支持目录/分页、进度、书签和高亮 | 服务端为进度和批注的权威数据源；客户端用轻量本地缓存恢复最后位置，不引入 Room；删除资料时同步处理批注 | DEFERRED |
-| FR-READ-03 | P1 | 用户可针对阅读资料使用 AI 解释、总结、翻译和问答 | 接入方式后续设计；通过 LangChain/LangGraph Harness 读取当前资料上下文；回答引用页码或章节；不得读取其他用户资料 | DEFERRED |
+| FR-READ-03 | P1 | 用户可针对阅读资料使用 AI 解释、总结、翻译和问答 | 通过 LangGraph Harness 读取当前资料、选中文本和必要邻接段落；回答引用页码或章节；不得读取其他用户资料；不注册业务工具 | TARGET |
 | FR-READ-04 | P2 | 资料全文搜索 | 搜索结果可定位到原文；朗读/TTS 本轮不做 | DEFERRED |
-| FR-READ-05 | P1 | 阅读器提供不跳转的快捷 AI 问答入口 | 悬浮按钮和选中文字操作均可打开底部弹层；支持解释/总结/翻译/知识点/自定义提问；流式回复并引用页码或章节；不离开阅读页 | DEFERRED |
+| FR-READ-05 | P1 | 阅读器提供不跳转的快捷 AI 问答入口 | 选中文字后显示轻量操作条；可“加入对话”或“侧窗提问”，打开不跳转的小浮窗；支持解释/总结/翻译/知识点/自定义提问；浮窗内 SSE 流式回复、引用页码或章节，可最小化、取消和继续追问；`quickSessionId` 临时上下文 15 分钟，可显式保存为正式会话 | TARGET |
 | FR-PLAN-01 | P0 | 用户可按周查看、创建、修改和删除学习计划 | 周查询返回 `weekStart/weekEnd/tasks` 对象 | BASELINE |
 | FR-PLAN-02 | P1 | 计划支持状态、来源与长期标记 | 更新只修改传入字段；创建时绑定激活空间 | BASELINE |
 | FR-PHOTO-01 | P0 | 支持拍照解题，并可选追加手写解答进行判题 | 只拍题目时返回 AI 解题结果并保存 `SOLVE` 记录；用户继续拍解答时复用同一解题记录并更新为 `JUDGE`；AI 推导答案只保存在短生命周期会话中，不持久化为标准答案 | TARGET |
@@ -89,7 +89,8 @@
 | FR-REC-01 | P0 | 用户可查看知识点和个性化推荐 | 推荐包含题干、知识点、理由、答案和优先级 | BASELINE |
 | FR-REC-02 | P1 | 推荐题目生成同时作为独立功能和可复用工具 | 单次最多生成 5 条；每个空间最多保留 50 条；每道题携带生成答案和 `knowledgeTags`；独立入口与 `recommendation_generate` 共用同一生成器；AI 不可用走规则模板 | TARGET |
 | FR-ASSIST-01 | P0 | 用户可管理会话列表，并在每个会话内查看完整历史 | 通过 `business-api` 的 REST/SSE 操作；参考 DeepSeek App：会话相互隔离、自动标题、按更新时间排序、支持重命名/删除、历史分页加载；禁止跨用户读取会话 | TARGET |
-| FR-ASSIST-02 | P1 | 助学团动作由 Python `ai-service` 的 LangGraph Harness 编排执行 | 工具通过 BusinessTool gRPC 查询或写入业务数据；客户端只访问 `business-api`；详见 `07`、`09` | TARGET |
+| FR-ASSIST-02 | P1 | 助学团动作由 Python `ai-service` 的 LangGraph Harness 编排执行 | 工具通过 BusinessTool gRPC 查询或写入业务数据；`plan_generate`/删除 preview 触发 `WAITING_APPROVAL`，模型不能确认或消费内部审批记录；客户端只访问 `business-api`；详见 `07`、`09` | TARGET |
+| FR-ASSIST-04 | P0 | Assistant Run 支持可恢复的等待状态 | 不使用 `QUEUED/CLAIMED`；同一会话最多一个 active Run，会话状态由 active Run 派生；`WAITING_INPUT` 由下一次普通消息恢复，`WAITING_APPROVAL` 只接受结构化 `APPROVE/REJECT`；`input_required` 终止当前 SSE 但不终止 Run；恢复时递增 lease generation | TARGET |
 | FR-ASSIST-03 | — | 多智能体 Solver/Reviewer/Coach 编排 | 本轮不做；统一改为 LangGraph 单 Agent/工作流 | REJECTED |
 | FR-REPORT-01 | P1 | 用户可查看近 7 天学习周报 | 返回汇总与每日分布；按激活空间统计 | BASELINE |
 | FR-STREAM-01 | P0 | 拍照解题/可选判题、背诵最终建议和 Assistant 支持统一对外 SSE 契约 | 拍照/Assistant 使用标准 SSE；背诵音频结束后通过 SSE 返回最终比对和建议；事件字段、终态和取消行为可测试 | TARGET |
@@ -108,6 +109,8 @@
 - **规则推荐**：不调用 DeepSeek，直接根据错题中的知识点标签、错误次数和空间优先级，套用预设练习模板生成推荐。
 - **requestId**：服务端为每次 HTTP、SSE、WebSocket 或 gRPC 调用生成的唯一链路 ID，用于把响应、流事件、异常和日志关联起来。
 - **会话隔离**：每个 AI 会话有独立 `conversationId` 和消息列表，用户只能访问自己的会话；“总历史”指跨会话的会话列表，而不是把所有消息混在一起。
+- **会话状态**：由 `activeRunId` 对应 Run 的状态派生，取 `IDLE`、`RUNNING`、`WAITING_INPUT`、`WAITING_APPROVAL`、`RECOVERABLE` 或 `RECOVERING`。
+- **input_required**：Assistant 当前 SSE 的等待终态；它表示 Run 暂停并等待用户输入或审批，不是失败或 Run 完成。
 
 ## 5. 核心用户旅程
 
@@ -172,7 +175,7 @@ flowchart LR
 - 移除 `ai-service` 当前 LLM Provider 密钥后，注册、空间、计划、T2/T3 设备端侧多模态解题/可选判题、不支持设备规则兜底、背诵算法、规则推荐和周报可完成。
 - 越权、无令牌、过期令牌、无激活空间四类错误路径均被验证。
 - 变更涉及的 REST/SSE/WS 与内部 gRPC 文档和实际响应一致。
-- 资料阅读进入实现阶段后，必须验证上传、解析、批注、AI 问答和删除路径的权限与失败行为；当前 `DEFERRED` 项不作为本轮发布门槛。
+- 阅读器快捷 AI 及其最小只读正文上下文属于本轮 `TARGET`，必须验证浮窗交互、流式终态、取消和权限；资料导入、解析、批注与全文搜索继续为 `DEFERRED`，不作为本轮发布门槛。
 - 客户端不直连 `ai-service`；`ai-service` 不直连 `business_db`；两库使用独立 MySQL 实例且无共享 schema。
 - 服务代码不存在硬编码端口或上游 URL。
 - UI 编码前，`10-ui-design-standard.md` 和 `WP-P0-05` 已完成评审。
@@ -180,4 +183,4 @@ flowchart LR
 
 ## 8. 决策状态
 
-全部架构与业务决策已统一到 [`08-open-decisions.md`](08-open-decisions.md)：`ARCH-01`～`ARCH-09`、`OD-01`～`OD-18` 均已确认，当前没有阻塞编码的决策项。剩余内容仅为 token 预算、模型参数等实现期补充参数；资料阅读、资料朗读和多智能体已分别标记为 `DEFERRED` 或 `REJECTED`。
+全部架构与业务决策已统一到 [`08-open-decisions.md`](08-open-decisions.md)：`ARCH-01`～`ARCH-09`、`OD-01`～`OD-28` 均已确认，当前没有阻塞编码的决策项。剩余内容仅为个别实现参数和 UI 细化；资料阅读中的快捷 AI 已进入本轮范围，资料朗读和多智能体分别标记为 `REJECTED`。

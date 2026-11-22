@@ -1,10 +1,10 @@
 # 知间重构规格包
 
-> 文档版本：v0.3  
-> 评审状态：目标架构、Harness 边界、模型选型与内部认证均已确认  
-> 当前代码基线：`backen-ktor` + `front`（迁移前）  
-> 目标代码结构：`business-api/` + `ai-service/` + `front/` + `api/proto/` + `config/`  
-> 最后更新：2026-11-15  
+> 文档版本：v0.4
+> 评审状态：目标架构、Harness 边界、模型选型与内部认证均已确认
+> 当前代码基线：`business-api/` + `ai-service/` + KMP `front/`（P0 代码完成，外部环境验收中）
+> 目标代码结构：`business-api/` + `ai-service/` + `front/` + `api/proto/` + `config/`
+> 最后更新：2026-11-22
 > 适用方式：文档定稿后再按 `WP` 工作包进入编码与验收
 
 ## 1. 文档目的
@@ -26,7 +26,8 @@
 | `07-langchain-harness-workflow.md` | LangChain/LangGraph Harness、会话、工具、上下文与流式工作流 | AI 服务开发、架构评审 |
 | `08-open-decisions.md` | 统一决策记录与延期事项 | 项目负责人、产品、架构评审 |
 | `09-langgraph-workflows-context.md` | 各功能 LangGraph 流程、上下文装配、预算和隔离 | AI 工作流设计、编码 |
-| `10-ui-design-standard.md` | UI 设计令牌、组件、状态、无障碍与验收标准（待制定） | 前端设计、开发、评审 |
+| `10-ui-design-standard.md` | UI 设计令牌、组件、状态、无障碍与验收标准（v0.10.0，已冻结） | 前端设计、开发、评审 |
+| `11-implementation-plan.md` | 重构执行批次、任务拆分、交付物和验收顺序 | 项目负责人、开发、测试 |
 
 `docs/architecture.md` 提供总体架构视图；本规格包负责把架构落到可执行需求、契约和验收。
 
@@ -106,6 +107,7 @@ ai-service (Python + LangChain + LangGraph)
 - 端侧模型属于 Compose 客户端能力，由 `front` 的模型管理器按需加载；它不是 `ai-service` 的服务端模型。
 - `ai-service` 使用独立 `ai-redis` 保存带 TTL 的临时上下文、锁、流缓冲和临时参考解，不保存权威业务数据。
 - 客户端与 `business-api` 使用 WebSocket Ping/Pong 或 SSE heartbeat 保活；心跳不进入 AI 上下文。
+- Assistant Run 不使用 `QUEUED/CLAIMED` 队列协议；请求进入后直接创建或恢复 Run，`WAITING_INPUT`/`WAITING_APPROVAL` 通过 checkpoint 恢复。
 - 客户端不直连 AI Service，也不持有模型服务凭证。
 
 ### 5.2 AI 降级

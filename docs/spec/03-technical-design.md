@@ -1,8 +1,8 @@
 # 知间技术设计说明书
 
-> 文档版本：v0.3  
-> 状态：`DRAFT`  
-> 最后更新：2026-11-15  
+> 文档版本：v0.3
+> 状态：`DRAFT`
+> 最后更新：2026-11-17
 > 说明：本文件定义目标架构。当前 `backen-ktor/` 与 `inference/` 是迁移前基线，不能按旧目录继续扩展。
 
 ## 1. 技术基线
@@ -81,7 +81,7 @@ flowchart LR
 | 链路 | 协议 | 说明 |
 |---|---|---|
 | 客户端 → `business-api` | HTTP/JSON | 认证、用户、空间、计划、错题、背诵、推荐、周报 |
-| 客户端 → `business-api` | SSE | 拍照解题/可选判题、Assistant 流式回答、背诵最终结果、资料快捷问答 |
+| 客户端 → `business-api` | SSE | 拍照解题/可选判题、Assistant 流式回答、背诵最终结果、周报解读、资料快捷问答 |
 | 客户端 → `business-api` | WebSocket | 背诵实时录音、ASR 部分结果和 `reciteSessionId` |
 | `business-api` → `ai-service` | gRPC unary / server-streaming | Assistant Run、PhotoSolve/PhotoJudge、OCR/ASR 模型推理、模型事件 |
 | `ai-service` → `business-api` | gRPC | 业务查询与受控写入工具 |
@@ -95,7 +95,8 @@ flowchart LR
 - `business-api` 与 `ai-service` 各自连接独立 MySQL 实例；不共享实例、账号、schema、迁移目录或备份策略。
 - OCR/ASR 业务编排归 `business-api`；模型常驻 `ai-service` 进程或由其内部 worker 管理，不建立独立业务服务。
 - 端侧多模态模型只运行在 Compose 客户端，不属于服务端推理链路。
-- `ai-redis` 独立部署，只保存 AI Run 临时状态、临时参考解、流缓冲和分布式锁；不保存业务主数据或长期会话。
+- `ai-redis` 独立部署，只保存 AI Run 临时状态、临时参考解、流缓冲、分布式锁和阅读器快捷 AI 临时上下文；不保存业务主数据或长期会话。
+- `ai_db.assistant_runs.checkpoint_json` 是恢复权威源；`ai-redis` 的 Run 快照只是加速缓存，丢失时必须从 `ai_db` 重建。
 - 开发环境通过 Docker Compose 启动 `business-api`、`ai-service`、`business-mysql`、`ai-mysql`、`ai-redis`；前端仍通过 Gradle 安装到设备。
 - 生产环境不把 `ai-service` gRPC 端口映射到公网。
 
@@ -220,10 +221,14 @@ ai-service/
 - Harness 是 `ai-service` 内的业务运行时，不是第三个微服务。
 - LangGraph 负责外层流程与分支；普通问答的 AgentStep 可包含有界 ReAct 工具循环。
 - LangChain 负责模型调用、Tool schema、Prompt、callback 和流式输出。
-- 每次 Run 有 `requestId`、`conversationId`、`runId`；取消和 deadline 必须传递到模型与工具。
-- Run 快照、临时参考解、流缓冲和并发锁可写入 `ai-redis`，必须设置 TTL；Redis 丢失时以 `ai_db` 状态为准并安全失败。
+- 每次 Run 有 `requestId`、`conversationId`、`runId`、`stateVersion` 和 `leaseGeneration`；取消和 deadline 必须传递到模型与工具。
+- Run 状态固定为 `RUNNING/WAITING_INPUT/WAITING_APPROVAL/INTERRUPTED/RECOVERING/COMPLETED/CANCELLED/FAILED/EXPIRED`；不存在 `QUEUED/CLAIMED`。
+- Run 快照、临时参考解、流缓冲、并发锁和阅读器快捷上下文可写入 `ai-redis`，必须设置 TTL；Redis 丢失时以 `ai_db` 状态为准并安全失败。
 - 变更型工具由确定性后端执行；模型只能选择工具和参数，不能生成 SQL。
-- 工具按功能注入：助学问答拥有工具；拍照解题/判题、背诵检查、周报解读、阅读器快捷问答不注册工具。
+- 工具按功能注入：助学问答拥有工具；拍照解题/判题、背诵检查、周报解读、错题文本纠错、阅读器快捷问答不注册工具。周报解读和 OCR 文本纠错属于 Harness 的固定快速工作流，只接收预先校验的输入，不查询业务库。
+- 模型可见计划工具为 `plan_query`、`plan_generate`、`plan_update`、`plan_delete_preview`；`plan_create`、`plan_delete_confirm` 仅由 `business-api` 在 `WAITING_APPROVAL` 的结构化审批后执行。
+- 普通补充信息进入 `WAITING_INPUT`，由下一次普通消息恢复；`input_required` 只终止当前 SSE，不是 Run 终态。
+- 阅读器快捷 AI 使用 `QuickReaderChat` 和 `SaveQuickReaderConversation`；前者只消费 business-api 装配的选区与邻接文本，后者在用户明确保存时创建正式会话。
 - 本轮不使用 RAG、向量数据库或多智能体协作。
 
 详细设计见 [`07-langchain-harness-workflow.md`](07-langchain-harness-workflow.md) 与 [`09-langgraph-workflows-context.md`](09-langgraph-workflows-context.md)。
@@ -239,11 +244,12 @@ ai-service/
 
 ### 5.2 内部认证
 
-- `business-api → ai-service` 使用内部服务身份与短期令牌；令牌包含调用方、用户、空间、requestId 和有效期。
+- `business-api → ai-service` 使用 mTLS + 短期委托 JWT；令牌包含调用方、用户、空间、会话、允许工具、requestId 和有效期。
 - `ai-service → business-api` 使用委托令牌，限定用户、空间、允许的工具和过期时间。
 - 内部令牌不返回客户端；日志不记录完整 token。
 - mTLS 提供链路加密和双向服务身份：双方出示并校验 X.509 证书；它不能替代用户级委托令牌。
 - 生产环境确定使用 mTLS + 短期委托 JWT；开发环境可使用内部 JWT + 独立服务凭证。
+- Run Lease 默认 TTL 为 `10m`，时钟偏差容忍 `30s`；超过 TTL、已撤销或 generation 不匹配的调用必须拒绝。
 
 ### 5.3 数据保护
 
@@ -251,8 +257,9 @@ ai-service/
 - 日志不记录密码、JWT、完整 Prompt、完整私有资料和第三方原始错误。
 - 工具参数和结果记录摘要、哈希和状态，不默认记录全文。
 - Prompt Injection 防护：系统规则优先；工具返回内容视为不可信数据。
-- 删除类工具必须 preview + confirm；写工具使用 `(runId, toolName, argsHash)` 幂等。
-- Tool 执行前必须校验内部令牌、用户/空间、工具白名单、资源归属、确认令牌和风险等级。
+- 删除类操作必须 preview + structured approval；写工具使用 `(runId, toolName, argsHash)` 幂等。
+- 每次 Run 必须有 `leaseId` 和单调递增的 `leaseGeneration`；ToolCall 必须携带当前 generation、`argsHash` 和幂等键，过期或旧 generation 一律拒绝。
+- Tool 执行前必须校验内部令牌、用户/空间、工具白名单、资源归属、Run 等待状态和风险等级。
 
 ## 6. 数据所有权
 
@@ -268,7 +275,7 @@ ai-service/
 | `assistant_messages` | 消息、角色、内容、附件和来源 |
 | `assistant_runs` | 一次 Run 的状态、模型、token、耗时和错误 |
 | `assistant_tool_invocations` | 工具名、参数摘要、结果、耗时和幂等键 |
-| `assistant_memory` | 已启用的长期事实和结构化摘要 |
+| `assistant_memory` | 结构化会话摘要；不保存稳定偏好或长期事实 |
 
 约束：
 
@@ -332,11 +339,11 @@ front/composeApp/src/
 ## 8. 流式与错误处理
 
 - 对外 SSE 帧必须是单行 JSON，包含 `event`、`requestId`、`seq`、`timestamp`；每条流有且仅有一个终态，`final` 不是终态。
-- `business-api` 使用 Go `net/http`、`context` 和 `http.Flusher` 输出 SSE，并将 Assistant、PhotoSolve/PhotoJudge 和背诵最终结果的 gRPC 流进行事件映射；背诵音频/ASR 部分结果使用 WebSocket；取消与 deadline 双向传播。
+- `business-api` 使用 Go `net/http`、`context` 和 `http.Flusher` 输出 SSE，并将 Assistant、PhotoSolve/PhotoJudge、背诵最终结果和周报解读的 gRPC 流进行事件映射；背诵音频/ASR 部分结果使用 WebSocket；取消与 deadline 双向传播。
 - WebSocket 每 25 秒 Ping，45 秒未 Pong 关闭；SSE 每 15 秒发送 `heartbeat`，45 秒无事件由客户端重连。心跳不进入 AI 上下文。
 - Assistant 事件顺序：`start → stage* → (tool_call → tool_result)* → delta* → final → done/error/cancelled`；Photo/Recite 结果事件顺序：`meta → progress* → delta* → final → done/error/cancelled`。
 - gRPC 状态映射为业务错误码，不把 Python traceback 或第三方原文返回客户端。
-- 所有 HTTP 响应使用统一信封：`code/message/data/requestId/timestamp`。
+- 所有非流式 HTTP 响应使用统一信封：`code/message/data/requestId/timestamp`；SSE/WebSocket 事件使用各自流契约，不套 REST 信封。
 - 任何事件名或载荷变更必须同步契约、Business 代理、前端解析器和测试。
 
 ## 9. 性能与可观测性
@@ -378,9 +385,27 @@ profiles:
         run_ttl: "60m"
         judge_session_ttl: "30m"
         stream_buffer_ttl: "10m"
+        quick_reader_session_ttl: "15m"
+        tool_cache_ttl: "10m"
       llm:
         active_provider: "deepseek"
         timeout: "60s"
+        budget:
+          context_window_tokens: 32768
+          input_token_budget: 24576
+          output_token_reserve: 4096
+          safety_headroom: 4096
+          tool_result_single_max_tokens: 2048
+          tool_results_total_max_tokens: 7168
+          recent_messages_max_tokens: 4800
+          summary_max_tokens: 1024
+          summary_trigger_message_count: 20
+          summary_trigger_input_ratio: 0.60
+          summary_keep_recent_messages: 10
+          max_tool_loops: 4
+          system_rules_tokens: 3600
+          task_tokens: 4800
+          remaining_tokens: 3184
         providers:
           deepseek:
             protocol: "openai_compatible"
@@ -406,7 +431,29 @@ profiles:
 
 shared:
   request_timeout: "30s"
+  stream_idle_timeout: "45s"
   rate_limit_rps: 20
+  auth:
+    access_token_ttl: "15m"
+    refresh_token_ttl: "30d"
+    websocket_ticket_ttl: "60s"
+    websocket_ticket_max_uses: 1
+  internal_auth:
+    mtls_enabled: true
+    run_lease_ttl: "10m"
+    clock_skew: "30s"
+    cert_path: "${MTLS_CERT_PATH}"
+    key_path: "${MTLS_KEY_PATH}"
+    ca_cert_path: "${MTLS_CA_CERT_PATH}"
+  locks:
+    conversation_run_ttl: "60s"
+    summary_ttl: "120s"
+  pending_actions:
+    ttl: "15m"
+  assistant:
+    waiting_input_ttl: "30m"
+    waiting_approval_ttl: "15m"
+    transition_retention: "90d"
 ```
 
 `local` profile 使用相同字段，只替换为 `127.0.0.1` 和 `redis://127.0.0.1:6379/0`。

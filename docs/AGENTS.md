@@ -29,7 +29,8 @@
 | `spec/07-langchain-harness-workflow.md` | LangChain/LangGraph Harness、会话、工具、上下文与流 | 设计 AI 助学团 |
 | `spec/08-open-decisions.md` | 统一决策记录与延期事项 | 追溯设计边界 |
 | `spec/09-langgraph-workflows-context.md` | 逐功能 LangGraph、上下文与工具示例 | 设计 AI 工作流 |
-| `spec/10-ui-design-standard.md` | UI 设计标准、组件状态和验收基线（待完成） | 前端设计与评审 |
+| `spec/10-ui-design-standard.md` | UI 设计标准、组件状态和验收基线（v0.10.0，已冻结） | 前端设计与评审 |
+| `spec/11-implementation-plan.md` | 重构执行批次、任务拆分和验收顺序 | 项目负责人、开发 |
 | `../inference/README.md` | RapidOCR/ASR/DirectML 实测记录 | 模型选型和迁移参考 |
 
 ## 3. 功能分档
