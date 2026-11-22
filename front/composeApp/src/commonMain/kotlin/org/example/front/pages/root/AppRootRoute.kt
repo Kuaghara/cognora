@@ -58,6 +58,7 @@ import org.example.front.pages.plan.LearningSpaceRefreshEvents
 import org.example.front.pages.plan.ReadingRoute
 import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
+import org.example.front.pages.photo.PhotoJudgeViewModel
 import org.example.front.pages.profile.ProfileRoute
 import org.example.front.pages.recite.ReciteRoute
 import org.example.front.pages.space.SpaceManagePage
@@ -66,6 +67,9 @@ import org.example.front.pages.space.SpaceSwitcherBottomSheet
 import org.example.front.pages.space.SpaceUiEffect
 import org.example.front.pages.space.SpaceUiIntent
 import org.example.front.pages.space.SpaceViewModel
+import org.example.front.model.SpaceItem
+import org.example.front.model.UserProfile
+import org.example.front.pages.space.SpaceUiState
 import org.example.front.pages.space.dDayLabel
 import org.example.front.pages.space.displayNameText
 import org.example.front.pages.space.goalText
@@ -75,11 +79,10 @@ import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.platform.AppSettingsData
 import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.painterResource
-import org.koin.compose.KoinApplication
+import org.koin.core.context.GlobalContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import org.koin.dsl.koinConfiguration
 import kotlin.math.abs
 
 private const val SWIPE_THRESHOLD_PX = 80f
@@ -90,12 +93,13 @@ fun AppRootRoute(
     appSettings: AppSettingsData = AppSettingsData(),
     onUpdateSettings: (AppSettingsData) -> Unit = {}
 ) {
-    KoinApplication(configuration = koinConfiguration { modules(appModule) }) {
-        AppRootContent(
-            appSettings = appSettings,
-            onUpdateSettings = onUpdateSettings
-        )
-    }
+    // Koin 必须是进程级单例：相机等 ActivityResult 可能触发 Activity 重建，
+    // 组合级 KoinApplication 会在重建时重建整个容器，导致拍摄状态丢失。
+    GlobalContext.getOrNull() ?: GlobalContext.startKoin { modules(appModule) }
+    AppRootContent(
+        appSettings = appSettings,
+        onUpdateSettings = onUpdateSettings
+    )
 }
 
 @Composable
@@ -204,6 +208,13 @@ private fun AppRootContent(
     val currentSpaceGoal = currentSpace?.goalText()
     val currentSpaceTargetDate = currentSpace?.targetExamDateText()
 
+    val activeUser = currentUser ?: return
+    val photoViewModel: PhotoJudgeViewModel = koinViewModel(
+        key = "photo-judge-${activeUser.userId}"
+    ) {
+        parametersOf(activeUser.userId)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -275,190 +286,77 @@ private fun AppRootContent(
                 }
 
                 composable(AppDestination.LearningHome.route) {
-                    MainPageRoute(
-                        userId = currentUser?.userId ?: 0L,
-                        displayName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "同学",
+                    TodayDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
                         currentSpaceName = currentSpaceName,
                         currentSpaceDday = currentSpaceDday,
                         currentSpaceGoal = currentSpaceGoal,
                         currentSpaceTargetDate = currentSpaceTargetDate,
-                        onOpenSpaceSwitcher = {
-                            viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
-                        },
-                        onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
-                        onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
-                        onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },
-                        onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlan) },
-                        onOpenReading = {
-                            viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading))
-                        },
-                        externalRefreshToken = spaceUiState.spaceChangedToken
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
                     )
                 }
 
                 composable(AppDestination.PhotoJudge.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        PhotoJudgeRoute(
-                            userId = user.userId,
-                            onBack = {
-                                viewModel.dispatch(AppRootIntent.BackToLearningHome)
-                            },
-                            onOpenWrongBook = {
-                                viewModel.dispatch(
-                                    AppRootIntent.OpenWrongBook(WrongBookEntry.Records)
-                                )
-                            },
-                            onOpenSimilarPractice = {
-                                viewModel.dispatch(
-                                    AppRootIntent.OpenWrongBook(WrongBookEntry.Recommendations)
-                                )
-                            }
-                        )
-                    }
+                    PhotoDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        photoViewModel = photoViewModel,
+                    )
                 }
 
                 composable(AppDestination.Recite.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        ReciteRoute(
-                            userId = user.userId,
-                            onBack = {
-                                viewModel.dispatch(AppRootIntent.BackToLearningHome)
-                            }
-                        )
-                    }
+                    ReciteDestination(viewModel = viewModel, currentUser = currentUser)
                 }
 
                 composable(AppDestination.WrongBook.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        WrongBookRoute(
-                            userId = user.userId,
-                            onBack = {
-                                viewModel.dispatch(AppRootIntent.BackToLearningHome)
-                            },
-                            onOpenPhoto = {
-                                viewModel.dispatch(AppRootIntent.OpenPhoto)
-                            },
-                            initialTab = when (uiState.wrongBookEntry) {
-                                WrongBookEntry.Records -> WrongBookTab.Records
-                                WrongBookEntry.Recommendations -> WrongBookTab.Recommendations
-                            },
-                            externalRefreshToken = spaceUiState.spaceChangedToken
-                        )
-                    }
+                    WrongBookDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        wrongBookEntry = uiState.wrongBookEntry,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
                 }
 
                 composable(AppDestination.Plan.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        PlanRoute(
-                            userId = user.userId,
-                            externalRefreshToken = spaceUiState.spaceChangedToken,
-                            openTargetDateEditorSignal = uiState.openTargetDateEditorSignal,
-                            onOpenAssistant = {
-                                viewModel.dispatch(AppRootIntent.OpenAssistant)
-                            },
-                        )
-                    }
+                    PlanDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                        openTargetDateEditorSignal = uiState.openTargetDateEditorSignal,
+                    )
                 }
 
                 composable(AppDestination.Reading.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        val currentSpaceId = currentSpace?.id
-                        val currentPersona = currentSpaceId
-                            ?.let { spaceUiState.assistantPersonaBySpace[it] }
-                        val workspaceConfig = currentSpaceId
-                            ?.let { spaceUiState.workspaceConfigBySpace[it] }
-                        ReadingRoute(
-                            userId = user.userId,
-                            currentSpaceId = currentSpaceId,
-                            currentSpaceName = currentSpaceName,
-                            currentSpaceDday = currentSpaceDday,
-                            currentSpaceGoal = currentSpaceGoal,
-                            currentSpaceTargetDate = currentSpaceTargetDate,
-                            currentPersona = currentPersona,
-                            workspaceConfig = workspaceConfig,
-                            externalRefreshToken = spaceUiState.spaceChangedToken,
-                            onExit = {
-                                viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning))
-                            },
-                        )
-                    }
+                    ReadingDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        currentSpace = currentSpace,
+                        spaceUiState = spaceUiState,
+                        currentSpaceName = currentSpaceName,
+                        currentSpaceDday = currentSpaceDday,
+                        currentSpaceGoal = currentSpaceGoal,
+                        currentSpaceTargetDate = currentSpaceTargetDate,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
                 }
 
                 composable(AppDestination.Assistant.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        val assistantViewModel: AssistantViewModel = koinViewModel(
-                            key = "assistant-${user.userId}"
-                        ) {
-                            parametersOf(user.userId)
-                        }
-                        val persona = currentSpace
-                            ?.id
-                            ?.let { spaceUiState.assistantPersonaBySpace[it] }
-                        AssistantRoute(
-                            stateHolder = assistantViewModel,
-                            refreshToken = spaceUiState.spaceChangedToken,
-                            currentPersona = persona,
-                            onOpenSpaceSwitcher = {
-                                viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
-                            },
-                            onAfterToolMutation = {
-                                spaceViewModel.dispatch(SpaceUiIntent.Refresh)
-                            },
-                            onOpenPhotoSolver = {
-                                viewModel.dispatch(AppRootIntent.OpenPhoto)
-                            },
-                            onOpenReciteCheck = {
-                                viewModel.dispatch(AppRootIntent.OpenRecite)
-                            },
-                            onOpenWrongBook = {
-                                viewModel.dispatch(AppRootIntent.OpenWrongBook())
-                            },
-                            onOpenPlanAdd = {
-                                viewModel.dispatch(AppRootIntent.OpenPlanFeature)
-                            },
-                            onOpenPlanDelete = {
-                                viewModel.dispatch(AppRootIntent.OpenPlanFeature)
-                            },
-                            onOpenTargetDateEditor = {
-                                viewModel.dispatch(AppRootIntent.OpenTargetDateEditor)
-                            }
-                        )
-                    }
+                    AssistantDestination(
+                        rootViewModel = viewModel,
+                        spaceViewModel = spaceViewModel,
+                        currentUser = currentUser,
+                        currentSpace = currentSpace,
+                        spaceUiState = spaceUiState,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
                 }
 
                 composable(AppDestination.Profile.route) {
-                    ProfileRoute(
-                        user = currentUser,
-                        settings = appSettings,
-                        onSettingsChange = {
-                            viewModel.dispatch(AppRootIntent.SettingsChanged(it))
-                        },
-                        onProfileUpdated = {
-                            viewModel.dispatch(AppRootIntent.ProfileUpdated(it))
-                        },
-                        onLogin = { viewModel.dispatch(AppRootIntent.RequestLogin) },
-                        onLogout = { viewModel.dispatch(AppRootIntent.Logout) },
-                        onOpenSpaceSwitcher = {
-                            viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
-                        },
+                    ProfileDestination(
+                        rootViewModel = viewModel,
+                        currentUser = currentUser,
+                        appSettings = appSettings,
                     )
                 }
                 }
@@ -555,6 +453,214 @@ private fun AppRootContent(
 }
 
 @Composable
+private fun TodayDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    spaceChangedToken: Long,
+) {
+    MainPageRoute(
+        userId = currentUser?.userId ?: 0L,
+        displayName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "同学",
+        currentSpaceName = currentSpaceName,
+        currentSpaceDday = currentSpaceDday,
+        currentSpaceGoal = currentSpaceGoal,
+        currentSpaceTargetDate = currentSpaceTargetDate,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
+        onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
+        onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
+        onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },
+        onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlan) },
+        onOpenReading = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading)) },
+        externalRefreshToken = spaceChangedToken,
+    )
+}
+
+@Composable
+private fun PhotoDestination(
+    viewModel: AppRootViewModel,
+    photoViewModel: PhotoJudgeViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    PhotoJudgeRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+        onOpenWrongBook = {
+            viewModel.dispatch(AppRootIntent.OpenWrongBook(WrongBookEntry.Records))
+        },
+        onOpenSimilarPractice = {
+            viewModel.dispatch(AppRootIntent.OpenWrongBook(WrongBookEntry.Recommendations))
+        },
+        stateHolder = photoViewModel,
+    )
+}
+
+@Composable
+private fun ReciteDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    ReciteRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+    )
+}
+
+@Composable
+private fun WrongBookDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    wrongBookEntry: WrongBookEntry,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    WrongBookRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+        onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
+        initialTab = when (wrongBookEntry) {
+            WrongBookEntry.Records -> WrongBookTab.Records
+            WrongBookEntry.Recommendations -> WrongBookTab.Recommendations
+        },
+        externalRefreshToken = spaceChangedToken,
+    )
+}
+
+@Composable
+private fun PlanDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    spaceChangedToken: Long,
+    openTargetDateEditorSignal: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    PlanRoute(
+        userId = user.userId,
+        externalRefreshToken = spaceChangedToken,
+        openTargetDateEditorSignal = openTargetDateEditorSignal,
+        onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
+    )
+}
+
+@Composable
+private fun ReadingDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpace: org.example.front.model.SpaceItem?,
+    spaceUiState: org.example.front.pages.space.SpaceUiState,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    val currentSpaceId = currentSpace?.id
+    val currentPersona = currentSpaceId
+        ?.let { spaceUiState.assistantPersonaBySpace[it] }
+    val workspaceConfig = currentSpaceId
+        ?.let { spaceUiState.workspaceConfigBySpace[it] }
+    ReadingRoute(
+        userId = user.userId,
+        currentSpaceId = currentSpaceId,
+        currentSpaceName = currentSpaceName,
+        currentSpaceDday = currentSpaceDday,
+        currentSpaceGoal = currentSpaceGoal,
+        currentSpaceTargetDate = currentSpaceTargetDate,
+        currentPersona = currentPersona,
+        workspaceConfig = workspaceConfig,
+        externalRefreshToken = spaceChangedToken,
+        onExit = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
+    )
+}
+
+@Composable
+private fun AssistantDestination(
+    rootViewModel: AppRootViewModel,
+    spaceViewModel: SpaceViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpace: org.example.front.model.SpaceItem?,
+    spaceUiState: org.example.front.pages.space.SpaceUiState,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { rootViewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    val assistantViewModel: AssistantViewModel = koinViewModel(
+        key = "assistant-${user.userId}"
+    ) {
+        parametersOf(user.userId)
+    }
+    val persona = currentSpace
+        ?.id
+        ?.let { spaceUiState.assistantPersonaBySpace[it] }
+    AssistantRoute(
+        stateHolder = assistantViewModel,
+        refreshToken = spaceChangedToken,
+        currentPersona = persona,
+        onOpenSpaceSwitcher = {
+            rootViewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+        },
+        onAfterToolMutation = {
+            spaceViewModel.dispatch(SpaceUiIntent.Refresh)
+        },
+        onOpenPhotoSolver = { rootViewModel.dispatch(AppRootIntent.OpenPhoto) },
+        onOpenReciteCheck = { rootViewModel.dispatch(AppRootIntent.OpenRecite) },
+        onOpenWrongBook = { rootViewModel.dispatch(AppRootIntent.OpenWrongBook()) },
+        onOpenPlanAdd = { rootViewModel.dispatch(AppRootIntent.OpenPlanFeature) },
+        onOpenPlanDelete = { rootViewModel.dispatch(AppRootIntent.OpenPlanFeature) },
+        onOpenTargetDateEditor = {
+            rootViewModel.dispatch(AppRootIntent.OpenTargetDateEditor)
+        },
+    )
+}
+
+@Composable
+private fun ProfileDestination(
+    rootViewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    appSettings: AppSettingsData,
+) {
+    ProfileRoute(
+        user = currentUser,
+        settings = appSettings,
+        onSettingsChange = { rootViewModel.dispatch(AppRootIntent.SettingsChanged(it)) },
+        onProfileUpdated = { rootViewModel.dispatch(AppRootIntent.ProfileUpdated(it)) },
+        onLogin = { rootViewModel.dispatch(AppRootIntent.RequestLogin) },
+        onLogout = { rootViewModel.dispatch(AppRootIntent.Logout) },
+        onOpenSpaceSwitcher = {
+            rootViewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+        },
+    )
+}
+@Composable
 private fun RootLoadingSurface() {
     Box(
         modifier = Modifier
@@ -618,15 +724,24 @@ private fun NavHostController.navigateForMode(
         }
 
         AppNavigationMode.Push -> {
-            navigate(destination.route) { launchSingleTop = true }
+            if (currentDestination?.route != destination.route) {
+                navigate(destination.route) { launchSingleTop = true }
+            }
         }
 
         AppNavigationMode.LearningChild -> {
-            navigate(AppDestination.LearningHome.route) {
-                popUpTo(AppDestination.LearningHome.route) { inclusive = false }
-                launchSingleTop = true
+            if (
+                currentDestination?.route != AppDestination.LearningHome.route &&
+                currentDestination?.route != destination.route
+            ) {
+                navigate(AppDestination.LearningHome.route) {
+                    popUpTo(AppDestination.LearningHome.route) { inclusive = false }
+                    launchSingleTop = true
+                }
             }
-            navigate(destination.route) { launchSingleTop = true }
+            if (currentDestination?.route != destination.route) {
+                navigate(destination.route) { launchSingleTop = true }
+            }
         }
     }
 }
@@ -723,6 +838,3 @@ private fun RootTabIcon(
         modifier = modifier
     )
 }
-
-
-

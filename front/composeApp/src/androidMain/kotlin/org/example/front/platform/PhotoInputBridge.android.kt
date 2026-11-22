@@ -1,12 +1,14 @@
-﻿package org.example.front.platform
+package org.example.front.platform
 
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,27 +16,123 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 actual object PhotoInputBridge {
+    private const val TAG = "PhotoInputBridge"
+    private const val CAPTURE_KEY = "photo_input_take_picture"
+    private const val CONTENT_KEY = "photo_input_get_content"
+    private const val PERMISSION_KEY = "photo_input_camera_permission"
+    private const val PREVIEW_MAX_EDGE = 1600
+
+    private data class Host(
+        val owner: ComponentActivity,
+        val takePicture: ActivityResultLauncher<Uri>,
+        val getContent: ActivityResultLauncher<String>,
+        val requestPermission: ActivityResultLauncher<String>,
+    )
+
+    private data class PendingCapture(
+        val output: File,
+        val result: CompletableDeferred<Boolean>,
+    )
+
+    private val lock = Any()
+    private var host: Host? = null
+    private var pendingCapture: PendingCapture? = null
+    private var pendingContent: CompletableDeferred<Uri?>? = null
+    private var pendingPermission: CompletableDeferred<Boolean>? = null
+
+    /**
+     * Must be called from Activity.onCreate, before the activity reaches STARTED.
+     * Activity Result launchers are lifecycle-owned objects and cannot be registered
+     * safely each time the camera button is pressed.
+     */
+    fun install(activity: ComponentActivity) {
+        val registry = activity.activityResultRegistry
+        val takePicture = registry.register(
+            CAPTURE_KEY,
+            ActivityResultContracts.TakePicture(),
+        ) { success -> completeCapture(success) }
+        val getContent = registry.register(
+            CONTENT_KEY,
+            ActivityResultContracts.GetContent(),
+        ) { uri ->
+            val pending = synchronized(lock) {
+                pendingContent?.also { pendingContent = null }
+            }
+            pending?.complete(uri)
+        }
+        val requestPermission = registry.register(
+            PERMISSION_KEY,
+            ActivityResultContracts.RequestPermission(),
+        ) { granted ->
+            val pending = synchronized(lock) {
+                pendingPermission?.also { pendingPermission = null }
+            }
+            pending?.complete(granted)
+        }
+
+        synchronized(lock) {
+            host = Host(
+                owner = activity,
+                takePicture = takePicture,
+                getContent = getContent,
+                requestPermission = requestPermission,
+            )
+        }
+        Log.d(TAG, "photo activity-result launchers installed")
+    }
+
+    fun detach(activity: ComponentActivity) {
+        synchronized(lock) {
+            if (host?.owner === activity) {
+                host = null
+            }
+        }
+    }
+    /**
+     * Some OEM camera implementations return RESULT_OK without delivering the
+     * Activity Result callback. Once the host resumes, the output file is the
+     * authoritative signal that the photo was actually captured.
+     */
+
+    fun onHostResumed() {
+        val pending = synchronized(lock) { pendingCapture }
+        if (pending == null) return
+        Handler(Looper.getMainLooper()).postDelayed({
+            val written = pending.output.exists() && pending.output.length() > 0L
+            val current = synchronized(lock) {
+                pendingCapture?.takeIf { it === pending }?.also {
+                    pendingCapture = null
+                }
+            }
+            if (current != null) {
+                Log.d(TAG, "capture resumed, outputWritten=$written")
+                current.result.complete(written)
+            }
+        }, 350L)
+    }
+
     actual suspend fun captureByCameraBase64(): Result<String> = runCatching {
         val activity = ActivityHolder.currentActivity ?: error("相机不可用：未获取到 Activity")
         val granted = ensureCameraPermission(activity)
         check(granted) { "未授予相机权限" }
 
-        val (file, uri) = createTempCaptureUri(activity)
-        val captured = launchTakePicture(activity, uri)
-        check(captured) { "已取消拍照" }
-
-        val base64 = uri.toBase64(activity)
-        if (file.exists()) {
-            file.delete()
+        val (output, uri) = createTempCaptureUri(activity)
+        try {
+            val captured = launchTakePicture(activity, output, uri)
+            check(captured) { "已取消拍照" }
+            check(output.exists() && output.length() > 0L) { "相机未生成照片" }
+            uri.toBase64(activity)
+        } finally {
+            output.delete()
         }
-        base64
     }
 
     actual suspend fun pickImageFromGalleryBase64(): Result<String> = runCatching {
@@ -46,7 +144,21 @@ actual object PhotoInputBridge {
     actual fun decodeBase64ToImageBitmap(base64Image: String): ImageBitmap? {
         return runCatching {
             val bytes = Base64.decode(base64Image, Base64.DEFAULT)
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+
+            var sampleSize = 1
+            while (
+                bounds.outWidth / sampleSize > PREVIEW_MAX_EDGE ||
+                bounds.outHeight / sampleSize > PREVIEW_MAX_EDGE
+            ) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+            }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                ?: return null
             bitmap.asImageBitmap()
         }.getOrNull()
     }
@@ -68,67 +180,98 @@ actual object PhotoInputBridge {
 
         val width = (r - l).coerceAtLeast(1)
         val height = (b - t).coerceAtLeast(1)
-        val crop = Bitmap.createBitmap(src, l, t, width, height)
-        crop.toBase64Lossless()
+        Bitmap.createBitmap(src, l, t, width, height).toBase64Lossless()
     }
 
-    private suspend fun launchGetContent(activity: ComponentActivity): Uri? =
-        suspendCancellableCoroutine { continuation ->
-            val key = "photo_get_${System.nanoTime()}"
-            activity.runOnUiThread {
-                lateinit var launcher: ActivityResultLauncher<String>
-                launcher = activity.activityResultRegistry.register(
-                    key,
-                    ActivityResultContracts.GetContent()
-                ) { uri ->
-                    launcher.unregister()
-                    if (continuation.isActive) continuation.resume(uri)
-                }
-
-                continuation.invokeOnCancellation { launcher.unregister() }
+    private suspend fun launchGetContent(activity: ComponentActivity): Uri? {
+        val launcher = synchronized(lock) { host?.getContent }
+            ?: error("图片选择器尚未初始化")
+        val pending = CompletableDeferred<Uri?>()
+        synchronized(lock) {
+            check(pendingContent == null) { "已有图片选择任务正在进行" }
+            pendingContent = pending
+        }
+        return try {
+            withContext(Dispatchers.Main.immediate) {
                 launcher.launch("image/*")
             }
-        }
-
-    private suspend fun launchTakePicture(activity: ComponentActivity, photoUri: Uri): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            val key = "photo_capture_${System.nanoTime()}"
-            activity.runOnUiThread {
-                lateinit var launcher: ActivityResultLauncher<Uri>
-                launcher = activity.activityResultRegistry.register(
-                    key,
-                    ActivityResultContracts.TakePicture()
-                ) { success ->
-                    launcher.unregister()
-                    if (continuation.isActive) continuation.resume(success)
+            pending.await()
+        } finally {
+            synchronized(lock) {
+                if (pendingContent === pending) {
+                    pendingContent = null
                 }
+            }
+        }
+    }
 
-                continuation.invokeOnCancellation { launcher.unregister() }
+    private suspend fun launchTakePicture(
+        activity: ComponentActivity,
+        output: File,
+        photoUri: Uri,
+    ): Boolean {
+        val launcher = synchronized(lock) { host?.takePicture }
+            ?: error("相机组件尚未初始化")
+        val pending = PendingCapture(
+            output = output,
+            result = CompletableDeferred(),
+        )
+        synchronized(lock) {
+            check(pendingCapture == null) { "已有拍照任务正在进行" }
+            pendingCapture = pending
+        }
+        return try {
+            withContext(Dispatchers.Main.immediate) {
                 launcher.launch(photoUri)
             }
+            pending.result.await()
+        } finally {
+            synchronized(lock) {
+                if (pendingCapture === pending) {
+                    pendingCapture = null
+                }
+            }
         }
+    }
 
     private suspend fun ensureCameraPermission(activity: ComponentActivity): Boolean {
-        val granted = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val granted = ContextCompat.checkSelfPermission(
+            activity,
+            Manifest.permission.CAMERA,
+        ) == PackageManager.PERMISSION_GRANTED
         if (granted) return true
 
-        return suspendCancellableCoroutine { continuation ->
-            val key = "camera_permission_${System.nanoTime()}"
-            val block = {
-                lateinit var launcher: ActivityResultLauncher<String>
-                launcher = activity.activityResultRegistry.register(
-                    key,
-                    ActivityResultContracts.RequestPermission()
-                ) { allow ->
-                    launcher.unregister()
-                    if (continuation.isActive) continuation.resume(allow)
-                }
-                continuation.invokeOnCancellation { launcher.unregister() }
+        val launcher = synchronized(lock) { host?.requestPermission }
+            ?: error("相机权限组件尚未初始化")
+        val pending = CompletableDeferred<Boolean>()
+        synchronized(lock) {
+            check(pendingPermission == null) { "已有相机权限请求正在进行" }
+            pendingPermission = pending
+        }
+        return try {
+            withContext(Dispatchers.Main.immediate) {
                 launcher.launch(Manifest.permission.CAMERA)
             }
-
-            if (Looper.myLooper() == Looper.getMainLooper()) block() else activity.runOnUiThread(block)
+            pending.await()
+        } finally {
+            synchronized(lock) {
+                if (pendingPermission === pending) {
+                    pendingPermission = null
+                }
+            }
         }
+    }
+
+    private fun completeCapture(callbackSuccess: Boolean) {
+        val pending = synchronized(lock) {
+            pendingCapture?.also { pendingCapture = null }
+        } ?: return
+        val outputWritten = pending.output.exists() && pending.output.length() > 0L
+        Log.d(
+            TAG,
+            "capture callback success=$callbackSuccess outputWritten=$outputWritten",
+        )
+        pending.result.complete(callbackSuccess || outputWritten)
     }
 
     private fun Uri.toBase64(activity: ComponentActivity): String {
@@ -154,7 +297,7 @@ actual object PhotoInputBridge {
         val uri = FileProvider.getUriForFile(
             activity,
             "${activity.packageName}.fileprovider",
-            file
+            file,
         )
         return file to uri
     }

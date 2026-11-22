@@ -27,7 +27,7 @@ import org.example.front.pages.common.stream.logStreamMetric
 class PhotoJudgeViewModel(
     private val userId: Long,
     private val useCase: PhotoJudgeUseCase,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
     private val streamJson = Json { ignoreUnknownKeys = true }
 
@@ -54,7 +54,10 @@ class PhotoJudgeViewModel(
 
         when (val command = reduction.command) {
             PhotoJudgeCommand.None -> Unit
-            PhotoJudgeCommand.NavigateBack -> emitEffect(PhotoJudgeEffect.NavigateBack)
+            PhotoJudgeCommand.NavigateBack -> {
+                cancelAsyncWork()
+                emitEffect(PhotoJudgeEffect.NavigateBack)
+            }
             PhotoJudgeCommand.OpenSimilarPractice -> emitEffect(PhotoJudgeEffect.OpenSimilarPractice)
             PhotoJudgeCommand.AutoCaptureQuestion -> autoCaptureQuestion()
             is PhotoJudgeCommand.CaptureQuestion -> captureQuestion(command.fromGallery)
@@ -78,6 +81,7 @@ class PhotoJudgeViewModel(
     }
 
     private fun captureQuestion(fromGallery: Boolean) {
+        if (captureJob?.isActive == true) return
         cancelCapture()
         questionOcrToken += 1
         answerOcrToken += 1
@@ -142,6 +146,7 @@ class PhotoJudgeViewModel(
     }
 
     private fun captureAnswer(fromGallery: Boolean) {
+        if (captureJob?.isActive == true) return
         cancelCapture()
         answerOcrToken += 1
 
@@ -200,7 +205,15 @@ class PhotoJudgeViewModel(
 
     private fun confirmQuestionCrop() {
         val current = _uiState.value
-        val image = current.questionImageBase64 ?: return
+        val image = current.questionImageBase64 ?: run {
+            // 图片在相机往返中丢失时不能静默吞掉点击，否则按钮“点不动”。
+            _uiState.update {
+                it.copy(
+                    errorMessage = "题目照片丢失，请重新拍摄"
+                )
+            }
+            return
+        }
         val box = current.questionCropBox.normalized()
 
         _uiState.value = current.copy(
@@ -222,7 +235,14 @@ class PhotoJudgeViewModel(
 
     private fun confirmAnswerCrop() {
         val current = _uiState.value
-        val image = current.answerImageBase64 ?: return
+        val image = current.answerImageBase64 ?: run {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "解答照片丢失，请重新拍摄"
+                )
+            }
+            return
+        }
         val box = current.answerCropBox.normalized()
 
         _uiState.value = current.copy(

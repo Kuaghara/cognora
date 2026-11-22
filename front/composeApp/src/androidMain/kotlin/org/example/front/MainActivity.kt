@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import org.example.front.platform.ActivityHolder
+import org.example.front.platform.PhotoInputBridge
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         ActivityHolder.currentActivity = this
+        PhotoInputBridge.install(this)
 
         // 应用入口：挂载根界面。
         setContent {
@@ -35,7 +37,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 部分 OEM 相机会写盘成功但不派发 Activity Result；恢复前台时检查落盘结果。
+        PhotoInputBridge.onHostResumed()
+    }
+
     override fun onDestroy() {
+        PhotoInputBridge.detach(this)
         if (ActivityHolder.currentActivity === this) {
             ActivityHolder.currentActivity = null
         }
