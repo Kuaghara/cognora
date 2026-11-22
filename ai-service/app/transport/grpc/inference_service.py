@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import queue
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, NoReturn, Protocol, TypeVar
 
 import grpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from app.async_runtime import run_async
+from app.auth.internal_token import verified_internal_claims
 from app.config.models import AiServiceSettings
 from app.harness.context import (
     ContextAssemblyInput,
@@ -1007,7 +1008,7 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
         return settings.llm.timeout.total_seconds()
 
     def _run_unary(self, coroutine, context: grpc.ServicerContext) -> Any:
-        return asyncio.run(_await_with_context(coroutine, context))
+        return run_async(_await_with_context(coroutine, context))
 
     def _inference_error_event(
         self,
@@ -1043,11 +1044,10 @@ def _require_lease_scope(context: grpc.ServicerContext, item: _FeatureRequest) -
         raise ValueError("run lease with user and space scope is required")
     if item.lease.expires_at_unix and item.lease.expires_at_unix <= int(time.time()):
         raise ValueError("run lease has expired")
-    try:
-        metadata = dict(context.invocation_metadata() or ())
-        claims = json.loads(metadata.get("x-zhijian-internal-claims", "{}"))
-    except (AttributeError, TypeError, ValueError, json.JSONDecodeError) as exc:
-        raise ValueError("verified internal claims are unavailable") from exc
+    verified = verified_internal_claims(context)
+    if verified is None:
+        raise ValueError("verified internal claims are unavailable")
+    claims = verified if isinstance(verified, dict) else asdict(verified)
     expected = {
         "uid": item.lease.user_id,
         "sid": item.lease.space_id,

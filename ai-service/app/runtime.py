@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from pathlib import Path
@@ -13,6 +12,7 @@ import grpc
 from app.assistant import AssistantHarnessCore, InMemoryAssistantRepository, RedisCheckpointStore
 from app.assistant.mysql_repository import MySQLAssistantRepository
 from app.assistant.runtime import AssistantFeatureRunner
+from app.async_runtime import run_async
 from app.auth import InternalTokenAuthInterceptor
 from app.clients import BusinessToolClient
 from app.config import Settings
@@ -172,7 +172,7 @@ class ServiceRuntime:
             try:
                 if self._database_dsn is not None:
                     apply_migrations(dsn=self._database_dsn)
-                    recovered = asyncio.run(self._assistant_core.recover_stale_runs())
+                    recovered = run_async(self._assistant_core.recover_stale_runs())
                     if recovered:
                         logger.warning(
                             "assistant_stale_runs_recovered count=%s",
@@ -210,7 +210,7 @@ class ServiceRuntime:
             self._grpc.stop()
             self._business_tool_client.close()
             try:
-                asyncio.run(self._redis_client.aclose())
+                run_async(self._redis_client.aclose())
             except Exception:
                 logger.warning("redis_state_close_failed", exc_info=True)
             logger.info("ai_service_shutdown_completed")

@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import suppress
+from dataclasses import asdict
 from typing import Any
 
 import grpc
@@ -22,6 +23,7 @@ from app.assistant import (
     ConversationState,
     InputKind,
     MessageRecord,
+    PendingActionStatus,
     ResolveTurnCommand,
     RunStatus,
     TurnAction,
@@ -29,6 +31,8 @@ from app.assistant import (
 )
 from app.assistant.errors import AssistantDomainError
 from app.assistant.runtime import AssistantFeatureRunner
+from app.async_runtime import run_async
+from app.auth.internal_token import verified_internal_claims
 from app.harness.events import HarnessEvent as DomainHarnessEvent
 from app.redis_state import QuickReaderSessionStore, SessionScope
 from zhijian.v1 import assistant_harness_pb2, assistant_harness_pb2_grpc
@@ -175,6 +179,11 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
         except AssistantDomainError as exc:
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
         except Exception as exc:
+            logger.exception(
+                "assistant_resolve_turn_failed request_id=%s conversation_id=%s",
+                request.request_id,
+                request.conversation_id,
+            )
             context.abort(grpc.StatusCode.INTERNAL, f"assistant resolve-turn failed: {exc}")
 
     def CreateConversation(self, request, context):  # noqa: N802
@@ -360,10 +369,12 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             done_event = None
             error_event = None
             input_required_event = None
+            last_seq = 0
             for event in _consume_async_stream(
                 events,
                 should_stop=lambda: not context.is_active(),
             ):
+                last_seq = event.seq
                 if not context.is_active():
                     raise RuntimeError("client disconnected during assistant chat")
                 if event.event == "delta" and event.field == "content":
@@ -387,6 +398,21 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     continue
                 if event.event not in {"error", "cancelled"}:
                     yield event
+            if not paused and not stream_failed:
+                recovered_pause = _run(
+                    _pending_approval_event(
+                        self._core,
+                        run_id=lease.run_id,
+                        conversation_id=request.conversation_id,
+                        user_id=lease.user_id,
+                        space_id=lease.space_id,
+                        request_id=request.request_id,
+                        next_seq=last_seq + 1,
+                    )
+                )
+                if recovered_pause is not None:
+                    paused = True
+                    input_required_event = recovered_pause
             if assistant_text.strip() and not paused and not stream_failed:
                 _run(
                     self._core.append_message(
@@ -416,17 +442,18 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                                 title=fallback_title,
                             )
                         )
-            if paused_prompt:
-                _run(
-                    self._core.append_message(
-                        conversation_id=request.conversation_id,
-                        user_id=lease.user_id,
-                        space_id=lease.space_id,
-                        role="assistant",
-                        content=paused_prompt,
-                        run_id=lease.run_id,
+            if paused:
+                if paused_prompt:
+                    _run(
+                        self._core.append_message(
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            role="assistant",
+                            content=paused_prompt,
+                            run_id=lease.run_id,
+                        )
                     )
-                )
                 if input_required_event is not None:
                     yield input_required_event
                 return
@@ -531,6 +558,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                                 lease=lease,
                                 approval_sequence=pending.sequence_no,
                                 approval_preview=pending.preview,
+                                idempotency_key=pending.idempotency_key or "",
                             )
                         )
                         resume_content = (
@@ -578,10 +606,12 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             done_event = None
             error_event = None
             input_required_event = None
+            last_seq = 0
             for event in _consume_async_stream(
                 events,
                 should_stop=lambda: not context.is_active(),
             ):
+                last_seq = event.seq
                 if not context.is_active():
                     raise RuntimeError("client disconnected during assistant resume")
                 if event.event == "delta" and event.field == "content":
@@ -605,6 +635,21 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     continue
                 if event.event not in {"error", "cancelled"}:
                     yield event
+            if not paused and not stream_failed:
+                recovered_pause = _run(
+                    _pending_approval_event(
+                        self._core,
+                        run_id=lease.run_id,
+                        conversation_id=request.conversation_id,
+                        user_id=lease.user_id,
+                        space_id=lease.space_id,
+                        request_id=request.request_id,
+                        next_seq=last_seq + 1,
+                    )
+                )
+                if recovered_pause is not None:
+                    paused = True
+                    input_required_event = recovered_pause
             if assistant_text.strip() and not paused and not stream_failed:
                 _run(
                     self._core.append_message(
@@ -616,17 +661,18 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                         run_id=lease.run_id,
                     )
                 )
-            if paused_prompt:
-                _run(
-                    self._core.append_message(
-                        conversation_id=request.conversation_id,
-                        user_id=lease.user_id,
-                        space_id=lease.space_id,
-                        role="assistant",
-                        content=paused_prompt,
-                        run_id=lease.run_id,
+            if paused:
+                if paused_prompt:
+                    _run(
+                        self._core.append_message(
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            role="assistant",
+                            content=paused_prompt,
+                            run_id=lease.run_id,
+                        )
                     )
-                )
                 if input_required_event is not None:
                     yield input_required_event
                 return
@@ -987,7 +1033,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
 
 
 def _run(coroutine):
-    return asyncio.run(coroutine)
+    return run_async(coroutine)
 
 
 def _consume_async_stream(
@@ -1000,7 +1046,7 @@ def _consume_async_stream(
 
     def consume() -> None:
         try:
-            asyncio.run(_collect_stream(events, items, stop_event))
+            run_async(_collect_stream(events, items, stop_event))
         except Exception as exc:
             items.put(exc)
         finally:
@@ -1111,11 +1157,10 @@ def _valid_lease(lease) -> bool:
 
 
 def _require_lease_claims(context, lease) -> None:
-    try:
-        metadata = dict(context.invocation_metadata() or ())
-        claims = json.loads(metadata.get("x-zhijian-internal-claims", "{}"))
-    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+    verified = verified_internal_claims(context)
+    if verified is None:
         context.abort(grpc.StatusCode.UNAUTHENTICATED, "verified internal claims are unavailable")
+    claims = verified if isinstance(verified, dict) else asdict(verified)
     expected = {
         "uid": lease.user_id,
         "sid": lease.space_id,
@@ -1124,26 +1169,34 @@ def _require_lease_claims(context, lease) -> None:
         "lid": lease.lease_id,
         "gen": lease.lease_generation,
     }
-    if any(claims.get(key) != value for key, value in expected.items()):
+    mismatch_keys = sorted(key for key, value in expected.items() if claims.get(key) != value)
+    if mismatch_keys:
         context.abort(
             grpc.StatusCode.PERMISSION_DENIED,
-            "run lease does not match delegated claims",
+            "run lease does not match delegated claims: " + ",".join(mismatch_keys),
         )
 
 
 def _require_identity_claims(context, lease) -> None:
-    try:
-        metadata = dict(context.invocation_metadata() or ())
-        claims = json.loads(metadata.get("x-zhijian-internal-claims", "{}"))
-    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+    verified = verified_internal_claims(context)
+    if verified is None:
         context.abort(
             grpc.StatusCode.UNAUTHENTICATED,
             "verified internal claims are unavailable",
         )
-    if claims.get("uid") != lease.user_id or claims.get("sid") != lease.space_id:
+    claims = verified if isinstance(verified, dict) else asdict(verified)
+    mismatch_keys = [
+        key
+        for key, value in (("uid", lease.user_id), ("sid", lease.space_id))
+        if claims.get(key) != value
+    ]
+    if mismatch_keys:
         context.abort(
             grpc.StatusCode.PERMISSION_DENIED,
-            "identity lease does not match delegated claims",
+            "identity lease does not match delegated claims: "
+            + ",".join(mismatch_keys)
+            + "; claim_keys="
+            + ",".join(sorted(claims)),
         )
 
 
@@ -1158,6 +1211,45 @@ def _require_requested_space(context, requested: str, lease_space_id: str) -> No
             grpc.StatusCode.PERMISSION_DENIED,
             "requested space does not match the lease",
         )
+
+
+async def _pending_approval_event(
+    core: AssistantHarnessCore,
+    *,
+    run_id: str,
+    conversation_id: str,
+    user_id: str,
+    space_id: str,
+    request_id: str,
+    next_seq: int,
+):
+    run = await core.get_run(
+        run_id,
+        conversation_id=conversation_id,
+        user_id=user_id,
+        space_id=space_id,
+    )
+    if run is None or run.status is not RunStatus.WAITING_APPROVAL:
+        return None
+    pending = await core.latest_pending_action(run_id)
+    if pending is None or pending.status is not PendingActionStatus.PENDING:
+        return None
+    payload = {
+        "kind": "APPROVAL",
+        "toolName": pending.tool_name,
+        "preview": pending.preview,
+        "sequenceNo": pending.sequence_no,
+        "expiresAt": pending.expires_at.isoformat(),
+    }
+    return assistant_harness_pb2.HarnessEvent(
+        event="input_required",
+        request_id=request_id,
+        run_id=run_id,
+        seq=max(1, next_seq),
+        stage="approval",
+        result_json=json.dumps(payload, ensure_ascii=False),
+        state_version=run.state_version,
+    )
 
 
 def _conversation_to_proto(

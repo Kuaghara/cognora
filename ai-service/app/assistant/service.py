@@ -395,6 +395,21 @@ class AssistantHarnessCore:
     async def latest_pending_action(self, run_id: str) -> PendingAction | None:
         return await self._repository.get_latest_pending_action(run_id)
 
+    async def get_run(
+        self,
+        run_id: str,
+        *,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+    ) -> RunRecord | None:
+        return await self._repository.get_run(
+            run_id,
+            conversation_id=conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+        )
+
     async def resolve_turn(self, command: ResolveTurnCommand) -> TurnPlan:
         now = self._clock()
         async with self._repository.conversation_lock(command.conversation_id):

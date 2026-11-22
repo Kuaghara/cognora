@@ -8,11 +8,16 @@ import hmac
 import json
 import time
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 
 import grpc
 
 MINIMUM_SECRET_BYTES = 32
+_VERIFIED_CLAIMS: ContextVar[InternalClaims | dict[str, object] | None] = ContextVar(
+    "verified_internal_claims",
+    default=None,
+)
 
 
 class InternalTokenError(RuntimeError):
@@ -140,7 +145,27 @@ class InternalTokenAuthInterceptor(grpc.ServerInterceptor):
             )
         metadata = tuple(dict(handler_call_details.invocation_metadata or ()).items())
         metadata += (("x-zhijian-internal-claims", json.dumps(asdict(claims), sort_keys=True)),)
-        return continuation(_HandlerCallDetails(method=method, invocation_metadata=metadata))
+        handler = continuation(
+            _HandlerCallDetails(method=method, invocation_metadata=metadata)
+        )
+        return _wrap_handler_with_claims(handler, claims)
+
+
+def verified_internal_claims(context) -> InternalClaims | dict[str, object] | None:
+    """Return claims verified for the active interceptor-wrapped call."""
+    claims = _VERIFIED_CLAIMS.get()
+    if claims is not None:
+        return claims
+    try:
+        metadata = dict(context.invocation_metadata() or ())
+        raw = metadata.get("x-zhijian-internal-claims")
+        if raw:
+            claims = json.loads(raw)
+            if isinstance(claims, dict):
+                return claims
+    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+    return None
 
 
 _METHOD_SCOPES = {
@@ -181,6 +206,56 @@ class _HandlerCallDetails(grpc.HandlerCallDetails):
     @property
     def invocation_metadata(self):
         return self._invocation_metadata
+
+
+def _wrap_handler_with_claims(handler, claims: InternalClaims):
+    if not isinstance(handler, grpc.RpcMethodHandler):
+        return handler
+    serializers = {
+        "request_deserializer": handler.request_deserializer,
+        "response_serializer": handler.response_serializer,
+    }
+    if handler.request_streaming and handler.response_streaming:
+
+        def stream_stream(request_iterator, context):
+            token = _VERIFIED_CLAIMS.set(claims)
+            try:
+                yield from handler.stream_stream(request_iterator, context)
+            finally:
+                _VERIFIED_CLAIMS.reset(token)
+
+        return grpc.stream_stream_rpc_method_handler(stream_stream, **serializers)
+
+    if handler.request_streaming:
+
+        def stream_unary(request_iterator, context):
+            token = _VERIFIED_CLAIMS.set(claims)
+            try:
+                return handler.stream_unary(request_iterator, context)
+            finally:
+                _VERIFIED_CLAIMS.reset(token)
+
+        return grpc.stream_unary_rpc_method_handler(stream_unary, **serializers)
+
+    if handler.response_streaming:
+
+        def unary_stream(request, context):
+            token = _VERIFIED_CLAIMS.set(claims)
+            try:
+                yield from handler.unary_stream(request, context)
+            finally:
+                _VERIFIED_CLAIMS.reset(token)
+
+        return grpc.unary_stream_rpc_method_handler(unary_stream, **serializers)
+
+    def unary_unary(request, context):
+        token = _VERIFIED_CLAIMS.set(claims)
+        try:
+            return handler.unary_unary(request, context)
+        finally:
+            _VERIFIED_CLAIMS.reset(token)
+
+    return grpc.unary_unary_rpc_method_handler(unary_unary, **serializers)
 
 
 _STREAMING_METHODS = frozenset(

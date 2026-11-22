@@ -167,7 +167,7 @@ class AssistantFeatureRunner:
                 ),
             ),
         )
-        async for event in await self._stream(
+        async for event in self._stream(
             context,
             request_id=request_id,
             run_id=run_id,
@@ -219,7 +219,7 @@ class AssistantFeatureRunner:
             + (ConversationMessage(role="user", content=resume_text),),
             tools=self._tools.to_tool_context(),
         )
-        async for event in await self._stream(
+        async for event in self._stream(
             context,
             request_id=request_id,
             run_id=run_id,
@@ -267,7 +267,7 @@ class AssistantFeatureRunner:
                 ),
             ),
         )
-        async for event in await self._stream(
+        async for event in self._stream(
             context,
             request_id=request_id,
             run_id=run_id,
@@ -351,6 +351,7 @@ class AssistantFeatureRunner:
         lease,
         approval_sequence: int,
         approval_preview: dict[str, Any] | None = None,
+        idempotency_key: str = "",
     ) -> str:
         if self._business_tools is None:
             raise RuntimeError("business tool runtime is unavailable")
@@ -367,6 +368,10 @@ class AssistantFeatureRunner:
             tool_arguments = {"draft": draft.model_dump(mode="json", by_alias=True)}
         elif tool_name == "plan_delete_preview":
             tool_name = "plan_delete_confirm"
+        effective_idempotency_key = (
+            idempotency_key.strip()
+            or f"assistant:{lease.run_id}:{approval_sequence}:{tool_name}"
+        )
         response = await asyncio.to_thread(
             self._business_tools.execute,
             request_id=request_id,
@@ -374,6 +379,8 @@ class AssistantFeatureRunner:
             arguments_json=json.dumps(tool_arguments, ensure_ascii=False),
             lease=lease,
             approval_sequence=approval_sequence,
+            idempotency_key=effective_idempotency_key,
+            arguments_hash=_hash_tool_arguments(tool_arguments),
         )
         if response.is_error:
             return json.dumps(
@@ -390,28 +397,12 @@ class AssistantFeatureRunner:
             "tasks 每项包含 date、title、durationMinutes。"
             f"\n约束：{json.dumps(arguments, ensure_ascii=False)}"
         )
-        structured = getattr(model, "with_structured_output", None)
-        if callable(structured):
-            result = await structured(PlanDraft).ainvoke(
-                [
-                    SystemMessage(content="你是学习计划编排器。"),
-                    HumanMessage(content=prompt),
-                ]
-            )
-            if isinstance(result, PlanDraft):
-                return result
-        response = await model.ainvoke(
-            [
-                SystemMessage(content="你是学习计划编排器。"),
-                HumanMessage(content=prompt),
-            ]
+        return await _invoke_json_model(
+            model,
+            PlanDraft,
+            system_text="你是学习计划编排器。",
+            prompt=prompt,
         )
-        content = _message_content(response).strip()
-        if content.startswith("```"):
-            content = (
-                content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            )
-        return PlanDraft.model_validate_json(content)
 
     async def quick_reader(
         self,
@@ -473,7 +464,7 @@ class AssistantFeatureRunner:
             ),
             messages=tuple(messages),
         )
-        async for event in await self._stream(
+        async for event in self._stream(
             context,
             request_id=request_id,
             run_id=run_id,
@@ -1078,29 +1069,12 @@ class AssistantToolWorkflow:
             "tasks 每项包含 date、title、durationMinutes。"
             f"\n约束：{json.dumps(arguments, ensure_ascii=False)}"
         )
-        structured = getattr(self._model, "with_structured_output", None)
-        if callable(structured):
-            result = await structured(PlanDraft).ainvoke(
-                [
-                    SystemMessage(content="你是学习计划编排器。"),
-                    HumanMessage(content=prompt),
-                ]
-            )
-            if isinstance(result, PlanDraft):
-                return result
-            return PlanDraft.model_validate(result)
-        response = await self._model.ainvoke(
-            [
-                SystemMessage(content="你是学习计划编排器。"),
-                HumanMessage(content=prompt),
-            ]
+        return await _invoke_json_model(
+            self._model,
+            PlanDraft,
+            system_text="你是学习计划编排器。",
+            prompt=prompt,
         )
-        content = _message_content(response).strip()
-        if content.startswith("```"):
-            content = (
-                content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            )
-        return PlanDraft.model_validate_json(content)
 
 
 def _message_content(message: Any) -> str:
@@ -1116,6 +1090,54 @@ def _message_content(message: Any) -> str:
                 parts.append(item["text"])
         return "".join(parts)
     return ""
+
+
+def _hash_tool_arguments(arguments: dict[str, Any]) -> str:
+    encoded = json.dumps(
+        arguments,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+async def _invoke_json_model(
+    model: Any,
+    schema: type[BaseModel],
+    *,
+    system_text: str,
+    prompt: str,
+) -> Any:
+    """Prefer provider-native JSON mode, then fall back to validated plain text."""
+
+    messages = [
+        SystemMessage(content=system_text),
+        HumanMessage(
+            content=(
+                prompt
+                + "\nJSON Schema："
+                + json.dumps(schema.model_json_schema(), ensure_ascii=False)
+            )
+        ),
+    ]
+    structured = getattr(model, "with_structured_output", None)
+    if callable(structured):
+        try:
+            result = await structured(schema, method="json_mode").ainvoke(messages)
+            if isinstance(result, schema):
+                return result
+            return schema.model_validate(result)
+        except Exception:
+            pass
+
+    response = await model.ainvoke(messages)
+    content = _message_content(response).strip()
+    if content.startswith("```"):
+        content = (
+            content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        )
+    return schema.model_validate_json(content)
 
 
 def _split_text(value: str, limit: int) -> list[str]:

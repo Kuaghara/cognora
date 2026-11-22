@@ -3,9 +3,14 @@ from __future__ import annotations
 import json
 import time
 
+import grpc
 import pytest
 from app.auth import InternalClaims, sign_internal_token, verify_internal_token
-from app.auth.internal_token import InternalTokenAuthInterceptor, InternalTokenError
+from app.auth.internal_token import (
+    InternalTokenAuthInterceptor,
+    InternalTokenError,
+    verified_internal_claims,
+)
 
 SECRET = b"0123456789abcdef0123456789abcdef"
 
@@ -134,6 +139,28 @@ def test_interceptor_binds_method_scope_and_injects_claims() -> None:
     claims = json.loads(dict(captured["details"].invocation_metadata)["x-zhijian-internal-claims"])
     assert claims["uid"] == "usr_1"
     assert claims["rid"] == "run_1"
+
+
+def test_interceptor_exposes_verified_claims_to_wrapped_handler() -> None:
+    interceptor = InternalTokenAuthInterceptor(SECRET)
+
+    def continuation(_details):
+        return grpc.unary_unary_rpc_method_handler(
+            lambda _request, context: verified_internal_claims(context)
+        )
+
+    handler = interceptor.intercept_service(
+        continuation,
+        _Details(
+            "/zhijian.v1.AssistantHarnessService/CreateConversation",
+            _metadata("assistant:conversation:create"),
+        ),
+    )
+
+    claims = handler.unary_unary(object(), object())
+    assert claims is not None
+    assert claims.uid == "usr_1"
+    assert claims.sid == "space_1"
 
 
 def test_interceptor_rejects_wrong_method_scope() -> None:

@@ -19,6 +19,7 @@ COPY api/proto/gen/python /api/proto/gen/python
 RUN uv sync --no-dev --extra inference --no-install-project
 
 COPY --chown=app:app ai-service/app ./app
+COPY --chown=app:app ai-service/migrations ./migrations
 
 ENV PATH="/app/.venv/bin:$PATH"
 
