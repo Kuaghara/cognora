@@ -1,0 +1,12 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  except:
+    # M1-01 保留 docs/spec/11-implementation-plan.md 中的 HealthCheck 名称。
+    - SERVICE_SUFFIX
+breaking:
+  use:
+    - FILE
