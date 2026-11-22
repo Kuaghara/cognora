@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -86,6 +87,10 @@ internal fun ChatBubble(
     assistantDisplayName: String? = null
 ) {
     val isAssistant = message.role == AssistantRole.Assistant
+    val stableOnActionClick = remember(onActionClick) { onActionClick }
+    val stableOnToggleTrace = remember(message.id, onToggleMessageTrace) {
+        { id: Long -> onToggleMessageTrace(id) }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isAssistant) Arrangement.Start else Arrangement.End,
@@ -162,7 +167,7 @@ internal fun ChatBubble(
                             text = if (message.traceExpanded) "收起" else "查看",
                             style = MaterialTheme.typography.labelSmall,
                             color = UiTokens.Colors.primaryStrong,
-                            modifier = Modifier.clickable { onToggleMessageTrace(message.id) }
+                            modifier = Modifier.clickable { stableOnToggleTrace(message.id) }
                         )
                     }
                     AnimatedVisibility(
@@ -180,7 +185,7 @@ internal fun ChatBubble(
                 if (isAssistant && message.actions.isNotEmpty()) {
                     AssistantActionButtons(
                         actions = message.actions,
-                        onActionClick = onActionClick
+                        onActionClick = stableOnActionClick
                     )
                 }
                 }
@@ -379,3 +384,7 @@ internal fun Long.toElapsedLabel(): String {
 }
 
 private fun Float.format1(): String = ((this * 10).toInt() / 10f).toString()
+
+
+
+

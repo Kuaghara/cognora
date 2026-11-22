@@ -1,4 +1,4 @@
-﻿package org.example.front.pages.main
+package org.example.front.pages.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -44,6 +44,7 @@ class MainPageViewModel(
 
     private var lastUserId: Long = 0L
     private var lastDisplayName: String = ""
+    private var loadJob: kotlinx.coroutines.Job? = null
 
     fun dispatch(intent: MainPageIntent) {
         when (intent) {
@@ -70,16 +71,20 @@ class MainPageViewModel(
     }
 
     private fun loadInternal(userId: Long, displayName: String) {
-        viewModelScope.launch {
-            _state.value = MainPageUiState.Loading
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            // Preserve already-rendered content while refreshing; only an empty
+            // first render needs the blocking loading state.
+            if (_state.value !is MainPageUiState.Success) {
+                _state.value = MainPageUiState.Loading
+            }
             _state.value = load(userId, displayName)
-            val current = _state.value
-            if (current is MainPageUiState.Error) {
-                _effects.emit(MainPageEffect.ShowMessage(current.message))
+            val latest = _state.value
+            if (latest is MainPageUiState.Error) {
+                _effects.emit(MainPageEffect.ShowMessage(latest.message))
             }
         }
     }
-
     /** 纯函数：构建问候语，不触发网络请求。 */
     fun buildGreeting(displayName: String): String {
         return "你好，${displayName.ifBlank { "同学" }}"
@@ -215,3 +220,5 @@ class MainPageViewModel(
         return date.plus(-shift, DateTimeUnit.DAY)
     }
 }
+
+

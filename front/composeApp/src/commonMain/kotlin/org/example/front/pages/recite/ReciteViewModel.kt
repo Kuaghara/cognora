@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -260,17 +262,22 @@ internal class ReciteViewModel(
 
     private fun startTicker() {
         tickerJob?.cancel()
-        tickerJob = viewModelScope.launch {
+        // Mic sampling touches platform audio state; keep it off the main
+        // thread so 1Hz state updates never compete with frame rendering.
+        tickerJob = viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
                 delay(1_000)
                 val snapshot = _state.value
                 if (!snapshot.isRecording || snapshot.isPaused) continue
+                val level = withContext(Dispatchers.Default) {
+                    runCatching { voiceEngine.currentMicLevel() }
+                        .getOrDefault(0f)
+                        .coerceIn(0f, 1f)
+                }
                 _state.update {
                     it.copy(
                         elapsedSeconds = it.elapsedSeconds + 1,
-                        micLevel = runCatching { voiceEngine.currentMicLevel() }
-                            .getOrDefault(0f)
-                            .coerceIn(0f, 1f)
+                        micLevel = level
                     )
                 }
             }
@@ -620,3 +627,4 @@ internal class ReciteViewModel(
         super.onCleared()
     }
 }
+
