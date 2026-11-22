@@ -1,6 +1,9 @@
 package security
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,5 +53,38 @@ func TestInternalTokenRejectsTampering(t *testing.T) {
 		"business-api",
 	); err == nil {
 		t.Fatal("expected tampering to be rejected")
+	}
+}
+
+func TestInternalTokenIncludesEmptyLeaseIdentityClaims(t *testing.T) {
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	token, err := SignInternalToken(secret, InternalClaims{
+		Issuer:    "business-api",
+		Audience:  "ai-service",
+		Subject:   "usr_1",
+		Scope:     "inference:photo-solve",
+		UserID:    "usr_1",
+		SpaceID:   "space_1",
+		RequestID: "request-1",
+	}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		t.Fatalf("token parts = %d", len(parts))
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims map[string]any
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"uid", "sid", "cid", "rid", "lid", "gen"} {
+		if _, ok := claims[key]; !ok {
+			t.Errorf("lease identity claim %q is absent from token", key)
+		}
 	}
 }

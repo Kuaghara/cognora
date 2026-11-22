@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -489,6 +490,7 @@ func relayPhotoSSEStream[T any](
 			}
 		case outcome := <-finished:
 			if outcome.err != nil {
+				log.Printf("photo/recite SSE stage=%s requestId=%s failed: %v", stage, apiServiceRequestID(r), outcome.err)
 				problem, ok := apiClassifyPhotoReciteError(outcome.err)
 				if !ok {
 					problem = apiClassifyError(outcome.err)

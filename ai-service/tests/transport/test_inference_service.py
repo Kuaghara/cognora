@@ -11,6 +11,9 @@ from app.inference.schemas import AsrSegment, OcrLine, OcrPoint, OcrPolygon
 from app.transport.grpc.inference_service import (
     InferenceServiceDependencies,
     InferenceServiceServicer,
+    PhotoSolveInput,
+    RunLeaseInput,
+    _require_lease_scope,
 )
 
 from zhijian.v1 import inference_pb2
@@ -62,6 +65,26 @@ def _claims() -> dict[str, object]:
         "lid": "lease-1",
         "gen": 1,
     }
+
+
+def test_lease_scope_accepts_omitted_empty_conversation_claim() -> None:
+    claims = _claims()
+    claims.pop("cid")
+    item = PhotoSolveInput(
+        request_id="solve-1",
+        problem_record_id="problem-1",
+        judge_session_id="judge-1",
+        client_ocr_text="求 x+1",
+        lease=RunLeaseInput(
+            run_id="run-1",
+            lease_id="lease-1",
+            lease_generation=1,
+            user_id="user-1",
+            space_id="space-1",
+        ),
+    )
+
+    _require_lease_scope(_Context(claims=claims), item)
 
 
 def test_recognize_and_transcribe_use_injected_engines() -> None:

@@ -1056,9 +1056,13 @@ def _require_lease_scope(context: grpc.ServicerContext, item: _FeatureRequest) -
         "lid": item.lease.lease_id,
         "gen": item.lease.lease_generation,
     }
-    if any(claims.get(key) != value for key, value in expected.items()):
-        raise ValueError("run lease does not match delegated claims")
-
+    for key, value in expected.items():
+        actual = claims.get(key)
+        # Older business-api tokens omitted empty string identity fields (notably cid).
+        if isinstance(value, str) and actual is None:
+            actual = ""
+        if actual != value:
+            raise ValueError("run lease does not match delegated claims")
 
 def _abort(
     context: grpc.ServicerContext,

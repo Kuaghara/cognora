@@ -20,12 +20,12 @@ type InternalClaims struct {
 	Audience       string `json:"aud"`
 	Subject        string `json:"sub"`
 	Scope          string `json:"scope"`
-	UserID         string `json:"uid,omitempty"`
-	SpaceID        string `json:"sid,omitempty"`
-	ConversationID string `json:"cid,omitempty"`
-	RunID          string `json:"rid,omitempty"`
-	LeaseID        string `json:"lid,omitempty"`
-	Generation     int64  `json:"gen,omitempty"`
+	UserID         string `json:"uid"`
+	SpaceID        string `json:"sid"`
+	ConversationID string `json:"cid"`
+	RunID          string `json:"rid"`
+	LeaseID        string `json:"lid"`
+	Generation     int64  `json:"gen"`
 	IssuedAt       int64  `json:"iat"`
 	ExpiresAt      int64  `json:"exp"`
 	RequestID      string `json:"jti"`
