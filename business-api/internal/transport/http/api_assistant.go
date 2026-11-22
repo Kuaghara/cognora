@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -408,6 +409,12 @@ func (a *API) handleAssistantMessageStream(w http.ResponseWriter, r *http.Reques
 		Lease:           lease,
 	})
 	if err != nil {
+		log.Printf(
+			"assistant message resolve failed request_id=%s conversation_id=%s: %v",
+			apiServiceRequestID(r),
+			conversationID,
+			err,
+		)
 		apiWriteError(w, r, err)
 		return
 	}
@@ -595,6 +602,12 @@ func (a *API) handleAssistantApprovalStream(w http.ResponseWriter, r *http.Reque
 		Lease:          lease,
 	})
 	if err != nil {
+		log.Printf(
+			"assistant approval resolve failed request_id=%s run_id=%s: %v",
+			apiServiceRequestID(r),
+			runID,
+			err,
+		)
 		apiWriteError(w, r, err)
 		return
 	}
@@ -615,11 +628,23 @@ func (a *API) handleAssistantApprovalStream(w http.ResponseWriter, r *http.Reque
 			[]byte(plan.GetPreviewJson()),
 			5*time.Minute,
 		); err != nil && !errors.Is(err, approval.ErrConflict) {
+			log.Printf(
+				"assistant approval grant failed request_id=%s run_id=%s: %v",
+				apiServiceRequestID(r),
+				runID,
+				err,
+			)
 			apiWriteError(w, r, err)
 			return
 		}
 	}
 	if err := a.registerRunLease(r.Context(), actor, currentSpace.ID, lease); err != nil {
+		log.Printf(
+			"assistant approval lease registration failed request_id=%s run_id=%s: %v",
+			apiServiceRequestID(r),
+			runID,
+			err,
+		)
 		apiWriteError(w, r, err)
 		return
 	}
@@ -640,6 +665,12 @@ func (a *API) handleAssistantApprovalStream(w http.ResponseWriter, r *http.Reque
 		Lease:                lease,
 	})
 	if err != nil {
+		log.Printf(
+			"assistant approval resume failed request_id=%s run_id=%s: %v",
+			apiServiceRequestID(r),
+			runID,
+			err,
+		)
 		a.revokeRunLease(lease)
 		_ = stream.Write(apiSSEEvent{
 			Event:     "error",

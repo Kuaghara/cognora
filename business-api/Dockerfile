@@ -1,6 +1,9 @@
 # Build from the repository root so config/app.yaml is available to the image:
 # docker build -f business-api/Dockerfile -t zhijian-business-api .
-FROM golang:1.22-alpine AS build
+FROM golang:1.23-alpine AS build
+
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 
 WORKDIR /src
 COPY api/proto/gen/go ./api/proto/gen/go
