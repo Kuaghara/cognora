@@ -64,6 +64,10 @@ class StreamSession(
             state = StreamSessionState.Error
             return buildUpdate(errorMessage = errorText)
         }
+        if (event.isCancelled) {
+            state = StreamSessionState.Cancelled
+            return buildUpdate(progressText = event.message ?: "已取消")
+        }
 
         var shouldReturn = false
         val progressText = event.progress ?: event.stage ?: event.message

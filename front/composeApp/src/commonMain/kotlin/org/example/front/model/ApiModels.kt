@@ -29,9 +29,10 @@ data class LoginRequest(
 
 @Serializable
 data class UserProfile(
-    val userId: Long,
-    val username: String,
-    val displayName: String,
+    val userId: Long = 0L,
+    val publicId: String = "",
+    val username: String = "",
+    val displayName: String = "",
     val avatarKey: String = "book",
     val grade: String? = null
 )
@@ -49,6 +50,7 @@ data class ProfileUpdateRequest(
 @Serializable
 data class SpaceItem(
     val id: Long = 0L,
+    val publicId: String = "",
     val userId: Long = 0L,
     val name: String = "",
     val templateType: String? = null,
@@ -127,7 +129,12 @@ data class SpaceWorkspaceConfig(
     val spaceId: Long,
     val primaryFeatures: List<String> = emptyList(),
     val secondaryFeatures: List<String> = emptyList(),
-    val assistantCard: SpaceWorkspaceAssistantCard
+    val assistantCard: SpaceWorkspaceAssistantCard = SpaceWorkspaceAssistantCard(
+        title = "AI 助手",
+        assistantName = "知",
+        personaDescription = "",
+        quickAskEnabled = false
+    )
 )
 
 @Serializable
@@ -160,7 +167,24 @@ data class SpaceCuratedContentItem(
     val content: String,
     val tags: List<String> = emptyList(),
     val sortOrder: Int = 0,
-    val updatedAt: String
+    val updatedAt: String,
+    val anchor: String? = null,
+    val sectionIndex: Int = 0,
+    val progressPercent: Double = 0.0
+)
+
+data class AssistantConversationSummary(
+    val id: String,
+    val title: String,
+    val state: String,
+    val activeRunId: String? = null,
+    val lastMessageAt: String? = null
+)
+
+data class AssistantConversationPage(
+    val items: List<AssistantConversationSummary>,
+    val nextCursor: String? = null,
+    val hasNext: Boolean = false
 )
 
 // 拍题请求
@@ -172,12 +196,21 @@ data class PhotoAnalyzeRequest(
     val standardAnswer: String? = null
 )
 
+@Serializable
+data class PhotoJudgeRequest(
+    val userId: Long,
+    val questionText: String,
+    val answerText: String,
+    val judgeSessionId: String
+)
+
 // 背诵请求
 @Serializable
 data class ReciteAnalyzeRequest(
     val userId: Long,
     val standardText: String,
-    val asrText: String
+    val asrText: String,
+    val articleId: Long? = null
 )
 
 @Serializable
@@ -223,6 +256,8 @@ data class AssistantChatRequest(
 
 data class SseStreamEvent(
     val event: String,
+    val runId: String? = null,
+    val resourceId: String? = null,
     val seq: Long? = null,
     val channel: String? = null,
     val field: String? = null,
@@ -235,6 +270,7 @@ data class SseStreamEvent(
     val message: String? = null,
     val done: Boolean = false,
     val isError: Boolean = false,
+    val isCancelled: Boolean = false,
     val payload: JsonElement? = null,
     val rawData: String = ""
 )
@@ -242,13 +278,17 @@ data class SseStreamEvent(
 // 拍题结果
 @Serializable
 data class PhotoAnalyzeResult(
-    val isCorrect: Boolean,
-    val score: Int,
+    val isCorrect: Boolean? = null,
+    val score: Int? = null,
     val errorType: String,
     val explanation: String,
     val standardAnswer: String? = null,
     val analysis: String? = null,
-    val knowledgeTags: List<String>
+    val knowledgeTags: List<String>,
+    val mode: String = "SOLVE",
+    val problemRecordId: String = "",
+    val judgeSessionId: String = "",
+    val resultSource: String? = null
 )
 
 // 背诵结果

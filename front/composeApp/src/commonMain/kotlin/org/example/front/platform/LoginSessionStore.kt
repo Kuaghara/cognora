@@ -4,8 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class LoginSessionData(
-    val username: String,
-    val password: String
+    val username: String
 )
 
 expect object LoginSessionStore {

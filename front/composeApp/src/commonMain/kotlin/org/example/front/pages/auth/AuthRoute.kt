@@ -1,29 +1,32 @@
 package org.example.front.pages.auth
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import org.example.front.core.auth.BackendAuthService
 import org.example.front.model.UserProfile
-import org.example.front.network.EduApiClient
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun AuthRoute(
-    apiClient: EduApiClient,
+    authService: BackendAuthService,
     onAuthSuccess: (UserProfile) -> Unit,
     onClose: (() -> Unit)? = null
 ) {
-    val stateHolder = remember(apiClient) {
-        AuthStateHolder(
-            apiClient = apiClient,
-            initialOnAuthSuccess = onAuthSuccess
-        )
+    // 保留参数以兼容根路由调用；实际实例由 Koin 管理，避免重组时丢失表单状态。
+    @Suppress("UNUSED_PARAMETER")
+    val injectedAuthService = authService
+    val viewModel: AuthViewModel = koinViewModel()
+    val uiState by viewModel.state.collectAsState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is AuthEffect.Authenticated -> onAuthSuccess(effect.user)
+            }
+        }
     }
-    // 保持 onAuthSuccess 引用最新，避免 onAuthSuccess lambda 变化（父级重组）
-    // 时 remember 重建 StateHolder 导致用户已输入的表单内容丢失。
-    stateHolder.onAuthSuccess = onAuthSuccess
-    val scope = rememberCoroutineScope()
-    val uiState = stateHolder.uiState
 
     AuthPage(
         mode = uiState.mode,
@@ -31,10 +34,10 @@ fun AuthRoute(
         rememberLogin = uiState.rememberLogin,
         isSubmitting = uiState.isSubmitting,
         errorMessage = uiState.errorMessage,
-        onModeChange = stateHolder::onModeChange,
-        onFormChange = stateHolder::onFormChange,
-        onRememberLoginChange = stateHolder::onRememberLoginChange,
-        onSubmit = { scope.launch { stateHolder.submit() } },
+        onModeChange = { viewModel.dispatch(AuthIntent.ModeChange(it)) },
+        onFormChange = { viewModel.dispatch(AuthIntent.FormChange(it)) },
+        onRememberLoginChange = { viewModel.dispatch(AuthIntent.RememberLoginChange(it)) },
+        onSubmit = { viewModel.dispatch(AuthIntent.Submit) },
         onClose = onClose
     )
 }

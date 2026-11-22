@@ -10,7 +10,9 @@ actual object LoginSessionStore {
 
     actual fun load(): LoginSessionData? {
         val value = NSUserDefaults.standardUserDefaults.stringForKey(KEY_SESSION) ?: return null
-        return runCatching { json.decodeFromString<LoginSessionData>(value) }.getOrNull()
+        return runCatching { json.decodeFromString<LoginSessionData>(value) }
+            .getOrNull()
+            ?.also(::save)
     }
 
     actual fun save(data: LoginSessionData) {

@@ -3,19 +3,15 @@ package org.example.front.pages.assistant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberUpdatedState
 import org.example.front.model.AssistantAction
 import org.example.front.model.SpaceAssistantPersona
 
 @Composable
 fun AssistantRoute(
-    stateHolder: AssistantStateHolder,
+    stateHolder: AssistantViewModel,
     refreshToken: Long = 0L,
     currentPersona: SpaceAssistantPersona? = null,
     onAfterToolMutation: () -> Unit = {},
@@ -26,21 +22,40 @@ fun AssistantRoute(
     onOpenPlanDelete: () -> Unit = {},
     onOpenTargetDateEditor: () -> Unit = {}
 ) {
+    val uiState by stateHolder.state.collectAsState()
+    val latestOnAfterToolMutation by rememberUpdatedState(onAfterToolMutation)
+    val latestOnOpenPhotoSolver by rememberUpdatedState(onOpenPhotoSolver)
+    val latestOnOpenReciteCheck by rememberUpdatedState(onOpenReciteCheck)
+    val latestOnOpenWrongBook by rememberUpdatedState(onOpenWrongBook)
+    val latestOnOpenPlanAdd by rememberUpdatedState(onOpenPlanAdd)
+    val latestOnOpenPlanDelete by rememberUpdatedState(onOpenPlanDelete)
+    val latestOnOpenTargetDateEditor by rememberUpdatedState(onOpenTargetDateEditor)
+
     LaunchedEffect(stateHolder, refreshToken) {
-        if (stateHolder.consumeSpaceRefreshToken(refreshToken)) {
-            stateHolder.resetForSpaceChange()
-        }
-        stateHolder.loadHistoryIfNeeded()
+        stateHolder.dispatch(AssistantUiIntent.Initialize(refreshToken))
     }
 
-    val scope = rememberCoroutineScope()
-    var sendJob by remember(stateHolder) { mutableStateOf<Job?>(null) }
-    val uiState = stateHolder.uiState
+    LaunchedEffect(stateHolder) {
+        stateHolder.effects.collect { effect ->
+            when (effect) {
+                is AssistantUiEffect.Navigate -> handleAssistantAction(
+                    action = effect.action,
+                    onOpenPhotoSolver = latestOnOpenPhotoSolver,
+                    onOpenReciteCheck = latestOnOpenReciteCheck,
+                    onOpenWrongBook = latestOnOpenWrongBook,
+                    onOpenPlanAdd = latestOnOpenPlanAdd,
+                    onOpenPlanDelete = latestOnOpenPlanDelete,
+                    onOpenTargetDateEditor = latestOnOpenTargetDateEditor
+                )
+
+                AssistantUiEffect.RefreshAfterToolMutation -> latestOnAfterToolMutation()
+            }
+        }
+    }
 
     DisposableEffect(stateHolder) {
         onDispose {
-            sendJob?.cancel()
-            stateHolder.cancelStreaming()
+            stateHolder.dispatch(AssistantUiIntent.Cancel)
         }
     }
 
@@ -48,29 +63,25 @@ fun AssistantRoute(
         uiState = uiState,
         assistantPersona = currentPersona,
         quickPrompts = stateHolder.quickPrompts,
-        onInputChange = stateHolder::onInputChange,
-        onSelectPrompt = stateHolder::onSelectPrompt,
-        onToggleMessageTrace = stateHolder::toggleMessageTraceExpanded,
-        onActionClick = { action ->
-            handleAssistantAction(
-                action = action,
-                onOpenPhotoSolver = onOpenPhotoSolver,
-                onOpenReciteCheck = onOpenReciteCheck,
-                onOpenWrongBook = onOpenWrongBook,
-                onOpenPlanAdd = onOpenPlanAdd,
-                onOpenPlanDelete = onOpenPlanDelete,
-                onOpenTargetDateEditor = onOpenTargetDateEditor
-            )
+        onInputChange = { stateHolder.dispatch(AssistantUiIntent.UpdateInput(it)) },
+        onSelectPrompt = { stateHolder.dispatch(AssistantUiIntent.SelectPrompt(it)) },
+        onToggleMessageTrace = { stateHolder.dispatch(AssistantUiIntent.ToggleMessageTrace(it)) },
+        onLoadConversations = { stateHolder.dispatch(AssistantUiIntent.LoadConversations) },
+        onNewConversation = { stateHolder.dispatch(AssistantUiIntent.CreateConversation) },
+        onSelectConversation = {
+            stateHolder.dispatch(AssistantUiIntent.SwitchConversation(it))
         },
-        onSend = {
-            sendJob?.cancel()
-            sendJob = scope.launch {
-                stateHolder.send()
-                if (stateHolder.hasLatestSuccessfulToolMutation()) {
-                    onAfterToolMutation()
-                }
-            }
-        }
+        onRenameConversation = { conversationId, title ->
+            stateHolder.dispatch(AssistantUiIntent.RenameConversation(conversationId, title))
+        },
+        onDeleteConversation = {
+            stateHolder.dispatch(AssistantUiIntent.DeleteConversation(it))
+        },
+        onActionClick = { stateHolder.dispatch(AssistantUiIntent.OpenAction(it)) },
+        onSend = { stateHolder.dispatch(AssistantUiIntent.Send) },
+        onCancel = { stateHolder.dispatch(AssistantUiIntent.Cancel) },
+        onApprove = { stateHolder.dispatch(AssistantUiIntent.ResolveApproval(approved = true)) },
+        onReject = { stateHolder.dispatch(AssistantUiIntent.ResolveApproval(approved = false)) }
     )
 }
 

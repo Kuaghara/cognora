@@ -2,6 +2,7 @@ package org.example.front.pages.assistant
 
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantAction
+import org.example.front.model.AssistantConversationSummary
 import org.example.front.pages.common.stream.StreamSessionState
 
 enum class AssistantRole {
@@ -48,6 +49,14 @@ data class AssistantAgentDialogLine(
     val summary: String? = null
 )
 
+data class AssistantApprovalPrompt(
+    val runId: String,
+    val sequenceNo: Int,
+    val prompt: String,
+    val preview: String,
+    val expiresAt: String? = null
+)
+
 data class AssistantPageUiState(
     val messages: List<AssistantUiMessage>,
     val inputText: String,
@@ -57,5 +66,11 @@ data class AssistantPageUiState(
     val agentDialogLines: List<AssistantAgentDialogLine> = emptyList(),
     val fallbackNotice: String? = null,
     val streamState: StreamSessionState? = null,
+    val approvalPrompt: AssistantApprovalPrompt? = null,
+    val pendingInputPrompt: String? = null,
+    val isResolvingApproval: Boolean = false,
+    val conversations: List<AssistantConversationSummary> = emptyList(),
+    val activeConversationId: String? = null,
+    val conversationsLoading: Boolean = false,
     val statusMessage: String?
 )

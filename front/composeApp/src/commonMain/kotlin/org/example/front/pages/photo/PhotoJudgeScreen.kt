@@ -47,22 +47,10 @@ import androidx.compose.ui.unit.dp
 fun PhotoJudgeScreen(
     userId: Long,
     uiState: PhotoJudgeUiState,
+    transientMessage: String?,
     questionPreview: ImageBitmap?,
     answerPreview: ImageBitmap?,
-    onBack: () -> Unit,
-    onCaptureQuestion: () -> Unit,
-    onPickQuestionFromGallery: () -> Unit,
-    onCaptureAnswer: () -> Unit,
-    onPickAnswerFromGallery: () -> Unit,
-    onQuestionCropChange: (CropBox) -> Unit,
-    onAnswerCropChange: (CropBox) -> Unit,
-    onConfirmQuestionCrop: () -> Unit,
-    onConfirmAnswerCrop: () -> Unit,
-    onRetakeQuestion: () -> Unit,
-    onRetakeAnswer: () -> Unit,
-    onAnalyzeAnother: () -> Unit,
-    onAddToWrongBook: () -> Unit,
-    onOpenSimilarPractice: () -> Unit
+    onIntent: (PhotoJudgeIntent) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -81,9 +69,25 @@ fun PhotoJudgeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(onClick = onBack) { Text("返回") }
+                    OutlinedButton(onClick = { onIntent(PhotoJudgeIntent.Back) }) { Text("返回") }
                     Text("拍照判题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("UID: $userId", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+
+        if (!transientMessage.isNullOrBlank()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                ) {
+                    Text(
+                        text = transientMessage,
+                        modifier = Modifier.padding(10.dp),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
                 }
             }
         }
@@ -107,11 +111,24 @@ fun PhotoJudgeScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                 ) {
-                    Text(
-                        text = uiState.statusMessage,
-                        modifier = Modifier.padding(10.dp),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = uiState.statusMessage,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        if (uiState.isBusy || uiState.isStreaming) {
+                            OutlinedButton(
+                                onClick = { onIntent(PhotoJudgeIntent.Cancel) }
+                            ) { Text("停止") }
+                        }
+                    }
                 }
             }
         }
@@ -122,8 +139,12 @@ fun PhotoJudgeScreen(
                     CaptureBlock(
                         title = "1. 拍摄题目",
                         preview = questionPreview,
-                        onCapture = onCaptureQuestion,
-                        onPickFromGallery = onPickQuestionFromGallery
+                        onCapture = {
+                            onIntent(PhotoJudgeIntent.CaptureQuestion(fromGallery = false))
+                        },
+                        onPickFromGallery = {
+                            onIntent(PhotoJudgeIntent.CaptureQuestion(fromGallery = true))
+                        }
                     )
                 }
             }
@@ -134,8 +155,8 @@ fun PhotoJudgeScreen(
                         title = "2. 调整题目裁剪框",
                         preview = questionPreview,
                         box = uiState.questionCropBox,
-                        onBoxChange = onQuestionCropChange,
-                        onConfirm = onConfirmQuestionCrop
+                        onBoxChange = { onIntent(PhotoJudgeIntent.UpdateQuestionCrop(it)) },
+                        onConfirm = { onIntent(PhotoJudgeIntent.ConfirmQuestionCrop) }
                     )
                 }
             }
@@ -145,18 +166,47 @@ fun PhotoJudgeScreen(
                     CaptureBlock(
                         title = "3. 拍摄答案",
                         preview = answerPreview,
-                        onCapture = onCaptureAnswer,
-                        onPickFromGallery = onPickAnswerFromGallery
+                        onCapture = {
+                            onIntent(PhotoJudgeIntent.CaptureAnswer(fromGallery = false))
+                        },
+                        onPickFromGallery = {
+                            onIntent(PhotoJudgeIntent.CaptureAnswer(fromGallery = true))
+                        }
                     )
                 }
                 item {
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = uiState.questionText,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("识别题目") }
+                        onValueChange = { onIntent(PhotoJudgeIntent.UpdateQuestionText(it)) },
+                        readOnly = uiState.isQuestionOcrLoading,
+                        label = { Text("识别题目") },
+                        trailingIcon = if (uiState.isQuestionOcrLoading) {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        supportingText = if (uiState.isQuestionOcrLoading) {
+                            { Text("正在纠正识别文本…") }
+                        } else {
+                            null
+                        }
                     )
+                }
+                item {
+                    OutlinedButton(
+                        onClick = { onIntent(PhotoJudgeIntent.SolveQuestionOnly) },
+                        enabled = uiState.questionText.isNotBlank() &&
+                            !uiState.isQuestionOcrLoading &&
+                            !uiState.isBusy
+                    ) {
+                        Text("只拍题目，直接解题")
+                    }
                 }
             }
 
@@ -166,8 +216,8 @@ fun PhotoJudgeScreen(
                         title = "4. 调整答案裁剪框",
                         preview = answerPreview,
                         box = uiState.answerCropBox,
-                        onBoxChange = onAnswerCropChange,
-                        onConfirm = onConfirmAnswerCrop
+                        onBoxChange = { onIntent(PhotoJudgeIntent.UpdateAnswerCrop(it)) },
+                        onConfirm = { onIntent(PhotoJudgeIntent.ConfirmAnswerCrop) }
                     )
                 }
             }
@@ -176,12 +226,60 @@ fun PhotoJudgeScreen(
                 item {
                     ResultBlock(
                         uiState = uiState,
-                        onRetakeQuestion = onRetakeQuestion,
-                        onRetakeAnswer = onRetakeAnswer,
-                        onAnalyzeAnother = onAnalyzeAnother,
-                        onAddToWrongBook = onAddToWrongBook,
-                        onOpenSimilarPractice = onOpenSimilarPractice
+                        onIntent = onIntent
                     )
+                }
+            }
+
+            PhotoJudgeStep.ConfirmAnswer -> {
+                item {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = uiState.questionText,
+                        onValueChange = { onIntent(PhotoJudgeIntent.UpdateQuestionText(it)) },
+                        readOnly = uiState.isQuestionOcrLoading,
+                        label = { Text("确认题目文字") },
+                        supportingText = {
+                            Text(
+                                if (uiState.isQuestionOcrLoading) {
+                                    "正在识别题目…"
+                                } else {
+                                    "可直接修改 OCR 错字，确认后再判题"
+                                }
+                            )
+                        }
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        modifier = Modifier.fillMaxWidth(),
+                        value = uiState.answerText,
+                        onValueChange = { onIntent(PhotoJudgeIntent.UpdateAnswerText(it)) },
+                        readOnly = uiState.isAnswerOcrLoading,
+                        label = { Text("确认答案文字") },
+                        supportingText = {
+                            Text(
+                                if (uiState.isAnswerOcrLoading) {
+                                    "正在识别答案…"
+                                } else {
+                                    "可直接修改手写答案的识别结果"
+                                }
+                            )
+                        }
+                    )
+                }
+                item {
+                    Button(
+                        onClick = { onIntent(PhotoJudgeIntent.ConfirmRecognizedText) },
+                        enabled = uiState.questionText.isNotBlank() &&
+                            uiState.answerText.isNotBlank() &&
+                            !uiState.isQuestionOcrLoading &&
+                            !uiState.isAnswerOcrLoading &&
+                            !uiState.isBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("确认文字并开始判题")
+                    }
                 }
             }
         }
@@ -402,11 +500,7 @@ private fun CropEditor(
 @Composable
 private fun ResultBlock(
     uiState: PhotoJudgeUiState,
-    onRetakeQuestion: () -> Unit,
-    onRetakeAnswer: () -> Unit,
-    onAnalyzeAnother: () -> Unit,
-    onAddToWrongBook: () -> Unit,
-    onOpenSimilarPractice: () -> Unit
+    onIntent: (PhotoJudgeIntent) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -428,8 +522,17 @@ private fun ResultBlock(
                 }
             }
             uiState.result?.let { result ->
-                Text("得分：${result.score}")
-                Text("判定：${if (result.isCorrect) "正确" else "需改进"}")
+                if (result.score != null) {
+                    Text("得分：${result.score}")
+                }
+                if (result.isCorrect != null) {
+                    Text("判定：${if (result.isCorrect == true) "正确" else "需改进"}")
+                } else {
+                    Text("模式：解题")
+                }
+                result.resultSource?.takeIf { it.isNotBlank() }?.let { source ->
+                    Text("结果来源：${photoResultSourceLabel(source)}")
+                }
                 Text("错误类型：${result.errorType}")
                 Text("讲解：${result.explanation}")
                 if (!result.standardAnswer.isNullOrBlank()) {
@@ -440,16 +543,40 @@ private fun ResultBlock(
                 Text("流式内容：${uiState.streamDelta}")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRetakeQuestion, modifier = Modifier.weight(1f)) { Text("重拍题目") }
-                OutlinedButton(onClick = onRetakeAnswer, modifier = Modifier.weight(1f)) { Text("重拍答案") }
+                OutlinedButton(
+                    onClick = { onIntent(PhotoJudgeIntent.RetakeQuestion) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("重拍题目") }
+                OutlinedButton(
+                    onClick = { onIntent(PhotoJudgeIntent.RetakeAnswer) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("重拍答案") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onAnalyzeAnother, modifier = Modifier.weight(1f)) { Text("再来一题") }
-                Button(onClick = onAddToWrongBook, modifier = Modifier.weight(1f)) { Text("加入错题本") }
+                OutlinedButton(
+                    onClick = { onIntent(PhotoJudgeIntent.AnalyzeAnother) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("再来一题") }
+                Button(
+                    onClick = { onIntent(PhotoJudgeIntent.AddToWrongBook) },
+                    modifier = Modifier.weight(1f)
+                ) { Text("加入错题本") }
             }
-            OutlinedButton(onClick = onOpenSimilarPractice, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { onIntent(PhotoJudgeIntent.OpenSimilarPractice) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text("相似题练习")
             }
         }
+    }
+}
+
+private fun photoResultSourceLabel(source: String): String {
+    return when (source.trim().uppercase()) {
+        "SERVER_AI" -> "服务端 AI"
+        "EDGE_MODEL" -> "端侧模型"
+        "RULE" -> "规则兜底"
+        else -> source
     }
 }

@@ -36,6 +36,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.security.crypto)
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.ktor.client.okhttp)
@@ -74,6 +75,7 @@ kotlin {
 
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.ktor.client.mock)
         }
     }
 }
@@ -90,12 +92,8 @@ android {
         versionName = "1.0"
 
         val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?) ?: "http://10.0.2.2:8080"
-        val baiduApiKey = (project.findProperty("baiduApiKey") as String?) ?: ""
-        val baiduSecretKey = (project.findProperty("baiduSecretKey") as String?) ?: ""
 
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
-        buildConfigField("String", "BAIDU_API_KEY", "\"$baiduApiKey\"")
-        buildConfigField("String", "BAIDU_SECRET_KEY", "\"$baiduSecretKey\"")
     }
 
     buildFeatures {
@@ -111,6 +109,26 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            val releaseBackendUrl = (
+                project.findProperty("releaseBackendBaseUrl") as String?
+                    ?: project.findProperty("backendBaseUrl") as String?
+                )?.trim()
+            buildConfigField(
+                "String",
+                "BACKEND_BASE_URL",
+                "\"${releaseBackendUrl ?: "https://invalid.invalid"}\""
+            )
+            tasks.configureEach {
+                if (name.contains("Release") && name.startsWith("assemble")) {
+                    doFirst {
+                        if (releaseBackendUrl == null || !releaseBackendUrl.startsWith("https://")) {
+                            throw GradleException(
+                                "release builds require -PreleaseBackendBaseUrl=https://..."
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -152,12 +170,8 @@ buildkonfig {
     defaultConfigs {
         val backendBaseUrl = (project.findProperty("backendBaseUrl") as String?)
             ?: "http://10.0.2.2:8080"
-        val baiduApiKey = (project.findProperty("baiduApiKey") as String?) ?: ""
-        val baiduSecretKey = (project.findProperty("baiduSecretKey") as String?) ?: ""
 
         buildConfigField(STRING, "BACKEND_BASE_URL", backendBaseUrl)
-        buildConfigField(STRING, "BAIDU_API_KEY", baiduApiKey)
-        buildConfigField(STRING, "BAIDU_SECRET_KEY", baiduSecretKey)
     }
 }
 

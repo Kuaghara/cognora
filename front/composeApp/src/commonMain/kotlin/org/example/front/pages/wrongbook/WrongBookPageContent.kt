@@ -50,6 +50,7 @@ internal fun WrongBookScrollableContent(
     pendingRecommendationId: Long?,
     expandedRecordId: Long?,
     expandedRecommendationId: Long?,
+    visibleRecommendationAnswerIds: Set<Long>,
     selectedRecordIds: Set<Long>,
     selectedRecommendationIds: Set<Long>,
     selectionMode: Boolean,
@@ -66,6 +67,7 @@ internal fun WrongBookScrollableContent(
     onToggleRecommendationSelected: (Long) -> Unit,
     onToggleRecordExpand: (Long) -> Unit,
     onToggleRecommendationExpand: (Long) -> Unit,
+    onToggleRecommendationAnswer: (Long) -> Unit,
     onDeleteRecord: (WrongBookItem) -> Unit,
     onDeleteRecommendation: (RecommendationItem) -> Unit,
     onQuickPriorityChange: (WrongBookItem, Int) -> Unit,
@@ -147,12 +149,14 @@ internal fun WrongBookScrollableContent(
                         RecommendationCard(
                             item = item,
                             expanded = !selectionMode && expandedRecommendationId == item.id,
+                            answerVisible = item.id in visibleRecommendationAnswerIds,
                             pending = pendingRecommendationId == item.id,
                             selectionMode = selectionMode,
                             selected = item.id in selectedRecommendationIds,
                             onToggleSelected = { onToggleRecommendationSelected(item.id) },
                             onLongSelect = { onLongSelectRecommendation(item.id) },
                             onToggleExpand = { onToggleRecommendationExpand(item.id) },
+                            onToggleAnswer = { onToggleRecommendationAnswer(item.id) },
                             onDelete = { onDeleteRecommendation(item) }
                         )
                     }

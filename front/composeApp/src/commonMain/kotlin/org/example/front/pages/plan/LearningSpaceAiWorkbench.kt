@@ -18,92 +18,67 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
-import org.example.front.model.PlanCreateRequest
 import org.example.front.model.SpaceAssistantPersona
-import org.example.front.model.StudyPlanItem
-import org.example.front.model.WeeklyReport
-import org.example.front.model.WrongBookItem
-import org.example.front.network.EduApiClient
-import kotlin.time.Clock
-
-private enum class AiPackageGroup(val label: String) {
-    Plan("计划编排"),
-    TargetDate("目标日"),
-    WrongBook("错题联动"),
-    Recite("背诵联动")
-}
-
-private enum class AiPackageActionType {
-    CreatePlan,
-    DeletePlan,
-    UpdateTargetDate
-}
-
-private data class AiPackageAction(
-    val id: String,
-    val group: AiPackageGroup,
-    val type: AiPackageActionType,
-    val summary: String,
-    val reason: String,
-    val enabled: Boolean = true,
-    val planId: Long? = null,
-    val planType: PlanType = PlanType.Review,
-    val title: String = "",
-    val startDate: LocalDate? = null,
-    val endDate: LocalDate? = null,
-    val isLongTerm: Boolean = false,
-    val goal: String = "",
-    val targetDate: LocalDate? = null
-)
-
-private data class AiActionPackage(
-    val createdAtLabel: String,
-    val actions: List<AiPackageAction>
-)
-
-private data class AiActionReceipt(
-    val summary: String,
-    val success: Boolean,
-    val message: String
-)
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
 internal fun LearningSpaceAiWorkbenchCard(
     userId: Long,
+    currentSpaceId: Long?,
     currentSpaceGoal: String?,
     currentSpaceTargetDate: String?,
     currentPersona: SpaceAssistantPersona?,
-    apiClient: EduApiClient,
     onOpenAiSettings: () -> Unit,
-    onUpdateTargetPlan: suspend (goal: String, targetDate: String?) -> Result<Unit>,
-    onAfterPackageExecuted: suspend () -> Unit,
     onNotify: (String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
-    var generatedPackage by remember(userId) { mutableStateOf<AiActionPackage?>(null) }
-    var expanded by remember(userId) { mutableStateOf(false) }
-    var isGenerating by remember(userId) { mutableStateOf(false) }
-    var isExecuting by remember(userId) { mutableStateOf(false) }
-    var receipts by remember(userId) { mutableStateOf<List<AiActionReceipt>>(emptyList()) }
+    val latestOnNotify by rememberUpdatedState(onNotify)
+    val viewModel: LearningSpaceAiWorkbenchViewModel = koinViewModel(
+        key = "learning-space-ai-workbench-$userId-${currentSpaceId ?: 0L}"
+    ) {
+        parametersOf(userId)
+    }
+    val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(
+        viewModel,
+        userId,
+        currentSpaceId,
+        currentSpaceGoal,
+        currentSpaceTargetDate
+    ) {
+        viewModel.dispatch(
+            LearningSpaceAiWorkbenchIntent.Sync(
+                userId = userId,
+                currentSpaceId = currentSpaceId,
+                currentSpaceGoal = currentSpaceGoal,
+                currentSpaceTargetDate = currentSpaceTargetDate
+            )
+        )
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is LearningSpaceAiWorkbenchEffect.ShowMessage ->
+                    latestOnNotify(effect.message)
+            }
+        }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -153,94 +128,48 @@ internal fun LearningSpaceAiWorkbenchCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        if (isGenerating) return@OutlinedButton
-                        isGenerating = true
-                        scope.launch {
-                            val packageResult = generateAiActionPackage(
-                                userId = userId,
-                                currentSpaceGoal = currentSpaceGoal,
-                                currentSpaceTargetDate = currentSpaceTargetDate,
-                                apiClient = apiClient
-                            )
-                            isGenerating = false
-                            if (packageResult.isSuccess) {
-                                generatedPackage = packageResult.getOrNull()
-                                expanded = false
-                                receipts = emptyList()
-                                onNotify("AI方案包已生成")
-                            } else {
-                                onNotify(packageResult.exceptionOrNull()?.message ?: "方案包生成失败")
-                            }
-                        }
+                        viewModel.dispatch(LearningSpaceAiWorkbenchIntent.Generate)
                     },
-                    enabled = !isGenerating && !isExecuting
+                    enabled = !state.isGenerating && !state.isExecuting
                 ) {
-                    Text(if (isGenerating) "生成中..." else "生成方案包")
+                    Text(if (state.isGenerating) "生成中..." else "生成方案包")
                 }
-                if (generatedPackage != null) {
+                if (state.generatedPackage != null) {
                     TextButton(
-                        onClick = { expanded = !expanded },
-                        enabled = !isGenerating && !isExecuting
+                        onClick = {
+                            viewModel.dispatch(LearningSpaceAiWorkbenchIntent.ToggleExpanded)
+                        },
+                        enabled = !state.isGenerating && !state.isExecuting
                     ) {
-                        Text(if (expanded) "收起明细" else "展开明细")
+                        Text(if (state.expanded) "收起明细" else "展开明细")
                     }
                 }
             }
 
-            val currentPackage = generatedPackage
+            val currentPackage = state.generatedPackage
             if (currentPackage != null) {
                 AiPackageSummaryCard(
                     packageState = currentPackage,
-                    expanded = expanded,
-                    isExecuting = isExecuting,
+                    expanded = state.expanded,
+                    isExecuting = state.isExecuting,
                     onSelectAll = {
-                        generatedPackage = generatedPackage?.copy(
-                            actions = generatedPackage?.actions.orEmpty().map { it.copy(enabled = true) }
-                        )
+                        viewModel.dispatch(LearningSpaceAiWorkbenchIntent.SelectAll)
                     },
                     onClearSelection = {
-                        generatedPackage = generatedPackage?.copy(
-                            actions = generatedPackage?.actions.orEmpty().map { it.copy(enabled = false) }
-                        )
+                        viewModel.dispatch(LearningSpaceAiWorkbenchIntent.ClearSelection)
                     },
                     onToggleAction = { actionId, enabled ->
-                        generatedPackage = generatedPackage?.copy(
-                            actions = generatedPackage?.actions.orEmpty().map { action ->
-                                if (action.id == actionId) action.copy(enabled = enabled) else action
-                            }
+                        viewModel.dispatch(
+                            LearningSpaceAiWorkbenchIntent.ToggleAction(actionId, enabled)
                         )
                     },
                     onUpdateAction = { actionId, update ->
-                        generatedPackage = generatedPackage?.copy(
-                            actions = generatedPackage?.actions.orEmpty().map { action ->
-                                if (action.id == actionId) update(action) else action
-                            }
+                        viewModel.dispatch(
+                            LearningSpaceAiWorkbenchIntent.UpdateAction(actionId, update)
                         )
                     },
                     onExecuteAll = {
-                        if (isExecuting) return@AiPackageSummaryCard
-                        val actions = generatedPackage?.actions.orEmpty()
-                        if (actions.none { it.enabled }) {
-                            onNotify("请至少勾选一条动作")
-                            return@AiPackageSummaryCard
-                        }
-                        isExecuting = true
-                        scope.launch {
-                            val resultReceipts = executeAiActionPackage(
-                                actions = actions,
-                                userId = userId,
-                                apiClient = apiClient,
-                                onUpdateTargetPlan = onUpdateTargetPlan
-                            )
-                            receipts = resultReceipts
-                            val successCount = resultReceipts.count { it.success }
-                            val failureCount = resultReceipts.size - successCount
-                            onNotify("执行完成：成功 $successCount 条，失败 $failureCount 条")
-                            if (successCount > 0) {
-                                onAfterPackageExecuted()
-                            }
-                            isExecuting = false
-                        }
+                        viewModel.dispatch(LearningSpaceAiWorkbenchIntent.Execute)
                     }
                 )
             } else {
@@ -261,9 +190,9 @@ internal fun LearningSpaceAiWorkbenchCard(
                 }
             }
 
-            if (receipts.isNotEmpty()) {
-                val successCount = receipts.count { it.success }
-                val failureCount = receipts.size - successCount
+            if (state.receipts.isNotEmpty()) {
+                val successCount = state.receipts.count { it.success }
+                val failureCount = state.receipts.size - successCount
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -281,7 +210,7 @@ internal fun LearningSpaceAiWorkbenchCard(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        receipts.forEach { receipt ->
+                        state.receipts.forEach { receipt ->
                             AiReceiptRow(receipt = receipt)
                         }
                     }
@@ -637,249 +566,6 @@ private fun AiPackageGroup.tintColor(): Color = when (this) {
     AiPackageGroup.TargetDate -> MaterialTheme.colorScheme.tertiary
     AiPackageGroup.WrongBook -> MaterialTheme.colorScheme.secondary
     AiPackageGroup.Recite -> MaterialTheme.colorScheme.inversePrimary
-}
-
-private suspend fun generateAiActionPackage(
-    userId: Long,
-    currentSpaceGoal: String?,
-    currentSpaceTargetDate: String?,
-    apiClient: EduApiClient
-): Result<AiActionPackage> = runCatching {
-    val today = Clock.System.now()
-        .toLocalDateTime(TimeZone.currentSystemDefault())
-        .date
-    val weekStart = planRouteStartOfWeek(today)
-    val (weekPlans, wrongBook, weeklyReport) = coroutineScope {
-        val plansDeferred = async { apiClient.getWeekPlans(userId, weekStart.toString()).getOrNull()?.tasks ?: emptyList() }
-        val wrongBookDeferred = async { apiClient.getWrongBook(userId).getOrNull() ?: emptyList() }
-        val reportDeferred = async { apiClient.getWeeklyReport(userId).getOrNull() }
-        Triple(plansDeferred.await(), wrongBookDeferred.await(), reportDeferred.await())
-    }
-
-    val actions = mutableListOf<AiPackageAction>()
-    var idSeed = 1
-    fun nextId(): String = "ai-action-${idSeed++}"
-
-    val resolvedGoal = currentSpaceGoal?.trim()?.ifBlank { null }
-        ?: inferGoalFromWrongBook(wrongBook)
-        ?: "阶段冲刺目标"
-
-    if (currentSpaceTargetDate.isNullOrBlank()) {
-        val targetDate = today.plus(45, DateTimeUnit.DAY)
-        actions += AiPackageAction(
-            id = nextId(),
-            group = AiPackageGroup.TargetDate,
-            type = AiPackageActionType.UpdateTargetDate,
-            summary = "更新目标日：$targetDate",
-            reason = "当前空间未设置目标日，先建立冲刺基线",
-            goal = resolvedGoal,
-            targetDate = targetDate
-        )
-    }
-
-    val hasTodayPlan = weekPlans.any { it.coversDate(today) }
-    if (!hasTodayPlan) {
-        actions += AiPackageAction(
-            id = nextId(),
-            group = AiPackageGroup.Plan,
-            type = AiPackageActionType.CreatePlan,
-            summary = "新增计划：今日主线复习",
-            reason = "今日缺少可执行计划，补齐最小任务闭环",
-            planType = PlanType.Review,
-            title = "AI工作台：今日主线复习",
-            startDate = today,
-            endDate = today
-        )
-    }
-
-    val topWrongTags = wrongBook
-        .sortedWith(compareBy<WrongBookItem> { it.priority }.thenByDescending { it.errorCount })
-        .mapNotNull { item -> item.knowledgeTag.trim().ifBlank { null } }
-        .distinct()
-        .take(2)
-    topWrongTags.forEachIndexed { index, tag ->
-        val date = today.plus(index, DateTimeUnit.DAY)
-        actions += AiPackageAction(
-            id = nextId(),
-            group = AiPackageGroup.WrongBook,
-            type = AiPackageActionType.CreatePlan,
-            summary = "错题联动：$tag",
-            reason = "高频错因知识点优先回环",
-            planType = PlanType.Review,
-            title = "AI工作台：错题专项-$tag",
-            startDate = date,
-            endDate = date
-        )
-    }
-
-    val needReciteBoost = weeklyReport?.let { it.avgReciteAccuracy < 85.0 || it.totalRecites < 3 } ?: true
-    if (needReciteBoost) {
-        actions += AiPackageAction(
-            id = nextId(),
-            group = AiPackageGroup.Recite,
-            type = AiPackageActionType.CreatePlan,
-            summary = "背诵联动：巩固训练",
-            reason = "背诵达标率不足，补充短时巩固任务",
-            planType = PlanType.Recite,
-            title = "AI工作台：背诵巩固 20 分钟",
-            startDate = today,
-            endDate = today
-        )
-    }
-
-    if (weekPlans.size >= 10) {
-        val deletable = weekPlans.firstOrNull { it.title.startsWith("AI工作台：") }
-            ?: weekPlans.firstOrNull { it.planType.trim().uppercase() == "REVIEW" && !it.isLongTerm }
-        if (deletable != null) {
-            actions += AiPackageAction(
-                id = nextId(),
-                group = AiPackageGroup.Plan,
-                type = AiPackageActionType.DeletePlan,
-                summary = "删除计划：${deletable.title}",
-                reason = "当前周计划较多，回收低优先任务",
-                planId = deletable.id
-            )
-        }
-    }
-
-    if (actions.isEmpty()) {
-        actions += AiPackageAction(
-            id = nextId(),
-            group = AiPackageGroup.Plan,
-            type = AiPackageActionType.CreatePlan,
-            summary = "新增计划：基础巩固",
-            reason = "当前学习状态平稳，补一条基础巩固任务",
-            planType = PlanType.Review,
-            title = "AI工作台：基础巩固 30 分钟",
-            startDate = today,
-            endDate = today
-        )
-    }
-
-    AiActionPackage(
-        createdAtLabel = "${today.year}-${today.monthNumberText()}-${today.dayNumberText()}",
-        actions = actions
-    )
-}
-
-private suspend fun executeAiActionPackage(
-    actions: List<AiPackageAction>,
-    userId: Long,
-    apiClient: EduApiClient,
-    onUpdateTargetPlan: suspend (goal: String, targetDate: String?) -> Result<Unit>
-): List<AiActionReceipt> {
-    val receipts = mutableListOf<AiActionReceipt>()
-    actions.filter { it.enabled }.forEach { action ->
-        when (action.type) {
-            AiPackageActionType.CreatePlan -> {
-                val startDate = action.startDate
-                val endDate = action.endDate
-                val title = action.title.trim()
-                if (startDate == null || endDate == null || title.isBlank()) {
-                    receipts += AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = "参数不完整"
-                    )
-                    return@forEach
-                }
-                val createResult = apiClient.createPlan(
-                    PlanCreateRequest(
-                        userId = userId,
-                        planType = action.planType.toBackendPlanType(),
-                        title = title,
-                        startDate = startDate.toString(),
-                        endDate = endDate.toString(),
-                        isLongTerm = action.isLongTerm
-                    )
-                )
-                receipts += if (createResult.isSuccess) {
-                    val created = createResult.getOrNull()
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = true,
-                        message = "已创建计划 #${created?.id ?: "-"}"
-                    )
-                } else {
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = createResult.exceptionOrNull()?.message ?: "创建失败"
-                    )
-                }
-            }
-
-            AiPackageActionType.DeletePlan -> {
-                val planId = action.planId
-                if (planId == null || planId <= 0L) {
-                    receipts += AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = "计划ID缺失"
-                    )
-                    return@forEach
-                }
-                val deleteResult = apiClient.deletePlan(userId = userId, planId = planId)
-                receipts += if (deleteResult.isSuccess) {
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = true,
-                        message = "删除成功"
-                    )
-                } else {
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = deleteResult.exceptionOrNull()?.message ?: "删除失败"
-                    )
-                }
-            }
-
-            AiPackageActionType.UpdateTargetDate -> {
-                val targetDate = action.targetDate?.toString()
-                val goal = action.goal.trim()
-                if (targetDate.isNullOrBlank() || goal.isBlank()) {
-                    receipts += AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = "目标日或目标为空"
-                    )
-                    return@forEach
-                }
-                val updateResult = onUpdateTargetPlan(goal, targetDate)
-                receipts += if (updateResult.isSuccess) {
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = true,
-                        message = "目标日已更新"
-                    )
-                } else {
-                    AiActionReceipt(
-                        summary = action.summary,
-                        success = false,
-                        message = updateResult.exceptionOrNull()?.message ?: "更新失败"
-                    )
-                }
-            }
-        }
-    }
-    return receipts
-}
-
-private fun inferGoalFromWrongBook(wrongBook: List<WrongBookItem>): String? {
-    val topTag = wrongBook
-        .sortedWith(compareBy<WrongBookItem> { it.priority }.thenByDescending { it.errorCount })
-        .firstOrNull()
-        ?.knowledgeTag
-        ?.trim()
-        ?.ifBlank { null }
-    return topTag?.let { "$it 提升与回环" }
-}
-
-private fun StudyPlanItem.coversDate(date: LocalDate): Boolean {
-    val start = parseIsoDate(startDate) ?: return false
-    val end = parseIsoDate(endDate) ?: start
-    return date >= start && date <= end
 }
 
 private fun LocalDate.monthNumberText(): String = (month.ordinal + 1).toString().padStart(2, '0')

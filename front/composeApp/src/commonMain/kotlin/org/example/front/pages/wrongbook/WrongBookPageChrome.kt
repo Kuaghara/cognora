@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.example.front.pages.common.LearningUiStyle
@@ -38,6 +39,7 @@ import org.example.front.pages.common.learningTopCardColors
 internal fun HeaderBar(
     showSearch: Boolean,
     onBack: () -> Unit,
+    onAddFromPhoto: () -> Unit,
     onToggleSearch: () -> Unit
 ) {
     Card(
@@ -58,7 +60,20 @@ internal fun HeaderBar(
                 modifier = Modifier.height(LearningUiStyle.buttonHeight),
                 shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
             ) { Text("返回") }
-            Text("错题本", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = "错题本",
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            FilledTonalButton(
+                onClick = onAddFromPhoto,
+                shape = RoundedCornerShape(LearningUiStyle.chipCorner),
+                modifier = Modifier.height(LearningUiStyle.buttonHeight)
+            ) {
+                Text("拍题")
+            }
             FilledTonalButton(
                 onClick = onToggleSearch,
                 shape = RoundedCornerShape(LearningUiStyle.chipCorner),
@@ -141,6 +156,7 @@ private fun BottomTabItem(
 @Composable
 internal fun SelectionDeleteBar(
     selectedCount: Int,
+    isDeleting: Boolean,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -151,6 +167,7 @@ internal fun SelectionDeleteBar(
     ) {
         OutlinedButton(
             onClick = onCancel,
+            enabled = !isDeleting,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
         ) {
@@ -158,7 +175,7 @@ internal fun SelectionDeleteBar(
         }
         Button(
             onClick = onDelete,
-            enabled = selectedCount > 0,
+            enabled = selectedCount > 0 && !isDeleting,
             modifier = Modifier.weight(1.4f),
             shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
         ) {

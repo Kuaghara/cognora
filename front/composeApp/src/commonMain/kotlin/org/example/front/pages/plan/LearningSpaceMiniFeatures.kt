@@ -23,9 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -323,17 +321,16 @@ internal fun nowLabel(): String {
 @Composable
 internal fun ResourceListFeaturePage(
     items: List<LearningResourceItem>,
+    draft: LearningSpaceResourceDraft,
+    showDialog: Boolean,
     onBack: () -> Unit,
-    onAdd: (LearningResourceItem) -> Unit,
+    onOpenDialog: () -> Unit,
+    onDismissDialog: () -> Unit,
+    onDraftChange: (LearningSpaceResourceDraft) -> Unit,
+    onAdd: () -> Unit,
     onToggleReviewed: (Long) -> Unit,
     onDelete: (Long) -> Unit
 ) {
-    var showDialog by remember { mutableStateOf(false) }
-    var titleInput by remember(showDialog) { mutableStateOf("") }
-    var categoryInput by remember(showDialog) { mutableStateOf("") }
-    var sourceInput by remember(showDialog) { mutableStateOf("") }
-    var linkInput by remember(showDialog) { mutableStateOf("") }
-    var noteInput by remember(showDialog) { mutableStateOf("") }
     val reviewedCount = items.count { it.reviewed }
 
     LazyColumn(
@@ -346,7 +343,7 @@ internal fun ResourceListFeaturePage(
                 title = "资料清单",
                 actionText = "新增",
                 onBack = onBack,
-                onAction = { showDialog = true }
+                onAction = onOpenDialog
             )
         }
         item {
@@ -415,39 +412,52 @@ internal fun ResourceListFeaturePage(
 
     if (showDialog) {
         AlertDialog(
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = onDismissDialog,
             title = { Text("新增资料") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = titleInput, onValueChange = { titleInput = it }, label = { Text("标题") }, singleLine = true)
-                    OutlinedTextField(value = categoryInput, onValueChange = { categoryInput = it }, label = { Text("分类") }, singleLine = true)
-                    OutlinedTextField(value = sourceInput, onValueChange = { sourceInput = it }, label = { Text("来源") }, singleLine = true)
-                    OutlinedTextField(value = linkInput, onValueChange = { linkInput = it }, label = { Text("链接") }, singleLine = true)
-                    OutlinedTextField(value = noteInput, onValueChange = { noteInput = it }, label = { Text("备注") })
+                    OutlinedTextField(
+                        value = draft.title,
+                        onValueChange = { onDraftChange(draft.copy(title = it)) },
+                        label = { Text("标题") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = draft.category,
+                        onValueChange = { onDraftChange(draft.copy(category = it)) },
+                        label = { Text("分类") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = draft.source,
+                        onValueChange = { onDraftChange(draft.copy(source = it)) },
+                        label = { Text("来源") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = draft.link,
+                        onValueChange = { onDraftChange(draft.copy(link = it)) },
+                        label = { Text("链接") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = draft.note,
+                        onValueChange = { onDraftChange(draft.copy(note = it)) },
+                        label = { Text("备注") }
+                    )
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val title = titleInput.trim()
-                        if (title.isNotBlank()) {
-                            onAdd(
-                                LearningResourceItem(
-                                    id = Clock.System.now().toEpochMilliseconds(),
-                                    title = title,
-                                    category = categoryInput.trim().ifBlank { "未分类" },
-                                    source = sourceInput.trim().ifBlank { "手动添加" },
-                                    link = linkInput.trim(),
-                                    note = noteInput.trim()
-                                )
-                            )
-                            showDialog = false
+                        if (draft.title.trim().isNotBlank()) {
+                            onAdd()
                         }
                     }
                 ) { Text("保存") }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("取消") }
+                TextButton(onClick = onDismissDialog) { Text("取消") }
             }
         )
     }
@@ -517,15 +527,11 @@ internal fun CetWritingTemplatesFeaturePage(
 @Composable
 internal fun PostgradSchoolCardFeaturePage(
     data: PostgradSchoolCardData,
+    draft: PostgradSchoolCardData,
     onBack: () -> Unit,
+    onDraftChange: (PostgradSchoolCardData) -> Unit,
     onSave: (PostgradSchoolCardData) -> Unit
 ) {
-    var targetSchool by remember(data) { mutableStateOf(data.targetSchool) }
-    var targetMajor by remember(data) { mutableStateOf(data.targetMajor) }
-    var examSubjects by remember(data) { mutableStateOf(data.examSubjects) }
-    var scoreGoal by remember(data) { mutableStateOf(data.scoreGoal) }
-    var schedule by remember(data) { mutableStateOf(data.schedule) }
-
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
@@ -539,11 +545,11 @@ internal fun PostgradSchoolCardFeaturePage(
                 onAction = {
                     onSave(
                         PostgradSchoolCardData(
-                            targetSchool = targetSchool.trim(),
-                            targetMajor = targetMajor.trim(),
-                            examSubjects = examSubjects.trim(),
-                            scoreGoal = scoreGoal.trim(),
-                            schedule = schedule.trim(),
+                            targetSchool = draft.targetSchool.trim(),
+                            targetMajor = draft.targetMajor.trim(),
+                            examSubjects = draft.examSubjects.trim(),
+                            scoreGoal = draft.scoreGoal.trim(),
+                            schedule = draft.schedule.trim(),
                             lastUpdated = nowLabel()
                         )
                     )
@@ -555,8 +561,8 @@ internal fun PostgradSchoolCardFeaturePage(
         }
         item {
             OutlinedTextField(
-                value = targetSchool,
-                onValueChange = { targetSchool = it },
+                value = draft.targetSchool,
+                onValueChange = { onDraftChange(draft.copy(targetSchool = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("目标院校") },
                 singleLine = true
@@ -564,8 +570,8 @@ internal fun PostgradSchoolCardFeaturePage(
         }
         item {
             OutlinedTextField(
-                value = targetMajor,
-                onValueChange = { targetMajor = it },
+                value = draft.targetMajor,
+                onValueChange = { onDraftChange(draft.copy(targetMajor = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("目标专业") },
                 singleLine = true
@@ -573,16 +579,16 @@ internal fun PostgradSchoolCardFeaturePage(
         }
         item {
             OutlinedTextField(
-                value = examSubjects,
-                onValueChange = { examSubjects = it },
+                value = draft.examSubjects,
+                onValueChange = { onDraftChange(draft.copy(examSubjects = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("考试科目") }
             )
         }
         item {
             OutlinedTextField(
-                value = scoreGoal,
-                onValueChange = { scoreGoal = it },
+                value = draft.scoreGoal,
+                onValueChange = { onDraftChange(draft.copy(scoreGoal = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("目标分数线") },
                 singleLine = true
@@ -590,8 +596,8 @@ internal fun PostgradSchoolCardFeaturePage(
         }
         item {
             OutlinedTextField(
-                value = schedule,
-                onValueChange = { schedule = it },
+                value = draft.schedule,
+                onValueChange = { onDraftChange(draft.copy(schedule = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("阶段安排") }
             )

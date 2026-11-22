@@ -63,6 +63,7 @@ object SseEventParser {
             val stage = stringValue(scopes, "stage", "phase", "step")
             val progress = stringValue(scopes, "progress", "status", "statusMessage")
             val seq = longValue(scopes, "seq")
+            val resourceId = stringValue(scopes, "resourceId", "resource_id")
             // "error" 字段可能是布尔标志（true/false），也可能是字符串错误信息。
             // 若把布尔 false 当字符串读会得到 "false"（非空），从而把"无错误"误判为错误。
             val errorFlag = booleanValue(scopes, "error")
@@ -80,7 +81,9 @@ object SseEventParser {
                 rawEventName == "done" ||
                 rawEventName == "complete" ||
                 rawEventName == "completed" ||
-                rawEventName == "final"
+                rawEventName == "final" ||
+                rawEventName == "cancelled" ||
+                rawEventName == "input_required"
             val isError = (errorFlag == true) ||
                 rawEventName == "error" ||
                 !errorText.isNullOrBlank()
@@ -99,6 +102,7 @@ object SseEventParser {
 
             return SseStreamEvent(
                 event = resolvedEvent,
+                resourceId = resourceId,
                 seq = seq,
                 channel = channel,
                 field = field,
@@ -111,6 +115,7 @@ object SseEventParser {
                 message = message,
                 done = done,
                 isError = isError,
+                isCancelled = rawEventName == "cancelled",
                 payload = payload,
                 rawData = rawData
             )
@@ -212,6 +217,8 @@ object SseEventParser {
         isError: Boolean
     ): String {
         if (isError) return "error"
+        if (rawEventName == "input_required") return "input_required"
+        if (rawEventName == "cancelled") return "cancelled"
         if (done) return "done"
 
         return when (rawEventName) {
@@ -219,6 +226,7 @@ object SseEventParser {
             "stage", "progress", "meta" -> "stage"
             "delta", "chunk", "message" -> if (hasDelta) "delta" else "stage"
             "done", "final", "complete", "completed" -> "done"
+            "input_required", "cancelled" -> rawEventName
             "error" -> "error"
             else -> when {
                 hasDelta -> "delta"

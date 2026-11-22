@@ -10,7 +10,12 @@ class HomeEntryPolicyTest {
         val ids = homeQuickEntries().map { it.id }.toSet()
 
         assertEquals(
-            emptySet(),
+            setOf(
+                HomeQuickEntryId.Photo,
+                HomeQuickEntryId.Recite,
+                HomeQuickEntryId.WrongBook,
+                HomeQuickEntryId.Plan
+            ),
             ids
         )
     }
@@ -20,7 +25,10 @@ class HomeEntryPolicyTest {
         val ids = homePriorityActions().map { it.id }.toSet()
 
         assertEquals(
-            emptySet(),
+            setOf(
+                HomePriorityActionId.WrongBook,
+                HomePriorityActionId.Plan
+            ),
             ids
         )
     }

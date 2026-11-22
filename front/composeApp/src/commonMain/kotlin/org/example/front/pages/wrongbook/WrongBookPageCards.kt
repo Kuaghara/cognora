@@ -31,11 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -178,21 +173,16 @@ internal fun RecordCard(
 internal fun RecommendationCard(
     item: RecommendationItem,
     expanded: Boolean,
+    answerVisible: Boolean,
     pending: Boolean,
     selectionMode: Boolean,
     selected: Boolean,
     onToggleSelected: () -> Unit,
     onLongSelect: () -> Unit,
     onToggleExpand: () -> Unit,
+    onToggleAnswer: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var showAnswer by rememberSaveable(item.id) { mutableStateOf(false) }
-    LaunchedEffect(expanded, item.id) {
-        if (!expanded) {
-            showAnswer = false
-        }
-    }
-
     val hasAnswer = !item.answerText.isNullOrBlank()
 
     Card(
@@ -264,11 +254,11 @@ internal fun RecommendationCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(
-                                onClick = { showAnswer = !showAnswer },
+                                onClick = onToggleAnswer,
                                 enabled = hasAnswer,
                                 shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
                             ) {
-                                Text(if (showAnswer) "隐藏答案" else "显示答案")
+                                Text(if (answerVisible) "隐藏答案" else "显示答案")
                             }
                             Button(
                                 onClick = onDelete,
@@ -279,7 +269,7 @@ internal fun RecommendationCard(
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             }
                         }
-                        if (showAnswer) {
+                        if (answerVisible) {
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(

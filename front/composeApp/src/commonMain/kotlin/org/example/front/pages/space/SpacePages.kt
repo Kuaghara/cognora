@@ -107,9 +107,9 @@ fun SpaceOnboardingPage(
                 }
             }
 
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
                 item {
-                    HintCard(uiState.errorMessage.orEmpty())
+                    HintCard(uiState.visibleErrorText.orEmpty())
                 }
             }
 
@@ -327,9 +327,9 @@ fun SpaceSwitcherBottomSheet(
                 }
             }
 
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
                 item {
-                    HintCard(uiState.errorMessage.orEmpty())
+                    HintCard(uiState.visibleErrorText.orEmpty())
                 }
             }
         }
@@ -429,6 +429,12 @@ fun SpaceManagePage(
                         )
                         TextButton(onClick = onRefresh, enabled = controlsEnabled) { Text("刷新") }
                     }
+                }
+            }
+
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
+                item {
+                    HintCard(uiState.visibleErrorText.orEmpty())
                 }
             }
 

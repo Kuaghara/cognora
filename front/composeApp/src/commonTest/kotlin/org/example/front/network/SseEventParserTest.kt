@@ -75,6 +75,34 @@ class SseEventParserTest {
     }
 
     @Test
+    fun `preserve waiting terminal resource and cancellation state`() {
+        val waiting = SseEventParser.parse(
+            json = json,
+            eventName = "input_required",
+            rawData = """
+                {
+                  "event":"input_required",
+                  "resourceId":"quick-1",
+                  "result":{"kind":"INPUT","prompt":"请补充"}
+                }
+            """.trimIndent()
+        )
+        val cancelled = SseEventParser.parse(
+            json = json,
+            eventName = "cancelled",
+            rawData = """{"event":"cancelled","message":"已取消"}"""
+        )
+
+        assertEquals("input_required", waiting.event)
+        assertTrue(waiting.done)
+        assertEquals("quick-1", waiting.resourceId)
+        assertNotNull(waiting.payload)
+        assertEquals("cancelled", cancelled.event)
+        assertTrue(cancelled.done)
+        assertTrue(cancelled.isCancelled)
+    }
+
+    @Test
     fun `parse done payload with multiple nested shapes`() {
         val payloadDirect = SseEventParser.parse(
             json = json,

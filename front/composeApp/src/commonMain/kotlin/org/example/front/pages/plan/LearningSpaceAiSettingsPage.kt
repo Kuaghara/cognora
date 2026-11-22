@@ -24,15 +24,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.example.front.model.SpaceAssistantPersona
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun LearningSpaceAiSettingsPage(
@@ -46,22 +48,40 @@ fun LearningSpaceAiSettingsPage(
         assistantBio: String
     ) -> Unit
 ) {
-    var assistantName by remember(spaceName, persona?.assistantName) {
-        mutableStateOf(persona?.assistantName ?: DEFAULT_ASSISTANT_NAME)
-    }
-    var avatarKey by remember(spaceName, persona?.assistantAvatarKey) {
-        mutableStateOf(persona?.assistantAvatarKey ?: DEFAULT_ASSISTANT_AVATAR)
-    }
-    var assistantBio by remember(spaceName, persona?.assistantBio) {
-        mutableStateOf(persona?.assistantBio ?: DEFAULT_ASSISTANT_BIO)
+    val viewModel: LearningSpaceAiSettingsViewModel = koinViewModel(
+        key = "learning-space-ai-settings-${persona?.spaceId ?: spaceName}"
+    )
+    val state by viewModel.state.collectAsState()
+    val latestOnBack by rememberUpdatedState(onBack)
+    val latestOnSave by rememberUpdatedState(onSave)
+    val avatarOptions = remember { listOf("coach", "star", "book") }
+
+    LaunchedEffect(viewModel, spaceName, persona, isSaving) {
+        viewModel.dispatch(
+            LearningSpaceAiSettingsIntent.Sync(
+                spaceName = spaceName,
+                persona = persona,
+                isSaving = isSaving
+            )
+        )
     }
 
-    val avatarOptions = remember { listOf("coach", "star", "book") }
-    val normalizedName = assistantName.trim()
-    val normalizedBio = assistantBio.replace("\r\n", "\n").trim()
-    val nameError = validateAssistantNameInput(normalizedName)
-    val bioError = validateAssistantBioInput(normalizedBio)
-    val canSave = !isSaving && nameError == null && bioError == null
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is LearningSpaceAiSettingsEffect.Save -> latestOnSave(
+                    effect.assistantName,
+                    effect.assistantAvatarKey,
+                    effect.assistantBio
+                )
+            }
+        }
+    }
+
+    val normalizedName = state.normalizedName
+    val normalizedBio = state.normalizedBio
+    val nameError = state.nameError
+    val bioError = state.bioError
 
     Box(
         modifier = Modifier
@@ -88,21 +108,15 @@ fun LearningSpaceAiSettingsPage(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onBack, enabled = !isSaving) { Text("返回") }
+                        TextButton(onClick = latestOnBack, enabled = !state.isSaving) { Text("返回") }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("专属AI设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("空间：$spaceName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         TextButton(
-                            onClick = {
-                                onSave(
-                                    normalizedName.ifBlank { DEFAULT_ASSISTANT_NAME },
-                                    avatarKey.trim().ifBlank { DEFAULT_ASSISTANT_AVATAR },
-                                    normalizedBio
-                                )
-                            },
-                            enabled = canSave
-                        ) { Text(if (isSaving) "保存中..." else "保存") }
+                            onClick = { viewModel.dispatch(LearningSpaceAiSettingsIntent.Save) },
+                            enabled = state.canSave
+                        ) { Text(if (state.isSaving) "保存中..." else "保存") }
                     }
                 }
             }
@@ -119,8 +133,10 @@ fun LearningSpaceAiSettingsPage(
                     ) {
                         Text("基础配置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
-                            value = assistantName,
-                            onValueChange = { assistantName = it },
+                            value = state.assistantName,
+                            onValueChange = {
+                                viewModel.dispatch(LearningSpaceAiSettingsIntent.UpdateName(it))
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             label = { Text("助教名称（2-16）") },
@@ -131,8 +147,10 @@ fun LearningSpaceAiSettingsPage(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(avatarOptions) { item ->
                                 FilterChip(
-                                    selected = avatarKey == item,
-                                    onClick = { avatarKey = item },
+                                    selected = state.assistantAvatarKey == item,
+                                    onClick = {
+                                        viewModel.dispatch(LearningSpaceAiSettingsIntent.UpdateAvatar(item))
+                                    },
                                     label = { Text(item) }
                                 )
                             }
@@ -153,8 +171,10 @@ fun LearningSpaceAiSettingsPage(
                     ) {
                         Text("人物简介", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
-                            value = assistantBio,
-                            onValueChange = { assistantBio = it },
+                            value = state.assistantBio,
+                            onValueChange = {
+                                viewModel.dispatch(LearningSpaceAiSettingsIntent.UpdateBio(it))
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 4,
                             maxLines = 6,

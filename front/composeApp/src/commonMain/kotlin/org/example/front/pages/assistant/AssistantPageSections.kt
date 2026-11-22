@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,10 @@ import androidx.compose.ui.unit.dp
 import org.example.front.model.SpaceAssistantPersona
 
 @Composable
-internal fun AssistantPageHeader(assistantPersona: SpaceAssistantPersona?) {
+internal fun AssistantPageHeader(
+    assistantPersona: SpaceAssistantPersona?,
+    onOpenConversations: (() -> Unit)? = null
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -43,20 +47,31 @@ internal fun AssistantPageHeader(assistantPersona: SpaceAssistantPersona?) {
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "AI助学团",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "像聊天一样提问，获得分步讲解与学习建议",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = assistantPersona?.assistantName?.takeIf { it.isNotBlank() } ?: "AI助学团",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "像聊天一样提问，获得分步讲解与学习建议",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            onOpenConversations?.let {
+                TextButton(onClick = it) { Text("会话") }
+            }
         }
     }
 }
@@ -243,6 +258,7 @@ internal fun InputPanel(
     isSending: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -266,14 +282,14 @@ internal fun InputPanel(
         )
 
         Button(
-            onClick = onSend,
-            enabled = !isSending && inputText.isNotBlank(),
+            onClick = if (isSending) onCancel else onSend,
+            enabled = (isSending || inputText.isNotBlank()),
             modifier = Modifier.size(44.dp),
             shape = CircleShape,
             contentPadding = PaddingValues(0.dp)
         ) {
             Text(
-                text = if (isSending) "..." else "发",
+                text = if (isSending) "停" else "发",
                 style = MaterialTheme.typography.titleMedium
             )
         }

@@ -240,10 +240,11 @@ internal fun SwipeRevealPlanTaskCard(
     completing: Boolean,
     onReveal: () -> Unit,
     onCollapse: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCompleteBySwipe: () -> Unit
 ) {
-    val revealWidth = TASK_ACTION_WIDTH
+    val revealWidth = TASK_ACTION_WIDTH * 2
     val revealWidthPx = with(LocalDensity.current) { revealWidth.toPx() }
     val revealThresholdPx = revealWidthPx * TASK_REVEAL_THRESHOLD_RATIO
     val completeThresholdPx = revealWidthPx * TASK_COMPLETE_THRESHOLD_RATIO
@@ -302,6 +303,13 @@ internal fun SwipeRevealPlanTaskCard(
                     modifier = Modifier.matchParentSize(),
                     horizontalArrangement = Arrangement.End
                 ) {
+                    SwipeActionSlot(
+                        label = "编辑",
+                        backgroundColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                        onClick = onEdit,
+                        enabled = !busy
+                    )
                     SwipeActionSlot(
                         label = if (deleting) "..." else "\u5220\u9664",
                         backgroundColor = MaterialTheme.colorScheme.error,
@@ -604,17 +612,25 @@ internal fun CountdownPlanTaskCard(
 internal fun AddPlanDialog(
     mode: AddPlanMode,
     selectedDate: LocalDate,
+    initialTask: PlanUiTask? = null,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, PlanType, LocalDate, LocalDate) -> Unit
 ) {
-    var title by rememberSaveable(mode.name) { mutableStateOf("") }
-    var type by rememberSaveable(mode.name) { mutableStateOf(PlanType.Recite) }
-    var startEpoch by rememberSaveable(mode.name, selectedDate.toEpochDays()) {
-        mutableStateOf(selectedDate.toEpochDays())
+    val editorKey = "${mode.name}:${selectedDate.toEpochDays()}:${initialTask?.id ?: "new"}"
+    var title by rememberSaveable(editorKey) {
+        mutableStateOf(initialTask?.title.orEmpty())
     }
-    var endEpoch by rememberSaveable(mode.name, selectedDate.toEpochDays()) {
-        mutableStateOf(selectedDate.toEpochDays() + 6)
+    var type by rememberSaveable(editorKey) {
+        mutableStateOf(initialTask?.type ?: PlanType.Recite)
+    }
+    var startEpoch by rememberSaveable(editorKey) {
+        mutableStateOf((initialTask?.startDate ?: selectedDate).toEpochDays())
+    }
+    var endEpoch by rememberSaveable(editorKey) {
+        mutableStateOf(
+            (initialTask?.endDate ?: selectedDate.plus(6, DateTimeUnit.DAY)).toEpochDays()
+        )
     }
 
     val startDate = LocalDate.fromEpochDays(startEpoch)
@@ -631,11 +647,24 @@ internal fun AddPlanDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (mode == AddPlanMode.Today) {
+                if (mode == AddPlanMode.Today && initialTask == null) {
                     Text(
                         text = "日期: ${formatDate(selectedDate)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (mode == AddPlanMode.Today) {
+                    DateAdjustRow(
+                        label = "计划日期",
+                        date = startDate,
+                        onPreviousDay = {
+                            startEpoch -= 1
+                            endEpoch = startEpoch
+                        },
+                        onNextDay = {
+                            startEpoch += 1
+                            endEpoch = startEpoch
+                        }
                     )
                 } else {
                     DateAdjustRow(
@@ -686,7 +715,7 @@ internal fun AddPlanDialog(
                     val safeTitle = title.trim()
                     if (safeTitle.isBlank()) return@TextButton
                     if (mode == AddPlanMode.Today) {
-                        onConfirm(safeTitle, type, selectedDate, selectedDate)
+                        onConfirm(safeTitle, type, startDate, startDate)
                     } else {
                         onConfirm(safeTitle, type, startDate, endDate)
                     }

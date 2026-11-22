@@ -1,14 +1,24 @@
 ﻿package org.example.front.pages.assistant
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantAction
 import org.example.front.model.AssistantChatResult
+import org.example.front.model.AssistantConversationSummary
 import org.example.front.model.AssistantHistoryItem
 import org.example.front.model.SseStreamEvent
 import org.example.front.network.EduApiClient
@@ -20,31 +30,17 @@ import kotlin.time.TimeSource
 private const val ASSISTANT_THROTTLE_MS = 380L
 private val assistantClockOrigin = TimeSource.Monotonic.markNow()
 
-/**
- * AI 助学团状态管理器，驱动消息流式合成与 UI 状态。
- *
- * ## 职责
- * - 管理消息历史和 AI 助学团页面状态
- * - 发起流式/兜底助学团回复
- * - 处理智能体生命周期事件和阶段时间线
- * - 维护智能体对话行和 agentsTrace
- */
-class AssistantStateHolder(
+class AssistantViewModel(
     private val userId: Long,
-    private val apiClient: EduApiClient,
-    private val loadAssistantHistory: suspend (Long) -> Result<List<AssistantHistoryItem>> = { id ->
-        apiClient.getAssistantHistory(id)
-    },
-    private val streamAssistantReply: suspend (
-        AssistantChatRequest,
-        suspend (SseStreamEvent) -> Unit
-    ) -> Result<Unit> = { request, onEvent ->
-        apiClient.streamAssistantChat(request, onEvent)
-    },
-    private val fallbackAssistantReply: suspend (AssistantChatRequest) -> Result<AssistantChatResult> = { request ->
-        apiClient.assistantChat(request)
-    }
-) {
+    private val repository: AssistantRepository
+) : ViewModel() {
+    constructor(userId: Long, apiClient: EduApiClient) : this(
+        userId = userId,
+        repository = NetworkAssistantRepository(apiClient)
+    )
+
+    private val chatUseCases = AssistantChatUseCases(repository)
+    private val conversationUseCases = AssistantConversationUseCases(repository)
     private var messageIdSeed: Long = 1L
     private var stageIdSeed: Long = 0L
     private var historyLoaded: Boolean = false
@@ -53,6 +49,8 @@ class AssistantStateHolder(
     private var sendStartedAtMs: Long = 0L
     private var lastStageKey: String? = null
     private var consumedSpaceRefreshToken: Long = 0L
+    private var notifiedToolMutationMessageId: Long? = null
+    private var streamJob: Job? = null
     private val streamJson = Json { ignoreUnknownKeys = true }
 
     val quickPrompts: List<QuickPrompt> = listOf(
@@ -62,7 +60,7 @@ class AssistantStateHolder(
         QuickPrompt("学习计划", "帮我做一个今天 1 小时学习计划")
     )
 
-    var uiState by mutableStateOf(
+    private val _state = MutableStateFlow(
         AssistantPageUiState(
             messages = listOf(
                 AssistantUiMessage(
@@ -78,15 +76,121 @@ class AssistantStateHolder(
             statusMessage = null
         )
     )
-        private set
+    val state: StateFlow<AssistantPageUiState> = _state.asStateFlow()
+    private var uiState: AssistantPageUiState
+        get() = _state.value
+        set(value) {
+            _state.value = value
+        }
+
+    private val _effects = MutableSharedFlow<AssistantUiEffect>(extraBufferCapacity = 8)
+    val effects: SharedFlow<AssistantUiEffect> = _effects.asSharedFlow()
+
+    fun dispatch(intent: AssistantUiIntent) {
+        when (intent) {
+            is AssistantUiIntent.Initialize -> launchIntent {
+                if (consumeSpaceRefreshToken(intent.refreshToken)) {
+                    resetForSpaceChange()
+                }
+                loadHistoryIfNeeded()
+            }
+
+            is AssistantUiIntent.UpdateInput -> onInputChange(intent.text)
+            is AssistantUiIntent.SelectPrompt -> onSelectPrompt(intent.text)
+            is AssistantUiIntent.ToggleMessageTrace -> toggleMessageTraceExpanded(intent.messageId)
+            AssistantUiIntent.Send -> launchStreamingOperation { send() }
+            AssistantUiIntent.Cancel -> cancelActiveStreamingOperation()
+            is AssistantUiIntent.ResolveApproval -> launchStreamingOperation {
+                resolveApproval(intent.approved)
+            }
+
+            AssistantUiIntent.LoadConversations -> launchIntent { loadConversationBrowser() }
+            AssistantUiIntent.CreateConversation -> launchIntent { createNewConversation() }
+            is AssistantUiIntent.SwitchConversation -> launchIntent {
+                switchConversation(intent.conversationId)
+            }
+
+            is AssistantUiIntent.RenameConversation -> launchIntent {
+                renameConversation(intent.conversationId, intent.title)
+            }
+
+            is AssistantUiIntent.DeleteConversation -> launchIntent {
+                deleteConversation(intent.conversationId)
+            }
+
+            is AssistantUiIntent.OpenAction -> launchIntent {
+                _effects.emit(AssistantUiEffect.Navigate(intent.action))
+            }
+        }
+    }
+
+    private fun launchIntent(block: suspend () -> Unit) {
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                uiState = uiState.copy(
+                    statusMessage = error.message ?: "助学团操作失败，请稍后重试。"
+                )
+            }
+        }
+    }
+
+    private fun launchStreamingOperation(block: suspend () -> Unit) {
+        streamJob?.cancel()
+        streamJob = viewModelScope.launch(Dispatchers.Default) {
+            try {
+                block()
+                notifyToolMutationIfNeeded()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                uiState = uiState.copy(
+                    isSending = false,
+                    isResolvingApproval = false,
+                    flowState = AssistantFlowState.Failed,
+                    streamState = StreamSessionState.Error,
+                    statusMessage = error.message ?: "助学团操作失败，请稍后重试。"
+                )
+            }
+        }
+    }
+
+    private fun cancelActiveStreamingOperation() {
+        streamJob?.cancel()
+        streamJob = null
+        cancelStreaming()
+    }
+
+    private suspend fun notifyToolMutationIfNeeded() {
+        val latestAssistant = uiState.messages
+            .asReversed()
+            .firstOrNull { it.role == AssistantRole.Assistant }
+            ?: return
+        if (notifiedToolMutationMessageId == latestAssistant.id) return
+        val hasSuccessfulMutation = latestAssistant.agentsTrace.any { trace ->
+            val agent = trace.agentName.trim().lowercase()
+            val status = trace.status.trim().uppercase()
+            status == "SUCCESS" && (
+                agent.contains("plan_create_tool") ||
+                    agent.contains("plan_delete_tool") ||
+                    agent.contains("target_date_update_tool")
+                )
+        }
+        if (!hasSuccessfulMutation) return
+        notifiedToolMutationMessageId = latestAssistant.id
+        _effects.emit(AssistantUiEffect.RefreshAfterToolMutation)
+    }
 
     /** 按需加载历史消息记录（已加载或正在加载时跳过）。 */
-    suspend fun loadHistoryIfNeeded() {
+    private suspend fun loadHistoryIfNeeded() {
         if (historyLoaded || historyLoading) return
         historyLoading = true
 
         try {
-            val result = loadAssistantHistory(userId)
+            val result = chatUseCases.loadHistory(userId)
             result.onSuccess { items ->
                 applyHistory(items)
                 historyLoaded = true
@@ -101,19 +205,142 @@ class AssistantStateHolder(
         }
     }
 
+    /** 加载当前用户和空间的会话列表。 */
+    private suspend fun loadConversationBrowser() {
+        if (uiState.conversationsLoading) return
+        uiState = uiState.copy(conversationsLoading = true)
+        conversationUseCases.loadConversations(userId)
+            .onSuccess { items ->
+                val active = uiState.activeConversationId
+                    ?: items.firstOrNull()?.id
+                uiState = uiState.copy(
+                    conversations = items,
+                    activeConversationId = active,
+                    conversationsLoading = false
+                )
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(
+                    conversationsLoading = false,
+                    statusMessage = error.message ?: "会话列表加载失败"
+                )
+            }
+    }
+
+    /** 切换到指定会话并加载最近消息。 */
+    private suspend fun switchConversation(conversationId: String) {
+        if (conversationId.isBlank() || conversationId == uiState.activeConversationId) return
+        cancelStreaming()
+        uiState = uiState.copy(
+            activeConversationId = conversationId,
+            isSending = false,
+            statusMessage = "正在切换会话..."
+        )
+        conversationUseCases.loadHistory(userId, conversationId)
+            .onSuccess { items ->
+                resetMessagesForConversation(items)
+                historyLoaded = true
+                uiState = uiState.copy(statusMessage = null)
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(statusMessage = error.message ?: "会话消息加载失败")
+            }
+    }
+
+    /** 新建会话并切换过去。 */
+    private suspend fun createNewConversation() {
+        val title = "新对话"
+        conversationUseCases.create(userId, title)
+            .onSuccess { created ->
+                uiState = uiState.copy(
+                    conversations = listOf(created) + uiState.conversations.filterNot {
+                        it.id == created.id
+                    },
+                    activeConversationId = created.id,
+                    messages = listOf(
+                        AssistantUiMessage(
+                            id = 1L,
+                            role = AssistantRole.Assistant,
+                            content = defaultWelcomeText
+                        )
+                    ),
+                    inputText = "",
+                    statusMessage = null
+                )
+                historyLoaded = true
+                messageIdSeed = 1L
+                notifiedToolMutationMessageId = null
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(statusMessage = error.message ?: "新建会话失败")
+            }
+    }
+
+    private suspend fun renameConversation(id: String, title: String) {
+        val normalized = title.trim()
+        if (id.isBlank() || normalized.isBlank()) return
+        conversationUseCases.rename(id, normalized)
+            .onSuccess {
+                uiState = uiState.copy(
+                    conversations = uiState.conversations.map {
+                        if (it.id == id) it.copy(title = normalized) else it
+                    },
+                    statusMessage = "会话已重命名"
+                )
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(statusMessage = error.message ?: "重命名失败")
+            }
+    }
+
+    private suspend fun deleteConversation(id: String) {
+        if (id.isBlank()) return
+        conversationUseCases.delete(id)
+            .onSuccess {
+                val remaining = uiState.conversations.filterNot { it.id == id }
+                if (uiState.activeConversationId == id) {
+                    val next = remaining.firstOrNull()
+                    uiState = uiState.copy(
+                        conversations = remaining,
+                        activeConversationId = null,
+                        messages = listOf(
+                            AssistantUiMessage(
+                                id = 1L,
+                                role = AssistantRole.Assistant,
+                                content = defaultWelcomeText
+                            )
+                        ),
+                        statusMessage = "会话已删除"
+                    )
+                    historyLoaded = false
+                    if (next != null) {
+                        switchConversation(next.id)
+                    }
+                } else {
+                    uiState = uiState.copy(
+                        conversations = remaining,
+                        statusMessage = "会话已删除"
+                    )
+                }
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(statusMessage = error.message ?: "删除会话失败")
+            }
+    }
+
     /** 更新输入框文本。 */
-    fun onInputChange(text: String) {
+    private fun onInputChange(text: String) {
         uiState = uiState.copy(inputText = text)
     }
 
     /** 选择快速提问模板。 */
-    fun onSelectPrompt(text: String) {
+    private fun onSelectPrompt(text: String) {
         if (uiState.isSending) return
         uiState = uiState.copy(inputText = text, statusMessage = null)
     }
 
     /** 切换指定消息的智能体追踪展开/折叠状态。 */
-    fun toggleMessageTraceExpanded(messageId: Long) {
+    private fun toggleMessageTraceExpanded(messageId: Long) {
         uiState = uiState.copy(
             messages = uiState.messages.map { message ->
                 if (message.id != messageId) {
@@ -126,11 +353,12 @@ class AssistantStateHolder(
     }
 
     /** 取消当前流式生成。 */
-    fun cancelStreaming() {
+    private fun cancelStreaming() {
         streamSessionId += 1L
         if (!uiState.isSending) return
         uiState = uiState.copy(
             isSending = false,
+            isResolvingApproval = false,
             flowState = AssistantFlowState.Idle,
             streamState = StreamSessionState.Cancelled,
             statusMessage = "已取消本次协作"
@@ -138,7 +366,7 @@ class AssistantStateHolder(
     }
 
     /** 消费空间刷新令牌，防止重复触发刷新。返回 true 表示该令牌是新的。 */
-    fun consumeSpaceRefreshToken(refreshToken: Long): Boolean {
+    private fun consumeSpaceRefreshToken(refreshToken: Long): Boolean {
         if (refreshToken <= 0L) return false
         if (refreshToken == consumedSpaceRefreshToken) return false
         consumedSpaceRefreshToken = refreshToken
@@ -146,7 +374,7 @@ class AssistantStateHolder(
     }
 
     /** 切换学习空间时重置全部状态。 */
-    fun resetForSpaceChange() {
+    private fun resetForSpaceChange() {
         streamSessionId += 1L
         historyLoaded = false
         historyLoading = false
@@ -154,6 +382,7 @@ class AssistantStateHolder(
         stageIdSeed = 0L
         lastStageKey = null
         sendStartedAtMs = 0L
+        notifiedToolMutationMessageId = null
         uiState = AssistantPageUiState(
             messages = listOf(
                 AssistantUiMessage(
@@ -171,25 +400,8 @@ class AssistantStateHolder(
         )
     }
 
-    /** 检查最近一条助理消息是否包含成功的工具变更（计划创建/删除/目标日更新）。 */
-    fun hasLatestSuccessfulToolMutation(): Boolean {
-        val latestAssistant = uiState.messages
-            .asReversed()
-            .firstOrNull { it.role == AssistantRole.Assistant }
-            ?: return false
-        return latestAssistant.agentsTrace.any { trace ->
-            val agent = trace.agentName.trim().lowercase()
-            val status = trace.status.trim().uppercase()
-            status == "SUCCESS" && (
-                agent.contains("plan_create_tool") ||
-                    agent.contains("plan_delete_tool") ||
-                    agent.contains("target_date_update_tool")
-                )
-        }
-    }
-
     /** 发送用户消息，先尝试流式回复，失败后自动切换兜底非流式回复。 */
-    suspend fun send() {
+    private suspend fun send() {
         loadHistoryIfNeeded()
 
         val outgoing = uiState.inputText.trim()
@@ -223,6 +435,7 @@ class AssistantStateHolder(
             stageTimeline = emptyList(),
             agentDialogLines = emptyList(),
             fallbackNotice = null,
+            pendingInputPrompt = null,
             statusMessage = "助学团已开始协作..."
         )
         addTimeline("开始协作", "请求已发送至编排服务", force = true)
@@ -242,15 +455,138 @@ class AssistantStateHolder(
             return
         }
 
-        streamSession.markFallbackTriggered()
         addTimeline("流式失败", streamResult.exceptionOrNull()?.message ?: "流式链路异常", force = true)
-        fallbackReply(
-            sessionId = sessionId,
-            outgoing = outgoing,
-            assistantMessageId = assistantMessageId,
-            streamErrorMessage = streamResult.exceptionOrNull()?.message
+        uiState = uiState.copy(
+            isSending = false,
+            flowState = AssistantFlowState.Failed,
+            streamState = StreamSessionState.Error,
+            statusMessage = "流式连接中断。请求可能已经执行，请先刷新会话确认结果，再决定是否重试。"
         )
         logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
+    }
+
+    private suspend fun resolveApproval(approved: Boolean) {
+        val prompt = uiState.approvalPrompt ?: return
+        if (uiState.isResolvingApproval) return
+        val assistantMessageId = uiState.messages
+            .lastOrNull { it.role == AssistantRole.Assistant }
+            ?.id
+            ?: return
+        val sessionId = ++streamSessionId
+        uiState = uiState.copy(
+            isResolvingApproval = true,
+            isSending = true,
+            flowState = AssistantFlowState.Streaming,
+            statusMessage = if (approved) "正在执行已确认操作..." else "正在记录拒绝决定..."
+        )
+        val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
+        var finalReceived = false
+        var nextApprovalPrompt: AssistantApprovalPrompt? = null
+        var nextInputPrompt: String? = null
+        val result = chatUseCases.streamApproval(
+            userId,
+            prompt.runId,
+            prompt.sequenceNo,
+            approved
+        ) { event ->
+            if (sessionId != streamSessionId) return@streamApproval
+            handleLifecycleEvent(event)
+            approvalPromptFromEvent(event)?.let { next ->
+                nextApprovalPrompt = next
+                uiState = uiState.copy(
+                    approvalPrompt = next,
+                    pendingInputPrompt = null,
+                    statusMessage = next.prompt
+                )
+                return@streamApproval
+            }
+            inputPromptFromEvent(event)?.let { prompt ->
+                nextInputPrompt = prompt
+                uiState = uiState.copy(
+                    approvalPrompt = null,
+                    pendingInputPrompt = prompt,
+                    statusMessage = prompt
+                )
+                return@streamApproval
+            }
+            streamSession.consume(event)
+            val content = streamSession.fieldText("content")
+            if (content.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, content)
+            }
+            decodeAssistantFinalPayload(event.payload, streamJson)?.let { final ->
+                val resolved = ensureAssistantActions(final, uiState.inputText)
+                replaceAssistantMessage(
+                    messageId = assistantMessageId,
+                    content = resolved.reply,
+                    actions = resolved.actions,
+                    agentsTrace = resolved.agentsTrace
+                )
+                finalReceived = true
+            }
+        }
+        if (sessionId != streamSessionId) return
+        streamSession.flushPending()
+        if (!finalReceived) {
+            val content = streamSession.fieldText("content")
+            if (content.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, content)
+            }
+        }
+        result.fold(
+            onSuccess = {
+                when {
+                    nextApprovalPrompt != null -> {
+                        uiState = uiState.copy(
+                            isSending = false,
+                            isResolvingApproval = false,
+                            flowState = AssistantFlowState.Idle,
+                            streamState = StreamSessionState.Done,
+                            approvalPrompt = nextApprovalPrompt,
+                            pendingInputPrompt = null,
+                            statusMessage = nextApprovalPrompt.prompt
+                        )
+                    }
+
+                    nextInputPrompt != null -> {
+                        uiState = uiState.copy(
+                            isSending = false,
+                            isResolvingApproval = false,
+                            flowState = AssistantFlowState.Idle,
+                            streamState = StreamSessionState.Done,
+                            approvalPrompt = null,
+                            pendingInputPrompt = nextInputPrompt,
+                            statusMessage = nextInputPrompt
+                        )
+                    }
+
+                    else -> {
+                        uiState = uiState.copy(
+                            isSending = false,
+                            isResolvingApproval = false,
+                            approvalPrompt = null,
+                            pendingInputPrompt = null,
+                            flowState = AssistantFlowState.Completed,
+                            streamState = StreamSessionState.Done,
+                            statusMessage = if (approved) {
+                                "已确认并继续执行"
+                            } else {
+                                "已拒绝该操作"
+                            }
+                        )
+                    }
+                }
+            },
+            onFailure = { error ->
+                uiState = uiState.copy(
+                    isSending = false,
+                    isResolvingApproval = false,
+                    flowState = AssistantFlowState.Failed,
+                    streamState = StreamSessionState.Error,
+                    statusMessage = "审批请求失败：${error.message.orEmpty()}"
+                )
+            }
+        )
     }
 
     private suspend fun streamReply(
@@ -262,8 +598,10 @@ class AssistantStateHolder(
         var finalReceived = false
         var finalFromFallback = false
         var doneWithoutFinal = false
+        var approvalRequired = false
+        var inputRequired = false
 
-        val streamResult = streamAssistantReply(
+        val streamResult = chatUseCases.streamReply(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
@@ -272,6 +610,28 @@ class AssistantStateHolder(
             eventHandler@{ event ->
             if (sessionId != streamSessionId) return@eventHandler
             handleLifecycleEvent(event)
+            approvalPromptFromEvent(event)?.let { prompt ->
+                approvalRequired = true
+                uiState = uiState.copy(
+                    isSending = false,
+                    flowState = AssistantFlowState.Idle,
+                    approvalPrompt = prompt,
+                    statusMessage = prompt.prompt
+                )
+                addTimeline("等待用户确认", prompt.prompt, force = true)
+                return@eventHandler
+            }
+            inputPromptFromEvent(event)?.let { prompt ->
+                inputRequired = true
+                uiState = uiState.copy(
+                    isSending = false,
+                    flowState = AssistantFlowState.Idle,
+                    pendingInputPrompt = prompt,
+                    statusMessage = prompt
+                )
+                addTimeline("等待补充信息", prompt, force = true)
+                return@eventHandler
+            }
             val isAgentEvent = isAssistantAgentChannel(event)
             if (isAgentEvent) {
                 appendAgentDialogDelta(event)
@@ -336,6 +696,9 @@ class AssistantStateHolder(
         if (streamResult.isFailure) {
             return Result.failure(streamResult.exceptionOrNull() ?: IllegalStateException("流式接口失败"))
         }
+        if (approvalRequired || inputRequired) {
+            return Result.success(Unit)
+        }
 
         streamSession.flushPending()
         val flushedContent = streamSession.fieldText("content")
@@ -399,7 +762,7 @@ class AssistantStateHolder(
         )
         addTimeline("切换兜底模式", streamErrorMessage, force = true)
 
-        val fallbackResult = fallbackAssistantReply(
+        val fallbackResult = chatUseCases.fallbackReply(
             AssistantChatRequest(
                 userId = userId,
                 message = outgoing,
@@ -491,6 +854,38 @@ class AssistantStateHolder(
                 )
             }
         }
+    }
+
+    private fun approvalPromptFromEvent(event: SseStreamEvent): AssistantApprovalPrompt? {
+        val root = event.payload as? JsonObject ?: return null
+        val payload = root["result"] as? JsonObject ?: root
+        val normalizedEvent = event.event.trim().lowercase()
+        val kind = payload.stringValue("kind")
+        if (normalizedEvent != "input_required" && !kind.equals("APPROVAL", ignoreCase = true)) {
+            return null
+        }
+        val runId = event.runId
+            ?: payload.stringValue("runId")
+            ?: root.stringValue("runId")
+            ?: return null
+        val sequenceNo = payload.longValue("sequenceNo")?.toInt()
+            ?: root.longValue("sequenceNo")?.toInt()
+            ?: return null
+        return AssistantApprovalPrompt(
+            runId = runId,
+            sequenceNo = sequenceNo,
+            prompt = payload.stringValue("prompt") ?: "该操作需要你的明确确认",
+            preview = payload["preview"]?.toString().orEmpty(),
+            expiresAt = payload.stringValue("expiresAt")
+        )
+    }
+
+    private fun inputPromptFromEvent(event: SseStreamEvent): String? {
+        if (!event.event.equals("input_required", ignoreCase = true)) return null
+        val root = event.payload as? JsonObject ?: return null
+        val payload = root["result"] as? JsonObject ?: root
+        if (!payload.stringValue("kind").equals("INPUT", ignoreCase = true)) return null
+        return payload.stringValue("prompt") ?: "请补充继续处理所需的信息"
     }
 
     private fun addTimeline(
@@ -677,6 +1072,42 @@ class AssistantStateHolder(
         }
     }
 
+    private fun resetMessagesForConversation(items: List<AssistantHistoryItem>) {
+        val loadedMessages = items.takeLast(50).mapIndexed { index, item ->
+            AssistantUiMessage(
+                id = (index + 1).toLong(),
+                role = if (item.role.equals("assistant", ignoreCase = true)) {
+                    AssistantRole.Assistant
+                } else {
+                    AssistantRole.User
+                },
+                content = item.content
+            )
+        }
+        val messages = loadedMessages.ifEmpty {
+            listOf(
+                AssistantUiMessage(
+                    id = 1L,
+                    role = AssistantRole.Assistant,
+                    content = defaultWelcomeText
+                )
+            )
+        }
+        uiState = uiState.copy(
+            messages = messages,
+            flowState = AssistantFlowState.Idle,
+            stageTimeline = emptyList(),
+            agentDialogLines = emptyList(),
+            fallbackNotice = null,
+            approvalPrompt = null,
+            pendingInputPrompt = null,
+            streamState = null,
+            statusMessage = null
+        )
+        messageIdSeed = messages.last().id
+        notifiedToolMutationMessageId = null
+    }
+
     private fun nextId(): Long {
         messageIdSeed += 1L
         return messageIdSeed
@@ -696,3 +1127,4 @@ class AssistantStateHolder(
             "你好，我是你的学习助教。你可以把题目、你的答案和卡住的步骤发给我，我会按步骤讲解。"
     }
 }
+

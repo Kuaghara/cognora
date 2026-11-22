@@ -48,6 +48,8 @@ internal fun ProfileHeaderCard(
     nickname: String,
     avatarKey: String,
     customAvatarBase64: String?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onEditProfile: (() -> Unit)?
@@ -91,6 +93,18 @@ internal fun ProfileHeaderCard(
             } else {
                 Text("用户名：${user.username}")
                 Text("用户ID：${user.userId}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "学习阶段：${user.grade?.takeIf { it.isNotBlank() } ?: "未设置"}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = if (isRefreshing) "正在刷新资料..." else "刷新资料",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(enabled = !isRefreshing) {
+                        onRefresh()
+                    }
+                )
                 Text(
                     "点击卡片编辑资料",
                     style = MaterialTheme.typography.bodySmall,

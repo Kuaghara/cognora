@@ -8,29 +8,24 @@ import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import org.example.front.model.UserProfile
-import org.example.front.network.EduApiClient
 import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.plan.PlanStore
-import org.example.front.platform.AppSettingsData
-import org.example.front.platform.UserAvatarStore
-import kotlin.time.Clock
 
 internal data class AvatarOption(
     val key: String,
@@ -48,30 +43,14 @@ internal val AvatarOptions = listOf(
 )
 
 @Composable
-fun ProfilePage(
-    user: UserProfile?,
-    apiClient: EduApiClient,
-    settings: AppSettingsData,
-    onSettingsChange: (AppSettingsData) -> Unit,
-    onProfileUpdated: (UserProfile) -> Unit,
-    onLogin: () -> Unit,
-    onLogout: () -> Unit
+internal fun ProfileScreen(
+    uiState: ProfileUiState,
+    snackbarHostState: SnackbarHostState,
+    onIntent: (ProfileUiIntent) -> Unit
 ) {
-    val today = remember {
-        Clock.System.now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
-    }
-    LaunchedEffect(Unit) {
-        PlanStore.ensureSeed(today)
-    }
-    val summary = PlanStore.todaySummary(today)
+    val user = uiState.user
     val nickname = user?.displayName?.ifBlank { null } ?: "游客"
     val avatarKey = user?.avatarKey ?: "book"
-    var customAvatarBase64 by remember(user?.userId) {
-        mutableStateOf(user?.userId?.let { UserAvatarStore.load(it) })
-    }
-    var showEditor by rememberSaveable(user?.userId) { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -91,26 +70,43 @@ fun ProfilePage(
                     user = user,
                     nickname = nickname,
                     avatarKey = avatarKey,
-                    customAvatarBase64 = customAvatarBase64,
-                    onLogin = onLogin,
-                    onLogout = onLogout,
-                    onEditProfile = if (user != null) ({ showEditor = true }) else null
+                    customAvatarBase64 = uiState.customAvatarBase64,
+                    isRefreshing = uiState.isLoading || uiState.isRefreshing,
+                    onRefresh = { onIntent(ProfileUiIntent.Refresh) },
+                    onLogin = { onIntent(ProfileUiIntent.Login) },
+                    onLogout = { onIntent(ProfileUiIntent.Logout) },
+                    onEditProfile = if (user != null) {
+                        { onIntent(ProfileUiIntent.OpenEditor) }
+                    } else {
+                        null
+                    }
                 )
+            }
+
+            if (!uiState.refreshError.isNullOrBlank()) {
+                item {
+                    ProfileErrorCard(
+                        message = uiState.refreshError,
+                        onRetry = { onIntent(ProfileUiIntent.Retry) }
+                    )
+                }
             }
 
             item {
                 LearningSummaryCard(
-                    todayTaskCount = summary.todayTaskCount,
-                    activeLongTermCount = summary.activeLongTermCount,
-                    weekPlannedCount = summary.weekPlannedCount,
-                    todayCreatedCount = summary.todayCreatedCount
+                    todayTaskCount = uiState.learningSummary.todayTaskCount,
+                    activeLongTermCount = uiState.learningSummary.activeLongTermCount,
+                    weekPlannedCount = uiState.learningSummary.weekPlannedCount,
+                    todayCreatedCount = uiState.learningSummary.todayCreatedCount
                 )
             }
 
             item {
                 SettingsCard(
-                    settings = settings,
-                    onSettingsChange = onSettingsChange
+                    settings = uiState.settings,
+                    onSettingsChange = { settings ->
+                        onIntent(ProfileUiIntent.SettingsChanged(settings))
+                    }
                 )
             }
 
@@ -121,21 +117,50 @@ fun ProfilePage(
 
         if (user != null) {
             AnimatedVisibility(
-                visible = showEditor,
+                visible = uiState.isEditorVisible,
                 enter = expandIn(expandFrom = Alignment.TopCenter) + fadeIn(),
                 exit = shrinkOut(shrinkTowards = Alignment.TopCenter) + fadeOut()
             ) {
                 ProfileEditorOverlay(
-                    initialUser = user,
-                    initialCustomAvatarBase64 = customAvatarBase64,
-                    apiClient = apiClient,
-                    onDismiss = { showEditor = false },
-                    onSaved = { updated, latestCustomAvatar ->
-                        customAvatarBase64 = latestCustomAvatar
-                        onProfileUpdated(updated)
-                        showEditor = false
-                    }
+                    form = uiState.form,
+                    customAvatarBase64 = uiState.customAvatarBase64,
+                    saveState = uiState.saveState,
+                    errorMessage = uiState.editorError,
+                    onIntent = onIntent
                 )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 88.dp)
+        )
+    }
+}
+
+@Composable
+private fun ProfileErrorCard(
+    message: String?,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = message.orEmpty(),
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            OutlinedButton(onClick = onRetry) {
+                Text("重试")
             }
         }
     }

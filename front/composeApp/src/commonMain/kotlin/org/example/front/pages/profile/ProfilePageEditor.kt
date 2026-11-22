@@ -25,125 +25,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import org.example.front.model.ProfileUpdateRequest
-import org.example.front.model.UserProfile
-import org.example.front.network.EduApiClient
-import org.example.front.platform.LoginSessionData
-import org.example.front.platform.LoginSessionStore
-import org.example.front.platform.PhotoInputBridge
-import org.example.front.platform.UserAvatarStore
 
 @Composable
 internal fun ProfileEditorOverlay(
-    initialUser: UserProfile,
-    initialCustomAvatarBase64: String?,
-    apiClient: EduApiClient,
-    onDismiss: () -> Unit,
-    onSaved: (UserProfile, String?) -> Unit
+    form: ProfileEditForm,
+    customAvatarBase64: String?,
+    saveState: ProfileSaveState,
+    errorMessage: String?,
+    onIntent: (ProfileUiIntent) -> Unit
 ) {
-    var username by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.username) }
-    var displayName by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.displayName) }
-    var avatarKey by rememberSaveable(initialUser.userId) { mutableStateOf(initialUser.avatarKey) }
-    var customAvatarBase64 by remember(initialUser.userId) { mutableStateOf(initialCustomAvatarBase64) }
-    var currentPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
-    var newPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
-    var confirmPassword by rememberSaveable(initialUser.userId) { mutableStateOf("") }
-    var isSaving by rememberSaveable(initialUser.userId) { mutableStateOf(false) }
-    var errorMessage by rememberSaveable(initialUser.userId) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val isSaving = saveState == ProfileSaveState.Saving
+    val visibleError = errorMessage
+        ?: (saveState as? ProfileSaveState.Failed)?.message
     val editorFieldShape = RoundedCornerShape(22.dp)
-
-    fun validateInput(): String? {
-        val trimmedUsername = username.trim()
-        val trimmedDisplayName = displayName.trim()
-        val trimmedCurrentPwd = currentPassword.trim()
-        val trimmedNewPwd = newPassword.trim()
-        val trimmedConfirmPwd = confirmPassword.trim()
-
-        return when {
-            trimmedUsername.length !in 3..64 -> "用户名长度需在 3~64 之间"
-            trimmedDisplayName.isBlank() -> "称呼不能为空"
-            trimmedNewPwd.isNotBlank() && trimmedCurrentPwd.isBlank() -> "修改密码需要先填写当前密码"
-            trimmedNewPwd.isNotBlank() && trimmedNewPwd != trimmedConfirmPwd -> "两次输入的新密码不一致"
-            trimmedNewPwd.isNotBlank() && trimmedNewPwd.length !in 6..64 -> "新密码长度需在 6~64 之间"
-            else -> null
-        }
-    }
-
-    fun doSave() {
-        val trimmedUsername = username.trim()
-        val trimmedDisplayName = displayName.trim()
-        val trimmedCurrentPwd = currentPassword.trim()
-        val trimmedNewPwd = newPassword.trim()
-
-        val validationError = validateInput()
-        if (validationError != null) {
-            errorMessage = validationError
-            return
-        }
-
-        isSaving = true
-        errorMessage = null
-        scope.launch {
-            val effectiveAvatarKey =
-                if (avatarKey == "custom" && !customAvatarBase64.isNullOrBlank()) {
-                    "custom"
-                } else {
-                    avatarKey
-                }
-
-            val result = apiClient.updateProfile(
-                ProfileUpdateRequest(
-                    userId = initialUser.userId,
-                    username = trimmedUsername,
-                    displayName = trimmedDisplayName,
-                    avatarKey = effectiveAvatarKey,
-                    currentPassword = trimmedCurrentPwd.ifBlank { null },
-                    newPassword = trimmedNewPwd.ifBlank { null }
-                )
-            )
-            result.fold(
-                onSuccess = { updated ->
-                    val latestCustomAvatar = if (effectiveAvatarKey == "custom") {
-                        customAvatarBase64
-                    } else {
-                        null
-                    }
-                    if (latestCustomAvatar.isNullOrBlank()) {
-                        UserAvatarStore.clear(initialUser.userId)
-                    } else {
-                        UserAvatarStore.save(initialUser.userId, latestCustomAvatar)
-                    }
-                    val session = LoginSessionStore.load()
-                    if (session != null) {
-                        LoginSessionStore.save(
-                            LoginSessionData(
-                                username = trimmedUsername,
-                                password = trimmedNewPwd.ifBlank { session.password }
-                            )
-                        )
-                    }
-                    isSaving = false
-                    onSaved(updated, latestCustomAvatar)
-                },
-                onFailure = { error ->
-                    isSaving = false
-                    errorMessage = error.message ?: "保存失败，请稍后重试"
-                }
-            )
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -170,22 +69,26 @@ internal fun ProfileEditorOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "取消",
+                    EditorAction(
+                        label = "取消",
+                        enabled = !isSaving,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(enabled = !isSaving) { onDismiss() }
+                        onClick = { onIntent(ProfileUiIntent.DismissEditor) }
                     )
-                    Text("编辑资料", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (isSaving) "保存中" else "保存",
+                        text = "编辑资料",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    EditorAction(
+                        label = if (isSaving) "保存中" else "保存",
+                        enabled = !isSaving,
                         color = if (isSaving) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.primary
                         },
-                        modifier = Modifier.clickable(enabled = !isSaving) {
-                            doSave()
-                        }
+                        onClick = { onIntent(ProfileUiIntent.Save) }
                     )
                 }
 
@@ -196,14 +99,17 @@ internal fun ProfileEditorOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
                         Text("正在同步资料到服务器...")
                     }
                 }
 
-                if (!errorMessage.isNullOrBlank()) {
+                if (!visibleError.isNullOrBlank()) {
                     Text(
-                        text = errorMessage.orEmpty(),
+                        text = visibleError,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -218,7 +124,9 @@ internal fun ProfileEditorOverlay(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
                         ) {
                             Column(
                                 modifier = Modifier.padding(12.dp),
@@ -230,26 +138,24 @@ internal fun ProfileEditorOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     AvatarBubble(
-                                        avatarKey = avatarKey,
+                                        avatarKey = form.avatarKey,
                                         customAvatarBase64 = customAvatarBase64,
                                         size = 58.dp
                                     )
-                                    Text("选择一个你喜欢的头像风格", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = "选择一个你喜欢的头像风格",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         enabled = !isSaving,
                                         onClick = {
-                                            scope.launch {
-                                                val result = PhotoInputBridge.captureByCameraBase64()
-                                                result.onSuccess { image ->
-                                                    customAvatarBase64 = image
-                                                    avatarKey = "custom"
-                                                    errorMessage = null
-                                                }.onFailure { error ->
-                                                    errorMessage = error.message ?: "拍照失败，请稍后重试"
-                                                }
-                                            }
+                                            onIntent(
+                                                ProfileUiIntent.AvatarSourceSelected(
+                                                    ProfileAvatarSource.Camera
+                                                )
+                                            )
                                         }
                                     ) {
                                         Text("拍照")
@@ -257,27 +163,20 @@ internal fun ProfileEditorOverlay(
                                     OutlinedButton(
                                         enabled = !isSaving,
                                         onClick = {
-                                            scope.launch {
-                                                val result = PhotoInputBridge.pickImageFromGalleryBase64()
-                                                result.onSuccess { image ->
-                                                    customAvatarBase64 = image
-                                                    avatarKey = "custom"
-                                                    errorMessage = null
-                                                }.onFailure { error ->
-                                                    errorMessage = error.message ?: "选择图片失败，请稍后重试"
-                                                }
-                                            }
+                                            onIntent(
+                                                ProfileUiIntent.AvatarSourceSelected(
+                                                    ProfileAvatarSource.Gallery
+                                                )
+                                            )
                                         }
                                     ) {
                                         Text("相册")
                                     }
-                                    if (avatarKey == "custom") {
+                                    if (form.avatarKey == "custom") {
                                         OutlinedButton(
                                             enabled = !isSaving,
                                             onClick = {
-                                                avatarKey = "book"
-                                                customAvatarBase64 = null
-                                                errorMessage = null
+                                                onIntent(ProfileUiIntent.AvatarSelected("book"))
                                             }
                                         ) {
                                             Text("默认")
@@ -288,10 +187,12 @@ internal fun ProfileEditorOverlay(
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { option ->
                                             FilterChip(
-                                                selected = avatarKey == option.key,
+                                                selected = form.avatarKey == option.key,
+                                                enabled = !isSaving,
                                                 onClick = {
-                                                    avatarKey = option.key
-                                                    errorMessage = null
+                                                    onIntent(
+                                                        ProfileUiIntent.AvatarSelected(option.key)
+                                                    )
                                                 },
                                                 label = { Text(option.title) }
                                             )
@@ -304,12 +205,12 @@ internal fun ProfileEditorOverlay(
 
                     item {
                         OutlinedTextField(
-                            value = displayName,
+                            value = form.displayName,
                             onValueChange = {
-                                displayName = it
-                                errorMessage = null
+                                onIntent(ProfileUiIntent.DisplayNameChanged(it))
                             },
                             label = { Text("称呼") },
+                            enabled = !isSaving,
                             singleLine = true,
                             shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
@@ -318,12 +219,12 @@ internal fun ProfileEditorOverlay(
 
                     item {
                         OutlinedTextField(
-                            value = username,
+                            value = form.username,
                             onValueChange = {
-                                username = it
-                                errorMessage = null
+                                onIntent(ProfileUiIntent.UsernameChanged(it))
                             },
                             label = { Text("用户名") },
+                            enabled = !isSaving,
                             singleLine = true,
                             shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
@@ -332,13 +233,26 @@ internal fun ProfileEditorOverlay(
 
                     item {
                         OutlinedTextField(
-                            value = currentPassword,
+                            value = form.grade.ifBlank { "未设置" },
+                            onValueChange = {},
+                            label = { Text("学习阶段") },
+                            enabled = false,
+                            singleLine = true,
+                            shape = editorFieldShape,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    item {
+                        OutlinedTextField(
+                            value = form.currentPassword,
                             onValueChange = {
-                                currentPassword = it
-                                errorMessage = null
+                                onIntent(ProfileUiIntent.CurrentPasswordChanged(it))
                             },
                             label = { Text("当前密码（不改密可留空）") },
+                            enabled = !isSaving,
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
                             shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -346,13 +260,14 @@ internal fun ProfileEditorOverlay(
 
                     item {
                         OutlinedTextField(
-                            value = newPassword,
+                            value = form.newPassword,
                             onValueChange = {
-                                newPassword = it
-                                errorMessage = null
+                                onIntent(ProfileUiIntent.NewPasswordChanged(it))
                             },
                             label = { Text("新密码") },
+                            enabled = !isSaving,
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
                             shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -360,13 +275,14 @@ internal fun ProfileEditorOverlay(
 
                     item {
                         OutlinedTextField(
-                            value = confirmPassword,
+                            value = form.confirmPassword,
                             onValueChange = {
-                                confirmPassword = it
-                                errorMessage = null
+                                onIntent(ProfileUiIntent.ConfirmPasswordChanged(it))
                             },
                             label = { Text("确认新密码") },
+                            enabled = !isSaving,
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
                             shape = editorFieldShape,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -375,4 +291,18 @@ internal fun ProfileEditorOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun EditorAction(
+    label: String,
+    enabled: Boolean,
+    color: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit
+) {
+    Text(
+        text = label,
+        color = color,
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+    )
 }

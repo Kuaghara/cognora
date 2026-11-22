@@ -127,7 +127,13 @@ internal fun MainPageSuccessComponent(
     currentSpaceGoal: String?,
     currentSpaceTargetDate: String?,
     onRefresh: () -> Unit,
-    onOpenSpaceSwitcher: () -> Unit
+    onOpenSpaceSwitcher: () -> Unit,
+    onOpenPhoto: () -> Unit,
+    onOpenRecite: () -> Unit,
+    onOpenWrongBook: () -> Unit,
+    onOpenPlan: () -> Unit,
+    partialErrors: List<String>,
+    onRetry: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -143,6 +149,22 @@ internal fun MainPageSuccessComponent(
                 onOpenSpaceSwitcher = onOpenSpaceSwitcher
             )
         }
+        item {
+            QuickEntryGrid(
+                onGoPhoto = onOpenPhoto,
+                onGoRecite = onOpenRecite,
+                onGoWrongBook = onOpenWrongBook,
+                onGoPlan = onOpenPlan
+            )
+        }
+        if (partialErrors.isNotEmpty()) {
+            item {
+                PartialDataNotice(
+                    messages = partialErrors,
+                    onRetry = onRetry
+                )
+            }
+        }
         item { LearningHeroCard(dashboard = dashboard) }
         item {
             MixedSizeCards(
@@ -152,10 +174,28 @@ internal fun MainPageSuccessComponent(
                 currentSpaceDday = currentSpaceDday
             )
         }
-        item { WeakPointsCard(dashboard.weakPoints) }
+        item {
+            WeakPointsCard(
+                weakPoints = dashboard.weakPoints,
+                available = dashboard.wrongBookAvailable,
+                onRetry = onRetry
+            )
+        }
         item { Text("今日推荐", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
 
-        if (dashboard.recommendationFeed.isEmpty()) {
+        if (!dashboard.recommendationsAvailable) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth(), shape = MainPageDimensions.MediumRadius) {
+                    Column(
+                        modifier = Modifier.padding(MainPageDimensions.CardPadding),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("推荐暂不可用", color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = onRetry) { Text("重试") }
+                    }
+                }
+            }
+        } else if (dashboard.recommendationFeed.isEmpty()) {
             item {
                 Card(modifier = Modifier.fillMaxWidth(), shape = MainPageDimensions.MediumRadius) {
                     Text(
@@ -175,6 +215,32 @@ internal fun MainPageSuccessComponent(
                     RecommendationFlowCard(item)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PartialDataNotice(messages: List<String>, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MainPageDimensions.MediumRadius,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(MainPageDimensions.CardPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("部分数据未同步", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            messages.forEach { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            OutlinedButton(onClick = onRetry) { Text("重新同步") }
         }
     }
 }
@@ -323,19 +389,35 @@ private fun LearningHeroCard(
                 SummaryMetric(
                     modifier = Modifier.weight(1f),
                     label = "今日任务",
-                    value = "${todayPlanSummary.todayTaskCount} 项"
+                    value = if (dashboard.plansAvailable) {
+                        "${todayPlanSummary.todayTaskCount} 项"
+                    } else {
+                        "--"
+                    }
                 )
                 SummaryMetric(
                     modifier = Modifier.weight(1f),
                     label = "长期进行中",
-                    value = "${todayPlanSummary.activeLongTermCount} 项"
+                    value = if (dashboard.plansAvailable) {
+                        "${todayPlanSummary.activeLongTermCount} 项"
+                    } else {
+                        "--"
+                    }
                 )
             }
 
             TodayTaskTicker(
                 tasks = todayPlanSummary.tasks,
-                emptyHint = "今日暂无任务，去计划页编排任务",
-                metaText = "本周排期 ${todayPlanSummary.weekPlannedCount} 项 · 今日新增 ${todayPlanSummary.todayCreatedCount} 项"
+                emptyHint = if (dashboard.plansAvailable) {
+                    "今日暂无任务，去计划页编排任务"
+                } else {
+                    "计划数据暂不可用，请稍后重试"
+                },
+                metaText = if (dashboard.plansAvailable) {
+                    "本周排期 ${todayPlanSummary.weekPlannedCount} 项 · 今日新增 ${todayPlanSummary.todayCreatedCount} 项"
+                } else {
+                    "今日任务与本周排期暂时无法确认"
+                }
             )
         }
     }
@@ -561,13 +643,13 @@ private fun MixedSizeCards(
         ) {
             StatSmallCard(
                 title = "拍题",
-                value = "${dashboard.totalProblems}",
+                value = if (dashboard.weeklyAvailable) "${dashboard.totalProblems}" else "--",
                 desc = "本周提交",
                 accent = MaterialTheme.colorScheme.primary
             )
             StatSmallCard(
                 title = "背诵",
-                value = "${dashboard.totalRecites}",
+                value = if (dashboard.weeklyAvailable) "${dashboard.totalRecites}" else "--",
                 desc = "本周次数",
                 accent = MaterialTheme.colorScheme.tertiary
             )
@@ -624,20 +706,33 @@ private fun QuickEntryGrid(
     onGoWrongBook: () -> Unit,
     onGoPlan: () -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        homeQuickEntries().forEach { entry ->
-            val onClick = when (entry.id) {
-                HomeQuickEntryId.Photo -> onGoPhoto
-                HomeQuickEntryId.Recite -> onGoRecite
-                HomeQuickEntryId.WrongBook -> onGoWrongBook
-                HomeQuickEntryId.Plan -> onGoPlan
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        homeQuickEntries().chunked(2).forEach { rowEntries ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowEntries.forEach { entry ->
+                    val onClick = when (entry.id) {
+                        HomeQuickEntryId.Photo -> onGoPhoto
+                        HomeQuickEntryId.Recite -> onGoRecite
+                        HomeQuickEntryId.WrongBook -> onGoWrongBook
+                        HomeQuickEntryId.Plan -> onGoPlan
+                    }
+                    MiniEntryCard(
+                        modifier = Modifier.weight(1f),
+                        title = entry.title,
+                        desc = entry.description,
+                        onClick = onClick
+                    )
+                }
+                if (rowEntries.size == 1) {
+                    Box(modifier = Modifier.weight(1f))
+                }
             }
-            MiniEntryCard(
-                modifier = Modifier.weight(1f),
-                title = entry.title,
-                desc = entry.description,
-                onClick = onClick
-            )
         }
     }
 }
@@ -687,7 +782,11 @@ private fun MiniEntryCard(
 }
 
 @Composable
-private fun WeakPointsCard(weakPoints: List<WeakPoint>) {
+private fun WeakPointsCard(
+    weakPoints: List<WeakPoint>,
+    available: Boolean,
+    onRetry: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -704,7 +803,10 @@ private fun WeakPointsCard(weakPoints: List<WeakPoint>) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("薄弱知识点", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (weakPoints.isEmpty()) {
+            if (!available) {
+                Text("错题数据暂不可用，当前没有足够信息判断薄弱知识点。", color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = onRetry) { Text("重试") }
+            } else if (weakPoints.isEmpty()) {
                 Text("暂无数据，系统会在你完成练习后自动标注。")
             } else {
                 val maxCount = weakPoints.maxOfOrNull { it.count } ?: 1

@@ -24,6 +24,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,25 +46,8 @@ import kotlin.math.roundToInt
 @Composable
 fun RecitePage(
     uiState: ReciteUiState,
-    onBack: () -> Unit,
-    onSelectArticle: (ReciteArticle) -> Unit,
-    onOpenAddArticleDialog: () -> Unit,
-    onCloseAddArticleDialog: () -> Unit,
-    onDraftArticleTitleChange: (String) -> Unit,
-    onDraftArticleContentChange: (String) -> Unit,
-    onConfirmAddArticle: () -> Unit,
-    onDeleteCustomArticle: (ReciteArticle) -> Unit,
-    onStartRecording: () -> Unit,
-    onTogglePause: () -> Unit,
-    onStopRecording: () -> Unit,
-    onRestartRecording: () -> Unit,
-    onToggleHint: () -> Unit,
-    onPreviousSegment: () -> Unit,
-    onNextSegment: () -> Unit,
-    onOpenFullText: () -> Unit,
-    onCloseFullText: () -> Unit,
-    onRetry: () -> Unit,
-    onChooseOther: () -> Unit
+    snackbarHostState: SnackbarHostState,
+    onIntent: (ReciteUiIntent) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -77,7 +62,7 @@ fun RecitePage(
         HeaderCard(
             step = uiState.step,
             articleTitle = uiState.selectedArticle?.title.orEmpty(),
-            onBack = onBack
+            onBack = { onIntent(ReciteUiIntent.Back) }
         )
 
         if (!uiState.statusMessage.isNullOrBlank()) {
@@ -107,28 +92,34 @@ fun RecitePage(
                     isArticleLoading = uiState.isArticleLoading,
                     isArticleMutating = uiState.isArticleMutating,
                     deletingArticleId = uiState.deletingArticleId,
-                    onOpenAddArticleDialog = onOpenAddArticleDialog,
-                    onSelectArticle = onSelectArticle,
-                    onDeleteCustomArticle = onDeleteCustomArticle
+                    onOpenAddArticleDialog = {
+                        onIntent(ReciteUiIntent.OpenAddArticleDialog)
+                    },
+                    onSelectArticle = {
+                        onIntent(ReciteUiIntent.SelectArticle(it))
+                    },
+                    onDeleteCustomArticle = {
+                        onIntent(ReciteUiIntent.DeleteArticle(it))
+                    }
                 )
 
                 ReciteStep.Prepare -> PrepareSection(
                     modifier = Modifier.fillMaxSize(),
                     article = uiState.selectedArticle,
                     segmentCount = uiState.segments.size,
-                    onStartRecording = onStartRecording
+                    onStartRecording = { onIntent(ReciteUiIntent.StartRecording) }
                 )
 
                 ReciteStep.Recording -> RecordingSection(
                     modifier = Modifier.fillMaxSize(),
                     uiState = uiState,
-                    onTogglePause = onTogglePause,
-                    onStopRecording = onStopRecording,
-                    onRestartRecording = onRestartRecording,
-                    onToggleHint = onToggleHint,
-                    onPreviousSegment = onPreviousSegment,
-                    onNextSegment = onNextSegment,
-                    onOpenFullText = onOpenFullText
+                    onTogglePause = { onIntent(ReciteUiIntent.TogglePause) },
+                    onStopRecording = { onIntent(ReciteUiIntent.StopRecording) },
+                    onRestartRecording = { onIntent(ReciteUiIntent.RestartRecording) },
+                    onToggleHint = { onIntent(ReciteUiIntent.ToggleHint) },
+                    onPreviousSegment = { onIntent(ReciteUiIntent.PreviousSegment) },
+                    onNextSegment = { onIntent(ReciteUiIntent.NextSegment) },
+                    onOpenFullText = { onIntent(ReciteUiIntent.OpenFullText) }
                 )
 
                 ReciteStep.Result -> ResultSection(
@@ -137,18 +128,21 @@ fun RecitePage(
                     isAnalyzing = uiState.isSubmitting,
                     streamProgress = uiState.streamProgress,
                     streamSuggestion = uiState.streamSuggestion,
-                    onRetry = onRetry,
-                    onChooseOther = onChooseOther
+                    onCancelAnalysis = { onIntent(ReciteUiIntent.CancelAnalysis) },
+                    onRetry = { onIntent(ReciteUiIntent.Retry) },
+                    onChooseOther = { onIntent(ReciteUiIntent.ChooseOther) }
                 )
             }
         }
+
+        SnackbarHost(hostState = snackbarHostState)
     }
 
     if (uiState.showFullTextDialog) {
         AlertDialog(
-            onDismissRequest = onCloseFullText,
+            onDismissRequest = { onIntent(ReciteUiIntent.CloseFullText) },
             confirmButton = {
-                TextButton(onClick = onCloseFullText) {
+                TextButton(onClick = { onIntent(ReciteUiIntent.CloseFullText) }) {
                     Text("关闭")
                 }
             },
@@ -167,14 +161,16 @@ fun RecitePage(
 
     if (uiState.showAddArticleDialog) {
         AlertDialog(
-            onDismissRequest = onCloseAddArticleDialog,
+            onDismissRequest = { onIntent(ReciteUiIntent.CloseAddArticleDialog) },
             title = { Text("添加自定义文章") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
                     OutlinedTextField(
                         modifier = Modifier.fillMaxWidth(),
                         value = uiState.draftArticleTitle,
-                        onValueChange = onDraftArticleTitleChange,
+                        onValueChange = {
+                            onIntent(ReciteUiIntent.DraftArticleTitleChanged(it))
+                        },
                         label = { Text("文章标题") },
                         singleLine = true
                     )
@@ -183,7 +179,9 @@ fun RecitePage(
                             .fillMaxWidth()
                             .heightIn(min = 120.dp, max = 220.dp),
                         value = uiState.draftArticleContent,
-                        onValueChange = onDraftArticleContentChange,
+                        onValueChange = {
+                            onIntent(ReciteUiIntent.DraftArticleContentChanged(it))
+                        },
                         label = { Text("文章内容") },
                         minLines = 4,
                         maxLines = 8
@@ -198,7 +196,10 @@ fun RecitePage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onConfirmAddArticle, enabled = !uiState.isArticleMutating) {
+                TextButton(
+                    onClick = { onIntent(ReciteUiIntent.ConfirmAddArticle) },
+                    enabled = !uiState.isArticleMutating
+                ) {
                     if (uiState.isArticleMutating) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
@@ -207,7 +208,10 @@ fun RecitePage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = onCloseAddArticleDialog, enabled = !uiState.isArticleMutating) {
+                TextButton(
+                    onClick = { onIntent(ReciteUiIntent.CloseAddArticleDialog) },
+                    enabled = !uiState.isArticleMutating
+                ) {
                     Text("取消")
                 }
             }
@@ -530,6 +534,7 @@ private fun ResultSection(
     isAnalyzing: Boolean,
     streamProgress: String?,
     streamSuggestion: String,
+    onCancelAnalysis: () -> Unit,
     onRetry: () -> Unit,
     onChooseOther: () -> Unit
 ) {
@@ -559,6 +564,12 @@ private fun ResultSection(
                         text = "阶段：$streamProgress",
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+                OutlinedButton(
+                    onClick = onCancelAnalysis,
+                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
+                ) {
+                    Text("停止分析")
                 }
                 if (streamSuggestion.isNotBlank()) {
                     Card(

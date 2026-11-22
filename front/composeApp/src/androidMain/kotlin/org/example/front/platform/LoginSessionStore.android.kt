@@ -11,7 +11,9 @@ actual object LoginSessionStore {
     actual fun load(): LoginSessionData? {
         val context = ActivityHolder.currentActivity?.applicationContext ?: return null
         val value = context.getSharedPreferences(PREF_NAME, 0).getString(KEY_SESSION, null) ?: return null
-        return runCatching { json.decodeFromString<LoginSessionData>(value) }.getOrNull()
+        return runCatching { json.decodeFromString<LoginSessionData>(value) }
+            .getOrNull()
+            ?.also(::save)
     }
 
     actual fun save(data: LoginSessionData) {
