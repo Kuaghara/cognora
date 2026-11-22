@@ -1411,7 +1411,6 @@ class EduApiClient private constructor(
                         planType = request.planType,
                         startDate = request.startDate,
                         endDate = request.endDate,
-                        status = "PENDING",
                         tasks = listOf(
                             BackendPlanTaskInputDTO(
                                 title = request.title,
@@ -2548,7 +2547,7 @@ private data class BackendPlanCreateRequest(
     val planType: String,
     val startDate: String,
     val endDate: String,
-    val status: String,
+    val status: String? = null,
     val tasks: List<BackendPlanTaskInputDTO>
 )
 
