@@ -44,8 +44,8 @@ internal val V10LightColorScheme = lightColorScheme(
     surfaceContainerLowest = UiTokens.Colors.background,
     surfaceContainerLow = UiTokens.Colors.surface,
     surfaceContainer = UiTokens.Colors.surfaceMuted,
-    surfaceContainerHigh = UiTokens.Colors.legacyBorder,
-    surfaceContainerHighest = UiTokens.Colors.surfaceMuted,
+    surfaceContainerHigh = UiTokens.Colors.background,
+    surfaceContainerHighest = UiTokens.Colors.surface,
 )
 
 internal val V10Typography = Typography(

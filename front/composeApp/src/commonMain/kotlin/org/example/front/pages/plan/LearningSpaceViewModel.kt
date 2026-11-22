@@ -393,8 +393,6 @@ internal class LearningSpaceViewModel(
     }
 
     private fun openCuratedLibrary() {
-        val snapshot = _state.value
-        if (snapshot.curatedTitle == null) return
         _state.update { it.copy(subPage = LearningSpaceSubPage.CuratedLibrary) }
         loadCurated()
     }

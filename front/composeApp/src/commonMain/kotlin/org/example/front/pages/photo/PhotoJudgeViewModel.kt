@@ -119,12 +119,22 @@ class PhotoJudgeViewModel(
                         )
                     },
                     onFailure = { error ->
-                        current.copy(
-                            isBusy = false,
-                            isSavingWrongBook = false,
-                            statusMessage = "题目拍摄失败",
-                            errorMessage = "拍摄题目失败：${error.message.orEmpty()}"
-                        )
+                        val message = error.message.orEmpty()
+                        if (message.contains("取消")) {
+                            current.copy(
+                                isBusy = false,
+                                isSavingWrongBook = false,
+                                statusMessage = "已取消拍照",
+                                errorMessage = null
+                            )
+                        } else {
+                            current.copy(
+                                isBusy = false,
+                                isSavingWrongBook = false,
+                                statusMessage = "题目拍摄失败",
+                                errorMessage = "拍摄题目失败：$message"
+                            )
+                        }
                     }
                 )
             }
@@ -166,12 +176,22 @@ class PhotoJudgeViewModel(
                         )
                     },
                     onFailure = { error ->
-                        current.copy(
-                            isBusy = false,
-                            isSavingWrongBook = false,
-                            statusMessage = "答案拍摄失败",
-                            errorMessage = "拍摄答案失败：${error.message.orEmpty()}"
-                        )
+                        val message = error.message.orEmpty()
+                        if (message.contains("取消")) {
+                            current.copy(
+                                isBusy = false,
+                                isSavingWrongBook = false,
+                                statusMessage = "已取消拍照",
+                                errorMessage = null
+                            )
+                        } else {
+                            current.copy(
+                                isBusy = false,
+                                isSavingWrongBook = false,
+                                statusMessage = "答案拍摄失败",
+                                errorMessage = "拍摄答案失败：$message"
+                            )
+                        }
                     }
                 )
             }

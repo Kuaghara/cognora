@@ -20,7 +20,8 @@ fun ProfileRoute(
     onSettingsChange: (AppSettingsData) -> Unit,
     onProfileUpdated: (UserProfile) -> Unit,
     onLogin: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onOpenSpaceSwitcher: () -> Unit = {},
 ) {
     val viewModel: ProfileViewModel = koinViewModel(
         key = "profile-view-model-${user?.publicId.orEmpty()}-${user?.userId ?: 0L}"
@@ -94,6 +95,7 @@ fun ProfileRoute(
     ProfileScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
+        onOpenSpaceSwitcher = onOpenSpaceSwitcher,
         onIntent = viewModel::dispatch
     )
 }

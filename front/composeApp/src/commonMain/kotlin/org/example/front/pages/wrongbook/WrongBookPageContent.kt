@@ -1,6 +1,6 @@
 package org.example.front.pages.wrongbook
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,31 +8,35 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_feature_checklist
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
-import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10HorizontalDivider
+import org.example.front.pages.common.V10IconBadge
+import org.example.front.pages.common.V10Pill
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SectionTitle
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 internal fun WrongBookScrollableContent(
@@ -54,7 +58,7 @@ internal fun WrongBookScrollableContent(
     selectedRecordIds: Set<Long>,
     selectedRecommendationIds: Set<Long>,
     selectionMode: Boolean,
-    bottomContentPadding: Dp = LearningUiStyle.cardInnerPaddingLarge,
+    bottomContentPadding: Dp,
     onSearchQueryChange: (String) -> Unit,
     onSourceFilterChange: (WrongBookSourceFilter) -> Unit,
     onRecordSortChange: (WrongBookRecordSort) -> Unit,
@@ -75,8 +79,11 @@ internal fun WrongBookScrollableContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = bottomContentPadding),
-        verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
+        contentPadding = PaddingValues(
+            top = UiTokens.Spacing.space12,
+            bottom = bottomContentPadding,
+        ),
+        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
     ) {
         if (showSearch) {
             item {
@@ -85,16 +92,16 @@ internal fun WrongBookScrollableContent(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(LearningUiStyle.chipCorner),
+                    shape = RoundedCornerShape(UiTokens.Radius.pill),
                     placeholder = {
                         Text(
                             if (currentTab == WrongBookTab.Records) {
-                                "搜索题目/知识点/答案"
+                                "搜索题目、知识点或答案"
                             } else {
                                 "搜索推荐题"
                             }
                         )
-                    }
+                    },
                 )
             }
         }
@@ -102,30 +109,42 @@ internal fun WrongBookScrollableContent(
         when (currentTab) {
             WrongBookTab.Records -> {
                 item {
-                    RecordControls(
+                    RecordFilters(
                         sourceFilter = sourceFilter,
                         recordSort = recordSort,
                         onSourceFilterChange = onSourceFilterChange,
-                        onRecordSortChange = onRecordSortChange
+                        onRecordSortChange = onRecordSortChange,
+                    )
+                }
+                item {
+                    V10SectionTitle(
+                        title = "错题",
+                        meta = "${filteredRecords.size} 道",
                     )
                 }
                 if (filteredRecords.isEmpty()) {
-                    item { EmptyPanel(text = "暂无符合条件的错题") }
+                    item {
+                        EmptyState("暂无符合条件的错题")
+                    }
                 } else {
                     items(filteredRecords, key = { it.id }) { item ->
-                        RecordCard(
+                        RecordV10Card(
                             item = item,
                             expanded = !selectionMode && expandedRecordId == item.id,
                             pending = pendingRecordId == item.id,
-                            selectionMode = selectionMode,
                             selected = item.id in selectedRecordIds,
+                            selectionMode = selectionMode,
                             onToggleSelected = { onToggleRecordSelected(item.id) },
-                            onLongSelect = { onLongSelectRecord(item.id) },
+                            onBeginSelection = { onLongSelectRecord(item.id) },
                             onToggleExpand = { onToggleRecordExpand(item.id) },
                             onDelete = { onDeleteRecord(item) },
                             onOpenEditor = { onOpenEditor(item) },
-                            onPriorityDown = { onQuickPriorityChange(item, item.priority - 1) },
-                            onPriorityUp = { onQuickPriorityChange(item, item.priority + 1) }
+                            onPriorityDown = {
+                                onQuickPriorityChange(item, item.priority - 1)
+                            },
+                            onPriorityUp = {
+                                onQuickPriorityChange(item, item.priority + 1)
+                            },
                         )
                     }
                 }
@@ -133,31 +152,119 @@ internal fun WrongBookScrollableContent(
 
             WrongBookTab.Recommendations -> {
                 item {
-                    RecommendationGeneratorPanel(
-                        availableKnowledgeTags = availableKnowledgeTags,
-                        selectedKnowledgeTags = selectedKnowledgeTags,
-                        isGeneratingRecommendations = isGeneratingRecommendations,
-                        onToggleKnowledgeTag = onToggleKnowledgeTag,
-                        onGenerateRecommendations = onGenerateRecommendations,
-                        onClearKnowledgeTagSelection = onClearKnowledgeTagSelection
+                    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "根据薄弱知识点生成",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.text,
+                                )
+                                V10Pill(
+                                    text = "${selectedKnowledgeTags.size} 个知识点",
+                                    foreground = UiTokens.Colors.info,
+                                    background = UiTokens.Colors.infoSoft,
+                                )
+                            }
+                            if (availableKnowledgeTags.isEmpty()) {
+                                Text(
+                                    text = "暂无可选知识点，请先积累一些错题记录。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                            } else {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        UiTokens.Spacing.space6
+                                    )
+                                ) {
+                                    items(availableKnowledgeTags, key = { it }) { tag ->
+                                        TagButton(
+                                            text = tag,
+                                            selected = tag in selectedKnowledgeTags,
+                                            onClick = { onToggleKnowledgeTag(tag) },
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                            ) {
+                                V10PrimaryButton(
+                                    text = if (isGeneratingRecommendations) {
+                                        "生成中…"
+                                    } else {
+                                        "生成推荐题"
+                                    },
+                                    onClick = onGenerateRecommendations,
+                                    enabled = !isGeneratingRecommendations &&
+                                        selectedKnowledgeTags.isNotEmpty(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                V10PrimaryButton(
+                                    text = "清空",
+                                    onClick = onClearKnowledgeTagSelection,
+                                    enabled = selectedKnowledgeTags.isNotEmpty() &&
+                                        !isGeneratingRecommendations,
+                                    modifier = Modifier.weight(0.55f),
+                                    variant = AppButtonVariant.SECONDARY,
+                                )
+                            }
+                            if (isGeneratingRecommendations) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        UiTokens.Spacing.space8
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.heightIn(max = 16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Text(
+                                        text = "AI 正在生成并校验题目…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = UiTokens.Colors.hint,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    V10SectionTitle(
+                        title = "推荐练习",
+                        meta = "${filteredRecommendations.size} 道",
                     )
                 }
                 if (filteredRecommendations.isEmpty()) {
-                    item { EmptyPanel(text = "暂无推荐题目，请先选择知识点并生成") }
+                    item {
+                        EmptyState("暂无推荐题目，请先选择知识点并生成")
+                    }
                 } else {
                     items(filteredRecommendations, key = { it.id }) { item ->
-                        RecommendationCard(
+                        RecommendationV10Card(
                             item = item,
                             expanded = !selectionMode && expandedRecommendationId == item.id,
                             answerVisible = item.id in visibleRecommendationAnswerIds,
                             pending = pendingRecommendationId == item.id,
-                            selectionMode = selectionMode,
                             selected = item.id in selectedRecommendationIds,
-                            onToggleSelected = { onToggleRecommendationSelected(item.id) },
-                            onLongSelect = { onLongSelectRecommendation(item.id) },
+                            selectionMode = selectionMode,
+                            onToggleSelected = {
+                                onToggleRecommendationSelected(item.id)
+                            },
+                            onBeginSelection = {
+                                onLongSelectRecommendation(item.id)
+                            },
                             onToggleExpand = { onToggleRecommendationExpand(item.id) },
                             onToggleAnswer = { onToggleRecommendationAnswer(item.id) },
-                            onDelete = { onDeleteRecommendation(item) }
+                            onDelete = { onDeleteRecommendation(item) },
                         )
                     }
                 }
@@ -167,154 +274,178 @@ internal fun WrongBookScrollableContent(
 }
 
 @Composable
-private fun RecommendationGeneratorPanel(
-    availableKnowledgeTags: List<String>,
-    selectedKnowledgeTags: Set<String>,
-    isGeneratingRecommendations: Boolean,
-    onToggleKnowledgeTag: (String) -> Unit,
-    onGenerateRecommendations: () -> Unit,
-    onClearKnowledgeTagSelection: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
-    ) {
-        Column(
-            modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
-            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
-        ) {
-            Text("AI 自动推题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-            if (availableKnowledgeTags.isEmpty()) {
-                Text("暂无可选知识点，请先积累一些错题记录", style = MaterialTheme.typography.bodySmall)
-            } else {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
-                    items(availableKnowledgeTags, key = { it }) { tag ->
-                        val selected = tag in selectedKnowledgeTags
-                        if (selected) {
-                            FilledTonalButton(
-                                onClick = { onToggleKnowledgeTag(tag) },
-                                modifier = Modifier.height(LearningUiStyle.buttonHeight),
-                                shape = RoundedCornerShape(LearningUiStyle.chipCorner)
-                            ) { Text(tag) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { onToggleKnowledgeTag(tag) },
-                                modifier = Modifier.height(LearningUiStyle.buttonHeight),
-                                shape = RoundedCornerShape(LearningUiStyle.chipCorner)
-                            ) { Text(tag) }
-                        }
-                    }
-                }
-            }
-
-            Text("已选知识点：${selectedKnowledgeTags.size}", style = MaterialTheme.typography.bodyMedium)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
-            ) {
-                Button(
-                    modifier = Modifier.weight(1f),
-                    onClick = onGenerateRecommendations,
-                    enabled = !isGeneratingRecommendations && selectedKnowledgeTags.isNotEmpty(),
-                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-                ) {
-                    if (isGeneratingRecommendations) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("生成推荐题")
-                    }
-                }
-
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = onClearKnowledgeTagSelection,
-                    enabled = !isGeneratingRecommendations && selectedKnowledgeTags.isNotEmpty(),
-                    shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-                ) {
-                    Text("清空选择")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecordControls(
+private fun RecordFilters(
     sourceFilter: WrongBookSourceFilter,
     recordSort: WrongBookRecordSort,
     onSourceFilterChange: (WrongBookSourceFilter) -> Unit,
-    onRecordSortChange: (WrongBookRecordSort) -> Unit
+    onRecordSortChange: (WrongBookRecordSort) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f)
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.94f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
-    ) {
-        Column(
-            modifier = Modifier.padding(LearningUiStyle.cardInnerPadding),
-            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
-        ) {
-            ChoiceRow(
-                title = "来源",
-                options = listOf(
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
+            items(
+                listOf(
                     "全部" to WrongBookSourceFilter.All,
                     "拍题" to WrongBookSourceFilter.Photo,
-                    "背诵" to WrongBookSourceFilter.Recite
-                ),
-                selected = sourceFilter,
-                onSelected = onSourceFilterChange
-            )
-
-            ChoiceRow(
-                title = "排序",
-                options = listOf(
+                    "背诵" to WrongBookSourceFilter.Recite,
+                )
+            ) { (label, value) ->
+                TagButton(
+                    text = label,
+                    selected = sourceFilter == value,
+                    onClick = { onSourceFilterChange(value) },
+                )
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
+            items(
+                listOf(
                     "最近出错" to WrongBookRecordSort.UpdatedAtDesc,
                     "错误次数" to WrongBookRecordSort.ErrorCountDesc,
-                    "优先级" to WrongBookRecordSort.PriorityDesc
-                ),
-                selected = recordSort,
-                onSelected = onRecordSortChange
-            )
+                    "优先级" to WrongBookRecordSort.PriorityDesc,
+                )
+            ) { (label, value) ->
+                TagButton(
+                    text = label,
+                    selected = recordSort == value,
+                    onClick = { onRecordSortChange(value) },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun <T> ChoiceRow(
-    title: String,
-    options: List<Pair<String, T>>,
-    selected: T,
-    onSelected: (T) -> Unit
+private fun TagButton(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)) {
-            options.forEach { (label, value) ->
-                val selectedColor =
-                    if (value == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                OutlinedButton(
-                    onClick = { onSelected(value) },
-                    modifier = Modifier.height(LearningUiStyle.buttonHeight),
-                    shape = RoundedCornerShape(LearningUiStyle.chipCorner)
+    V10PrimaryButton(
+        text = text,
+        onClick = onClick,
+        variant = if (selected) AppButtonVariant.SOFT else AppButtonVariant.SECONDARY,
+    )
+}
+
+@Composable
+private fun RecordV10Card(
+    item: WrongBookItem,
+    expanded: Boolean,
+    pending: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onToggleSelected: () -> Unit,
+    onBeginSelection: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onPriorityDown: () -> Unit,
+    onPriorityUp: () -> Unit,
+) {
+    V10Card(
+        color = if (selected) UiTokens.Colors.primarySoft else UiTokens.Colors.background,
+        borderColor = if (selected) UiTokens.Colors.primary else UiTokens.Colors.border,
+        onClick = if (selectionMode) onToggleSelected else onToggleExpand,
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(label, color = selectedColor)
+                    V10Pill(
+                        text = if (item.sourceType.contains("recite", true)) "背诵" else "拍题",
+                        foreground = UiTokens.Colors.info,
+                        background = UiTokens.Colors.infoSoft,
+                    )
+                    V10Pill(
+                        text = "待复习",
+                        foreground = UiTokens.Colors.warning,
+                        background = UiTokens.Colors.warningSoft,
+                    )
+                }
+                Text(
+                    text = "P${item.priority.coerceIn(1, 4)} · 错 ${item.errorCount} 次",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            Text(
+                text = item.questionText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = item.knowledgeTag.ifBlank { "未标注知识点" },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+                Text(
+                    text = if (expanded) "收起" else "查看",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            if (expanded && !selectionMode) {
+                V10HorizontalDivider()
+                DetailLine("我的问题", item.wrongAnswer)
+                DetailLine("正确思路", item.correctAnswer)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "优先级 -",
+                        onClick = onPriorityDown,
+                        modifier = Modifier.weight(1f),
+                        enabled = !pending && item.priority > 1,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    V10PrimaryButton(
+                        text = "优先级 +",
+                        onClick = onPriorityUp,
+                        modifier = Modifier.weight(1f),
+                        enabled = !pending && item.priority < 4,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "选择",
+                        onClick = onBeginSelection,
+                        modifier = Modifier.weight(0.7f),
+                        variant = AppButtonVariant.TEXT,
+                    )
+                    V10PrimaryButton(
+                        text = "编辑标签",
+                        onClick = onOpenEditor,
+                        modifier = Modifier.weight(1f),
+                        enabled = !pending,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    V10PrimaryButton(
+                        text = if (pending) "删除中…" else "删除",
+                        onClick = onDelete,
+                        modifier = Modifier.weight(0.8f),
+                        enabled = !pending,
+                        variant = AppButtonVariant.DANGER,
+                    )
                 }
             }
         }
@@ -322,25 +453,156 @@ private fun <T> ChoiceRow(
 }
 
 @Composable
-private fun EmptyPanel(text: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)
-        )
+private fun RecommendationV10Card(
+    item: RecommendationItem,
+    expanded: Boolean,
+    answerVisible: Boolean,
+    pending: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
+    onToggleSelected: () -> Unit,
+    onBeginSelection: () -> Unit,
+    onToggleExpand: () -> Unit,
+    onToggleAnswer: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    V10Card(
+        color = if (selected) UiTokens.Colors.primarySoft else UiTokens.Colors.background,
+        borderColor = if (selected) UiTokens.Colors.primary else UiTokens.Colors.border,
+        onClick = if (selectionMode) onToggleSelected else onToggleExpand,
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                V10Pill(
+                    text = if (item.priority >= 4) "高优先级" else "推荐",
+                    foreground = if (item.priority >= 4) {
+                        UiTokens.Colors.review
+                    } else {
+                        UiTokens.Colors.primaryStrong
+                    },
+                    background = if (item.priority >= 4) {
+                        UiTokens.Colors.reviewSoft
+                    } else {
+                        UiTokens.Colors.primarySoft
+                    },
+                )
+                Text(
+                    text = item.knowledgeTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            Text(
+                text = item.questionText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = item.reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (expanded || answerVisible) {
+                item.answerText?.takeIf { it.isNotBlank() }?.let {
+                    V10HorizontalDivider()
+                    Text(
+                        text = "参考思路",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = UiTokens.Colors.primaryStrong,
+                    )
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UiTokens.Colors.readerText,
+                    )
+                }
+            }
+            if (expanded && !selectionMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = if (answerVisible) "隐藏答案" else "查看答案",
+                        onClick = onToggleAnswer,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    V10PrimaryButton(
+                        text = "选择",
+                        onClick = onBeginSelection,
+                        modifier = Modifier.weight(0.7f),
+                        variant = AppButtonVariant.TEXT,
+                    )
+                    V10PrimaryButton(
+                        text = if (pending) "删除中…" else "删除",
+                        onClick = onDelete,
+                        modifier = Modifier.weight(0.8f),
+                        enabled = !pending,
+                        variant = AppButtonVariant.DANGER,
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun DetailLine(title: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = UiTokens.Colors.hint,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = UiTokens.Colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun EmptyState(text: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 360.dp)
+            .padding(top = UiTokens.Spacing.space40),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            UiTokens.Spacing.space16,
+            Alignment.CenterVertically,
+        ),
+    ) {
+        V10IconBadge(
+            icon = Res.drawable.ic_feature_checklist,
+            contentDescription = null,
+            size = 64.dp,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = UiTokens.Colors.text,
+        )
+        Text(
+            text = "完成拍题或背诵检查后，相关错题会自动沉淀到这里。",
+            style = MaterialTheme.typography.bodySmall,
+            color = UiTokens.Colors.hint,
+        )
     }
 }

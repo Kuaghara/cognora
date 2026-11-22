@@ -33,7 +33,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_spark
 import org.example.front.model.SpaceAssistantPersona
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10Card
+import org.example.front.ui.theme.UiTokens
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -83,53 +89,44 @@ fun LearningSpaceAiSettingsPage(
     val nameError = state.nameError
     val bioError = state.bioError
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        V10AppBar(
+            title = "专属 AI 设置",
+            subtitle = "空间：$spaceName",
+            navigationIcon = Res.drawable.ic_v10_back,
+            navigationDescription = "返回",
+            onNavigationClick = latestOnBack,
+            actionIcon = Res.drawable.ic_v10_spark,
+            actionDescription = if (state.isSaving) "保存中" else "保存",
+            onActionClick = {
+                if (state.canSave) {
+                    viewModel.dispatch(LearningSpaceAiSettingsIntent.Save)
+                }
+            },
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space18,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space24
+            ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = latestOnBack, enabled = !state.isSaving) { Text("返回") }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("专属AI设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("空间：$spaceName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                        TextButton(
-                            onClick = { viewModel.dispatch(LearningSpaceAiSettingsIntent.Save) },
-                            enabled = state.canSave
-                        ) { Text(if (state.isSaving) "保存中..." else "保存") }
-                    }
-                }
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
+                V10Card {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)
                     ) {
                         Text("基础配置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
@@ -143,7 +140,7 @@ fun LearningSpaceAiSettingsPage(
                             isError = nameError != null,
                             supportingText = { if (nameError != null) Text(nameError) }
                         )
-                        Text("头像预设", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("头像预设", style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(avatarOptions) { item ->
                                 FilterChip(
@@ -160,14 +157,10 @@ fun LearningSpaceAiSettingsPage(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
+                V10Card {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)
                     ) {
                         Text("人物简介", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
@@ -193,22 +186,17 @@ fun LearningSpaceAiSettingsPage(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
-                ) {
+                V10Card(color = UiTokens.Colors.primarySoft, borderColor = UiTokens.Colors.primary.copy(alpha = 0.12f)) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)
                     ) {
                         Text("卡片预览", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text("名称：${normalizedName.ifBlank { DEFAULT_ASSISTANT_NAME }}", style = MaterialTheme.typography.bodySmall)
                         Text(
                             normalizedBio.ifBlank { DEFAULT_ASSISTANT_BIO },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = UiTokens.Colors.textSecondary
                         )
                     }
                 }

@@ -39,6 +39,10 @@ import front.composeapp.generated.resources.ic_feature_template
 import front.composeapp.generated.resources.ic_feature_timer
 import front.composeapp.generated.resources.ic_feature_vocab
 import front.composeapp.generated.resources.ic_tab_home
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_spark
+import org.example.front.pages.common.V10AppBar
+import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -50,23 +54,15 @@ internal fun HeaderBar(
     onAction: () -> Unit,
     actionEnabled: Boolean = true
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) { Text("返回") }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onAction, enabled = actionEnabled) { Text(actionText) }
-        }
-    }
+    V10AppBar(
+        title = title,
+        navigationIcon = Res.drawable.ic_v10_back,
+        navigationDescription = "返回",
+        onNavigationClick = onBack,
+        actionIcon = Res.drawable.ic_v10_spark,
+        actionDescription = actionText,
+        onActionClick = onAction,
+    )
 }
 
 @Composable
@@ -75,12 +71,17 @@ internal fun FeatureCard(title: String, subtitle: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.background),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier.padding(UiTokens.Spacing.space16),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = UiTokens.Colors.text)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint)
         }
     }
 }
@@ -89,15 +90,17 @@ internal fun FeatureCard(title: String, subtitle: String, onClick: () -> Unit) {
 internal fun SmallFeatureCard(iconKey: String?, title: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier
-            .size(width = 82.dp, height = 82.dp)
+            .size(width = 92.dp, height = 92.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(UiTokens.Spacing.space10),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -107,11 +110,17 @@ internal fun SmallFeatureCard(iconKey: String?, title: String, onClick: () -> Un
                 Icon(
                     painter = painterResource(featureIconDrawable(iconKey)),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                    tint = UiTokens.Colors.primary,
                     modifier = Modifier.size(28.dp)
                 )
             }
-            Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = UiTokens.Colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -120,13 +129,15 @@ internal fun SmallFeatureCard(iconKey: String?, title: String, onClick: () -> Un
 internal fun MetricCard(modifier: Modifier, title: String, value: String, subtitle: String) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = UiTokens.Colors.hint, maxLines = 1)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = UiTokens.Colors.text, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint, maxLines = 1)
         }
     }
 }
@@ -135,14 +146,15 @@ internal fun MetricCard(modifier: Modifier, title: String, value: String, subtit
 internal fun HintCard(text: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = UiTokens.Colors.hint
         )
     }
 }
@@ -151,7 +163,7 @@ internal fun HintCard(text: String) {
 internal fun ConclusionBlock(title: String, content: String) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        Text(content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(content, style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint)
     }
 }
 
@@ -160,7 +172,7 @@ internal fun ConclusionActionBlock(title: String, actions: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         actions.forEach { action ->
-            Text("• $action", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("• $action", style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint)
         }
     }
 }
@@ -179,20 +191,22 @@ internal fun ArrangeFeatureCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+        shape = RoundedCornerShape(UiTokens.Radius.card),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.background),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
                     painter = painterResource(featureIconDrawable(iconKey)),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
+                    tint = UiTokens.Colors.primary,
                     modifier = Modifier.size(24.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = UiTokens.Colors.hint)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

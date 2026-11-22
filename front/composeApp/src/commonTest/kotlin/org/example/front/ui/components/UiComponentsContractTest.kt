@@ -15,6 +15,7 @@ class UiComponentsContractTest {
             listOf(
                 AppButtonVariant.PRIMARY,
                 AppButtonVariant.SECONDARY,
+                AppButtonVariant.SOFT,
                 AppButtonVariant.TEXT,
                 AppButtonVariant.DANGER,
             ),

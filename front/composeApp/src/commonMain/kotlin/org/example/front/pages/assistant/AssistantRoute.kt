@@ -14,6 +14,7 @@ fun AssistantRoute(
     stateHolder: AssistantViewModel,
     refreshToken: Long = 0L,
     currentPersona: SpaceAssistantPersona? = null,
+    onOpenSpaceSwitcher: () -> Unit = {},
     onAfterToolMutation: () -> Unit = {},
     onOpenPhotoSolver: () -> Unit = {},
     onOpenReciteCheck: () -> Unit = {},
@@ -24,6 +25,7 @@ fun AssistantRoute(
 ) {
     val uiState by stateHolder.state.collectAsState()
     val latestOnAfterToolMutation by rememberUpdatedState(onAfterToolMutation)
+    val latestOnOpenSpaceSwitcher by rememberUpdatedState(onOpenSpaceSwitcher)
     val latestOnOpenPhotoSolver by rememberUpdatedState(onOpenPhotoSolver)
     val latestOnOpenReciteCheck by rememberUpdatedState(onOpenReciteCheck)
     val latestOnOpenWrongBook by rememberUpdatedState(onOpenWrongBook)
@@ -62,6 +64,7 @@ fun AssistantRoute(
     AssistantPage(
         uiState = uiState,
         assistantPersona = currentPersona,
+        onOpenSpaceSwitcher = latestOnOpenSpaceSwitcher,
         quickPrompts = stateHolder.quickPrompts,
         onInputChange = { stateHolder.dispatch(AssistantUiIntent.UpdateInput(it)) },
         onSelectPrompt = { stateHolder.dispatch(AssistantUiIntent.SelectPrompt(it)) },

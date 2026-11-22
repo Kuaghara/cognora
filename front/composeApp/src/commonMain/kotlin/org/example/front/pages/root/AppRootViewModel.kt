@@ -22,10 +22,10 @@ import org.example.front.platform.AppSettingsData
 import org.example.front.platform.LoginSessionStore
 
 enum class RootTab(val title: String) {
-    Learning("主页"),
-    Plan("学习空间"),
-    Assistant("AI助学团"),
-    Profile("我")
+    Learning("今天"),
+    Plan("计划"),
+    Reading("阅读"),
+    Profile("我的")
 }
 
 enum class LearningRoute {
@@ -43,6 +43,7 @@ enum class WrongBookEntry {
 enum class PendingAction {
     OpenPlan,
     OpenPlanFeature,
+    OpenReading,
     OpenAssistant,
     OpenPhoto,
     OpenRecite,
@@ -60,9 +61,9 @@ enum class AppDestination(
     PhotoJudge("learning/photo", RootTab.Learning),
     Recite("learning/recite", RootTab.Learning),
     WrongBook("learning/wrong-book", RootTab.Learning),
-    SpaceHome("space/home", RootTab.Plan),
     Plan("space/plan", RootTab.Plan),
-    Assistant("assistant", RootTab.Assistant),
+    Reading("reading", RootTab.Reading),
+    Assistant("assistant", null),
     Profile("profile", RootTab.Profile);
 
     companion object {
@@ -84,8 +85,8 @@ data class AppRootUiState(
     val aiSettingsTargetSpaceId: Long? = null,
     val openTargetDateEditorSignal: Long = 0L
 ) {
-    val currentTab: RootTab
-        get() = destination.tab ?: RootTab.Learning
+    val currentTab: RootTab?
+        get() = destination.tab
 
     val learningRoute: LearningRoute
         get() = when (destination) {
@@ -98,8 +99,8 @@ data class AppRootUiState(
     val showBottomBar: Boolean
         get() = destination in setOf(
             AppDestination.LearningHome,
-            AppDestination.SpaceHome,
             AppDestination.Plan,
+            AppDestination.Reading,
             AppDestination.Assistant,
             AppDestination.Profile
         )
@@ -107,8 +108,8 @@ data class AppRootUiState(
     val canSwipeRootTabs: Boolean
         get() = destination in setOf(
             AppDestination.LearningHome,
-            AppDestination.SpaceHome,
-            AppDestination.Assistant,
+            AppDestination.Plan,
+            AppDestination.Reading,
             AppDestination.Profile
         )
 }
@@ -224,7 +225,7 @@ class AppRootViewModel(
             )
             AppRootIntent.OpenPlan -> openProtectedDestination(
                 PendingAction.OpenPlan,
-                AppDestination.SpaceHome,
+                AppDestination.Plan,
                 AppNavigationMode.Tab
             )
             AppRootIntent.OpenPlanFeature -> openProtectedDestination(
@@ -356,8 +357,8 @@ class AppRootViewModel(
     private fun selectTab(tab: RootTab) {
         val destination = when (tab) {
             RootTab.Learning -> AppDestination.LearningHome
-            RootTab.Plan -> AppDestination.SpaceHome
-            RootTab.Assistant -> AppDestination.Assistant
+            RootTab.Plan -> AppDestination.Plan
+            RootTab.Reading -> AppDestination.Reading
             RootTab.Profile -> AppDestination.Profile
         }
         when (tab) {
@@ -366,8 +367,8 @@ class AppRootViewModel(
                 destination = destination,
                 mode = AppNavigationMode.Tab
             )
-            RootTab.Assistant -> openProtectedDestination(
-                pending = PendingAction.OpenAssistant,
+            RootTab.Reading -> openProtectedDestination(
+                pending = PendingAction.OpenReading,
                 destination = destination,
                 mode = AppNavigationMode.Tab
             )
@@ -404,13 +405,13 @@ class AppRootViewModel(
             return
         }
         _state.value = _state.value.copy(
-            destination = AppDestination.SpaceHome,
+            destination = AppDestination.Plan,
             openTargetDateEditorSignal = _state.value.openTargetDateEditorSignal + 1L,
             showSpaceSwitcher = false,
             showSpaceManage = false,
             showAiSettings = false
         )
-        emit(AppRootEffect.Navigate(AppDestination.SpaceHome, AppNavigationMode.Tab))
+        emit(AppRootEffect.Navigate(AppDestination.Plan, AppNavigationMode.Tab))
     }
 
     private fun requestLogin(
@@ -438,19 +439,19 @@ class AppRootViewModel(
         if (!_state.value.canSwipeRootTabs) return
         when (_state.value.currentTab) {
             RootTab.Learning -> selectTab(RootTab.Plan)
-            RootTab.Plan -> selectTab(RootTab.Assistant)
-            RootTab.Assistant -> selectTab(RootTab.Profile)
-            RootTab.Profile -> Unit
+            RootTab.Plan -> selectTab(RootTab.Reading)
+            RootTab.Reading -> selectTab(RootTab.Profile)
+            RootTab.Profile, null -> Unit
         }
     }
 
     private fun swipeToPrevious() {
         if (!_state.value.canSwipeRootTabs) return
         when (_state.value.currentTab) {
-            RootTab.Learning -> Unit
+            RootTab.Learning, null -> Unit
             RootTab.Plan -> selectTab(RootTab.Learning)
-            RootTab.Assistant -> selectTab(RootTab.Plan)
-            RootTab.Profile -> selectTab(RootTab.Assistant)
+            RootTab.Reading -> selectTab(RootTab.Plan)
+            RootTab.Profile -> selectTab(RootTab.Reading)
         }
     }
 
@@ -488,13 +489,14 @@ class AppRootViewModel(
 
     private fun destinationForPendingAction(action: PendingAction?): AppDestination? =
         when (action) {
-            PendingAction.OpenPlan -> AppDestination.SpaceHome
+            PendingAction.OpenPlan -> AppDestination.Plan
             PendingAction.OpenPlanFeature -> AppDestination.Plan
+            PendingAction.OpenReading -> AppDestination.Reading
             PendingAction.OpenAssistant -> AppDestination.Assistant
             PendingAction.OpenPhoto -> AppDestination.PhotoJudge
             PendingAction.OpenRecite -> AppDestination.Recite
             PendingAction.OpenWrongBook -> AppDestination.WrongBook
-            PendingAction.OpenTargetDateEditor -> AppDestination.SpaceHome
+            PendingAction.OpenTargetDateEditor -> AppDestination.Plan
             null -> null
         }
 

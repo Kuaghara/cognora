@@ -29,10 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_spark
 import kotlinx.serialization.Serializable
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.V10AppBar
+import org.example.front.ui.theme.UiTokens
 import kotlin.time.Clock
 
 @Serializable
@@ -335,7 +339,12 @@ internal fun ResourceListFeaturePage(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -475,7 +484,12 @@ internal fun CetWritingTemplatesFeaturePage(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -534,7 +548,12 @@ internal fun PostgradSchoolCardFeaturePage(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -620,7 +639,12 @@ internal fun PostgradPastExamCheckinFeaturePage(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -694,7 +718,12 @@ internal fun PostgradPastExamCheckinFeaturePageEnhanced(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -821,7 +850,12 @@ internal fun PostgradPoliticsChecklistFeaturePage(
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -890,7 +924,12 @@ internal fun PostgradPoliticsKnowledgeDetailPage(
     val points = remember(topic.id, topic.title) { politicsKnowledgePointsFor(topic) }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = UiTokens.Spacing.pageHorizontal,
+            top = UiTokens.Spacing.space16,
+            end = UiTokens.Spacing.pageHorizontal,
+            bottom = UiTokens.Spacing.space24
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -931,37 +970,30 @@ private fun MiniFeatureHeaderBar(
     onBack: () -> Unit,
     onAction: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) { Text("返回") }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onAction) { Text(actionText) }
-        }
-    }
+    V10AppBar(
+        title = title,
+        navigationIcon = Res.drawable.ic_v10_back,
+        navigationDescription = "返回",
+        onNavigationClick = onBack,
+        actionIcon = Res.drawable.ic_v10_spark,
+        actionDescription = actionText,
+        onActionClick = onAction,
+    )
 }
 
 @Composable
 private fun MiniHintCard(text: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = UiTokens.Colors.hint
         )
     }
 }
@@ -970,14 +1002,15 @@ private fun MiniHintCard(text: String) {
 private fun MiniStatCard(title: String, content: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = UiTokens.Colors.hint)
             Text(content, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         }
     }

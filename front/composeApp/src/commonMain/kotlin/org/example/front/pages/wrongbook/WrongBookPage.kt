@@ -1,25 +1,37 @@
 package org.example.front.pages.wrongbook
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import org.example.front.pages.common.LearningUiStyle
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_feature_photo
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_spark
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.theme.UiTokens
 import kotlin.math.abs
 
 private const val WRONG_BOOK_SWIPE_THRESHOLD_PX = 80f
-private val WRONG_BOOK_FLOATING_BAR_RESERVED_PADDING = 116.dp
+private val WRONG_BOOK_FLOATING_BAR_RESERVED_PADDING = 88.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,28 +40,34 @@ fun WrongBookPage(
     actionNotice: String?,
     onIntent: (WrongBookUiIntent) -> Unit
 ) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            HeaderBar(
-                showSearch = uiState.showSearch,
-                onBack = { onIntent(WrongBookUiIntent.Back) },
-                onAddFromPhoto = { onIntent(WrongBookUiIntent.OpenPhoto) },
-                onToggleSearch = { onIntent(WrongBookUiIntent.ToggleSearch) }
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(UiTokens.Colors.background)
+    ) {
+        V10AppBar(
+            title = "错题本",
+            subtitle = "按知识点和掌握状态复习",
+            navigationIcon = Res.drawable.ic_v10_back,
+            navigationDescription = "返回",
+            onNavigationClick = { onIntent(WrongBookUiIntent.Back) },
+            actionIcon = Res.drawable.ic_feature_photo,
+            actionDescription = "拍照新增错题",
+            onActionClick = { onIntent(WrongBookUiIntent.OpenPhoto) },
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(
-                    start = LearningUiStyle.pageHorizontalPadding,
-                    end = LearningUiStyle.pageHorizontalPadding,
-                    bottom = LearningUiStyle.sectionSpacing
-                ),
-            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
+                .padding(horizontal = UiTokens.Spacing.pageHorizontal),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
         ) {
+            RowTabs(
+                currentTab = uiState.currentTab,
+                showSearch = uiState.showSearch,
+                onSelectTab = { onIntent(WrongBookUiIntent.SelectTab(it)) },
+                onToggleSearch = { onIntent(WrongBookUiIntent.ToggleSearch) },
+            )
             if (!actionNotice.isNullOrBlank()) {
                 NoticeBar(text = actionNotice)
             }
@@ -74,13 +92,7 @@ fun WrongBookPage(
                         isDeleting = uiState.isBulkDeleting,
                         onCancel = { onIntent(WrongBookUiIntent.CancelSelection) },
                         onDelete = { onIntent(WrongBookUiIntent.DeleteSelected) },
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                    )
-                } else {
-                    BottomTabBar(
-                        currentTab = uiState.currentTab,
-                        onTabChange = { onIntent(WrongBookUiIntent.SelectTab(it)) },
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
             }
@@ -102,6 +114,47 @@ fun WrongBookPage(
     }
 }
 
+@Composable
+private fun RowTabs(
+    currentTab: WrongBookTab,
+    showSearch: Boolean,
+    onSelectTab: (WrongBookTab) -> Unit,
+    onToggleSearch: () -> Unit,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = UiTokens.Spacing.space8),
+        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(
+            WrongBookTab.Records to "全部错题",
+            WrongBookTab.Recommendations to "推荐练习",
+        ).forEach { (tab, label) ->
+            val selected = tab == currentTab
+            V10PrimaryButton(
+                text = label,
+                onClick = { onSelectTab(tab) },
+                modifier = Modifier.weight(1f),
+                variant = if (selected) {
+                    AppButtonVariant.SOFT
+                } else {
+                    AppButtonVariant.SECONDARY
+                },
+            )
+        }
+        Text(
+            text = if (showSearch) "收起" else "搜索",
+            modifier = Modifier
+                .clickable(onClick = onToggleSearch)
+                .padding(UiTokens.Spacing.space8),
+            style = MaterialTheme.typography.labelMedium,
+            color = UiTokens.Colors.primaryStrong,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WrongBookReadyContent(
@@ -111,29 +164,11 @@ private fun WrongBookReadyContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(uiState.currentTab, uiState.selectionMode) {
-                var totalDrag = 0f
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { _, dragAmount ->
-                        totalDrag += dragAmount
-                    },
-                    onDragEnd = {
-                        if (!uiState.selectionMode && abs(totalDrag) >= WRONG_BOOK_SWIPE_THRESHOLD_PX) {
-                            when {
-                                totalDrag < 0f && uiState.currentTab == WrongBookTab.Records ->
-                                    onIntent(
-                                        WrongBookUiIntent.SelectTab(WrongBookTab.Recommendations)
-                                    )
-
-                                totalDrag > 0f && uiState.currentTab == WrongBookTab.Recommendations ->
-                                    onIntent(WrongBookUiIntent.SelectTab(WrongBookTab.Records))
-                            }
-                        }
-                        totalDrag = 0f
-                    },
-                    onDragCancel = { totalDrag = 0f }
-                )
-            }
+            .swipeTabs(
+                currentTab = uiState.currentTab,
+                selectionMode = uiState.selectionMode,
+                onSelectTab = { onIntent(WrongBookUiIntent.SelectTab(it)) },
+            )
     ) {
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
@@ -229,3 +264,32 @@ private fun WrongBookReadyContent(
         }
     }
 }
+
+@Composable
+private fun Modifier.swipeTabs(
+    currentTab: WrongBookTab,
+    selectionMode: Boolean,
+    onSelectTab: (WrongBookTab) -> Unit,
+): Modifier = this.then(
+    Modifier.pointerInput(currentTab, selectionMode) {
+        var totalDrag = 0f
+        detectHorizontalDragGestures(
+            onHorizontalDrag = { _, dragAmount ->
+                totalDrag += dragAmount
+            },
+            onDragEnd = {
+                if (!selectionMode && abs(totalDrag) >= WRONG_BOOK_SWIPE_THRESHOLD_PX) {
+                    when {
+                        totalDrag < 0f && currentTab == WrongBookTab.Records ->
+                            onSelectTab(WrongBookTab.Recommendations)
+
+                        totalDrag > 0f && currentTab == WrongBookTab.Recommendations ->
+                            onSelectTab(WrongBookTab.Records)
+                    }
+                }
+                totalDrag = 0f
+            },
+            onDragCancel = { totalDrag = 0f },
+        )
+    }
+)

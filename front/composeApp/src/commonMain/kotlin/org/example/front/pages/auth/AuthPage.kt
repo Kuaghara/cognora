@@ -36,9 +36,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_close
+import org.example.front.pages.common.V10AppBar
 import org.example.front.ui.components.AppButton
 import org.example.front.ui.components.AppButtonVariant
-import org.example.front.ui.components.AppTopBar
 import org.example.front.ui.components.FullScreenScaffold
 import org.example.front.ui.theme.UiTokens
 
@@ -67,42 +70,25 @@ fun AuthPage(
 
     FullScreenScaffold(
         appBar = {
-            AppTopBar(
+            V10AppBar(
                 title = if (isLogin) "欢迎回来" else "创建账号",
                 subtitle = if (isLogin) "登录后恢复学习进度" else "开始建立你的学习空间",
-                navigation = {
-                    TextButton(
-                        onClick = {
-                            if (isLogin) {
-                                onClose?.invoke()
-                            } else {
-                                onModeChange(AuthMode.Login)
-                            }
-                        },
-                        enabled = !isSubmitting,
-                        modifier = Modifier.size(UiTokens.Sizes.iconButton),
-                    ) {
-                        Text(
-                            text = "‹",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                navigationIcon = Res.drawable.ic_v10_back,
+                navigationDescription = "返回",
+                onNavigationClick = {
+                    if (isLogin) {
+                        onClose?.invoke()
+                    } else {
+                        onModeChange(AuthMode.Login)
                     }
                 },
-                actions = {
-                    if (isLogin && onClose != null) {
-                        TextButton(
-                            onClick = onClose,
-                            enabled = !isSubmitting,
-                        ) {
-                            Text(
-                                text = "暂不登录",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = UiTokens.Colors.textSecondary,
-                            )
-                        }
-                    }
+                actionIcon = if (isLogin && onClose != null) {
+                    Res.drawable.ic_v10_close
+                } else {
+                    null
                 },
+                actionDescription = "暂不登录",
+                onActionClick = onClose,
             )
         },
     ) { _ ->

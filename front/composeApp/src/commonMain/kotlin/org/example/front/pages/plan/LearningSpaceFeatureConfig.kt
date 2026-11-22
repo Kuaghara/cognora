@@ -161,7 +161,7 @@ fun curatedLibraryTitle(preset: LearningSpacePreset): String? {
     return when (preset) {
         LearningSpacePreset.Postgrad -> "上岸经验库"
         LearningSpacePreset.Cet -> "通关资料库"
-        LearningSpacePreset.Custom -> null
+        LearningSpacePreset.Custom -> "资料库"
     }
 }
 

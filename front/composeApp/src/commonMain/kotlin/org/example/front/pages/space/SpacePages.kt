@@ -39,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_spark
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
 import org.example.front.pages.plan.detectLearningSpacePreset
@@ -46,9 +49,11 @@ import org.example.front.pages.plan.buildLearningSpacePersonaDraft
 import org.example.front.pages.plan.DEFAULT_ASSISTANT_AVATAR
 import org.example.front.pages.plan.DEFAULT_ASSISTANT_BIO
 import org.example.front.pages.plan.DEFAULT_ASSISTANT_NAME
-import org.example.front.pages.common.LearningUiStyle
 import org.example.front.pages.plan.defaultVisibleSecondaryFeatureCodes
 import org.example.front.pages.plan.normalizeSecondaryFeatureCodes
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10Card
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 fun SpaceOnboardingPage(
@@ -59,43 +64,50 @@ fun SpaceOnboardingPage(
 ) {
     val createDraft = rememberSpaceCreateDraftState(uiState)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
     ) {
+        V10AppBar(
+            title = "开始学习",
+            subtitle = "先创建或激活一个学习空间"
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
-                start = 14.dp,
-                top = 12.dp,
-                end = 14.dp,
-                bottom = 28.dp
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space18,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space28
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space20)
         ) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(UiTokens.Radius.radius22),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
-                    )
+                        containerColor = UiTokens.Colors.darkSurface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space20),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)
                     ) {
                         Text(
                             text = "创建你的学习空间",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            color = UiTokens.Colors.onDark
                         )
                         Text(
                             text = "系统检测到当前账号没有激活空间，请先选择或新建一个空间。",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = UiTokens.Colors.darkMuted
                         )
                     }
                 }
@@ -114,13 +126,10 @@ fun SpaceOnboardingPage(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
+                V10Card {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)
                     ) {
                         Text(
                             text = "新建空间",
@@ -207,7 +216,7 @@ fun SpaceSwitcherBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = UiTokens.Colors.background
     ) {
         Column(
             modifier = Modifier
@@ -389,49 +398,35 @@ fun SpaceManagePage(
         onAssistantEditorOpened()
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.98f))
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        V10AppBar(
+            title = "空间管理",
+            subtitle = "账号与学习空间隔离",
+            navigationIcon = Res.drawable.ic_v10_back,
+            navigationDescription = "返回",
+            onNavigationClick = onBack,
+            actionIcon = Res.drawable.ic_v10_spark,
+            actionDescription = "刷新空间",
+            onActionClick = onRefresh,
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                top = 10.dp,
-                end = 12.dp,
-                bottom = LearningUiStyle.pageBottomSafePadding
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space18,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space24
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)
         ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = onBack) { Text("返回") }
-                        Text(
-                            text = "空间管理",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        TextButton(onClick = onRefresh, enabled = controlsEnabled) { Text("刷新") }
-                    }
-                }
-            }
-
             if (!uiState.visibleErrorText.isNullOrBlank()) {
                 item {
                     HintCard(uiState.visibleErrorText.orEmpty())
@@ -447,19 +442,21 @@ fun SpaceManagePage(
             items(uiState.spaces, key = { it.id }) { space ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(UiTokens.Radius.card),
+                    colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.background),
                     border = BorderStroke(
-                        1.dp,
+                        if (uiState.currentSpace?.id == space.id) 1.5.dp else UiTokens.Sizes.hairline,
                         if (uiState.currentSpace?.id == space.id) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            UiTokens.Colors.primary
                         } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                            UiTokens.Colors.borderCard
                         }
-                    )
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)
                     ) {
                         Text(
                             text = space.displayNameText(),
@@ -511,7 +508,7 @@ fun SpaceManagePage(
                                 enabled = controlsEnabled,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("删除")
+                                Text("删除空间", color = UiTokens.Colors.error)
                             }
                         }
                     }
@@ -639,21 +636,29 @@ private fun SpaceTemplateSelector(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { option ->
             val selected = option.code == selectedCode
-            OutlinedButton(
-                onClick = { onSelected(option.code) },
-                modifier = Modifier.fillMaxWidth(),
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelected(option.code) },
+                shape = RoundedCornerShape(UiTokens.Radius.control),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected) UiTokens.Colors.primarySoft else UiTokens.Colors.background
+                ),
                 border = BorderStroke(
-                    width = if (selected) 1.2.dp else 1.dp,
+                    width = if (selected) 1.5.dp else UiTokens.Sizes.hairline,
                     color = if (selected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                        UiTokens.Colors.primary
                     } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        UiTokens.Colors.borderCard
                     }
-                )
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(UiTokens.Spacing.space14),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)
                 ) {
                     Text(
                         text = option.label,
@@ -661,13 +666,13 @@ private fun SpaceTemplateSelector(
                         color = if (selected) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            UiTokens.Colors.text
                         }
                     )
                     Text(
                         text = option.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = UiTokens.Colors.hint
                     )
                 }
             }
@@ -686,27 +691,28 @@ private fun SpaceSelectCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(UiTokens.Radius.card),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f)
+                UiTokens.Colors.primarySoft
             } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
+                UiTokens.Colors.background
             }
         ),
         border = BorderStroke(
-            width = if (selected) 1.2.dp else 1.dp,
+            width = if (selected) 1.5.dp else UiTokens.Sizes.hairline,
             color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                UiTokens.Colors.primary
             } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                UiTokens.Colors.borderCard
             }
-        )
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = UiTokens.Spacing.space16, vertical = UiTokens.Spacing.space14),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -729,7 +735,7 @@ private fun SpaceSelectCard(
                         "${space.targetExamDateLabel()} · $dDay"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = UiTokens.Colors.hint
                 )
             }
 
@@ -741,9 +747,9 @@ private fun SpaceSelectCard(
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = if (selected) {
-                    MaterialTheme.colorScheme.primary
+                    UiTokens.Colors.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                    UiTokens.Colors.hint
                 }
             )
         }
@@ -754,16 +760,18 @@ private fun SpaceSelectCard(
 private fun HintCard(text: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(UiTokens.Radius.control),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+            containerColor = UiTokens.Colors.surface
+        ),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = UiTokens.Colors.hint
         )
     }
 }

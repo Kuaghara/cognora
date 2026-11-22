@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,11 +22,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantAction
+import org.example.front.ui.theme.UiTokens
 
 internal enum class StatusTone {
     Info,
@@ -75,43 +79,6 @@ internal fun collaborationStatusColor(status: String): Color {
 }
 
 @Composable
-internal fun StatusBar(
-    text: String,
-    tone: StatusTone
-) {
-    val containerColor = when (tone) {
-        StatusTone.Info -> MaterialTheme.colorScheme.surfaceContainerHigh
-        StatusTone.Warning -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
-        StatusTone.Error -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-    }
-    val borderColor = when (tone) {
-        StatusTone.Info -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        StatusTone.Warning -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.32f)
-        StatusTone.Error -> MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
-    }
-    val textColor = when (tone) {
-        StatusTone.Info -> MaterialTheme.colorScheme.onSurfaceVariant
-        StatusTone.Warning -> MaterialTheme.colorScheme.onTertiaryContainer
-        StatusTone.Error -> MaterialTheme.colorScheme.error
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(containerColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Text(
-            text = text,
-            color = textColor,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-}
-
-@Composable
 internal fun ChatBubble(
     message: AssistantUiMessage,
     onActionClick: (AssistantAction) -> Unit,
@@ -119,36 +86,65 @@ internal fun ChatBubble(
     assistantDisplayName: String? = null
 ) {
     val isAssistant = message.role == AssistantRole.Assistant
-    val alignment = if (isAssistant) Alignment.CenterStart else Alignment.CenterEnd
-    val colors = if (isAssistant) {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
-    } else {
-        CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f))
-    }
-
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
-        Card(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isAssistant) Arrangement.Start else Arrangement.End,
+        verticalAlignment = Alignment.Top
+    ) {
+        if (isAssistant) {
+            ChatAvatar(label = "知", assistant = true)
+        }
+        Column(
             modifier = Modifier
-                .widthIn(max = 360.dp)
-                .padding(horizontal = 2.dp),
-            colors = colors,
-            shape = RoundedCornerShape(14.dp)
+                .weight(0.9f, fill = false)
+                .widthIn(max = 340.dp)
+                .padding(
+                    start = if (isAssistant) UiTokens.Spacing.space10 else UiTokens.Spacing.space0,
+                    end = if (isAssistant) UiTokens.Spacing.space0 else UiTokens.Spacing.space10
+                ),
+            horizontalAlignment = if (isAssistant) Alignment.Start else Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
         ) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(
+                    topStart = if (isAssistant) 6.dp else UiTokens.Radius.radius18,
+                    topEnd = if (isAssistant) UiTokens.Radius.radius18 else 6.dp,
+                    bottomStart = UiTokens.Radius.radius18,
+                    bottomEnd = UiTokens.Radius.radius18,
+                ),
+                color = if (isAssistant) {
+                    UiTokens.Colors.surface
+                } else {
+                    UiTokens.Colors.primary
+                },
+                contentColor = if (isAssistant) {
+                    UiTokens.Colors.text
+                } else {
+                    UiTokens.Colors.onPrimary
+                },
+                border = if (isAssistant) {
+                    BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border)
+                } else {
+                    null
+                },
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = UiTokens.Spacing.space14,
+                        vertical = UiTokens.Spacing.space12,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                 ) {
-                    Text(
-                        text = messageSenderLabel(isAssistant),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
                 Text(
                     text = message.content,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isAssistant) {
+                        UiTokens.Colors.text
+                    } else {
+                        UiTokens.Colors.onPrimary
+                    },
                 )
 
                 if (isAssistant && message.agentsTrace.isNotEmpty()) {
@@ -160,12 +156,12 @@ internal fun ChatBubble(
                         Text(
                             text = "协作轨迹 ${message.agentsTrace.size} 条",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = UiTokens.Colors.hint
                         )
                         Text(
                             text = if (message.traceExpanded) "收起" else "查看",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = UiTokens.Colors.primaryStrong,
                             modifier = Modifier.clickable { onToggleMessageTrace(message.id) }
                         )
                     }
@@ -187,8 +183,41 @@ internal fun ChatBubble(
                         onActionClick = onActionClick
                     )
                 }
+                }
             }
+            Text(
+                text = if (isAssistant) {
+                    assistantDisplayName?.takeIf { it.isNotBlank() } ?: "AI 助学团"
+                } else {
+                    "我"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = UiTokens.Colors.hint,
+            )
         }
+        if (!isAssistant) {
+            ChatAvatar(label = "我", assistant = false)
+        }
+    }
+}
+
+@Composable
+private fun ChatAvatar(label: String, assistant: Boolean) {
+    Box(
+        modifier = Modifier
+            .padding(top = UiTokens.Spacing.space2)
+            .size(UiTokens.Spacing.space32)
+            .background(
+                if (assistant) UiTokens.Colors.primarySoft else UiTokens.Colors.surfaceMuted,
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (assistant) UiTokens.Colors.primary else UiTokens.Colors.hint
+        )
     }
 }
 
@@ -296,20 +325,34 @@ internal fun TypingBubble() {
         label = "a3"
     )
 
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatAvatar(label = "知", assistant = true)
+        Surface(
+            modifier = Modifier.padding(start = UiTokens.Spacing.space10),
+            color = UiTokens.Colors.surface,
+            shape = RoundedCornerShape(UiTokens.Radius.card),
+            border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(
+                    horizontal = UiTokens.Spacing.space14,
+                    vertical = UiTokens.Spacing.space12,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Dot(alpha = alpha1)
                 Dot(alpha = alpha2)
                 Dot(alpha = alpha3)
-                Text("助教正在思考...", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "正在整理…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.hint,
+                )
             }
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import org.example.front.pages.plan.moveSecondaryFeatureCode
 import org.example.front.pages.plan.secondaryFeatureMetaByCode
 import org.example.front.pages.plan.supportedSecondaryFeatureMeta
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 internal fun SpaceWorkspaceConfigDialog(
@@ -57,10 +58,13 @@ internal fun SpaceWorkspaceConfigDialog(
                     val meta = secondaryFeatureMetaByCode(code) ?: return@forEachIndexed
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
+                        shape = RoundedCornerShape(UiTokens.Radius.control),
+                        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.surface),
+                        border = androidx.compose.foundation.BorderStroke(
+                            UiTokens.Sizes.hairline,
+                            UiTokens.Colors.borderCard
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -74,7 +78,7 @@ internal fun SpaceWorkspaceConfigDialog(
                             Text(
                                 text = meta.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = UiTokens.Colors.hint
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -123,10 +127,13 @@ internal fun SpaceWorkspaceConfigDialog(
                         val meta = secondaryFeatureMetaByCode(code) ?: return@forEach
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
+                            shape = RoundedCornerShape(UiTokens.Radius.control),
+                            colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.background),
+                            border = androidx.compose.foundation.BorderStroke(
+                                UiTokens.Sizes.hairline,
+                                UiTokens.Colors.borderCard
+                            ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -147,7 +154,7 @@ internal fun SpaceWorkspaceConfigDialog(
                                     Text(
                                         text = meta.subtitle,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = UiTokens.Colors.hint
                                     )
                                 }
                                 TextButton(

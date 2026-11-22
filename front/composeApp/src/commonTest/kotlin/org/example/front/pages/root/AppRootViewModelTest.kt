@@ -48,7 +48,7 @@ class AppRootViewModelTest {
         val restoredEffect = async(start = CoroutineStart.UNDISPATCHED) {
             viewModel.awaitEffect {
                 it is AppRootEffect.Navigate &&
-                    it.destination == AppDestination.SpaceHome &&
+                    it.destination == AppDestination.Plan &&
                     it.mode == AppNavigationMode.ResetToMain
             }
         }
@@ -56,7 +56,7 @@ class AppRootViewModelTest {
 
         assertIs<AppRootEffect.Navigate>(restoredEffect.await())
         val state = viewModel.awaitState {
-            it.currentUser == user && it.destination == AppDestination.SpaceHome
+            it.currentUser == user && it.destination == AppDestination.Plan
         }
         assertEquals(RootTab.Plan, state.currentTab)
         assertNull(state.pendingAction)

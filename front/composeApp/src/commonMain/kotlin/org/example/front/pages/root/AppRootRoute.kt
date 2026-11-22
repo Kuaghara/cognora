@@ -6,19 +6,22 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,10 +40,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import front.composeapp.generated.resources.Res
-import front.composeapp.generated.resources.ic_tab_assistant
+import front.composeapp.generated.resources.ic_feature_reading
 import front.composeapp.generated.resources.ic_tab_home
+import front.composeapp.generated.resources.ic_tab_plan
 import front.composeapp.generated.resources.ic_tab_profile
-import front.composeapp.generated.resources.ic_tab_space
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -53,7 +56,7 @@ import org.example.front.pages.auth.AuthRoute
 import org.example.front.pages.main.MainPageRoute
 import org.example.front.pages.plan.LearningSpaceAiSettingsPage
 import org.example.front.pages.plan.LearningSpaceRefreshEvents
-import org.example.front.pages.plan.LearningSpaceRoute
+import org.example.front.pages.plan.ReadingRoute
 import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
 import org.example.front.pages.profile.ProfileRoute
@@ -71,6 +74,7 @@ import org.example.front.pages.space.targetExamDateText
 import org.example.front.pages.wrongbook.WrongBookRoute
 import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.platform.AppSettingsData
+import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
@@ -121,10 +125,6 @@ private fun AppRootContent(
         authenticatedApiClient.sessionExpiredEvents.collect {
             viewModel.dispatch(AppRootIntent.SessionExpired)
         }
-    }
-
-    DisposableEffect(authenticatedApiClient) {
-        onDispose { authenticatedApiClient.close() }
     }
 
     LaunchedEffect(viewModel) {
@@ -207,45 +207,55 @@ private fun AppRootContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
                 .then(
-                    if (uiState.canSwipeRootTabs) {
-                        Modifier.pointerInput(uiState.destination, currentUser?.userId) {
-                            var totalDrag = 0f
-                            detectHorizontalDragGestures(
-                                onHorizontalDrag = { _, dragAmount ->
-                                    totalDrag += dragAmount
-                                },
-                                onDragEnd = {
-                                    when {
-                                        totalDrag <= -SWIPE_THRESHOLD_PX -> {
-                                            viewModel.dispatch(AppRootIntent.SwipeNext)
-                                        }
-
-                                        totalDrag >= SWIPE_THRESHOLD_PX -> {
-                                            viewModel.dispatch(AppRootIntent.SwipePrevious)
-                                        }
-                                    }
-                                    totalDrag = 0f
-                                },
-                                onDragCancel = { totalDrag = 0f }
-                            )
-                        }
+                    if (!uiState.showBottomBar) {
+                        Modifier.navigationBarsPadding()
                     } else {
                         Modifier
                     }
                 )
         ) {
-            NavHost(
-                navController = navController,
-                startDestination = uiState.destination.route,
-                modifier = Modifier.fillMaxSize()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .then(
+                        if (uiState.canSwipeRootTabs) {
+                            Modifier.pointerInput(uiState.destination, currentUser?.userId) {
+                                var totalDrag = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        totalDrag += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        when {
+                                            totalDrag <= -SWIPE_THRESHOLD_PX -> {
+                                                viewModel.dispatch(AppRootIntent.SwipeNext)
+                                            }
+
+                                            totalDrag >= SWIPE_THRESHOLD_PX -> {
+                                                viewModel.dispatch(AppRootIntent.SwipePrevious)
+                                            }
+                                        }
+                                        totalDrag = 0f
+                                    },
+                                    onDragCancel = { totalDrag = 0f }
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
+                NavHost(
+                    navController = navController,
+                    startDestination = uiState.destination.route,
+                    modifier = Modifier.fillMaxSize()
+                ) {
                 composable(AppDestination.Splash.route) {
                     RootLoadingSurface()
                 }
@@ -277,6 +287,9 @@ private fun AppRootContent(
                         onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
                         onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },
                         onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlan) },
+                        onOpenReading = {
+                            viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading))
+                        },
                         externalRefreshToken = spaceUiState.spaceChangedToken
                     )
                 }
@@ -341,7 +354,23 @@ private fun AppRootContent(
                     }
                 }
 
-                composable(AppDestination.SpaceHome.route) {
+                composable(AppDestination.Plan.route) {
+                    val user = currentUser
+                    if (user == null) {
+                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+                    } else {
+                        PlanRoute(
+                            userId = user.userId,
+                            externalRefreshToken = spaceUiState.spaceChangedToken,
+                            openTargetDateEditorSignal = uiState.openTargetDateEditorSignal,
+                            onOpenAssistant = {
+                                viewModel.dispatch(AppRootIntent.OpenAssistant)
+                            },
+                        )
+                    }
+                }
+
+                composable(AppDestination.Reading.route) {
                     val user = currentUser
                     if (user == null) {
                         RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
@@ -351,7 +380,7 @@ private fun AppRootContent(
                             ?.let { spaceUiState.assistantPersonaBySpace[it] }
                         val workspaceConfig = currentSpaceId
                             ?.let { spaceUiState.workspaceConfigBySpace[it] }
-                        LearningSpaceRoute(
+                        ReadingRoute(
                             userId = user.userId,
                             currentSpaceId = currentSpaceId,
                             currentSpaceName = currentSpaceName,
@@ -361,36 +390,9 @@ private fun AppRootContent(
                             currentPersona = currentPersona,
                             workspaceConfig = workspaceConfig,
                             externalRefreshToken = spaceUiState.spaceChangedToken,
-                            openTargetDateEditorSignal = uiState.openTargetDateEditorSignal,
-                            onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
-                            onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
-                            onOpenWrongBook = {
-                                viewModel.dispatch(AppRootIntent.OpenWrongBook())
+                            onExit = {
+                                viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning))
                             },
-                            onOpenWrongBookRecommendations = {
-                                viewModel.dispatch(
-                                    AppRootIntent.OpenWrongBook(WrongBookEntry.Recommendations)
-                                )
-                            },
-                            onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlanFeature) },
-                            onOpenSpaceManage = {
-                                viewModel.dispatch(AppRootIntent.OpenSpaceManage)
-                            },
-                            onOpenAiSettings = {
-                                viewModel.dispatch(AppRootIntent.OpenAiSettings())
-                            }
-                        )
-                    }
-                }
-
-                composable(AppDestination.Plan.route) {
-                    val user = currentUser
-                    if (user == null) {
-                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
-                    } else {
-                        PlanRoute(
-                            userId = user.userId,
-                            externalRefreshToken = spaceUiState.spaceChangedToken
                         )
                     }
                 }
@@ -412,6 +414,9 @@ private fun AppRootContent(
                             stateHolder = assistantViewModel,
                             refreshToken = spaceUiState.spaceChangedToken,
                             currentPersona = persona,
+                            onOpenSpaceSwitcher = {
+                                viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+                            },
                             onAfterToolMutation = {
                                 spaceViewModel.dispatch(SpaceUiIntent.Refresh)
                             },
@@ -448,21 +453,22 @@ private fun AppRootContent(
                             viewModel.dispatch(AppRootIntent.ProfileUpdated(it))
                         },
                         onLogin = { viewModel.dispatch(AppRootIntent.RequestLogin) },
-                        onLogout = { viewModel.dispatch(AppRootIntent.Logout) }
+                        onLogout = { viewModel.dispatch(AppRootIntent.Logout) },
+                        onOpenSpaceSwitcher = {
+                            viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+                        },
                     )
                 }
+                }
             }
-        }
 
-        if (uiState.showBottomBar) {
-            CompactRootTabBar(
-                currentTab = uiState.currentTab,
-                onTabClick = { viewModel.dispatch(AppRootIntent.TabSelected(it)) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 8.dp)
-            )
+            if (uiState.showBottomBar) {
+                CompactRootTabBar(
+                    currentTab = uiState.currentTab,
+                    onTabClick = { viewModel.dispatch(AppRootIntent.TabSelected(it)) },
+                    modifier = Modifier.navigationBarsPadding()
+                )
+            }
         }
 
         if (currentUser != null && uiState.showSpaceSwitcher) {
@@ -625,34 +631,66 @@ private fun NavHostController.navigateForMode(
 
 @Composable
 private fun CompactRootTabBar(
-    currentTab: RootTab,
+    currentTab: RootTab?,
     onTabClick: (RootTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(UiTokens.Colors.background)
     ) {
-        val barWidth = (maxWidth * 0.66f).coerceIn(210.dp, 360.dp)
+        HorizontalDivider(
+            color = UiTokens.Colors.border,
+            thickness = UiTokens.Sizes.hairline
+        )
         Row(
             modifier = Modifier
-                .width(barWidth)
-                .shadow(2.dp, RoundedCornerShape(24.dp), clip = false)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .fillMaxWidth()
+                .height(UiTokens.Sizes.tabBarHeight),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RootTab.entries.forEach { tab ->
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onTabClick(tab) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1f)
+                        .height(UiTokens.Sizes.tabBarHeight)
+                        .clickable { onTabClick(tab) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    RootTabIcon(tab = tab, selected = tab == currentTab)
+                    Column(
+                        modifier = Modifier.padding(top = UiTokens.Spacing.space6),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2),
+                    ) {
+                        RootTabIcon(
+                            tab = tab,
+                            selected = tab == currentTab,
+                            modifier = Modifier.size(UiTokens.Spacing.space24)
+                        )
+                        Text(
+                            text = tab.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (tab == currentTab) {
+                                UiTokens.Colors.primaryStrong
+                            } else {
+                                UiTokens.Colors.hint
+                            }
+                        )
+                    }
+                    if (tab == currentTab) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(UiTokens.Spacing.space24)
+                                .height(3.dp)
+                                .background(
+                                    UiTokens.Colors.primary,
+                                    RoundedCornerShape(UiTokens.Radius.pill),
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -660,22 +698,26 @@ private fun CompactRootTabBar(
 }
 
 @Composable
-private fun RootTabIcon(tab: RootTab, selected: Boolean) {
+private fun RootTabIcon(
+    tab: RootTab,
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
     val tint = if (selected) {
-        MaterialTheme.colorScheme.onSurface
+        UiTokens.Colors.primary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f)
+        UiTokens.Colors.hint
     }
     val iconRes = when (tab) {
         RootTab.Learning -> Res.drawable.ic_tab_home
-        RootTab.Plan -> Res.drawable.ic_tab_space
-        RootTab.Assistant -> Res.drawable.ic_tab_assistant
+        RootTab.Plan -> Res.drawable.ic_tab_plan
+        RootTab.Reading -> Res.drawable.ic_feature_reading
         RootTab.Profile -> Res.drawable.ic_tab_profile
     }
     Icon(
         painter = painterResource(iconRes),
-        contentDescription = null,
+        contentDescription = tab.title,
         tint = tint,
-        modifier = Modifier.size(26.dp)
+        modifier = modifier
     )
 }

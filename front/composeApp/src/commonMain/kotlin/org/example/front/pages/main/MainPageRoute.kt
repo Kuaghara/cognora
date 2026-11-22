@@ -19,6 +19,7 @@ fun MainPageRoute(
     onOpenRecite: () -> Unit,
     onOpenWrongBook: () -> Unit,
     onOpenPlan: () -> Unit,
+    onOpenReading: () -> Unit,
     externalRefreshToken: Long
 ) {
     val viewModel: MainPageViewModel = koinViewModel()
@@ -45,6 +46,7 @@ fun MainPageRoute(
         onOpenPhoto = onOpenPhoto,
         onOpenRecite = onOpenRecite,
         onOpenWrongBook = onOpenWrongBook,
-        onOpenPlan = onOpenPlan
+        onOpenPlan = onOpenPlan,
+        onOpenReading = onOpenReading
     )
 }

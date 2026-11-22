@@ -18,6 +18,7 @@ import org.example.front.ui.theme.UiTokens
 enum class AppButtonVariant {
     PRIMARY,
     SECONDARY,
+    SOFT,
     TEXT,
     DANGER,
 }
@@ -44,6 +45,12 @@ private fun paletteFor(variant: AppButtonVariant): AppButtonPalette = when (vari
         container = UiTokens.Colors.background,
         content = UiTokens.Colors.primaryStrong,
         border = UiTokens.Colors.borderStrong,
+    )
+
+    AppButtonVariant.SOFT -> AppButtonPalette(
+        container = UiTokens.Colors.primarySoft,
+        content = UiTokens.Colors.primaryStrong,
+        border = UiTokens.Colors.primarySoft,
     )
 
     AppButtonVariant.TEXT -> AppButtonPalette(

@@ -3,25 +3,21 @@ package org.example.front.pages.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10Pill
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.components.FooterDock
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 internal fun ProfileEditorOverlay(
@@ -42,267 +49,264 @@ internal fun ProfileEditorOverlay(
     val isSaving = saveState == ProfileSaveState.Saving
     val visibleError = errorMessage
         ?: (saveState as? ProfileSaveState.Failed)?.message
-    val editorFieldShape = RoundedCornerShape(22.dp)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.08f))
+    Dialog(
+        onDismissRequest = {
+            if (!isSaving) onIntent(ProfileUiIntent.DismissEditor)
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Card(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(UiTokens.Colors.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(top = 8.dp),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    EditorAction(
-                        label = "取消",
-                        enabled = !isSaving,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = { onIntent(ProfileUiIntent.DismissEditor) }
-                    )
-                    Text(
-                        text = "编辑资料",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    EditorAction(
-                        label = if (isSaving) "保存中" else "保存",
-                        enabled = !isSaving,
-                        color = if (isSaving) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+        V10AppBar(
+            title = "个人资料",
+            subtitle = "头像、账号与安全",
+            navigationIcon = Res.drawable.ic_v10_back,
+            navigationDescription = "取消编辑",
+            onNavigationClick = {
+                if (!isSaving) onIntent(ProfileUiIntent.DismissEditor)
+            },
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
+            contentPadding = PaddingValues(
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space18,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space24,
+            ),
+        ) {
+            if (isSaving || !visibleError.isNullOrBlank()) {
+                item {
+                    V10Card(
+                        color = if (visibleError != null) {
+                            UiTokens.Colors.errorSoft
                         } else {
-                            MaterialTheme.colorScheme.primary
+                            UiTokens.Colors.infoSoft
                         },
-                        onClick = { onIntent(ProfileUiIntent.Save) }
-                    )
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-
-                if (isSaving) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        borderColor = if (visibleError != null) {
+                            UiTokens.Colors.error.copy(alpha = 0.24f)
+                        } else {
+                            UiTokens.Colors.info.copy(alpha = 0.2f)
+                        },
+                        contentPadding = PaddingValues(UiTokens.Spacing.space14),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text("正在同步资料到服务器...")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.heightIn(max = 18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                            Text(
+                                text = visibleError ?: "正在同步资料",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (visibleError != null) {
+                                    UiTokens.Colors.error
+                                } else {
+                                    UiTokens.Colors.info
+                                },
+                            )
+                        }
                     }
                 }
+            }
 
-                if (!visibleError.isNullOrBlank()) {
-                    Text(
-                        text = visibleError,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+            item {
+                V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+                        Text(
+                            text = "头像",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.text,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("头像", fontWeight = FontWeight.SemiBold)
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    AvatarBubble(
-                                        avatarKey = form.avatarKey,
-                                        customAvatarBase64 = customAvatarBase64,
-                                        size = 58.dp
-                                    )
-                                    Text(
-                                        text = "选择一个你喜欢的头像风格",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        enabled = !isSaving,
+                            AvatarBubble(
+                                avatarKey = form.avatarKey,
+                                customAvatarBase64 = customAvatarBase64,
+                                size = 64.dp,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                                    V10PrimaryButton(
+                                        text = "拍照",
                                         onClick = {
                                             onIntent(
                                                 ProfileUiIntent.AvatarSourceSelected(
                                                     ProfileAvatarSource.Camera
                                                 )
                                             )
-                                        }
-                                    ) {
-                                        Text("拍照")
-                                    }
-                                    OutlinedButton(
+                                        },
                                         enabled = !isSaving,
+                                        variant = AppButtonVariant.SECONDARY,
+                                    )
+                                    V10PrimaryButton(
+                                        text = "相册",
                                         onClick = {
                                             onIntent(
                                                 ProfileUiIntent.AvatarSourceSelected(
                                                     ProfileAvatarSource.Gallery
                                                 )
                                             )
-                                        }
-                                    ) {
-                                        Text("相册")
-                                    }
-                                    if (form.avatarKey == "custom") {
-                                        OutlinedButton(
-                                            enabled = !isSaving,
-                                            onClick = {
-                                                onIntent(ProfileUiIntent.AvatarSelected("book"))
-                                            }
-                                        ) {
-                                            Text("默认")
-                                        }
-                                    }
+                                        },
+                                        enabled = !isSaving,
+                                        variant = AppButtonVariant.SECONDARY,
+                                    )
                                 }
-                                AvatarOptions.chunked(3).forEach { row ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        row.forEach { option ->
-                                            FilterChip(
-                                                selected = form.avatarKey == option.key,
-                                                enabled = !isSaving,
-                                                onClick = {
-                                                    onIntent(
-                                                        ProfileUiIntent.AvatarSelected(option.key)
-                                                    )
-                                                },
-                                                label = { Text(option.title) }
-                                            )
-                                        }
-                                    }
-                                }
+                                Text(
+                                    text = "或选择一个内置头像",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                            }
+                        }
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                        ) {
+                            items(AvatarOptions.take(6), key = { it.key }) { option ->
+                                V10Pill(
+                                    text = option.title,
+                                    modifier = Modifier.clickable(enabled = !isSaving) {
+                                        onIntent(ProfileUiIntent.AvatarSelected(option.key))
+                                    },
+                                    foreground = if (form.avatarKey == option.key) {
+                                        UiTokens.Colors.onPrimary
+                                    } else {
+                                        UiTokens.Colors.primaryStrong
+                                    },
+                                    background = if (form.avatarKey == option.key) {
+                                        UiTokens.Colors.primary
+                                    } else {
+                                        UiTokens.Colors.primarySoft
+                                    },
+                                )
                             }
                         }
                     }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.displayName,
-                            onValueChange = {
-                                onIntent(ProfileUiIntent.DisplayNameChanged(it))
-                            },
-                            label = { Text("称呼") },
-                            enabled = !isSaving,
-                            singleLine = true,
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.username,
-                            onValueChange = {
-                                onIntent(ProfileUiIntent.UsernameChanged(it))
-                            },
-                            label = { Text("用户名") },
-                            enabled = !isSaving,
-                            singleLine = true,
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.grade.ifBlank { "未设置" },
-                            onValueChange = {},
-                            label = { Text("学习阶段") },
-                            enabled = false,
-                            singleLine = true,
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.currentPassword,
-                            onValueChange = {
-                                onIntent(ProfileUiIntent.CurrentPasswordChanged(it))
-                            },
-                            label = { Text("当前密码（不改密可留空）") },
-                            enabled = !isSaving,
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.newPassword,
-                            onValueChange = {
-                                onIntent(ProfileUiIntent.NewPasswordChanged(it))
-                            },
-                            label = { Text("新密码") },
-                            enabled = !isSaving,
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    item {
-                        OutlinedTextField(
-                            value = form.confirmPassword,
-                            onValueChange = {
-                                onIntent(ProfileUiIntent.ConfirmPasswordChanged(it))
-                            },
-                            label = { Text("确认新密码") },
-                            enabled = !isSaving,
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            shape = editorFieldShape,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
                 }
+            }
+
+            item {
+                ProfileField(
+                    value = form.displayName,
+                    onValueChange = {
+                        onIntent(ProfileUiIntent.DisplayNameChanged(it))
+                    },
+                    label = "显示名",
+                    enabled = !isSaving,
+                )
+            }
+            item {
+                ProfileField(
+                    value = form.username,
+                    onValueChange = {
+                        onIntent(ProfileUiIntent.UsernameChanged(it))
+                    },
+                    label = "用户名",
+                    enabled = !isSaving,
+                )
+            }
+            item {
+                ProfileField(
+                    value = form.grade.ifBlank { "未设置" },
+                    onValueChange = {},
+                    label = "学习阶段",
+                    enabled = false,
+                )
+            }
+            item {
+                Text(
+                    text = "账号安全",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+            }
+            item {
+                ProfileField(
+                    value = form.currentPassword,
+                    onValueChange = {
+                        onIntent(ProfileUiIntent.CurrentPasswordChanged(it))
+                    },
+                    label = "当前密码（不改密可留空）",
+                    enabled = !isSaving,
+                    password = true,
+                )
+            }
+            item {
+                ProfileField(
+                    value = form.newPassword,
+                    onValueChange = {
+                        onIntent(ProfileUiIntent.NewPasswordChanged(it))
+                    },
+                    label = "新密码",
+                    enabled = !isSaving,
+                    password = true,
+                )
+            }
+            item {
+                ProfileField(
+                    value = form.confirmPassword,
+                    onValueChange = {
+                        onIntent(ProfileUiIntent.ConfirmPasswordChanged(it))
+                    },
+                    label = "确认新密码",
+                    enabled = !isSaving,
+                    password = true,
+                )
+            }
+        }
+            FooterDock {
+                V10PrimaryButton(
+                    text = if (isSaving) "保存中…" else "保存资料",
+                    onClick = { onIntent(ProfileUiIntent.Save) },
+                    enabled = !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun EditorAction(
+private fun ProfileField(
+    value: String,
+    onValueChange: (String) -> Unit,
     label: String,
     enabled: Boolean,
-    color: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit
+    password: Boolean = false,
 ) {
-    Text(
-        text = label,
-        color = color,
-        modifier = Modifier.clickable(enabled = enabled, onClick = onClick)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        enabled = enabled,
+        singleLine = true,
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        },
+        shape = RoundedCornerShape(UiTokens.Radius.control),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
