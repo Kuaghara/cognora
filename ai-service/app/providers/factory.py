@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
+from inspect import isawaitable
 from typing import Any
 
 from app.config.models import LlmProviderSettings, LlmSettings
@@ -10,6 +12,7 @@ from app.providers.errors import ProviderConfigurationError
 from app.util.env import EnvironmentVariableError, require_environment_variable
 
 ChatModelBuilder = Callable[..., object]
+logger = logging.getLogger(__name__)
 
 
 class ProviderFactory:
@@ -102,3 +105,35 @@ def _build_anthropic(**kwargs: Any) -> object:
         timeout=kwargs["timeout"],
         max_retries=kwargs["max_retries"],
     )
+
+
+async def close_chat_model(model: object) -> None:
+    """Close provider clients on the loop that used them.
+
+    LangChain provider objects create both sync and async SDK clients eagerly.
+    Leaving those clients to garbage collection can schedule ``aclose()`` after
+    their owning event loop has gone away. Feature runtimes therefore close each
+    freshly-created model explicitly before the Harness coroutine exits.
+    """
+
+    async_client = getattr(model, "root_async_client", None)
+    if async_client is not None:
+        close = getattr(async_client, "aclose", None) or getattr(
+            async_client, "close", None
+        )
+        if callable(close):
+            try:
+                result = close()
+                if isawaitable(result):
+                    await result
+            except Exception:
+                logger.warning("llm_async_client_close_failed", exc_info=True)
+
+    sync_client = getattr(model, "root_client", None)
+    if sync_client is not None:
+        close = getattr(sync_client, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                logger.warning("llm_sync_client_close_failed", exc_info=True)

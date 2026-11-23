@@ -10,20 +10,26 @@ import (
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
 	"github.com/Kuaghara/complection/business-api/internal/photo"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var ErrInvalidAIResponse = errors.New("invalid ai response")
 
 // NewPhotoProcessor adapts the shared AI gRPC client to photo.Processor.
-func NewPhotoProcessor(client Inference) (photo.Processor, error) {
+func NewPhotoProcessor(client Inference, leaseTTL time.Duration) (photo.Processor, error) {
 	if client == nil {
 		return nil, errors.New("AI inference client is required")
 	}
-	return &photoProcessor{client: client}, nil
+	if leaseTTL <= 0 {
+		return nil, errors.New("photo processor run lease TTL must be positive")
+	}
+	return &photoProcessor{client: client, leaseTTL: leaseTTL}, nil
 }
 
 type photoProcessor struct {
-	client Inference
+	client   Inference
+	leaseTTL time.Duration
 }
 
 func (p *photoProcessor) Solve(
@@ -51,7 +57,7 @@ func (p *photoProcessor) solve(
 		request.SpaceID,
 		"",
 		nil,
-		10*time.Minute,
+		p.leaseTTL,
 	)
 	if err != nil {
 		return photo.SolveAIResult{}, err
@@ -100,6 +106,48 @@ func (p *photoProcessor) solve(
 	}, nil
 }
 
+func (p *photoProcessor) LoadReference(
+	ctx context.Context,
+	request photo.ReferenceRequest,
+) (photo.ReferenceResult, error) {
+	referenceClient, ok := p.client.(PhotoReferenceInference)
+	if !ok {
+		return photo.ReferenceResult{}, photo.ErrAIUnavailable
+	}
+	lease, err := NewRunLease(
+		request.ActorUserID,
+		request.SpaceID,
+		"",
+		nil,
+		p.leaseTTL,
+	)
+	if err != nil {
+		return photo.ReferenceResult{}, err
+	}
+	result, err := referenceClient.GetPhotoReference(ctx, PhotoReferenceRequest{
+		RequestID:       request.RequestID,
+		ProblemRecordID: request.ProblemRecordID,
+		JudgeSessionID:  request.JudgeSessionID,
+		Lease:           lease,
+	})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.NotFound:
+			return photo.ReferenceResult{}, errors.Join(photo.ErrReferenceExpired, err)
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return photo.ReferenceResult{}, errors.Join(photo.ErrAIUnavailable, err)
+		default:
+			return photo.ReferenceResult{}, err
+		}
+	}
+	return photo.ReferenceResult{
+		QuestionText:  result.GetQuestionText(),
+		Answer:        result.GetAnswer(),
+		Analysis:      result.GetAnalysis(),
+		KnowledgeTags: append([]string(nil), result.GetKnowledgeTags()...),
+	}, nil
+}
+
 func (p *photoProcessor) Judge(
 	ctx context.Context,
 	request photo.JudgeAIRequest,
@@ -125,7 +173,7 @@ func (p *photoProcessor) judge(
 		request.SpaceID,
 		"",
 		nil,
-		10*time.Minute,
+		p.leaseTTL,
 	)
 	if err != nil {
 		return photo.JudgeAIResult{}, err
@@ -180,4 +228,5 @@ func photoFeatureHandler(emit photo.StreamEmitter) FeatureEventHandler {
 }
 
 var _ photo.Processor = (*photoProcessor)(nil)
+var _ photo.ReferenceLoader = (*photoProcessor)(nil)
 var _ photo.StreamingProcessor = (*photoProcessor)(nil)

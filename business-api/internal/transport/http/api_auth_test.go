@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Kuaghara/complection/business-api/internal/auth"
+	"github.com/Kuaghara/complection/business-api/internal/observability"
 	"github.com/Kuaghara/complection/business-api/internal/security"
 	"github.com/Kuaghara/complection/business-api/internal/user"
 )
@@ -253,5 +255,74 @@ func TestAuthRoutesRejectWrongMethodWithEnvelope(t *testing.T) {
 	apiAssertCode(t, response, http.StatusMethodNotAllowed, apiCodeInvalid)
 	if response.Header().Get("Allow") != http.MethodPost {
 		t.Fatalf("Allow = %q, want POST", response.Header().Get("Allow"))
+	}
+}
+
+type rejectingAuthRateLimiter struct {
+	principal string
+}
+
+func (l *rejectingAuthRateLimiter) Allow(principal string) observability.RateLimitDecision {
+	l.principal = principal
+	return observability.RateLimitDecision{Allowed: false, RetryAfter: 2 * time.Second}
+}
+
+func TestAnonymousAuthRoutesAreRateLimitedByIP(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		body string
+	}{
+		{
+			name: "register",
+			path: "/api/auth/register",
+			body: `{"username":"demo","password":"secret123","displayName":"Demo","grade":"考研","deviceId":"android-1"}`,
+		},
+		{
+			name: "login",
+			path: "/api/auth/login",
+			body: `{"username":"demo","password":"secret123","deviceId":"android-1"}`,
+		},
+		{
+			name: "refresh",
+			path: "/api/auth/refresh",
+			body: `{"refreshToken":"refresh-1","deviceId":"android-1"}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			authService := &fakeAuthService{session: apiTestSession()}
+			limiter := &rejectingAuthRateLimiter{}
+			dependencies := apiTestDependencies(
+				authService,
+				&fakeSpaceService{},
+				&fakeAccessTokenVerifier{},
+			)
+			dependencies.AuthRateLimiter = limiter
+			handler := apiNewTestRouterWithDependencies(t, dependencies)
+
+			response := apiPerformRequest(
+				t,
+				handler,
+				http.MethodPost,
+				test.path,
+				test.body,
+				"",
+				"req-rate-limited",
+			)
+
+			apiAssertCode(t, response, http.StatusTooManyRequests, apiCodeRateLimited)
+			if response.Header().Get("Retry-After") != "2" {
+				t.Fatalf("Retry-After = %q, want 2", response.Header().Get("Retry-After"))
+			}
+			if limiter.principal != "anonymous:192.0.2.1" {
+				t.Fatalf("rate-limit key = %q", limiter.principal)
+			}
+			if authService.lastRegisterInput.Username != "" ||
+				authService.lastLoginInput.Username != "" ||
+				authService.lastRefreshInput.RefreshToken != "" {
+				t.Fatal("auth service was called despite rate limiting")
+			}
+		})
 	}
 }

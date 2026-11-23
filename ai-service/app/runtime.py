@@ -12,8 +12,13 @@ import grpc
 from app.assistant import AssistantHarnessCore, InMemoryAssistantRepository, RedisCheckpointStore
 from app.assistant.mysql_repository import MySQLAssistantRepository
 from app.assistant.runtime import AssistantFeatureRunner
+from app.assistant.summary import ConversationSummaryService
 from app.async_runtime import run_async
-from app.auth import InternalTokenAuthInterceptor
+from app.auth import (
+    InternalTokenAuthInterceptor,
+    PeerIdentityInterceptor,
+    validate_local_certificate_identity,
+)
 from app.clients import BusinessToolClient
 from app.config import Settings
 from app.database.migrations import apply_migrations, parse_mysql_dsn
@@ -21,11 +26,14 @@ from app.health import HealthHttpServer, HealthState
 from app.inference import ParaformerAdapter, RapidOcrAdapter, SenseVoiceAdapter
 from app.providers import ProviderFactory
 from app.redis_state import (
+    ConversationLockStore,
     PhotoJudgeReferenceStore,
     QuickReaderSessionStore,
     RedisKeyBuilder,
     RedisMetadataClient,
     RunStateStore,
+    StreamBufferStore,
+    ToolCacheStore,
 )
 from app.transport.grpc import GrpcHealthServer
 from app.transport.grpc.assistant_service import AssistantHarnessServicer
@@ -89,14 +97,45 @@ class ServiceRuntime:
             redis_keys,
             default_ttl=settings.ai_service.redis.run_ttl,
         )
+        conversation_locks = ConversationLockStore(
+            self._redis_client,
+            redis_keys,
+            default_ttl=settings.shared.locks.conversation_run_ttl,
+        )
+        summary_locks = ConversationLockStore(
+            self._redis_client,
+            redis_keys,
+            default_ttl=settings.shared.locks.summary_ttl,
+            purpose="summary",
+        )
+        stream_buffer = StreamBufferStore(
+            self._redis_client,
+            redis_keys,
+            default_ttl=settings.ai_service.redis.stream_buffer_ttl,
+        )
+        tool_cache = ToolCacheStore(
+            self._redis_client,
+            redis_keys,
+            default_ttl=settings.ai_service.redis.tool_cache_ttl,
+        )
+        provider_factory = ProviderFactory(settings.ai_service.llm)
+        summary_service = ConversationSummaryService(
+            assistant_repository,
+            provider_factory,
+            budget=settings.ai_service.llm.budget,
+            lock_store=summary_locks,
+            timeout_seconds=settings.ai_service.llm.timeout.total_seconds(),
+        )
         assistant_core = AssistantHarnessCore(
             repository=assistant_repository,
             checkpoints=RedisCheckpointStore(run_state_store),
+            conversation_locks=conversation_locks,
+            summaries=summary_service,
         )
         self._assistant_core = assistant_core
-        provider_factory = ProviderFactory(settings.ai_service.llm)
         server_credentials = None
         business_channel_credentials = None
+        business_channel_options: tuple[tuple[str, object], ...] = ()
         internal_auth_secret = b""
         grpc_interceptors: tuple[grpc.ServerInterceptor, ...] = ()
         if settings.shared.internal_auth.mtls_enabled:
@@ -112,6 +151,10 @@ class ServiceRuntime:
             cert_chain = Path(cert_path).read_bytes()
             private_key = Path(key_path).read_bytes()
             ca_certificate = Path(ca_path).read_bytes()
+            validate_local_certificate_identity(
+                cert_chain,
+                settings.ai_service.internal_auth.identity,
+            )
             server_credentials = grpc.ssl_server_credentials(
                 [(private_key, cert_chain)],
                 root_certificates=ca_certificate,
@@ -125,10 +168,20 @@ class ServiceRuntime:
             internal_auth_secret = require_environment_variable("INTERNAL_AUTH_SIGNING_KEY").encode(
                 "utf-8"
             )
-            grpc_interceptors = (InternalTokenAuthInterceptor(internal_auth_secret),)
+            business_channel_options = (
+                (
+                    "grpc.ssl_target_name_override",
+                    settings.ai_service.internal_auth.peer_server_name,
+                ),
+            )
+            grpc_interceptors = (
+                PeerIdentityInterceptor(settings.ai_service.internal_auth.peer_identity),
+                InternalTokenAuthInterceptor(internal_auth_secret),
+            )
         self._business_tool_client = BusinessToolClient(
             settings.ai_service.business_api_grpc_url,
             channel_credentials=business_channel_credentials,
+            options=business_channel_options,
             internal_auth_secret=internal_auth_secret,
             internal_auth_ttl_seconds=int(
                 settings.shared.internal_auth.run_lease_ttl.total_seconds()
@@ -141,6 +194,8 @@ class ServiceRuntime:
                 provider_factory,
                 core=assistant_core,
                 business_tools=self._business_tool_client,
+                stream_buffer=stream_buffer,
+                tool_cache=tool_cache,
             ),
             quick_reader_sessions=quick_reader_sessions,
         )

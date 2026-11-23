@@ -144,6 +144,7 @@ internal fun MainPageSuccessComponent(
     onOpenWrongBook: () -> Unit,
     onOpenPlan: () -> Unit,
     onOpenReading: () -> Unit,
+    onOpenReport: () -> Unit,
     partialErrors: List<String>,
     onRetry: () -> Unit,
 ) {
@@ -204,6 +205,37 @@ internal fun MainPageSuccessComponent(
                 )
             }
 
+            item {
+                V10Card(
+                    onClick = onOpenReport,
+                    contentPadding = PaddingValues(UiTokens.Spacing.space16),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
+                            Text(
+                                text = "本周学习周报",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.text,
+                            )
+                            Text(
+                                text = "查看统计趋势、薄弱知识点与 AI 解读",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.hint,
+                            )
+                        }
+                        Text(
+                            text = "查看",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UiTokens.Colors.primaryStrong,
+                        )
+                    }
+                }
+            }
             item {
                 ShortcutGrid(
                     onOpenPhoto = onOpenPhoto,

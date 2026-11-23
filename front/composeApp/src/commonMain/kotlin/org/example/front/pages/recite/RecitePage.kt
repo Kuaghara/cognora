@@ -673,6 +673,9 @@ private fun ResultContent(
                     }
                 }
             }
+            if (state.liveTranscript.isNotBlank()) {
+                NoticeCard("实时转写：${state.liveTranscript}")
+            }
         }
         state.result?.let { result ->
             ScoreResultHero(result)
@@ -703,6 +706,28 @@ private fun ResultContent(
                             color = UiTokens.Colors.error,
                         )
                     }
+                    if (result.lowConfidenceWords.isNotEmpty()) {
+                        ResultLine(
+                            title = "低置信词",
+                            value = result.lowConfidenceWords.take(8).joinToString("、"),
+                            color = UiTokens.Colors.warning,
+                        )
+                    }
+                    ResultLine(
+                        title = "准确率判定",
+                        value = if (result.lowAccuracy) "低于 90%，建议加强复习" else "达到 90%",
+                        color = if (result.lowAccuracy) UiTokens.Colors.warning else UiTokens.Colors.success,
+                    )
+                    ResultLine(
+                        title = "建议来源",
+                        value = when (result.suggestionSource) {
+                            "RULE" -> "规则"
+                            "SERVER_AI" -> "服务端 AI"
+                            "HYBRID" -> "规则 + AI"
+                            else -> result.suggestionSource.ifBlank { "规则" }
+                        },
+                        color = UiTokens.Colors.hint,
+                    )
                 }
             }
             V10Card(
@@ -734,7 +759,39 @@ private fun ResultContent(
         if (state.streamSuggestion.isNotBlank()) {
             NoticeCard(state.streamSuggestion)
         }
+        if (state.isConfirmed) {
+            val followUps = state.result?.suggestedActions
+                ?.joinToString("、") { it.label }
+                .orEmpty()
+            NoticeCard(
+                if (followUps.isBlank()) {
+                    "本次结果已保存，可选择重新背诵或换一篇。"
+                } else {
+                    "本次结果已保存。后续可选择：$followUps。"
+                }
+            )
+        }
         Box(modifier = Modifier.weight(1f))
+        if (state.result != null && !state.isConfirmed) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            ) {
+                V10PrimaryButton(
+                    text = "放弃本次",
+                    onClick = { onIntent(ReciteUiIntent.CancelResult) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !state.isConfirming,
+                    variant = AppButtonVariant.SECONDARY,
+                )
+                V10PrimaryButton(
+                    text = if (state.isConfirming) "正在保存..." else "确认并保存",
+                    onClick = { onIntent(ReciteUiIntent.ConfirmResult) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !state.isConfirming,
+                )
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
@@ -743,12 +800,14 @@ private fun ResultContent(
                 text = "重新背诵",
                 onClick = { onIntent(ReciteUiIntent.Retry) },
                 modifier = Modifier.weight(1f),
+                enabled = !state.isConfirming,
                 variant = AppButtonVariant.SECONDARY,
             )
             V10PrimaryButton(
                 text = "换一篇",
                 onClick = { onIntent(ReciteUiIntent.ChooseOther) },
                 modifier = Modifier.weight(1f),
+                enabled = !state.isConfirming,
             )
         }
     }
@@ -774,7 +833,7 @@ private fun ScoreResultHero(result: ReciteAnalyzeResult) {
                     color = UiTokens.Colors.darkMuted,
                 )
                 V10Pill(
-                    text = "音素感知比对",
+                    text = result.comparisonVersion.ifBlank { "音素感知比对" },
                     foreground = UiTokens.Colors.accent,
                     background = UiTokens.Colors.darkSurface,
                 )

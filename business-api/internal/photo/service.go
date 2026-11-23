@@ -158,11 +158,11 @@ func (s *service) solve(
 		return SolveResult{}, err
 	}
 	if !claim.Acquired {
-		var replay SolveResult
+		var replay solveReplaySnapshot
 		if err := decodeSnapshot(claim.Record.ResponseSnapshot, &replay); err != nil {
 			return SolveResult{}, err
 		}
-		return replay, nil
+		return s.restoreSolveReplay(ctx, actor, spaceID, requestID, replay)
 	}
 
 	committed := false
@@ -201,11 +201,35 @@ func (s *service) solve(
 		aiResult, err = s.processor.Solve(ctx, aiRequest)
 	}
 	if err != nil {
-		return SolveResult{}, err
+		if !isRuleFallbackAllowed(ctx, err) {
+			return SolveResult{}, err
+		}
+		var fallbackOK bool
+		aiResult, fallbackOK = deterministicRuleSolve(clientOCRText)
+		if !fallbackOK {
+			return SolveResult{}, err
+		}
+		if err := emitRuleFallbackProgress(emit); err != nil {
+			return SolveResult{}, err
+		}
 	}
 	normalized, err := normalizeSolveResult(aiResult, judgeSessionID)
 	if err != nil {
-		return SolveResult{}, err
+		if !isRuleFallbackAllowed(ctx, err) {
+			return SolveResult{}, err
+		}
+		var fallbackOK bool
+		aiResult, fallbackOK = deterministicRuleSolve(clientOCRText)
+		if !fallbackOK {
+			return SolveResult{}, err
+		}
+		normalized, err = normalizeSolveResult(aiResult, judgeSessionID)
+		if err != nil {
+			return SolveResult{}, err
+		}
+		if err := emitRuleFallbackProgress(emit); err != nil {
+			return SolveResult{}, err
+		}
 	}
 	completedAt := s.now().UTC()
 	expiresAt := completedAt.Add(s.judgeSessionTTL)
@@ -230,7 +254,7 @@ func (s *service) solve(
 		JudgeSessionID:       judgeSessionID,
 		RawQuestionText:      normalized.RawQuestionText,
 		QuestionText:         normalized.QuestionText,
-		AnswerText:           normalized.Answer,
+		AnswerText:           "", // Temporary AI/RULE reference is returned to the caller and cached by ai-service, never persisted here.
 		CorrectionSource:     normalized.CorrectionSource,
 		CorrectionConfidence: normalized.CorrectionConfidence,
 		KnowledgeTags:        append([]string(nil), normalized.KnowledgeTags...),
@@ -249,9 +273,17 @@ func (s *service) solve(
 		CreatedAt:       completedAt,
 		UpdatedAt:       completedAt,
 	}
-	snapshot, err := snapshotOf(result)
+	snapshot, err := snapshotOf(solveReplaySnapshot{
+		Version:         2,
+		Mode:            result.Mode,
+		ProblemRecordID: result.ProblemRecordID,
+		JudgeSessionID:  result.JudgeSessionID,
+		QuestionText:    result.QuestionText,
+		ExpiresAt:       result.ExpiresAt,
+		ResultSource:    result.ResultSource,
+	})
 	if err != nil {
-		return SolveResult{}, fmt.Errorf("encode solve response snapshot: %w", err)
+		return SolveResult{}, fmt.Errorf("encode redacted solve response snapshot: %w", err)
 	}
 	idempotency := claim.Record
 	idempotency.ResponseSnapshot = snapshot
@@ -372,11 +404,35 @@ func (s *service) judge(
 		aiResult, err = s.processor.Judge(ctx, aiRequest)
 	}
 	if err != nil {
-		return JudgeResult{}, err
+		if !isRuleFallbackAllowed(ctx, err) {
+			return JudgeResult{}, err
+		}
+		var fallbackOK bool
+		aiResult, fallbackOK = deterministicRuleJudge(current.Problem.QuestionText, clientOCRText)
+		if !fallbackOK {
+			return JudgeResult{}, err
+		}
+		if err := emitRuleFallbackProgress(emit); err != nil {
+			return JudgeResult{}, err
+		}
 	}
 	normalized, err := normalizeJudgeResult(aiResult)
 	if err != nil {
-		return JudgeResult{}, err
+		if !isRuleFallbackAllowed(ctx, err) {
+			return JudgeResult{}, err
+		}
+		var fallbackOK bool
+		aiResult, fallbackOK = deterministicRuleJudge(current.Problem.QuestionText, clientOCRText)
+		if !fallbackOK {
+			return JudgeResult{}, err
+		}
+		normalized, err = normalizeJudgeResult(aiResult)
+		if err != nil {
+			return JudgeResult{}, err
+		}
+		if err := emitRuleFallbackProgress(emit); err != nil {
+			return JudgeResult{}, err
+		}
 	}
 	completedAt := s.now().UTC()
 	result := JudgeResult{
@@ -419,6 +475,102 @@ func (s *service) judge(
 }
 
 var _ StreamingService = (*service)(nil)
+
+type solveReplaySnapshot struct {
+	Version         int          `json:"version,omitempty"`
+	Mode            Mode         `json:"mode"`
+	ProblemRecordID string       `json:"problemRecordId"`
+	JudgeSessionID  string       `json:"judgeSessionId"`
+	QuestionText    string       `json:"questionText"`
+	ExpiresAt       time.Time    `json:"expiresAt"`
+	ResultSource    ResultSource `json:"resultSource"`
+}
+
+func (s *service) restoreSolveReplay(
+	ctx context.Context,
+	actor, spaceID, requestID string,
+	snapshot solveReplaySnapshot,
+) (SolveResult, error) {
+	if snapshot.Mode != ModeSolve ||
+		!validPublicID(snapshot.ProblemRecordID) ||
+		!validPublicID(snapshot.JudgeSessionID) ||
+		strings.TrimSpace(snapshot.QuestionText) == "" ||
+		snapshot.ExpiresAt.IsZero() {
+		return SolveResult{}, ErrIdempotencySnapshot
+	}
+	source, err := normalizeResultSource(snapshot.ResultSource)
+	if err != nil {
+		return SolveResult{}, ErrIdempotencySnapshot
+	}
+	if !s.now().UTC().Before(snapshot.ExpiresAt) {
+		return SolveResult{}, ErrReferenceExpired
+	}
+
+	var restored SolveAIResult
+	switch source {
+	case ResultSourceRule:
+		var ok bool
+		restored, ok = deterministicRuleSolve(snapshot.QuestionText)
+		if !ok {
+			return SolveResult{}, ErrIdempotencySnapshot
+		}
+	case ResultSourceServerAI:
+		loader, ok := s.processor.(ReferenceLoader)
+		if !ok {
+			return SolveResult{}, ErrAIUnavailable
+		}
+		reference, loadErr := loader.LoadReference(ctx, ReferenceRequest{
+			RequestID:       requestID,
+			ProblemRecordID: snapshot.ProblemRecordID,
+			JudgeSessionID:  snapshot.JudgeSessionID,
+			ActorUserID:     actor,
+			SpaceID:         spaceID,
+		})
+		if loadErr != nil {
+			return SolveResult{}, loadErr
+		}
+		if strings.TrimSpace(reference.QuestionText) != strings.TrimSpace(snapshot.QuestionText) {
+			return SolveResult{}, ErrIdempotencySnapshot
+		}
+		restored = SolveAIResult{
+			RawQuestionText:  reference.QuestionText,
+			QuestionText:     reference.QuestionText,
+			Answer:           reference.Answer,
+			Analysis:         reference.Analysis,
+			KnowledgeTags:    append([]string(nil), reference.KnowledgeTags...),
+			JudgeSessionID:   snapshot.JudgeSessionID,
+			ResultSource:     source,
+			CorrectionSource: CorrectionSourceNone,
+		}
+	default:
+		return SolveResult{}, ErrReferenceExpired
+	}
+
+	normalized, err := normalizeSolveResult(restored, snapshot.JudgeSessionID)
+	if err != nil {
+		return SolveResult{}, ErrIdempotencySnapshot
+	}
+	return SolveResult{
+		Mode:            ModeSolve,
+		ProblemRecordID: snapshot.ProblemRecordID,
+		JudgeSessionID:  snapshot.JudgeSessionID,
+		QuestionText:    snapshot.QuestionText,
+		Solution: Solution{
+			Answer:        normalized.Answer,
+			Analysis:      normalized.Analysis,
+			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
+		},
+		ExpiresAt:    snapshot.ExpiresAt,
+		ResultSource: source,
+	}, nil
+}
+
+func emitRuleFallbackProgress(emit StreamEmitter) error {
+	if emit == nil {
+		return nil
+	}
+	return emit(StreamEvent{Event: "progress", Stage: "rule_fallback"})
+}
 
 func (s *service) nextID() (string, error) {
 	id, err := s.newID()

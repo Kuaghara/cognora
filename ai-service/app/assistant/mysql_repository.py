@@ -22,6 +22,7 @@ from app.assistant.errors import (
 )
 from app.assistant.models import (
     TERMINAL_RUN_STATUSES,
+    AssistantMemoryRecord,
     ConversationRecord,
     MessageRecord,
     PendingAction,
@@ -160,6 +161,72 @@ class MySQLAssistantRepository:
             space_id,
             limit,
             before,
+        )
+
+    async def list_messages_for_context(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        limit: int,
+    ) -> list[MessageRecord]:
+        return await asyncio.to_thread(
+            self._list_messages_for_context,
+            conversation_id,
+            user_id,
+            space_id,
+            limit,
+        )
+
+    async def list_messages_after(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        after_message_id: str | None,
+        limit: int,
+    ) -> list[MessageRecord]:
+        return await asyncio.to_thread(
+            self._list_messages_after,
+            conversation_id,
+            user_id,
+            space_id,
+            after_message_id,
+            limit,
+        )
+
+    async def get_conversation_memory(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        memory_type: str,
+    ) -> AssistantMemoryRecord | None:
+        return await asyncio.to_thread(
+            self._get_conversation_memory,
+            conversation_id,
+            user_id,
+            space_id,
+            memory_type,
+        )
+
+    async def save_conversation_summary(
+        self,
+        memory: AssistantMemoryRecord,
+        *,
+        last_summarized_message_id: str,
+        summary_version: int,
+        summary_updated_at: datetime,
+    ) -> None:
+        await asyncio.to_thread(
+            self._save_conversation_summary,
+            memory,
+            last_summarized_message_id,
+            summary_version,
+            summary_updated_at,
         )
 
     async def create_run(self, run: RunRecord) -> None:
@@ -525,17 +592,27 @@ class MySQLAssistantRepository:
         space_id: str,
     ) -> bool:
         with self._connect() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """UPDATE assistant_conversations
-                          SET lifecycle_status='DELETED',active_run_id=NULL,
-                              updated_at=CURRENT_TIMESTAMP(6)
-                        WHERE id=%s AND user_id=%s AND space_id=%s
-                          AND lifecycle_status='ACTIVE'""",
-                    (conversation_id, user_id, space_id),
-                )
-                affected = cursor.rowcount
-            connection.commit()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """UPDATE assistant_conversations
+                              SET lifecycle_status='DELETED',active_run_id=NULL,
+                                  updated_at=CURRENT_TIMESTAMP(6)
+                            WHERE id=%s AND user_id=%s AND space_id=%s
+                              AND lifecycle_status='ACTIVE'""",
+                        (conversation_id, user_id, space_id),
+                    )
+                    affected = cursor.rowcount
+                    if affected:
+                        cursor.execute(
+                            """DELETE FROM assistant_memory
+                                WHERE source_conversation_id=%s AND user_id=%s AND space_id=%s""",
+                            (conversation_id, user_id, space_id),
+                        )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
         return affected > 0
 
     def _append_message(self, message: MessageRecord) -> None:
@@ -591,6 +668,125 @@ class MySQLAssistantRepository:
         page = [_message_from_row(row) for row in rows]
         next_cursor = page[limit - 1].message_id if len(page) > limit and limit > 0 else None
         return page[:limit], next_cursor
+
+    def _list_messages_for_context(
+        self,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+        limit: int,
+    ) -> list[MessageRecord]:
+        conversation = self._get_conversation(conversation_id, user_id, space_id)
+        if conversation is None:
+            raise ConversationNotFoundError("conversation was not found")
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT id,conversation_id,user_id,role,content,run_id,created_at
+                     FROM assistant_messages
+                    WHERE conversation_id=%s AND user_id=%s
+                    ORDER BY created_at DESC,id DESC LIMIT %s""",
+                (conversation_id, user_id, limit),
+            )
+            rows = cursor.fetchall()
+        return [_message_from_row(row) for row in reversed(rows)]
+
+    def _list_messages_after(
+        self,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+        after_message_id: str | None,
+        limit: int,
+    ) -> list[MessageRecord]:
+        conversation = self._get_conversation(conversation_id, user_id, space_id)
+        if conversation is None:
+            raise ConversationNotFoundError("conversation was not found")
+        sql = """SELECT id,conversation_id,user_id,role,content,run_id,created_at
+                   FROM assistant_messages
+                  WHERE conversation_id=%s AND user_id=%s"""
+        args: list[Any] = [conversation_id, user_id]
+        if after_message_id is not None:
+            sql += """ AND (created_at,id) >
+                         (SELECT created_at,id FROM assistant_messages
+                           WHERE id=%s AND conversation_id=%s AND user_id=%s)"""
+            args.extend((after_message_id, conversation_id, user_id))
+        sql += " ORDER BY created_at ASC,id ASC LIMIT %s"
+        args.append(limit)
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(sql, tuple(args))
+            rows = cursor.fetchall()
+        return [_message_from_row(row) for row in rows]
+
+    def _get_conversation_memory(
+        self,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+        memory_type: str,
+    ) -> AssistantMemoryRecord | None:
+        conversation = self._get_conversation(conversation_id, user_id, space_id)
+        if conversation is None:
+            return None
+        with self._connect() as connection, connection.cursor() as cursor:
+            cursor.execute(
+                """SELECT id,user_id,space_id,source_conversation_id,memory_type,
+                          content_json,updated_at
+                     FROM assistant_memory
+                    WHERE user_id=%s AND space_id=%s AND source_conversation_id=%s
+                      AND memory_type=%s
+                    ORDER BY updated_at DESC LIMIT 1""",
+                (user_id, space_id, conversation_id, memory_type),
+            )
+            row = cursor.fetchone()
+        return _memory_from_row(row) if row else None
+
+    def _save_conversation_summary(
+        self,
+        memory: AssistantMemoryRecord,
+        last_summarized_message_id: str,
+        summary_version: int,
+        summary_updated_at: datetime,
+    ) -> None:
+        with self._connect() as connection:
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """INSERT INTO assistant_memory
+                           (id,user_id,space_id,source_conversation_id,memory_type,
+                            content_json,updated_at)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s)
+                           ON DUPLICATE KEY UPDATE
+                             content_json=VALUES(content_json),
+                             updated_at=VALUES(updated_at)""",
+                        (
+                            memory.memory_id,
+                            memory.user_id,
+                            memory.space_id,
+                            memory.source_conversation_id,
+                            memory.memory_type,
+                            json.dumps(memory.content_json, ensure_ascii=False),
+                            summary_updated_at,
+                        ),
+                    )
+                    cursor.execute(
+                        """UPDATE assistant_conversations
+                              SET last_summarized_message_id=%s,summary_version=%s,
+                                  summary_updated_at=%s,updated_at=%s
+                            WHERE id=%s AND user_id=%s AND space_id=%s""",
+                        (
+                            last_summarized_message_id,
+                            summary_version,
+                            summary_updated_at,
+                            summary_updated_at,
+                            memory.source_conversation_id,
+                            memory.user_id,
+                            memory.space_id,
+                        ),
+                    )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
 
     def _create_run(self, run: RunRecord) -> None:
         with self._connect() as connection:
@@ -986,6 +1182,9 @@ def _conversation_from_row(row: dict[str, Any]) -> ConversationRecord:
         active_run_status=RunStatus(active_status) if active_status else None,
         last_run_id=row.get("last_run_id"),
         last_message_at=_aware(row.get("last_message_at")),
+        last_summarized_message_id=row.get("last_summarized_message_id"),
+        summary_version=int(row.get("summary_version") or 0),
+        summary_updated_at=_aware(row.get("summary_updated_at")),
         created_at=_aware(row["created_at"]),
         updated_at=_aware(row["updated_at"]),
     )
@@ -1025,6 +1224,18 @@ def _message_from_row(row: dict[str, Any]) -> MessageRecord:
         content=row["content"],
         run_id=row.get("run_id"),
         created_at=_aware(row["created_at"]),
+    )
+
+
+def _memory_from_row(row: dict[str, Any]) -> AssistantMemoryRecord:
+    return AssistantMemoryRecord(
+        memory_id=row["id"],
+        user_id=row["user_id"],
+        space_id=row["space_id"],
+        source_conversation_id=row.get("source_conversation_id"),
+        memory_type=row["memory_type"],
+        content_json=_json_value(row["content_json"]),
+        updated_at=_aware(row["updated_at"]),
     )
 
 

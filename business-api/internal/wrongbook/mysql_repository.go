@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	mysqldriver "github.com/go-sql-driver/mysql"
 )
 
 var _ Repository = (*MySQLRepository)(nil)
@@ -32,39 +34,113 @@ func (r *MySQLRepository) ResolveActiveSpaceID(ctx context.Context, actor string
 }
 
 func (r *MySQLRepository) AddOrIncrement(ctx context.Context, actor, spaceID string, item Entry) (Entry, error) {
+	const maxAttempts = 3
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		created, err := r.addOrIncrementOnce(ctx, actor, spaceID, item)
+		if err == nil {
+			return created, nil
+		}
+		if !errors.Is(err, ErrPublicIDCollision) {
+			return Entry{}, err
+		}
+	}
+	return Entry{}, fmt.Errorf("%w: public ID placeholder collision", ErrConflict)
+}
+
+func (r *MySQLRepository) addOrIncrementOnce(
+	ctx context.Context,
+	actor,
+	spaceID string,
+	item Entry,
+) (Entry, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Entry{}, fmt.Errorf("begin wrong-book transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var userID int64
-	var internalSpaceID int64
+	var userID uint64
+	var internalSpaceID uint64
 	if err := tx.QueryRowContext(ctx, `SELECT u.id,s.id FROM users u JOIN learning_spaces s ON s.user_id=u.id WHERE u.public_id=? AND s.public_id=? AND s.is_active=1 AND s.is_deleted=0 FOR UPDATE`, actor, spaceID).Scan(&userID, &internalSpaceID); err != nil {
 		return Entry{}, mapWrongNoRows(err)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM wrong_book WHERE user_id=? AND item_id=? AND is_deleted=0 FOR UPDATE`, userID, item.ItemID).Scan(new(int64)); err != nil && !errors.Is(err, sql.ErrNoRows) {
+
+	var wrongID uint64
+	var currentPublicID string
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT id,public_id FROM wrong_book WHERE user_id=? AND item_id=? FOR UPDATE`,
+		userID,
+		item.ItemID,
+	).Scan(&wrongID, &currentPublicID)
+	switch {
+	case err == nil:
+		if _, err := tx.ExecContext(ctx, `UPDATE wrong_book
+SET knowledge_tag=?,source_type=?,source_record_id=?,question_text=?,wrong_answer=?,correct_answer=?,note=?,priority=?,error_count=error_count+1,is_deleted=0,deleted_at=NULL,updated_at=CURRENT_TIMESTAMP(6)
+WHERE id=?`,
+			item.KnowledgeTag,
+			string(item.Source),
+			item.SourceRecordID,
+			item.QuestionText,
+			item.WrongAnswer,
+			item.CorrectAnswer,
+			item.Note,
+			item.Priority,
+			wrongID,
+		); err != nil {
+			return Entry{}, fmt.Errorf("update wrong-book: %w", err)
+		}
+	case errors.Is(err, sql.ErrNoRows):
+		placeholder, placeholderErr := newPublicIDPlaceholder()
+		if placeholderErr != nil {
+			return Entry{}, placeholderErr
+		}
+		result, insertErr := tx.ExecContext(ctx, `INSERT INTO wrong_book (public_id,user_id,space_id,item_id,knowledge_tag,source_type,source_record_id,question_text,wrong_answer,correct_answer,note,priority,error_count)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)`,
+			placeholder,
+			userID,
+			internalSpaceID,
+			item.ItemID,
+			item.KnowledgeTag,
+			string(item.Source),
+			item.SourceRecordID,
+			item.QuestionText,
+			item.WrongAnswer,
+			item.CorrectAnswer,
+			item.Note,
+			item.Priority,
+		)
+		if isDuplicateKey(insertErr) {
+			return Entry{}, ErrPublicIDCollision
+		}
+		if insertErr != nil {
+			return Entry{}, fmt.Errorf("insert wrong-book: %w", insertErr)
+		}
+		lastID, lastIDErr := result.LastInsertId()
+		if lastIDErr != nil {
+			return Entry{}, fmt.Errorf("read wrong-book insert ID: %w", lastIDErr)
+		}
+		if lastID <= 0 {
+			return Entry{}, errors.New("wrong-book insert returned an invalid ID")
+		}
+		wrongID = uint64(lastID)
+	default:
 		return Entry{}, fmt.Errorf("lock wrong-book item: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO wrong_book (public_id,user_id,space_id,item_id,knowledge_tag,source_type,source_record_id,question_text,wrong_answer,correct_answer,note,priority,error_count)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE
-    knowledge_tag=VALUES(knowledge_tag),
-    source_type=VALUES(source_type),
-    source_record_id=VALUES(source_record_id),
-    question_text=VALUES(question_text),
-    wrong_answer=VALUES(wrong_answer),
-    correct_answer=VALUES(correct_answer),
-    note=VALUES(note),
-    priority=VALUES(priority),
-    error_count=error_count+1,
-    is_deleted=0,
-    deleted_at=NULL,
-    updated_at=CURRENT_TIMESTAMP(6)`,
-		item.PublicID, userID, internalSpaceID, item.ItemID, item.KnowledgeTag,
-		string(item.Source), item.SourceRecordID, item.QuestionText, item.WrongAnswer,
-		item.CorrectAnswer, item.Note, item.Priority); err != nil {
-		return Entry{}, fmt.Errorf("upsert wrong-book: %w", err)
+
+	derivedPublicID, err := newPublicID(userID, wrongID)
+	if err != nil {
+		return Entry{}, err
 	}
+	if currentPublicID != derivedPublicID {
+		if _, err := tx.ExecContext(ctx, `UPDATE wrong_book SET public_id=? WHERE id=?`, derivedPublicID, wrongID); err != nil {
+			if isDuplicateKey(err) {
+				return Entry{}, fmt.Errorf("%w: derived public ID", ErrConflict)
+			}
+			return Entry{}, fmt.Errorf("set wrong-book public ID: %w", err)
+		}
+	}
+
 	if _, err := tx.ExecContext(ctx, `INSERT INTO knowledge_tags (user_id,knowledge_tag,wrong_count)
 VALUES (?,?,1)
 ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1,updated_at=CURRENT_TIMESTAMP(6)`,
@@ -75,6 +151,14 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1,updated_at=CURRENT_TIMESTAMP(6
 		return Entry{}, fmt.Errorf("commit wrong-book: %w", err)
 	}
 	return r.GetByItem(ctx, actor, spaceID, item.ItemID)
+}
+
+func isDuplicateKey(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysqldriver.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == 1062
 }
 
 func mapWrongNoRows(err error) error {
@@ -88,7 +172,11 @@ func (r *MySQLRepository) GetByItem(ctx context.Context, actor, spaceID, itemID 
 	row := r.db.QueryRowContext(ctx, `SELECT w.public_id,u.public_id,s.public_id,w.item_id,w.knowledge_tag,w.source_type,w.source_record_id,w.question_text,w.wrong_answer,w.correct_answer,w.note,w.priority,w.error_count,w.is_deleted,w.created_at,w.updated_at
 FROM wrong_book w JOIN users u ON u.id=w.user_id JOIN learning_spaces s ON s.id=w.space_id
 WHERE u.public_id=? AND s.public_id=? AND w.item_id=? AND w.is_deleted=0`, actor, spaceID, itemID)
-	return scanEntry(row)
+	item, err := scanEntry(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Entry{}, ErrNotFound
+	}
+	return item, err
 }
 
 func (r *MySQLRepository) List(ctx context.Context, actor, spaceID string, options ListOptions) ([]Entry, error) {

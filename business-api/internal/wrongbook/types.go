@@ -4,12 +4,14 @@ package wrongbook
 import "time"
 
 const (
-	MaxListLimit            = 100
-	DefaultListLimit        = 20
-	SourcePhoto      Source = "PHOTO"
-	SourceRecite     Source = "RECITE"
-	MinPriority             = 1
-	MaxPriority             = 5
+	MaxListLimit               = 100
+	DefaultListLimit           = 20
+	SourcePhoto         Source = "PHOTO"
+	SourceRecite        Source = "RECITE"
+	SourceManual        Source = "MANUAL"
+	DefaultKnowledgeTag        = "未分类"
+	MinPriority                = 1
+	MaxPriority                = 5
 )
 
 type Source string
@@ -64,6 +66,14 @@ type AddInput struct {
 	CorrectAnswer  string
 	Note           string
 	Priority       int
+}
+
+type AddManualInput struct {
+	KnowledgeTag  string
+	QuestionText  string
+	WrongAnswer   string
+	CorrectAnswer string
+	Priority      int
 }
 
 type UpdateInput struct {

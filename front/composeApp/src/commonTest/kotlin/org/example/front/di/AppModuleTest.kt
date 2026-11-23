@@ -53,7 +53,7 @@ class AppModuleTest {
         withTestKoin { koin ->
             val userId = 73L
 
-            assertNotNull(koin.get<PhotoJudgeViewModel> { parametersOf(userId) })
+            assertNotNull(koin.get<PhotoJudgeViewModel> { parametersOf(userId, false) })
             assertNotNull(koin.get<ReciteViewModel> { parametersOf(userId) })
             assertEquals(
                 userId,

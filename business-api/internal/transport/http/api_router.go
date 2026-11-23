@@ -3,8 +3,11 @@ package httptransport
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/Kuaghara/complection/business-api/internal/auth"
 	"github.com/Kuaghara/complection/business-api/internal/idempotency"
 	"github.com/Kuaghara/complection/business-api/internal/lease"
+	"github.com/Kuaghara/complection/business-api/internal/observability"
 	"github.com/Kuaghara/complection/business-api/internal/photo"
 	"github.com/Kuaghara/complection/business-api/internal/plan"
 	"github.com/Kuaghara/complection/business-api/internal/reading"
@@ -43,47 +47,62 @@ type AccessTokenVerifier interface {
 
 // APIDependencies contains the boundaries required to mount the public API.
 type APIDependencies struct {
-	Auth                AuthService
-	Spaces              space.Service
-	Tickets             WSTicketService
-	Plans               plan.Service
-	Photos              photo.Service
-	Recite              recite.Service
-	WrongBook           WrongBookService
-	Recommendations     RecommendationService
-	Reports             ReportService
-	Reading             reading.Service
-	Assistant           AssistantService
-	Approvals           approval.Service
-	Inference           ai.Inference
-	Idempotency         idempotency.Service
-	Leases              lease.Service
-	SSEHeartbeat        time.Duration
-	AccessTokenVerifier AccessTokenVerifier
-	Security            *SecurityMiddleware
+	Auth                  AuthService
+	Spaces                space.Service
+	Tickets               WSTicketService
+	Plans                 plan.Service
+	Photos                photo.Service
+	Recite                recite.Service
+	WrongBook             WrongBookService
+	Recommendations       RecommendationService
+	Reports               ReportService
+	Reading               reading.Service
+	Assistant             AssistantService
+	Approvals             approval.Service
+	Inference             ai.Inference
+	Idempotency           idempotency.Service
+	Leases                lease.Service
+	SSEHeartbeat          time.Duration
+	WebSocketPingInterval time.Duration
+	WebSocketPongTimeout  time.Duration
+	RunLeaseTTL           time.Duration
+	WaitingInputTTL       time.Duration
+	WaitingApprovalTTL    time.Duration
+	PendingActionTTL      time.Duration
+	AuthRateLimitRPS      int
+	AuthRateLimiter       observability.RateLimiter
+	AccessTokenVerifier   AccessTokenVerifier
+	Security              *SecurityMiddleware
 }
 
 // API owns public HTTP route handlers. Process and infrastructure wiring stays
 // outside this transport package.
 type API struct {
-	auth                AuthService
-	spaces              space.Service
-	plans               plan.Service
-	photos              photo.Service
-	recite              recite.Service
-	wrongBook           WrongBookService
-	recommendations     RecommendationService
-	reports             ReportService
-	reading             reading.Service
-	assistant           AssistantService
-	approvals           approval.Service
-	tickets             WSTicketService
-	inference           ai.Inference
-	idempotency         idempotency.Service
-	leases              lease.Service
-	sseHeartbeat        time.Duration
-	accessTokenVerifier AccessTokenVerifier
-	security            *SecurityMiddleware
+	auth                  AuthService
+	spaces                space.Service
+	plans                 plan.Service
+	photos                photo.Service
+	recite                recite.Service
+	wrongBook             WrongBookService
+	recommendations       RecommendationService
+	reports               ReportService
+	reading               reading.Service
+	assistant             AssistantService
+	approvals             approval.Service
+	tickets               WSTicketService
+	inference             ai.Inference
+	idempotency           idempotency.Service
+	leases                lease.Service
+	sseHeartbeat          time.Duration
+	websocketPingInterval time.Duration
+	websocketPongTimeout  time.Duration
+	runLeaseTTL           time.Duration
+	waitingInputTTL       time.Duration
+	waitingApprovalTTL    time.Duration
+	pendingActionTTL      time.Duration
+	authRateLimiter       observability.RateLimiter
+	accessTokenVerifier   AccessTokenVerifier
+	security              *SecurityMiddleware
 }
 
 type apiPrincipal struct {
@@ -112,40 +131,68 @@ func NewAPIRouter(dependencies APIDependencies) (http.Handler, error) {
 		return nil, errors.New("access token verifier is required")
 	}
 
+	websocketPingInterval := positiveDurationOr(dependencies.WebSocketPingInterval, 25*time.Second)
+	websocketPongTimeout := positiveDurationOr(dependencies.WebSocketPongTimeout, 45*time.Second)
+	runLeaseTTL := positiveDurationOr(dependencies.RunLeaseTTL, 10*time.Minute)
+	waitingInputTTL := positiveDurationOr(dependencies.WaitingInputTTL, 30*time.Minute)
+	waitingApprovalTTL := positiveDurationOr(dependencies.WaitingApprovalTTL, 15*time.Minute)
+	pendingActionTTL := positiveDurationOr(dependencies.PendingActionTTL, 15*time.Minute)
+	authRateLimiter := dependencies.AuthRateLimiter
+	if authRateLimiter == nil {
+		rate := dependencies.AuthRateLimitRPS
+		if rate <= 0 {
+			rate = 5
+		}
+		var err error
+		authRateLimiter, err = observability.NewTokenBucketLimiter(observability.TokenBucketOptions{
+			RatePerSecond: rate,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create auth rate limiter: %w", err)
+		}
+	}
+
 	api := &API{
-		auth:                dependencies.Auth,
-		spaces:              dependencies.Spaces,
-		plans:               dependencies.Plans,
-		photos:              dependencies.Photos,
-		recite:              dependencies.Recite,
-		wrongBook:           dependencies.WrongBook,
-		recommendations:     dependencies.Recommendations,
-		reports:             dependencies.Reports,
-		reading:             dependencies.Reading,
-		assistant:           dependencies.Assistant,
-		approvals:           dependencies.Approvals,
-		tickets:             dependencies.Tickets,
-		inference:           dependencies.Inference,
-		idempotency:         dependencies.Idempotency,
-		leases:              dependencies.Leases,
-		sseHeartbeat:        dependencies.SSEHeartbeat,
-		accessTokenVerifier: dependencies.AccessTokenVerifier,
-		security:            dependencies.Security,
+		auth:                  dependencies.Auth,
+		spaces:                dependencies.Spaces,
+		plans:                 dependencies.Plans,
+		photos:                dependencies.Photos,
+		recite:                dependencies.Recite,
+		wrongBook:             dependencies.WrongBook,
+		recommendations:       dependencies.Recommendations,
+		reports:               dependencies.Reports,
+		reading:               dependencies.Reading,
+		assistant:             dependencies.Assistant,
+		approvals:             dependencies.Approvals,
+		tickets:               dependencies.Tickets,
+		inference:             dependencies.Inference,
+		idempotency:           dependencies.Idempotency,
+		leases:                dependencies.Leases,
+		sseHeartbeat:          dependencies.SSEHeartbeat,
+		websocketPingInterval: websocketPingInterval,
+		websocketPongTimeout:  websocketPongTimeout,
+		runLeaseTTL:           runLeaseTTL,
+		waitingInputTTL:       waitingInputTTL,
+		waitingApprovalTTL:    waitingApprovalTTL,
+		pendingActionTTL:      pendingActionTTL,
+		authRateLimiter:       authRateLimiter,
+		accessTokenVerifier:   dependencies.AccessTokenVerifier,
+		security:              dependencies.Security,
 	}
 	wsTickets := &wsTicketEndpoint{tickets: dependencies.Tickets}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/auth/register", apiMethods(apiMethod{
 		method:  http.MethodPost,
-		handler: api.handleRegister,
+		handler: api.limitAnonymous(api.handleRegister),
 	}))
 	mux.HandleFunc("/api/auth/login", apiMethods(apiMethod{
 		method:  http.MethodPost,
-		handler: api.handleLogin,
+		handler: api.limitAnonymous(api.handleLogin),
 	}))
 	mux.HandleFunc("/api/auth/refresh", apiMethods(apiMethod{
 		method:  http.MethodPost,
-		handler: api.handleRefresh,
+		handler: api.limitAnonymous(api.handleRefresh),
 	}))
 	mux.HandleFunc("/api/auth/logout", apiMethods(apiMethod{
 		method:  http.MethodPost,
@@ -328,3 +375,52 @@ func apiActorPublicID(r *http.Request) (string, error) {
 
 var _ AuthService = (*auth.Service)(nil)
 var _ AccessTokenVerifier = (*security.AccessTokenService)(nil)
+
+func positiveDurationOr(value, fallback time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+	return fallback
+}
+
+func (a *API) limitAnonymous(next http.HandlerFunc) http.HandlerFunc {
+	if a.authRateLimiter == nil {
+		return next
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		decision := a.authRateLimiter.Allow("anonymous:" + clientIP(r))
+		if decision.Allowed {
+			next(w, r)
+			return
+		}
+		retryAfterSeconds := int64((decision.RetryAfter + time.Second - 1) / time.Second)
+		if retryAfterSeconds < 1 {
+			retryAfterSeconds = 1
+		}
+		w.Header().Set("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
+		apiWriteProblem(
+			w,
+			r,
+			http.StatusTooManyRequests,
+			apiCodeRateLimited,
+			"rate limit exceeded",
+		)
+	}
+}
+
+func clientIP(r *http.Request) string {
+	if r == nil {
+		return "unknown"
+	}
+	remote := strings.TrimSpace(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(remote); err == nil && strings.TrimSpace(host) != "" {
+		return strings.TrimSpace(host)
+	}
+	if ip := net.ParseIP(strings.Trim(remote, "[]")); ip != nil {
+		return ip.String()
+	}
+	if remote == "" {
+		return "unknown"
+	}
+	return remote
+}

@@ -201,7 +201,7 @@ sequenceDiagram
 - 判题会话状态固定为 `SOLVING → SOLVED → JUDGING → COMPLETED`；只解题时 `problem_records` 已完成，但判题会话保持 `SOLVED` 直到 TTL 到期或用户追加解答。`SOLVING/SOLVED/JUDGING → FAILED` 表示处理失败，`SOLVING/SOLVED/JUDGING → EXPIRED` 表示 TTL 到期。不得在题目流结束时直接把判题会话标记为 `COMPLETED`，否则无法支持可选第二步。
 - AI 推导的参考解默认保留 30 分钟；判题完成或会话过期后立即清理，不写入长期标准答案字段。
 - `problem_records` 使用 `mode=SOLVE/JUDGE`；`SOLVE` 的 `isCorrect` 可为空，追加判题时复用同一 `problemRecordId` 更新为 `JUDGE`，不新增重复记录。
-- 原始图片按保留策略清理；不会因为会话过期而删除已完成的 `SOLVE` 记录。
+- 原始图片按保留策略清理；不会因为会话过期而删除已完成的 `SOLVE` 记录。PhotoSolve 的幂等快照只保存恢复元数据，不保存临时参考答案；同一幂等键重放时从 `ai-redis` 恢复，RULE 结果按题目确定性重算。参考解过期时返回 `4094` 并提示重新拍题。
 
 ### 7.3 流式反馈
 

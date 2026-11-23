@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	. "github.com/Kuaghara/complection/business-api/internal/photo"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,7 +37,7 @@ func TestSolveCreatesSolveRecordAndJudgeSession(t *testing.T) {
 		t.Fatal("problem record missing")
 	}
 	if problem.Mode != ModeSolve || problem.IsCorrect != nil || problem.Score != nil ||
-		problem.AnswerText != "2" || problem.QuestionText != "求 1+1" ||
+		problem.AnswerText != "" || problem.QuestionText != "求 1+1" ||
 		len(problem.KnowledgeTags) != 1 || problem.KnowledgeTags[0] != "加法" {
 		t.Fatalf("problem = %#v", problem)
 	}
@@ -100,16 +101,108 @@ func TestSolveReplaySameKeyDoesNotCallAITwice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first Solve() error = %v", err)
 	}
+	idempotency, ok := repository.Idempotency("usr_actor", "idem-solve")
+	if !ok {
+		t.Fatal("solve idempotency snapshot missing")
+	}
+	rawSnapshot := string(idempotency.ResponseSnapshot)
+	lowerSnapshot := strings.ToLower(rawSnapshot)
+	if strings.Contains(lowerSnapshot, "solution") || strings.Contains(lowerSnapshot, "analysis") || strings.Contains(lowerSnapshot, "1+1=2") {
+		t.Fatalf("temporary reference leaked into idempotency snapshot: %s", rawSnapshot)
+	}
+
 	second, err := service.Solve(context.Background(), validSolveInput())
 	if err != nil {
 		t.Fatalf("second Solve() error = %v", err)
 	}
 	if first.ProblemRecordID != second.ProblemRecordID || first.JudgeSessionID != second.JudgeSessionID ||
-		first.Solution.Answer != second.Solution.Answer {
+		first.Solution.Answer != second.Solution.Answer ||
+		first.Solution.Analysis != second.Solution.Analysis {
 		t.Fatalf("replay mismatch: first=%#v second=%#v", first, second)
 	}
-	if processor.SolveCalls() != 1 || repository.ProblemCount() != 1 {
-		t.Fatalf("calls=%d problems=%d", processor.SolveCalls(), repository.ProblemCount())
+	if processor.SolveCalls() != 1 || processor.ReferenceCalls() != 1 || repository.ProblemCount() != 1 {
+		t.Fatalf(
+			"solveCalls=%d referenceCalls=%d problems=%d",
+			processor.SolveCalls(),
+			processor.ReferenceCalls(),
+			repository.ProblemCount(),
+		)
+	}
+	if _, err := service.Judge(context.Background(), validJudgeInput(second.JudgeSessionID)); err != nil {
+		t.Fatalf("Judge() after replay error = %v", err)
+	}
+}
+
+func TestRuleSolveReplayRecomputesWithoutAReferenceRead(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{
+		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
+			return SolveAIResult{}, errors.New("ai unavailable")
+		},
+	}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+	input := validSolveInput()
+	input.ClientOCRText = "求 987000+654"
+
+	first, err := service.Solve(context.Background(), input)
+	if err != nil {
+		t.Fatalf("first Solve() error = %v", err)
+	}
+	idempotency, ok := repository.Idempotency("usr_actor", "idem-solve")
+	if !ok {
+		t.Fatal("solve idempotency snapshot missing")
+	}
+	rawSnapshot := string(idempotency.ResponseSnapshot)
+	lowerSnapshot := strings.ToLower(rawSnapshot)
+	if strings.Contains(lowerSnapshot, "solution") || strings.Contains(lowerSnapshot, "analysis") || strings.Contains(lowerSnapshot, "987654") {
+		t.Fatalf("temporary RULE answer leaked into idempotency snapshot: %s", rawSnapshot)
+	}
+
+	second, err := service.Solve(context.Background(), input)
+	if err != nil {
+		t.Fatalf("second Solve() error = %v", err)
+	}
+	if second.ResultSource != ResultSourceRule || second.Solution.Answer != "987654" {
+		t.Fatalf("unexpected replay result: %+v", second)
+	}
+	if first.JudgeSessionID != second.JudgeSessionID || processor.ReferenceCalls() != 0 {
+		t.Fatalf("judge session mismatch or unexpected reference read: %+v calls=%d", second, processor.ReferenceCalls())
+	}
+}
+
+func TestSolveReplayReferenceExpiredReturnsRecoverableError(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+
+	if _, err := service.Solve(context.Background(), validSolveInput()); err != nil {
+		t.Fatalf("first Solve() error = %v", err)
+	}
+	now = now.Add(DefaultJudgeSessionTTL)
+	if _, err := service.Solve(context.Background(), validSolveInput()); !errors.Is(err, ErrReferenceExpired) {
+		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
+	}
+	if processor.SolveCalls() != 1 || processor.ReferenceCalls() != 0 {
+		t.Fatalf("unexpected calls: solve=%d reference=%d", processor.SolveCalls(), processor.ReferenceCalls())
+	}
+}
+
+func TestSolveReplayMissingAIReferenceReturnsRecoverableError(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+
+	if _, err := service.Solve(context.Background(), validSolveInput()); err != nil {
+		t.Fatalf("first Solve() error = %v", err)
+	}
+	processor.referenceFn = func(context.Context, ReferenceRequest) (ReferenceResult, error) {
+		return ReferenceResult{}, errors.Join(ErrReferenceExpired, errors.New("missing in ai-redis"))
+	}
+	if _, err := service.Solve(context.Background(), validSolveInput()); !errors.Is(err, ErrReferenceExpired) {
+		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
 	}
 }
 
@@ -155,7 +248,7 @@ func TestJudgeUpdatesSameProblemRecordAndCompletesSession(t *testing.T) {
 	}
 	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
 	if problem.Mode != ModeJudge || problem.IsCorrect == nil || !*problem.IsCorrect ||
-		problem.Score == nil || *problem.Score != 100 || problem.AnswerText != "2" {
+		problem.Score == nil || *problem.Score != 100 || problem.AnswerText != "" {
 		t.Fatalf("problem = %#v", problem)
 	}
 	session, _ := repository.Session("usr_actor", "00000000000000000000000004", solved.JudgeSessionID)
@@ -315,7 +408,19 @@ func TestSolveFailureLeavesNoHalfRecord(t *testing.T) {
 
 func TestJudgeFailureMarksFailedAndPreservesSolve(t *testing.T) {
 	repository := newTestRepository()
-	processor := &fakeProcessor{}
+	processor := &fakeProcessor{
+		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
+			return SolveAIResult{
+				RawQuestionText:  "证明勾股定理",
+				QuestionText:     "证明勾股定理",
+				Answer:           "按直角三角形三边关系证明。",
+				Analysis:         "示例解析",
+				KnowledgeTags:    []string{"几何"},
+				ResultSource:     ResultSourceServerAI,
+				CorrectionSource: CorrectionSourceNone,
+			}, nil
+		},
+	}
 	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
 	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
 	solved, err := service.Solve(context.Background(), validSolveInput())
@@ -337,6 +442,56 @@ func TestJudgeFailureMarksFailedAndPreservesSolve(t *testing.T) {
 	}
 	if _, ok := repository.Idempotency("usr_actor", "idem-judge"); ok {
 		t.Fatal("failed judge reservation was not released")
+	}
+}
+
+func TestSolveFallsBackToDeterministicRuleAndDoesNotPersistAnswer(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{
+		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
+			return SolveAIResult{}, errors.New("ai unavailable")
+		},
+	}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+
+	result, err := service.Solve(context.Background(), validSolveInput())
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	if result.ResultSource != ResultSourceRule || result.Solution.Answer != "2" {
+		t.Fatalf("result = %#v", result)
+	}
+	problem, ok := repository.Problem("usr_actor", "00000000000000000000000004", result.ProblemRecordID)
+	if !ok {
+		t.Fatal("problem record missing")
+	}
+	if problem.AnswerText != "" {
+		t.Fatalf("temporary answer leaked into business_db: %#v", problem)
+	}
+}
+
+func TestJudgeFallsBackToDeterministicRuleWhenAIUnavailable(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+	solved, err := service.Solve(context.Background(), validSolveInput())
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	processor.SetJudgeError(errors.New("judge unavailable"))
+
+	result, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
+	if err != nil {
+		t.Fatalf("Judge() error = %v", err)
+	}
+	if result.ResultSource != ResultSourceRule || !result.IsCorrect || result.Score != 100 {
+		t.Fatalf("result = %#v", result)
+	}
+	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
+	if problem.AnswerText != "" {
+		t.Fatalf("temporary answer leaked into business_db: %#v", problem)
 	}
 }
 
@@ -423,11 +578,13 @@ func validJudgeInput(sessionID string) JudgeInput {
 }
 
 type fakeProcessor struct {
-	mu         sync.Mutex
-	solveCalls int
-	judgeCalls int
-	solveFn    func(context.Context, SolveAIRequest) (SolveAIResult, error)
-	judgeFn    func(context.Context, JudgeAIRequest) (JudgeAIResult, error)
+	mu             sync.Mutex
+	solveCalls     int
+	judgeCalls     int
+	referenceCalls int
+	solveFn        func(context.Context, SolveAIRequest) (SolveAIResult, error)
+	judgeFn        func(context.Context, JudgeAIRequest) (JudgeAIResult, error)
+	referenceFn    func(context.Context, ReferenceRequest) (ReferenceResult, error)
 }
 
 func (f *fakeProcessor) Solve(ctx context.Context, request SolveAIRequest) (SolveAIResult, error) {
@@ -473,6 +630,25 @@ func (f *fakeProcessor) SolveStream(
 	return f.Solve(ctx, request)
 }
 
+func (f *fakeProcessor) LoadReference(
+	ctx context.Context,
+	request ReferenceRequest,
+) (ReferenceResult, error) {
+	f.mu.Lock()
+	f.referenceCalls++
+	fn := f.referenceFn
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, request)
+	}
+	return ReferenceResult{
+		QuestionText:  "求 1+1",
+		Answer:        "2",
+		Analysis:      "1+1=2",
+		KnowledgeTags: []string{"加法"},
+	}, nil
+}
+
 func (f *fakeProcessor) Judge(ctx context.Context, request JudgeAIRequest) (JudgeAIResult, error) {
 	f.mu.Lock()
 	f.judgeCalls++
@@ -499,6 +675,12 @@ func (f *fakeProcessor) SolveCalls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.solveCalls
+}
+
+func (f *fakeProcessor) ReferenceCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.referenceCalls
 }
 
 func (f *fakeProcessor) JudgeCalls() int {

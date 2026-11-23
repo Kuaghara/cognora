@@ -19,7 +19,8 @@ fun MainPageScreen(
     onOpenRecite: () -> Unit,
     onOpenWrongBook: () -> Unit,
     onOpenPlan: () -> Unit,
-    onOpenReading: () -> Unit
+    onOpenReading: () -> Unit,
+    onOpenReport: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when (uiState) {
@@ -38,6 +39,7 @@ fun MainPageScreen(
                 onOpenWrongBook = onOpenWrongBook,
                 onOpenPlan = onOpenPlan,
                 onOpenReading = onOpenReading,
+                onOpenReport = onOpenReport,
                 partialErrors = uiState.partialErrors,
                 onRetry = onRetry
             )

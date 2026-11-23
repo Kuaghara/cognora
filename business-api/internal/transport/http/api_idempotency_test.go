@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -174,3 +176,102 @@ func idempotentTestRequest() *http.Request {
 }
 
 var _ idempotency.Service = (*fakeIdempotencyService)(nil)
+
+func TestIdempotentSSECapturesCompletedStream(t *testing.T) {
+	service := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
+	api := &API{idempotency: service}
+	handlerCalls := 0
+	handler := api.idempotentSSE(func(w http.ResponseWriter, _ *http.Request) {
+		handlerCalls++
+		stream, err := newAPISSEWriter(w, "request-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Write(apiSSEEvent{Event: "start"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Write(apiSSEEvent{Event: "done"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, idempotentTestRequest())
+
+	if handlerCalls != 1 || service.completeCall != 1 || service.releaseCall != 0 {
+		t.Fatalf("handler=%d complete=%d release=%d", handlerCalls, service.completeCall, service.releaseCall)
+	}
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "event: done") {
+		t.Fatalf("response = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if service.complete.Headers["Content-Type"] != "text/event-stream" {
+		t.Fatalf("snapshot headers = %+v", service.complete.Headers)
+	}
+	if !strings.Contains(string(service.complete.Body), "event: start") || !strings.Contains(string(service.complete.Body), "event: done") {
+		t.Fatalf("snapshot body = %s", service.complete.Body)
+	}
+}
+
+func TestIdempotentSSEReplaysStoredStreamWithoutCallingHandler(t *testing.T) {
+	service := &fakeIdempotencyService{claim: idempotency.ClaimResult{Snapshot: &idempotency.Snapshot{
+		Status:  http.StatusOK,
+		Headers: map[string]string{"Content-Type": "text/event-stream"},
+		Body:    []byte("event: done\ndata: {\"event\":\"done\"}\n\n"),
+	}}}
+	api := &API{idempotency: service}
+	handler := api.idempotentSSE(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler must not run for a completed idempotent stream")
+	})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, idempotentTestRequest())
+
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "event: done\ndata: {\"event\":\"done\"}\n\n" {
+		t.Fatalf("response = %d %s", recorder.Code, recorder.Body.String())
+	}
+	if service.completeCall != 0 || service.releaseCall != 0 {
+		t.Fatalf("complete=%d release=%d", service.completeCall, service.releaseCall)
+	}
+}
+
+func TestIdempotentSSERejectsConcurrentDuplicate(t *testing.T) {
+	service := &fakeIdempotencyService{claimErr: idempotency.ErrInProgress}
+	api := &API{idempotency: service}
+	handler := api.idempotentSSE(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("handler must not run while the same idempotency key is in progress")
+	})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, idempotentTestRequest())
+
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("status = %d, body=%s", recorder.Code, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), strconv.Itoa(apiCodeOperationRunning)) {
+		t.Fatalf("body = %s", recorder.Body.String())
+	}
+}
+func TestIdempotentSSEReleasesTransientErrorTranscript(t *testing.T) {
+	service := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
+	api := &API{idempotency: service}
+	handler := api.idempotentSSE(func(w http.ResponseWriter, _ *http.Request) {
+		stream, err := newAPISSEWriter(w, "request-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Write(apiSSEEvent{
+			Event:     "error",
+			ErrorCode: "ASSISTANT_UNAVAILABLE",
+			Message:   "assistant service is unavailable",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	recorder := httptest.NewRecorder()
+
+	handler.ServeHTTP(recorder, idempotentTestRequest())
+
+	if service.completeCall != 0 || service.releaseCall != 1 {
+		t.Fatalf("complete=%d release=%d", service.completeCall, service.releaseCall)
+	}
+}

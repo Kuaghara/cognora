@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import suppress
@@ -14,7 +15,7 @@ from typing import Any, Literal, Protocol
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.assistant.models import ToolAccessGrant, ToolRunRequest
+from app.assistant.models import ToolAccessGrant, ToolRisk, ToolRunRequest
 from app.assistant.service import AssistantHarnessCore
 from app.assistant.tools import (
     PlanDraft,
@@ -44,6 +45,10 @@ from app.harness.prompt import PromptBuilder
 from app.harness.runner import HarnessRequest, HarnessRunner
 from app.harness.schema import TextOutput
 from app.providers.errors import ProviderConfigurationError
+from app.providers.factory import close_chat_model
+from app.redis_state import RedisStateError, RunScope, StreamBufferStore, ToolCacheStore
+
+logger = logging.getLogger(__name__)
 
 
 class ChatModelFactory(Protocol):
@@ -105,12 +110,16 @@ class AssistantFeatureRunner:
         core: AssistantHarnessCore | None = None,
         business_tools: BusinessToolClient | None = None,
         tools: ToolRegistry | None = None,
+        stream_buffer: StreamBufferStore | None = None,
+        tool_cache: ToolCacheStore | None = None,
     ) -> None:
         self._settings = settings
         self._models = models
         self._core = core
         self._business_tools = business_tools
         self._tools = tools or default_tool_registry()
+        self._stream_buffer = stream_buffer
+        self._tool_cache = tool_cache
 
     async def chat(
         self,
@@ -136,6 +145,16 @@ class AssistantFeatureRunner:
         if not content.strip():
             yield self._single_error(request_id, run_id, state_version, "INPUT_EMPTY")
             return
+        summary: str | None = None
+        if self._core is not None:
+            context_view = await self._core.load_chat_context(
+                conversation_id=conversation_id,
+                user_id=user_id,
+                space_id=space_id,
+                fallback_history=history,
+            )
+            history = context_view.messages
+            summary = context_view.summary
         context = self._context(
             request_id=request_id,
             run_id=run_id,
@@ -151,12 +170,8 @@ class AssistantFeatureRunner:
             output_protocol=(
                 "用简体中文回答。先给结论，再给必要步骤；引用用户数据时只使用工具结果。"
             ),
-            messages=tuple(
-                ConversationMessage(role=role, content=message)
-                for role, message in history
-                if role in {"user", "assistant", "system"} and message.strip()
-            )
-            + (ConversationMessage(role="user", content=content),),
+            messages=_conversation_messages(history, content=content),
+            summary=summary or None,
             tools=self._tools.to_tool_context(),
             space=SpaceProfile(
                 template=_optional(space_template),
@@ -198,6 +213,16 @@ class AssistantFeatureRunner:
         if not resume_text:
             yield self._single_error(request_id, run_id, state_version, "RESUME_INPUT_EMPTY")
             return
+        summary: str | None = None
+        if self._core is not None:
+            context_view = await self._core.load_chat_context(
+                conversation_id=conversation_id,
+                user_id=user_id,
+                space_id=space_id,
+                fallback_history=history,
+            )
+            history = context_view.messages
+            summary = context_view.summary
         context = self._context(
             request_id=request_id,
             run_id=run_id,
@@ -217,6 +242,7 @@ class AssistantFeatureRunner:
                 if role in {"user", "assistant", "system"} and message.strip()
             )
             + (ConversationMessage(role="user", content=resume_text),),
+            summary=summary or None,
             tools=self._tools.to_tool_context(),
         )
         async for event in self._stream(
@@ -328,16 +354,19 @@ class AssistantFeatureRunner:
             output_schema=RecommendationDraftList,
             response_format="json",
         )
-        runner = self._runner()
+        runner, model = self._runner()
         final: RecommendationDraftList | None = None
-        async for event in runner.stream(request):
-            if event.event == "final":
-                final = RecommendationDraftList.model_validate_json(event.result_json)
-            if event.event == "error":
-                raise ProviderConfigurationError(
-                    event.error_code or "MODEL_CALL_FAILED",
-                    event.error_message or "recommendation generation failed",
-                )
+        try:
+            async for event in runner.stream(request):
+                if event.event == "final":
+                    final = RecommendationDraftList.model_validate_json(event.result_json)
+                if event.event == "error":
+                    raise ProviderConfigurationError(
+                        event.error_code or "MODEL_CALL_FAILED",
+                        event.error_message or "recommendation generation failed",
+                    )
+        finally:
+            await close_chat_model(model)
         if final is None or len(final.items) != count:
             raise ValueError("model did not return the requested number of recommendations")
         return final
@@ -369,18 +398,22 @@ class AssistantFeatureRunner:
         elif tool_name == "plan_delete_preview":
             tool_name = "plan_delete_confirm"
         effective_idempotency_key = (
-            idempotency_key.strip()
-            or f"assistant:{lease.run_id}:{approval_sequence}:{tool_name}"
+            idempotency_key.strip() or f"assistant:{lease.run_id}:{approval_sequence}:{tool_name}"
         )
-        response = await asyncio.to_thread(
-            self._business_tools.execute,
-            request_id=request_id,
-            tool_name=tool_name,
-            arguments_json=json.dumps(tool_arguments, ensure_ascii=False),
-            lease=lease,
-            approval_sequence=approval_sequence,
-            idempotency_key=effective_idempotency_key,
-            arguments_hash=_hash_tool_arguments(tool_arguments),
+        execute_async = getattr(self._business_tools, "execute_async", None)
+        execute_kwargs = {
+            "request_id": request_id,
+            "tool_name": tool_name,
+            "arguments_json": json.dumps(tool_arguments, ensure_ascii=False),
+            "lease": lease,
+            "approval_sequence": approval_sequence,
+            "idempotency_key": effective_idempotency_key,
+            "arguments_hash": _hash_tool_arguments(tool_arguments),
+        }
+        response = (
+            await execute_async(**execute_kwargs)
+            if callable(execute_async)
+            else await asyncio.to_thread(self._business_tools.execute, **execute_kwargs)
         )
         if response.is_error:
             return json.dumps(
@@ -397,12 +430,15 @@ class AssistantFeatureRunner:
             "tasks 每项包含 date、title、durationMinutes。"
             f"\n约束：{json.dumps(arguments, ensure_ascii=False)}"
         )
-        return await _invoke_json_model(
-            model,
-            PlanDraft,
-            system_text="你是学习计划编排器。",
-            prompt=prompt,
-        )
+        try:
+            return await _invoke_json_model(
+                model,
+                PlanDraft,
+                system_text="你是学习计划编排器。",
+                prompt=prompt,
+            )
+        finally:
+            await close_chat_model(model)
 
     async def quick_reader(
         self,
@@ -527,16 +563,19 @@ class AssistantFeatureRunner:
             output_schema=TextCorrectionDraft,
             response_format="json",
         )
-        runner = self._runner()
+        runner, model = self._runner()
         final: TextCorrectionDraft | None = None
-        async for event in runner.stream(request):
-            if event.event == "final" and event.result_json:
-                final = TextCorrectionDraft.model_validate_json(event.result_json)
-            if event.event in {"error", "cancelled"}:
-                raise ProviderConfigurationError(
-                    event.error_code or "CORRECTION_FAILED",
-                    event.error_message or "text correction failed",
-                )
+        try:
+            async for event in runner.stream(request):
+                if event.event == "final" and event.result_json:
+                    final = TextCorrectionDraft.model_validate_json(event.result_json)
+                if event.event in {"error", "cancelled"}:
+                    raise ProviderConfigurationError(
+                        event.error_code or "CORRECTION_FAILED",
+                        event.error_message or "text correction failed",
+                    )
+        finally:
+            await close_chat_model(model)
         if final is None:
             raise ValueError("model did not return a correction result")
         return final
@@ -558,7 +597,7 @@ class AssistantFeatureRunner:
                 output_schema=output_schema,
                 response_format="json" if output_schema is not None else "text",
             )
-            workflow = self._workflow(context, allowed_tools)
+            workflow, model = self._workflow(context, allowed_tools)
             runner = HarnessRunner(
                 workflow,
                 timeout_seconds=self._settings.llm.timeout.total_seconds(),
@@ -566,34 +605,91 @@ class AssistantFeatureRunner:
         except ProviderConfigurationError as exc:
             yield self._single_error(request_id, run_id, context.execution.state_version, exc.code)
             return
-        async for event in runner.stream(request):
-            yield event
+        try:
+            async for event in runner.stream(request):
+                await self._record_stream_event(context, event)
+                yield event
+        finally:
+            await close_chat_model(model)
 
-    def _runner(self) -> HarnessRunner:
+    async def replay_events(
+        self,
+        *,
+        user_id: str,
+        space_id: str,
+        conversation_id: str,
+        run_id: str,
+        after_seq: int = 0,
+    ) -> list[dict[str, Any]]:
+        if self._stream_buffer is None:
+            return []
+        scope = RunScope(
+            user_id=user_id,
+            space_id=space_id,
+            conversation_id=conversation_id,
+            run_id=run_id,
+        )
+        try:
+            return await self._stream_buffer.read_after(scope, after_seq=after_seq)
+        except RedisStateError:
+            logger.warning("assistant_stream_replay_unavailable", exc_info=True)
+            return []
+
+    async def _record_stream_event(
+        self,
+        context: ContextAssemblyInput,
+        event: HarnessEvent,
+    ) -> None:
+        if self._stream_buffer is None:
+            return
+        scope = RunScope(
+            user_id=context.execution.user_id,
+            space_id=context.execution.space_id,
+            conversation_id=context.execution.conversation_id,
+            run_id=context.execution.run_id,
+        )
+        try:
+            await self._stream_buffer.append(scope, event.model_dump(mode="json"))
+        except RedisStateError:
+            logger.warning("assistant_stream_buffer_unavailable", exc_info=True)
+
+    def _runner(self) -> tuple[HarnessRunner, object]:
         model = self._models.create()
-        return HarnessRunner(
-            LangGraphWorkflow(model),
-            timeout_seconds=self._settings.llm.timeout.total_seconds(),
+        return (
+            HarnessRunner(
+                LangGraphWorkflow(model),
+                timeout_seconds=self._settings.llm.timeout.total_seconds(),
+            ),
+            model,
         )
 
-    def _workflow(self, context: ContextAssemblyInput, allowed_tools: tuple[str, ...]):
+    def _workflow(
+        self,
+        context: ContextAssemblyInput,
+        allowed_tools: tuple[str, ...],
+    ) -> tuple[object, object]:
         model = self._models.create()
         if self._core is not None and self._business_tools is not None and allowed_tools:
-            return AssistantToolWorkflow(
-                model=model,
-                core=self._core,
-                business_tools=self._business_tools,
-                registry=self._tools,
-                allowed_tools=allowed_tools,
-                max_loops=self._settings.llm.budget.max_tool_loops,
-                tool_result_single_max_tokens=(
-                    self._settings.llm.budget.tool_result_single_max_tokens
+            return (
+                AssistantToolWorkflow(
+                    model=model,
+                    core=self._core,
+                    business_tools=self._business_tools,
+                    registry=self._tools,
+                    allowed_tools=allowed_tools,
+                    max_loops=self._settings.llm.budget.max_tool_loops,
+                    tool_result_single_max_tokens=(
+                        self._settings.llm.budget.tool_result_single_max_tokens
+                    ),
+                    tool_results_total_max_tokens=(
+                        self._settings.llm.budget.tool_results_total_max_tokens
+                    ),
+                    tool_cache=self._tool_cache,
+                    checkpoint_history_limit=self._settings.llm.budget.summary_keep_recent_messages,
                 ),
-                tool_results_total_max_tokens=(
-                    self._settings.llm.budget.tool_results_total_max_tokens
-                ),
+                model,
             )
-        return LangGraphWorkflow(model)
+        return LangGraphWorkflow(model), model
 
     def _context(
         self,
@@ -611,6 +707,7 @@ class AssistantFeatureRunner:
         objective: str,
         output_protocol: str,
         messages: tuple[ConversationMessage, ...],
+        summary: str | None = None,
         space: SpaceProfile | None = None,
         tools: ToolContext | None = None,
     ) -> ContextAssemblyInput:
@@ -638,7 +735,10 @@ class AssistantFeatureRunner:
             user=UserProfile(),
             space=space,
             feature=FeatureContext(feature=feature),
-            conversation=ConversationContext(messages=messages),
+            conversation=ConversationContext(
+                summary=summary,
+                messages=messages,
+            ),
             tools=tools or ToolContext(),
             budget=ContextBudget.from_settings(self._settings.llm.budget),
         )
@@ -679,6 +779,8 @@ class AssistantToolWorkflow:
         max_loops: int,
         tool_result_single_max_tokens: int = 2048,
         tool_results_total_max_tokens: int = 7168,
+        tool_cache: ToolCacheStore | None = None,
+        checkpoint_history_limit: int | None = None,
     ) -> None:
         self._model = model
         self._core = core
@@ -688,6 +790,8 @@ class AssistantToolWorkflow:
         self._max_loops = max_loops
         self._tool_result_single_chars = tool_result_single_max_tokens * 4
         self._tool_results_total_chars = tool_results_total_max_tokens * 4
+        self._tool_cache = tool_cache
+        self._checkpoint_history_limit = checkpoint_history_limit
 
     async def execute(self, request: HarnessRequest, events: EventBus) -> BaseModel:
         assembler = ContextAssembler()
@@ -823,6 +927,14 @@ class AssistantToolWorkflow:
                     result_json=content,
                 )
                 return content
+            checkpoint_messages = []
+            if context.conversation is not None:
+                history = context.conversation.messages
+                if self._checkpoint_history_limit is not None:
+                    history = history[-self._checkpoint_history_limit :]
+                checkpoint_messages = [
+                    {"role": message.role, "content": message.content} for message in history
+                ]
             paused = await self._core.pause_for_input(
                 run_id=context.execution.run_id,
                 conversation_id=context.execution.conversation_id,
@@ -831,7 +943,11 @@ class AssistantToolWorkflow:
                 expected_state_version=context.execution.state_version,
                 expected_lease_generation=context.execution.lease_generation,
                 prompt=prompt,
-                payload={"reason": arguments.get("reason")},
+                payload={
+                    "reason": arguments.get("reason"),
+                    "objective": context.task.objective,
+                    "history": checkpoint_messages,
+                },
             )
             events.set_state_version(paused.state_version)
             events.emit(
@@ -930,6 +1046,57 @@ class AssistantToolWorkflow:
             return "PAUSED"
         execute_async = getattr(self._business_tools, "execute_async", None)
         idempotency_key = _business_idempotency_key(preparation.idempotency_key)
+        cache_scope: RunScope | None = None
+        cache_hit: dict[str, Any] | None = None
+        if self._tool_cache is not None and self._registry.get(name).risk is ToolRisk.READ_ONLY:
+            try:
+                cache_scope = RunScope(
+                    user_id=execution.user_id,
+                    space_id=execution.space_id,
+                    conversation_id=execution.conversation_id,
+                    run_id=execution.run_id,
+                )
+                cache_hit = await self._tool_cache.get(
+                    cache_scope,
+                    tool_name=preparation.tool_name,
+                    args_hash=preparation.args_hash,
+                )
+            except Exception:
+                logger.warning("assistant_tool_cache_read_failed", exc_info=True)
+                cache_scope = None
+        if cache_hit is not None:
+            content = json.dumps(cache_hit, ensure_ascii=False)
+            try:
+                invocation = await self._core.begin_tool_invocation(
+                    run_id=execution.run_id,
+                    tool_name=preparation.tool_name,
+                    arguments=preparation.validated_arguments,
+                    args_hash=preparation.args_hash,
+                    idempotency_key=idempotency_key or None,
+                    lease_id=execution.lease_id,
+                    lease_generation=execution.lease_generation,
+                )
+                await self._core.complete_tool_invocation(
+                    invocation.invocation_id,
+                    status="SUCCEEDED",
+                    result_json=cache_hit,
+                    duration_ms=0,
+                )
+            except Exception:
+                content = json.dumps(
+                    {
+                        "error": "TOOL_AUDIT_COMMIT_FAILED",
+                        "message": "cached tool result could not be recorded",
+                    },
+                    ensure_ascii=False,
+                )
+            events.emit(
+                "tool_result",
+                stage="tool",
+                field=name,
+                result_json=content,
+            )
+            return content
         try:
             invocation = await self._core.begin_tool_invocation(
                 run_id=execution.run_id,
@@ -1010,6 +1177,16 @@ class AssistantToolWorkflow:
                 result_json=_tool_audit_payload(content),
                 duration_ms=duration_ms,
             )
+            if cache_scope is not None and not response.is_error:
+                try:
+                    await self._tool_cache.put(
+                        cache_scope,
+                        tool_name=preparation.tool_name,
+                        args_hash=preparation.args_hash,
+                        result=_cache_payload(content),
+                    )
+                except Exception:
+                    logger.warning("assistant_tool_cache_write_failed", exc_info=True)
         except Exception:
             content = json.dumps(
                 {
@@ -1077,6 +1254,21 @@ class AssistantToolWorkflow:
         )
 
 
+def _conversation_messages(
+    history: tuple[tuple[str, str], ...],
+    *,
+    content: str,
+) -> tuple[ConversationMessage, ...]:
+    items = tuple(
+        ConversationMessage(role=role, content=message)
+        for role, message in history
+        if role in {"user", "assistant", "system"} and message.strip()
+    )
+    if items and items[-1].role == "user" and items[-1].content == content:
+        return items
+    return items + (ConversationMessage(role="user", content=content),)
+
+
 def _message_content(message: Any) -> str:
     content = getattr(message, "content", "")
     if isinstance(content, str):
@@ -1090,6 +1282,16 @@ def _message_content(message: Any) -> str:
                 parts.append(item["text"])
         return "".join(parts)
     return ""
+
+
+def _cache_payload(content: str) -> dict[str, Any]:
+    try:
+        parsed = json.loads(content)
+    except (TypeError, json.JSONDecodeError):
+        return {"content": content}
+    if isinstance(parsed, dict):
+        return parsed
+    return {"content": parsed}
 
 
 def _hash_tool_arguments(arguments: dict[str, Any]) -> str:
@@ -1134,9 +1336,7 @@ async def _invoke_json_model(
     response = await model.ainvoke(messages)
     content = _message_content(response).strip()
     if content.startswith("```"):
-        content = (
-            content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        )
+        content = content.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     return schema.model_validate_json(content)
 
 

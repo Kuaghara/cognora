@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"time"
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
 	"github.com/Kuaghara/complection/business-api/internal/security"
@@ -53,13 +54,20 @@ func NewServerWithTools(tools ToolDependencies, serverOptions ...grpc.ServerOpti
 	}
 }
 
-// NewMTLSServerOption requires a verified client certificate on every internal RPC.
+// NewMTLSServerOption requires a verified client certificate on every internal
+// RPC and restricts it to the configured peer service identity.
 func NewMTLSServerOption(
 	certPath string,
 	keyPath string,
 	caPath string,
+	ownIdentity string,
+	expectedClientIdentity string,
 ) (grpc.ServerOption, error) {
-	certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
+	certificate, err := security.LoadTLSCertificateWithIdentity(
+		certPath,
+		keyPath,
+		ownIdentity,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("load gRPC server certificate: %w", err)
 	}
@@ -76,11 +84,17 @@ func NewMTLSServerOption(
 		Certificates: []tls.Certificate{certificate},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 		ClientCAs:    clientRoots,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			return security.VerifyVerifiedPeerIdentity(
+				state.VerifiedChains,
+				expectedClientIdentity,
+			)
+		},
 	})), nil
 }
 
 // NewInternalAuthUnaryInterceptor verifies delegated JWT metadata from ai-service.
-func NewInternalAuthUnaryInterceptor(secret []byte) (grpc.UnaryServerInterceptor, error) {
+func NewInternalAuthUnaryInterceptor(secret []byte, clockSkew time.Duration) (grpc.UnaryServerInterceptor, error) {
 	if len(secret) < security.MinimumJWTSecretBytes {
 		return nil, fmt.Errorf(
 			"internal auth secret must contain at least %d bytes",
@@ -110,6 +124,7 @@ func NewInternalAuthUnaryInterceptor(secret []byte) (grpc.UnaryServerInterceptor
 			raw,
 			"ai-service",
 			"business-api",
+			clockSkew,
 		)
 		if err != nil {
 			return nil, status.Error(codes.Unauthenticated, err.Error())

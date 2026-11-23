@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
+import hashlib
 import json
 import logging
-import queue
-import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import suppress
 from dataclasses import asdict
 from datetime import UTC
-from typing import Any
 
 import grpc
 from pydantic import ValidationError
@@ -21,6 +17,7 @@ from app.assistant import (
     ApprovalDecision,
     ApprovalSubmission,
     AssistantHarnessCore,
+    CheckpointEnvelope,
     ConversationState,
     InputKind,
     MessageRecord,
@@ -30,9 +27,9 @@ from app.assistant import (
     TurnAction,
     WaitingKind,
 )
-from app.assistant.errors import AssistantDomainError
+from app.assistant.errors import AssistantDomainError, CheckpointError
 from app.assistant.runtime import AssistantFeatureRunner
-from app.async_runtime import run_async
+from app.async_runtime import AsyncStreamBridge, AsyncStreamCancelledError, run_async
 from app.auth.internal_token import verified_internal_claims
 from app.harness.events import HarnessEvent as DomainHarnessEvent
 from app.redis_state import QuickReaderSessionStore, SessionScope
@@ -89,7 +86,7 @@ _CORRECTION_TYPES = {
     "PUNCTUATION": assistant_harness_pb2.CORRECTION_TYPE_PUNCTUATION,
     "FORMAT": assistant_harness_pb2.CORRECTION_TYPE_FORMAT,
 }
-_STREAM_END = object()
+_ASSISTANT_TERMINAL_EVENTS = frozenset({"done", "input_required", "error", "cancelled"})
 
 
 class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServiceServicer):
@@ -370,14 +367,26 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             done_event = None
             error_event = None
             input_required_event = None
+            source_terminal = None
+            protocol_error = None
             last_seq = 0
             for event in _consume_async_stream(
                 events,
                 should_stop=lambda: not context.is_active(),
             ):
                 last_seq = event.seq
-                if not context.is_active():
-                    raise RuntimeError("client disconnected during assistant chat")
+                if event.event in _ASSISTANT_TERMINAL_EVENTS:
+                    if source_terminal is not None:
+                        protocol_error = _stream_terminal_error_event(
+                            request_id=request.request_id,
+                            run_id=lease.run_id,
+                            seq=last_seq + 1,
+                            state_version=max(1, request.expected_state_version),
+                            code="STREAM_PROTOCOL_ERROR",
+                            message="assistant stream emitted more than one terminal event",
+                        )
+                        break
+                    source_terminal = event.event
                 if event.event == "delta" and event.field == "content":
                     assistant_text += event.delta
                 if event.event == "final" and event.result_json:
@@ -399,6 +408,33 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     continue
                 if event.event not in {"error", "cancelled"}:
                     yield event
+            if protocol_error is None and source_terminal is None:
+                protocol_error = _stream_terminal_error_event(
+                    request_id=request.request_id,
+                    run_id=lease.run_id,
+                    seq=last_seq + 1,
+                    state_version=max(1, request.expected_state_version),
+                    code="STREAM_EOF",
+                    message="assistant stream ended without a terminal event",
+                )
+            if (
+                protocol_error is None
+                and source_terminal == "done"
+                and final_event is None
+            ):
+                protocol_error = _stream_terminal_error_event(
+                    request_id=request.request_id,
+                    run_id=lease.run_id,
+                    seq=last_seq + 1,
+                    state_version=max(1, request.expected_state_version),
+                    code="STREAM_PROTOCOL_ERROR",
+                    message="assistant done event was emitted before a final result",
+                )
+            if protocol_error is not None:
+                stream_failed = True
+                error_event = protocol_error
+                done_event = None
+                paused = False
             if not paused and not stream_failed:
                 recovered_pause = _run(
                     _pending_approval_event(
@@ -459,23 +495,55 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     yield input_required_event
                 return
             if not paused:
-                transition = self._core.complete if not stream_failed else self._core.fail
-                _run(
-                    transition(
-                        run_id=lease.run_id,
-                        conversation_id=request.conversation_id,
-                        user_id=lease.user_id,
-                        space_id=lease.space_id,
-                        expected_state_version=max(1, request.expected_state_version),
-                        expected_lease_generation=lease.lease_generation,
+                if stream_failed and error_event is not None:
+                    if error_event.event == "cancelled":
+                        _cancel_active_run(
+                            self._core,
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=max(1, request.expected_state_version),
+                            expected_lease_generation=lease.lease_generation,
+                        )
+                    else:
+                        _fail_active_run(
+                            self._core,
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=max(1, request.expected_state_version),
+                            expected_lease_generation=lease.lease_generation,
+                        )
+                else:
+                    _run(
+                        self._core.complete(
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=max(1, request.expected_state_version),
+                            expected_lease_generation=lease.lease_generation,
+                        )
                     )
-                )
-            if final_event is not None:
+            if not stream_failed and final_event is not None:
                 yield final_event
             if stream_failed and error_event is not None:
                 yield error_event
             elif done_event is not None:
                 yield done_event
+        except AsyncStreamCancelledError:
+            _cancel_active_run(
+                self._core,
+                run_id=lease.run_id,
+                conversation_id=request.conversation_id,
+                user_id=lease.user_id,
+                space_id=lease.space_id,
+                expected_state_version=max(1, request.expected_state_version),
+                expected_lease_generation=lease.lease_generation,
+            )
+            return
         except Exception as exc:
             if not paused:
                 _fail_active_run(
@@ -519,6 +587,43 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             history = tuple(
                 (message.role, message.content) for message in reversed(existing_messages)
             )
+            try:
+                checkpoint = _run(
+                    self._core.load_checkpoint_for_run(
+                        run_id=lease.run_id,
+                        conversation_id=request.conversation_id,
+                        user_id=lease.user_id,
+                        space_id=lease.space_id,
+                    )
+                )
+            except (AssistantDomainError, CheckpointError) as exc:
+                context.abort(
+                    grpc.StatusCode.FAILED_PRECONDITION,
+                    f"resume checkpoint is unavailable: {exc}",
+                )
+            checkpoint_stage = checkpoint.stage if checkpoint is not None else ""
+            expected_stages = (
+                {"WAITING_APPROVAL", "APPROVAL_DECIDED"}
+                if request.decision
+                in {
+                    assistant_harness_pb2.RESUME_DECISION_APPROVED,
+                    assistant_harness_pb2.RESUME_DECISION_REJECTED,
+                }
+                else {"WAITING_INPUT"}
+                if not request.decision
+                else set()
+            )
+            if checkpoint is None or (
+                expected_stages and checkpoint_stage not in expected_stages
+            ):
+                context.abort(
+                    grpc.StatusCode.FAILED_PRECONDITION,
+                    "resume checkpoint does not match the waiting state",
+                )
+            checkpoint_history = _checkpoint_history(checkpoint)
+            if checkpoint_history:
+                history = checkpoint_history
+            checkpoint_objective = _checkpoint_text(checkpoint, "objective")
             if request.content.strip():
                 _run(
                     self._core.append_message(
@@ -531,6 +636,11 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     )
                 )
             resume_content = request.content
+            if checkpoint_stage == "WAITING_INPUT" and checkpoint_objective:
+                resume_content = (
+                    f"原始任务：{checkpoint_objective}\n"
+                    f"用户补充：{request.content.strip()}"
+                )
             resume_tools = tuple(lease.allowed_tools)
             if request.decision in {
                 assistant_harness_pb2.RESUME_DECISION_APPROVED,
@@ -550,6 +660,11 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 effective_state_version = resumed.state_version
                 pending = _run(self._core.latest_pending_action(lease.run_id))
                 if pending is not None:
+                    if not _approval_checkpoint_matches(checkpoint, pending):
+                        context.abort(
+                            grpc.StatusCode.FAILED_PRECONDITION,
+                            "approval checkpoint does not match the pending action",
+                        )
                     if pending.status.value == "APPROVED":
                         tool_result = _run(
                             features.execute_approved_tool(
@@ -607,14 +722,26 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             done_event = None
             error_event = None
             input_required_event = None
+            source_terminal = None
+            protocol_error = None
             last_seq = 0
             for event in _consume_async_stream(
                 events,
                 should_stop=lambda: not context.is_active(),
             ):
                 last_seq = event.seq
-                if not context.is_active():
-                    raise RuntimeError("client disconnected during assistant resume")
+                if event.event in _ASSISTANT_TERMINAL_EVENTS:
+                    if source_terminal is not None:
+                        protocol_error = _stream_terminal_error_event(
+                            request_id=request.request_id,
+                            run_id=lease.run_id,
+                            seq=last_seq + 1,
+                            state_version=effective_state_version,
+                            code="STREAM_PROTOCOL_ERROR",
+                            message="assistant stream emitted more than one terminal event",
+                        )
+                        break
+                    source_terminal = event.event
                 if event.event == "delta" and event.field == "content":
                     assistant_text += event.delta
                 if event.event == "final" and event.result_json:
@@ -636,6 +763,33 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     continue
                 if event.event not in {"error", "cancelled"}:
                     yield event
+            if protocol_error is None and source_terminal is None:
+                protocol_error = _stream_terminal_error_event(
+                    request_id=request.request_id,
+                    run_id=lease.run_id,
+                    seq=last_seq + 1,
+                    state_version=effective_state_version,
+                    code="STREAM_EOF",
+                    message="assistant stream ended without a terminal event",
+                )
+            if (
+                protocol_error is None
+                and source_terminal == "done"
+                and final_event is None
+            ):
+                protocol_error = _stream_terminal_error_event(
+                    request_id=request.request_id,
+                    run_id=lease.run_id,
+                    seq=last_seq + 1,
+                    state_version=effective_state_version,
+                    code="STREAM_PROTOCOL_ERROR",
+                    message="assistant done event was emitted before a final result",
+                )
+            if protocol_error is not None:
+                stream_failed = True
+                error_event = protocol_error
+                done_event = None
+                paused = False
             if not paused and not stream_failed:
                 recovered_pause = _run(
                     _pending_approval_event(
@@ -678,23 +832,55 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     yield input_required_event
                 return
             if not paused:
-                transition = self._core.complete if not stream_failed else self._core.fail
-                _run(
-                    transition(
-                        run_id=lease.run_id,
-                        conversation_id=request.conversation_id,
-                        user_id=lease.user_id,
-                        space_id=lease.space_id,
-                        expected_state_version=effective_state_version,
-                        expected_lease_generation=lease.lease_generation,
+                if stream_failed and error_event is not None:
+                    if error_event.event == "cancelled":
+                        _cancel_active_run(
+                            self._core,
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=effective_state_version,
+                            expected_lease_generation=lease.lease_generation,
+                        )
+                    else:
+                        _fail_active_run(
+                            self._core,
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=effective_state_version,
+                            expected_lease_generation=lease.lease_generation,
+                        )
+                else:
+                    _run(
+                        self._core.complete(
+                            run_id=lease.run_id,
+                            conversation_id=request.conversation_id,
+                            user_id=lease.user_id,
+                            space_id=lease.space_id,
+                            expected_state_version=effective_state_version,
+                            expected_lease_generation=lease.lease_generation,
+                        )
                     )
-                )
-            if final_event is not None:
+            if not stream_failed and final_event is not None:
                 yield final_event
             if stream_failed and error_event is not None:
                 yield error_event
             elif done_event is not None:
                 yield done_event
+        except AsyncStreamCancelledError:
+            _cancel_active_run(
+                self._core,
+                run_id=lease.run_id,
+                conversation_id=request.conversation_id,
+                user_id=lease.user_id,
+                space_id=lease.space_id,
+                expected_state_version=effective_state_version,
+                expected_lease_generation=lease.lease_generation,
+            )
+            return
         except Exception as exc:
             if not paused:
                 _fail_active_run(
@@ -728,8 +914,11 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 expires_at_unix=lease.expires_at_unix,
                 report_json=request.report_json,
             )
-            yield from _consume_async_stream(
+            yield from _consume_validated_async_stream(
                 events,
+                request_id=request.request_id,
+                run_id=f"report_{request.request_id}",
+                state_version=1,
                 should_stop=lambda: not context.is_active(),
             )
         except Exception as exc:
@@ -841,8 +1030,11 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             final_event = None
             done_event = None
             error_event = None
-            for event in _consume_async_stream(
+            for event in _consume_validated_async_stream(
                 events,
+                request_id=request.request_id,
+                run_id=f"quick_reader_{request.request_id}",
+                state_version=1,
                 should_stop=lambda: not context.is_active(),
             ):
                 if event.event == "delta" and event.field == "content":
@@ -1042,55 +1234,45 @@ def _consume_async_stream(
     *,
     should_stop: Callable[[], bool] | None = None,
 ) -> Iterator[assistant_harness_pb2.HarnessEvent]:
-    items: queue.Queue[Any] = queue.Queue()
-    stop_event = threading.Event()
-
-    def consume() -> None:
-        try:
-            run_async(_collect_stream(events, items, stop_event))
-        except Exception as exc:
-            items.put(exc)
-        finally:
-            items.put(_STREAM_END)
-
-    worker = threading.Thread(target=consume, name="assistant-grpc-stream", daemon=True)
-    worker.start()
-    while True:
-        try:
-            item = items.get(timeout=0.1)
-        except queue.Empty:
-            if should_stop is not None and should_stop():
-                stop_event.set()
-            continue
-        if item is _STREAM_END:
-            return
-        if isinstance(item, Exception):
-            raise item
-        yield _to_proto_event(item)
+    bridge = AsyncStreamBridge(
+        lambda: events,
+        thread_name="assistant-grpc-stream",
+    )
+    for event in bridge.iter_until(should_stop):
+        yield _to_proto_event(event)
 
 
-async def _collect_stream(
+def _consume_validated_async_stream(
     events: AsyncIterator[DomainHarnessEvent],
-    items: queue.Queue[Any],
-    stop_event: threading.Event,
-) -> None:
-    async def collect() -> None:
-        async for event in events:
-            items.put(event)
+    *,
+    request_id: str,
+    run_id: str,
+    state_version: int,
+    should_stop: Callable[[], bool] | None = None,
+) -> Iterator[assistant_harness_pb2.HarnessEvent]:
+    """Forward one terminal event or synthesize an explicit EOF failure."""
 
-    task = asyncio.create_task(collect())
-    try:
-        while not task.done():
-            if stop_event.is_set():
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
-                return
-            await asyncio.sleep(0.05)
-        await task
-    finally:
-        if not task.done():
-            task.cancel()
+    terminal: str | None = None
+    last_seq = 0
+    for event in _consume_async_stream(events, should_stop=should_stop):
+        if terminal is not None:
+            raise RuntimeError("assistant stream emitted a second terminal event")
+        last_seq = max(last_seq, event.seq)
+        yield event
+        if event.event in _ASSISTANT_TERMINAL_EVENTS:
+            terminal = event.event
+            return
+    if terminal is None:
+        yield _to_proto_event(
+            _stream_terminal_error_event(
+                request_id=request_id,
+                run_id=run_id,
+                seq=last_seq + 1,
+                state_version=state_version,
+                code="STREAM_EOF",
+                message="assistant stream ended without a terminal event",
+            )
+        )
 
 
 def _to_proto_event(event: DomainHarnessEvent) -> assistant_harness_pb2.HarnessEvent:
@@ -1118,6 +1300,101 @@ def _input_required_prompt(result_json: str) -> str:
     if not isinstance(payload, dict) or payload.get("kind") != "INPUT":
         return ""
     return str(payload.get("prompt") or "").strip()
+
+
+def _checkpoint_history(
+    checkpoint: CheckpointEnvelope | None,
+) -> tuple[tuple[str, str], ...]:
+    if checkpoint is None:
+        return ()
+    raw = checkpoint.payload.get("history")
+    if not isinstance(raw, list):
+        return ()
+    history: list[tuple[str, str]] = []
+    for item in raw[-20:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role") or "")
+        content = str(item.get("content") or "")
+        if role in {"user", "assistant", "system"} and content.strip():
+            history.append((role, content))
+    return tuple(history)
+
+
+def _checkpoint_text(
+    checkpoint: CheckpointEnvelope | None,
+    key: str,
+) -> str:
+    if checkpoint is None:
+        return ""
+    return str(checkpoint.payload.get(key) or "").strip()
+
+
+def _approval_checkpoint_matches(checkpoint: CheckpointEnvelope, pending) -> bool:
+    payload = checkpoint.payload
+    if str(payload.get("toolName") or "") != pending.tool_name:
+        return False
+    if int(payload.get("sequenceNo") or 0) != pending.sequence_no:
+        return False
+    stored_hash = str(payload.get("argumentsHash") or "")
+    if stored_hash and stored_hash != pending.args_hash:
+        return False
+    if "arguments" in payload and payload.get("arguments") != pending.arguments:
+        return False
+    calculated_hash = hashlib.sha256(
+        json.dumps(
+            pending.arguments,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    return calculated_hash == pending.args_hash
+
+
+def _stream_terminal_error_event(
+    *,
+    request_id: str,
+    run_id: str,
+    seq: int,
+    state_version: int,
+    code: str,
+    message: str,
+) -> DomainHarnessEvent:
+    return DomainHarnessEvent(
+        event="error",
+        request_id=request_id,
+        run_id=run_id,
+        seq=max(1, seq),
+        error_code=code,
+        error_message=message,
+        state_version=max(1, state_version),
+    )
+
+
+def _cancel_active_run(
+    core: AssistantHarnessCore,
+    *,
+    run_id: str,
+    conversation_id: str,
+    user_id: str,
+    space_id: str,
+    expected_state_version: int,
+    expected_lease_generation: int,
+) -> None:
+    try:
+        _run(
+            core.cancel(
+                run_id=run_id,
+                conversation_id=conversation_id,
+                user_id=user_id,
+                space_id=space_id,
+                expected_state_version=expected_state_version,
+                expected_lease_generation=expected_lease_generation,
+            )
+        )
+    except Exception:
+        logger.warning("assistant_run_cancel_transition_failed", exc_info=True)
 
 
 def _fail_active_run(

@@ -15,6 +15,72 @@ data class WrongBookEditorState(
     val priority: Int
 )
 
+data class WrongBookCreateFormState(
+    val questionText: String = "",
+    val wrongAnswer: String = "",
+    val correctAnswer: String = "",
+    val knowledgeTag: String = "",
+    val priority: Int = 3,
+    val idempotencyKey: String,
+    val isSubmitting: Boolean = false,
+    val errors: WrongBookCreateFormErrors = WrongBookCreateFormErrors(),
+    val submitError: String? = null
+)
+
+data class WrongBookCreateFormErrors(
+    val questionText: String? = null,
+    val wrongAnswer: String? = null,
+    val correctAnswer: String? = null,
+    val knowledgeTag: String? = null,
+    val priority: String? = null
+) {
+    val hasErrors: Boolean
+        get() = listOf(
+            questionText,
+            wrongAnswer,
+            correctAnswer,
+            knowledgeTag,
+            priority,
+        ).any { it != null }
+}
+
+internal const val WRONG_BOOK_TEXT_MAX_LENGTH = 100_000
+internal const val WRONG_BOOK_KNOWLEDGE_TAG_MAX_LENGTH = 128
+internal val WrongBookPriorityRange = 1..5
+
+internal fun WrongBookCreateFormState.validate(): WrongBookCreateFormErrors {
+    val question = questionText.trim()
+    return WrongBookCreateFormErrors(
+        questionText = when {
+            question.isEmpty() -> "请输入题目内容"
+            questionText.length > WRONG_BOOK_TEXT_MAX_LENGTH ->
+                "题目不能超过 $WRONG_BOOK_TEXT_MAX_LENGTH 个字符"
+
+            else -> null
+        },
+        wrongAnswer = if (wrongAnswer.length > WRONG_BOOK_TEXT_MAX_LENGTH) {
+            "错误答案不能超过 $WRONG_BOOK_TEXT_MAX_LENGTH 个字符"
+        } else {
+            null
+        },
+        correctAnswer = if (correctAnswer.length > WRONG_BOOK_TEXT_MAX_LENGTH) {
+            "正确答案不能超过 $WRONG_BOOK_TEXT_MAX_LENGTH 个字符"
+        } else {
+            null
+        },
+        knowledgeTag = if (knowledgeTag.trim().length > WRONG_BOOK_KNOWLEDGE_TAG_MAX_LENGTH) {
+            "知识点不能超过 $WRONG_BOOK_KNOWLEDGE_TAG_MAX_LENGTH 个字符"
+        } else {
+            null
+        },
+        priority = if (priority !in WrongBookPriorityRange) {
+            "优先级需要在 1–5 之间"
+        } else {
+            null
+        },
+    )
+}
+
 data class WrongBookUiState(
     val userId: Long = 0L,
     val loadState: WrongBookLoadState = WrongBookLoadState.Loading,
@@ -34,6 +100,7 @@ data class WrongBookUiState(
     val selectedRecordIds: Set<Long> = emptySet(),
     val selectedRecommendationIds: Set<Long> = emptySet(),
     val editor: WrongBookEditorState? = null,
+    val createForm: WrongBookCreateFormState? = null,
     val pendingRecordId: Long? = null,
     val pendingRecommendationId: Long? = null,
     val isGeneratingRecommendations: Boolean = false,
@@ -74,7 +141,8 @@ enum class WrongBookTab {
 enum class WrongBookSourceFilter {
     All,
     Photo,
-    Recite
+    Recite,
+    Manual
 }
 
 enum class WrongBookRecordSort {
@@ -154,5 +222,9 @@ private fun WrongBookSourceFilter.matches(sourceType: String): Boolean {
             sourceType.contains("recite", ignoreCase = true) ||
                 sourceType.contains("speech", ignoreCase = true) ||
                 sourceType.contains("背诵", ignoreCase = true)
+
+        WrongBookSourceFilter.Manual ->
+            sourceType.contains("manual", ignoreCase = true) ||
+                sourceType.contains("手工", ignoreCase = true)
     }
 }

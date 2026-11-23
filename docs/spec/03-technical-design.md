@@ -91,7 +91,7 @@ flowchart LR
 ### 2.2 部署拓扑
 
 - `business-api` 监听 HTTP 与内部 gRPC；`ai-service` 监听 gRPC 与健康检查。所有监听端口和服务 URL 统一从 `config/app.yaml` 读取，代码中禁止硬编码。
-- 默认 topology：`business-api` HTTP `0.0.0.0:8080`、内部 gRPC `0.0.0.0:9092`；`ai-service` gRPC `0.0.0.0:9090`、健康检查 `0.0.0.0:9091`。
+- 默认 topology：`business-api` 容器内 HTTP `0.0.0.0:8080`、内部 gRPC `0.0.0.0:9092`；`ai-service` gRPC `0.0.0.0:9090`、健康检查 `0.0.0.0:9091`。Compose 默认只把 `business-api` HTTP 发布到宿主 `18080`，避免与 Windows 本机服务常用的 `8080` 冲突；容器内端口仍由 `config/app.yaml` 决定。
 - `business-api` 与 `ai-service` 各自连接独立 MySQL 实例；不共享实例、账号、schema、迁移目录或备份策略。
 - OCR/ASR 业务编排归 `business-api`；模型常驻 `ai-service` 进程或由其内部 worker 管理，不建立独立业务服务。
 - 端侧多模态模型只运行在 Compose 客户端，不属于服务端推理链路。
@@ -247,8 +247,10 @@ ai-service/
 - `business-api → ai-service` 使用 mTLS + 短期委托 JWT；令牌包含调用方、用户、空间、会话、允许工具、requestId 和有效期。
 - `ai-service → business-api` 使用委托令牌，限定用户、空间、允许的工具和过期时间。
 - 内部令牌不返回客户端；日志不记录完整 token。
-- mTLS 提供链路加密和双向服务身份：双方出示并校验 X.509 证书；它不能替代用户级委托令牌。
-- 生产环境确定使用 mTLS + 短期委托 JWT；开发环境可使用内部 JWT + 独立服务凭证。
+- mTLS 提供链路加密和双向服务身份：双方出示并校验 X.509 证书；服务端还必须校验客户端证书 CN，客户端必须用配置的 `peer_server_name` 校验服务端 SAN，不能只依赖共享 CA。
+- 每个服务在 profile 的 `internal_auth` 中固定 `identity`、`peer_identity` 和 `peer_server_name`：`business-api` 只接受 `ai-service`，`ai-service` 只接受 `business-api`。开发证书的 CN 与 Compose 服务名一致，TLS 1.2 起步。
+- Compose 不挂载整个证书目录：`business-api` 只挂载自己的证书/私钥和 `dev-ca.crt`；`ai-service` 同理。CA 私钥只留在宿主机，不进入任何服务容器。
+- 生产环境确定使用 mTLS + 短期委托 JWT；开发环境同样启用 mTLS，使用独立的开发 CA 和短期内部 JWT，不能把开发证书用于生产。
 - Run Lease 默认 TTL 为 `10m`，时钟偏差容忍 `30s`；超过 TTL、已撤销或 generation 不匹配的调用必须拒绝。
 
 ### 5.3 数据保护
@@ -369,6 +371,10 @@ profiles:
       grpc_addr: "0.0.0.0:9092"
       ai_service_grpc_url: "ai-service:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      internal_auth:
+        identity: "business-api"
+        peer_identity: "ai-service"
+        peer_server_name: "ai-service"
       heartbeat:
         websocket_ping_interval: "25s"
         websocket_pong_timeout: "45s"
@@ -379,6 +385,10 @@ profiles:
       health_addr: "0.0.0.0:9091"
       business_api_grpc_url: "business-api:9092"
       database_dsn_env: "AI_DB_DSN"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
       redis_url: "redis://ai-redis:6379/0"
       redis:
         key_prefix: "zhijian:ai:"
@@ -438,6 +448,7 @@ shared:
     refresh_token_ttl: "30d"
     websocket_ticket_ttl: "60s"
     websocket_ticket_max_uses: 1
+    rate_limit_rps: 5
   internal_auth:
     mtls_enabled: true
     run_lease_ttl: "10m"

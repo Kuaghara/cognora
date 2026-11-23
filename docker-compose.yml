@@ -94,13 +94,15 @@ services:
       MTLS_KEY_PATH: /app/config/certs/business-api.key
       MTLS_CA_CERT_PATH: /app/config/certs/dev-ca.crt
     ports:
-      - "${BUSINESS_API_HTTP_PORT:-8080}:8080"
+      - "${BUSINESS_API_HTTP_PORT:-18080}:${BUSINESS_API_INTERNAL_HTTP_PORT:-8080}"
     expose:
-      - "8080"
-      - "9092"
+      - "${BUSINESS_API_INTERNAL_HTTP_PORT:-8080}"
+      - "${BUSINESS_API_INTERNAL_GRPC_PORT:-9092}"
     volumes:
       - ./config/app.yaml:/app/config/app.yaml:ro
-      - ./config/certs:/app/config/certs:ro
+      - ./config/certs/business-api.crt:/app/config/certs/business-api.crt:ro
+      - ./config/certs/business-api.key:/app/config/certs/business-api.key:ro
+      - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
     networks:
       - business-db-net
       - service-net
@@ -117,12 +119,14 @@ services:
     image: alpine:3.20
     restart: unless-stopped
     init: true
+    environment:
+      BUSINESS_API_READY_URL: "${BUSINESS_API_READY_URL:-http://business-api:8080/readyz}"
     command:
       - /bin/sh
       - -c
       - |
         while true; do
-          if wget -q -O /dev/null http://business-api:8080/readyz; then
+          if wget -q -O /dev/null "$${BUSINESS_API_READY_URL}"; then
             touch /tmp/healthy
           else
             rm -f /tmp/healthy
@@ -153,6 +157,7 @@ services:
     environment:
       APP_PROFILE: docker
       APP_CONFIG_FILE: /config/app.yaml
+      AI_SERVICE_READY_URL: "${AI_SERVICE_READY_URL:-http://127.0.0.1:9091/health/ready}"
       AI_DB_DSN: "${AI_DB_USER}:${AI_DB_PASSWORD}@tcp(ai-mysql:3306)/${AI_DB_NAME}?parseTime=true&charset=utf8mb4&loc=UTC"
       DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
@@ -162,11 +167,13 @@ services:
       MTLS_KEY_PATH: /app/config/certs/ai-service.key
       MTLS_CA_CERT_PATH: /app/config/certs/dev-ca.crt
     expose:
-      - "9090"
-      - "9091"
+      - "${AI_SERVICE_INTERNAL_GRPC_PORT:-9090}"
+      - "${AI_SERVICE_INTERNAL_HEALTH_PORT:-9091}"
     volumes:
       - ./config/app.yaml:/config/app.yaml:ro
-      - ./config/certs:/app/config/certs:ro
+      - ./config/certs/ai-service.crt:/app/config/certs/ai-service.crt:ro
+      - ./config/certs/ai-service.key:/app/config/certs/ai-service.key:ro
+      - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
       - ./models:/models:ro
     networks:
       - service-net
@@ -178,7 +185,7 @@ services:
       ai-redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:9091/health/ready', timeout=3).read()\""]
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request; urllib.request.urlopen(os.environ['AI_SERVICE_READY_URL'], timeout=3).read()\""]
       interval: 10s
       timeout: 5s
       retries: 12

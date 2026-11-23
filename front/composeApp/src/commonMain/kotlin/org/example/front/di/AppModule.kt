@@ -39,6 +39,10 @@ import org.example.front.pages.profile.DefaultProfileUseCase
 import org.example.front.pages.profile.ProfileRepository
 import org.example.front.pages.profile.ProfileUseCase
 import org.example.front.pages.profile.ProfileViewModel
+import org.example.front.pages.report.NetworkWeeklyReportRepository
+import org.example.front.pages.report.WeeklyReportRepository
+import org.example.front.pages.report.WeeklyReportUseCase
+import org.example.front.pages.report.WeeklyReportViewModel
 import org.example.front.pages.recite.DefaultReciteRepository
 import org.example.front.pages.recite.ReciteRepository
 import org.example.front.pages.recite.ReciteViewModel
@@ -97,7 +101,8 @@ val appModule = module {
     viewModel { parameters ->
         PhotoJudgeViewModel(
             userId = parameters.get(),
-            useCase = get()
+            useCase = get(),
+            allowEdgeModelFallback = parameters.get()
         )
     }
 
@@ -123,6 +128,15 @@ val appModule = module {
     single<ProfileRepository> { DefaultProfileRepository(get()) }
     single<ProfileUseCase> { DefaultProfileUseCase(get()) }
     viewModel { ProfileViewModel(get()) }
+
+    single<WeeklyReportRepository> { NetworkWeeklyReportRepository(get()) }
+    single { WeeklyReportUseCase(get()) }
+    viewModel { parameters ->
+        WeeklyReportViewModel(
+            userId = parameters.get(),
+            useCase = get()
+        )
+    }
 
     single<PlanRepository> { NetworkPlanRepository(get()) }
     single<PlanUseCase> { DefaultPlanUseCase(get()) }

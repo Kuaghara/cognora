@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
@@ -49,6 +50,7 @@ func (a *API) mountReciteWebSocket(mux *http.ServeMux) {
 }
 
 func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
+	defer func() { _ = conn.Close() }()
 	conn.MaxPayloadBytes = 36 << 20
 	request := conn.Request()
 	ticket := bearerValue(request.Header.Get("Authorization"))
@@ -79,7 +81,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 		consumed.SpacePublicID,
 		consumed.ResourceID,
 		nil,
-		10*time.Minute,
+		a.runLeaseTTL,
 	)
 	if err != nil {
 		_ = websocket.JSON.Send(conn, reciteWSMessage{
@@ -116,6 +118,32 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 		defer sendMu.Unlock()
 		return websocket.JSON.Send(conn, message)
 	}
+
+	var lastPongAt atomic.Int64
+	lastPongAt.Store(time.Now().UnixNano())
+	heartbeatDone := make(chan struct{})
+	defer close(heartbeatDone)
+	pingInterval := positiveDurationOr(a.websocketPingInterval, 25*time.Second)
+	pongTimeout := positiveDurationOr(a.websocketPongTimeout, 45*time.Second)
+	go func() {
+		ticker := time.NewTicker(pingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-heartbeatDone:
+				return
+			case now := <-ticker.C:
+				lastPong := time.Unix(0, lastPongAt.Load())
+				if now.Sub(lastPong) > pongTimeout {
+					_ = conn.Close()
+					return
+				}
+				if err := send(reciteWSMessage{Type: "ping"}); err != nil {
+					return
+				}
+			}
+		}
+	}()
 	ensureStream := func() bool {
 		if asrStream != nil {
 			return true
@@ -209,6 +237,8 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 				asrStream = nil
 				streamUnavailable = true
 			}
+		case "pong":
+			lastPongAt.Store(time.Now().UnixNano())
 		case "finish":
 			if len(audio) == 0 {
 				_ = websocket.JSON.Send(conn, reciteWSMessage{

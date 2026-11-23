@@ -12,6 +12,8 @@ Edit `.env` and replace every development placeholder. The Compose stack deliber
 
 `business-api` receives `BUSINESS_DB_DSN` and the application JWT/internal-auth secrets. `ai-service` receives `AI_DB_DSN` and LLM provider keys. Those groups must not be mixed.
 
+Keep `BUSINESS_API_HTTP_PORT=18080` on the host. Internal service ports and readiness URLs are overridable through the `*_INTERNAL_*` and `*_READY_URL` variables in `.env.example`; their defaults must stay aligned with `config/app.yaml`.
+
 ## 2. Check the workstation
 
 ```powershell
@@ -54,7 +56,9 @@ Use `-Force` only when intentionally rotating the local development CA and servi
 - an internal-only `ai-redis`
 - no host port for either gRPC endpoint or the AI health endpoint
 - only `business-api` HTTP published to the host, default `18080` to avoid Windows port conflicts
-- service-to-service mTLS certificate mounts and environment-injected secrets
+- service-to-service mTLS with per-service certificate/key and CA-only mounts; the CA private key never enters a service container
+- explicit mTLS identities from `config/app.yaml`: `business-api` trusts only `ai-service`, and `ai-service` trusts only `business-api`
+- environment-injected secrets
 - health checks and startup dependencies for applications, MySQL, and Redis; the business API readiness check is delegated to an Alpine sidecar because its distroless image has no shell or wget
 
 The shared service network is intentionally not marked `internal` because `ai-service` must be able to reach the configured external LLM provider. Database and Redis networks are internal.

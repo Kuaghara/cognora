@@ -60,6 +60,7 @@ internal fun ProfileScreen(
     uiState: ProfileUiState,
     snackbarHostState: SnackbarHostState,
     onOpenSpaceSwitcher: () -> Unit = {},
+    onOpenReport: () -> Unit = {},
     onIntent: (ProfileUiIntent) -> Unit
 ) {
     val user = uiState.user
@@ -146,12 +147,40 @@ internal fun ProfileScreen(
                     V10Card {
                         PreferenceRow(
                             title = "通知偏好",
-                            value = "每天 20:00",
+                            value = if (uiState.settings.notificationEnabled) {
+                                "每天 ${uiState.settings.notificationTime}"
+                            } else {
+                                "已关闭"
+                            },
+                            onClick = if (uiState.settings.notificationEnabled) {
+                                {
+                                    onIntent(
+                                        ProfileUiIntent.SettingsChanged(
+                                            uiState.settings.copy(
+                                                notificationTime = nextNotificationTime(
+                                                    uiState.settings.notificationTime
+                                                )
+                                            )
+                                        )
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
                             title = "学习提醒",
-                            value = "开启",
+                            value = if (uiState.settings.notificationEnabled) "开启" else "关闭",
+                            onClick = {
+                                onIntent(
+                                    ProfileUiIntent.SettingsChanged(
+                                        uiState.settings.copy(
+                                            notificationEnabled = !uiState.settings.notificationEnabled
+                                        )
+                                    )
+                                )
+                            },
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
@@ -166,6 +195,12 @@ internal fun ProfileScreen(
                                     )
                                 )
                             },
+                        )
+                        V10HorizontalDivider()
+                        PreferenceRow(
+                            title = "学习周报",
+                            value = "统计与 AI 解读",
+                            onClick = onOpenReport,
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
@@ -206,7 +241,7 @@ internal fun ProfileScreen(
                                     color = UiTokens.Colors.text,
                                 )
                                 Text(
-                                    text = "主链路超时后，可在设备上完成 OCR 与轻量修正。",
+                                    text = "主链路超时后可在设备上轻量解题与判题；模型不可用会明确提示，并尝试规则兜底。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = UiTokens.Colors.hint,
                                 )
@@ -233,18 +268,18 @@ internal fun ProfileScreen(
                 item {
                     V10Card {
                         PreferenceRow(
-                            title = "学习统计",
-                            value = "${uiState.learningSummary.weekPlannedCount} 项本周排期",
+                            title = "本周做题",
+                            value = "${uiState.learningSummary.weeklyProblemCount} 道 · 正确率 ${uiState.learningSummary.weeklyProblemAccuracy.toInt()}%",
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
-                            title = "今日任务",
-                            value = "${uiState.learningSummary.todayTaskCount} 项",
+                            title = "本周背诵",
+                            value = "${uiState.learningSummary.weeklyReciteCount} 次 · 平均 ${uiState.learningSummary.weeklyReciteAccuracy.toInt()}%",
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
-                            title = "长期习惯",
-                            value = "${uiState.learningSummary.activeLongTermCount} 项进行中",
+                            title = "本周排期",
+                            value = "${uiState.learningSummary.weekPlannedCount} 项 · 今日 ${uiState.learningSummary.todayTaskCount} 项",
                         )
                     }
                 }
@@ -395,4 +430,9 @@ private fun ThemeMode.next(): ThemeMode = when (this) {
     ThemeMode.SYSTEM -> ThemeMode.LIGHT
     ThemeMode.LIGHT -> ThemeMode.DARK
     ThemeMode.DARK -> ThemeMode.SYSTEM
+}
+private fun nextNotificationTime(current: String): String {
+    val times = listOf("18:00", "19:00", "20:00", "21:00", "22:00")
+    val index = times.indexOf(current).takeIf { it >= 0 } ?: 2
+    return times[(index + 1) % times.size]
 }

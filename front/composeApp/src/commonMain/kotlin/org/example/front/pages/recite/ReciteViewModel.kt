@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -24,6 +25,7 @@ import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.pages.common.stream.StreamSession
 import org.example.front.pages.common.stream.StreamSessionState
 import org.example.front.pages.common.stream.logStreamMetric
+import org.example.front.platform.ReciteAudioChunk
 
 internal class ReciteViewModel(
     private val userId: Long,
@@ -45,6 +47,7 @@ internal class ReciteViewModel(
     private var recordingStartJob: Job? = null
     private var tickerJob: Job? = null
     private var analysisJob: Job? = null
+    private var audioChunkChannel: Channel<ReciteAudioChunk>? = null
     private var recordingGeneration: Long = 0L
     private var analysisGeneration: Long = 0L
 
@@ -57,6 +60,8 @@ internal class ReciteViewModel(
             ReciteUiIntent.StartRecording -> startRecording()
             ReciteUiIntent.TogglePause -> togglePause()
             ReciteUiIntent.StopRecording -> stopRecordingAndAnalyze()
+            ReciteUiIntent.ConfirmResult -> confirmResult()
+            ReciteUiIntent.CancelResult -> cancelResult()
             ReciteUiIntent.CancelAnalysis -> cancelAnalysis(showEffect = true)
             ReciteUiIntent.RestartRecording -> restartRecording()
             ReciteUiIntent.Retry -> retryCurrentArticle()
@@ -220,7 +225,11 @@ internal class ReciteViewModel(
         }
 
         val generation = ++recordingGeneration
-        _state.update { it.copy(statusMessage = "正在准备 VOSK 引擎...") }
+        val capture = Channel<ReciteAudioChunk>(Channel.UNLIMITED)
+        audioChunkChannel?.close()
+        audioChunkChannel = capture
+        voiceEngine.setAudioChunkListener { chunk -> capture.trySend(chunk) }
+        _state.update { it.copy(statusMessage = "正在准备录音...") }
         recordingStartJob = viewModelScope.launch {
             val result = voiceEngine.start()
             if (generation != recordingGeneration) {
@@ -246,6 +255,9 @@ internal class ReciteViewModel(
                 }
                 startTicker()
             }.onFailure { error ->
+                voiceEngine.setAudioChunkListener(null)
+                capture.close()
+                if (audioChunkChannel === capture) audioChunkChannel = null
                 val message = "启动录音失败：${error.message.orEmpty()}"
                 _state.update {
                     it.copy(
@@ -317,13 +329,21 @@ internal class ReciteViewModel(
             isSubmitting = true,
             streamState = StreamSessionState.Connecting,
             result = null,
-            streamProgress = "正在连接流式评测服务...",
+            streamProgress = "正在上传录音并评测...",
             streamSuggestion = "",
+            liveTranscript = "",
+            isConfirming = false,
+            isConfirmed = false,
             statusMessage = "录音已停止，正在分析..."
         )
 
         analysisJob = viewModelScope.launch {
             try {
+                voiceEngine.setAudioChunkListener(null)
+                val capture = audioChunkChannel
+                audioChunkChannel = null
+                val audioChunks = drainAudioChunks(capture)
+                capture?.close()
                 val recognized = voiceEngine.stop().getOrNull().orEmpty().trim()
                 if (generation != analysisGeneration) return@launch
 
@@ -335,10 +355,11 @@ internal class ReciteViewModel(
                     )
                     return@launch
                 }
-                if (recognized.length < 4) {
+                val wavAudio = buildWavFromChunks(audioChunks)
+                if (wavAudio == null && recognized.length < 4) {
                     finishWithoutAnalysis(
                         generation = generation,
-                        message = "识别文本过短，请重录。"
+                        message = "未采集到有效音频，请重录。"
                     )
                     return@launch
                 }
@@ -351,13 +372,30 @@ internal class ReciteViewModel(
                 )
                 val streamSession = StreamSession(throttleWindowMs = 60L)
                 var streamedFinal: ReciteAnalyzeResult? = null
+                var streamCancelled = false
 
-                val streamResult = repository.streamAnalyze(request) { event ->
+                val streamResult = repository.streamAnalyze(
+                    request = request,
+                    wavAudio = wavAudio,
+                    onPartial = { text, confidence ->
+                        if (generation == analysisGeneration && text.isNotBlank()) {
+                            _state.update {
+                                it.copy(
+                                    liveTranscript = text,
+                                    statusMessage = "实时转写 ${(confidence * 100).toInt()}%：$text"
+                                )
+                            }
+                        }
+                    }
+                ) { event ->
                     if (generation != analysisGeneration) return@streamAnalyze
 
                     val update = streamSession.consume(event)
                     if (update?.state == StreamSessionState.Error) {
                         throw IllegalStateException(update.errorMessage ?: "流式评测失败")
+                    }
+                    if (update?.state == StreamSessionState.Cancelled || event.isCancelled) {
+                        streamCancelled = true
                     }
 
                     val progressText = update?.progressText ?: stateMessage(update?.state)
@@ -409,7 +447,10 @@ internal class ReciteViewModel(
                                 result = streamedFinal,
                                 streamProgress = null,
                                 streamSuggestion = "",
-                                statusMessage = "分析完成。"
+                                liveTranscript = "",
+                                isConfirming = false,
+                                isConfirmed = false,
+                                statusMessage = "分析完成，请确认是否保存本次结果。"
                             )
                         }
                         showMessage("分析完成。")
@@ -424,10 +465,25 @@ internal class ReciteViewModel(
                                 result = null,
                                 streamProgress = null,
                                 streamSuggestion = flushedSuggestion,
-                                statusMessage = "流式评测中断。请求可能已提交，请先刷新记录确认后再重试。"
+                                statusMessage = "流式评测中断，本次未确认结果已取消，请重试。"
                             )
                         }
-                        showMessage("流式评测中断，请确认记录后再重试。")
+                        showMessage("流式评测中断，请重试。")
+                    }
+
+                    streamCancelled -> {
+                        _state.update {
+                            it.copy(
+                                step = ReciteStep.Prepare,
+                                isSubmitting = false,
+                                streamState = StreamSessionState.Cancelled,
+                                result = null,
+                                streamProgress = null,
+                                streamSuggestion = "",
+                                liveTranscript = "",
+                                statusMessage = "本次背诵评测已取消。"
+                            )
+                        }
                     }
 
                     else -> {
@@ -451,6 +507,108 @@ internal class ReciteViewModel(
         }
     }
 
+    private fun confirmResult() {
+        val snapshot = _state.value
+        val result = snapshot.result ?: return
+        if (snapshot.isConfirming || snapshot.isConfirmed) return
+        if (result.sessionId.isBlank()) {
+            showMessage("当前结果缺少会话标识，无法确认保存。")
+            return
+        }
+        _state.update { it.copy(isConfirming = true, statusMessage = "正在保存背诵结果...") }
+        viewModelScope.launch {
+            repository.confirmResult(result.sessionId)
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            isConfirming = false,
+                            isConfirmed = true,
+                            statusMessage = "背诵结果已确认保存。"
+                        )
+                    }
+                    showMessage("背诵结果已保存。")
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            isConfirming = false,
+                            statusMessage = "保存失败：${error.message.orEmpty()}"
+                        )
+                    }
+                    showMessage("保存背诵结果失败，请重试。")
+                }
+        }
+    }
+
+    private fun cancelResult() {
+        val result = _state.value.result
+        if (result == null || result.sessionId.isBlank() || _state.value.isConfirmed) {
+            _state.update {
+                it.copy(
+                    step = ReciteStep.Prepare,
+                    result = null,
+                    isConfirming = false,
+                    isConfirmed = false,
+                    streamState = null,
+                    streamProgress = null,
+                    streamSuggestion = "",
+                    liveTranscript = "",
+                    statusMessage = "本次结果未保存。"
+                )
+            }
+            return
+        }
+        _state.update { it.copy(isConfirming = true, statusMessage = "正在取消本次结果...") }
+        viewModelScope.launch {
+            repository.cancelResult(result.sessionId)
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            step = ReciteStep.Prepare,
+                            result = null,
+                            isConfirming = false,
+                            isConfirmed = false,
+                            streamState = null,
+                            streamProgress = null,
+                            streamSuggestion = "",
+                            liveTranscript = "",
+                            statusMessage = "本次结果已取消，未写入记录。"
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            isConfirming = false,
+                            statusMessage = "取消失败：${error.message.orEmpty()}"
+                        )
+                    }
+                    showMessage("取消背诵结果失败，请重试。")
+                }
+        }
+    }
+
+    private fun cancelPendingReciteSession() {
+        val snapshot = _state.value
+        val sessionId = snapshot.result?.sessionId.orEmpty()
+        if (sessionId.isBlank() || snapshot.isConfirmed) return
+        viewModelScope.launch { repository.cancelResult(sessionId) }
+    }
+
+    private fun drainAudioChunks(channel: Channel<ReciteAudioChunk>?): List<ReciteAudioChunk> {
+        if (channel == null) return emptyList()
+        val chunks = mutableListOf<ReciteAudioChunk>()
+        while (true) {
+            val result = channel.tryReceive()
+            if (result.isSuccess) {
+                chunks += result.getOrThrow()
+            } else {
+                break
+            }
+        }
+        return chunks
+    }
+
     private fun finishWithoutAnalysis(generation: Long, message: String) {
         if (generation != analysisGeneration) return
         _state.update {
@@ -460,6 +618,9 @@ internal class ReciteViewModel(
                 streamState = null,
                 streamProgress = null,
                 streamSuggestion = "",
+                liveTranscript = "",
+                isConfirming = false,
+                isConfirmed = false,
                 statusMessage = message
             )
         }
@@ -468,6 +629,9 @@ internal class ReciteViewModel(
 
     private fun cancelAnalysis(showEffect: Boolean) {
         analysisGeneration += 1L
+        voiceEngine.setAudioChunkListener(null)
+        audioChunkChannel?.close()
+        audioChunkChannel = null
         analysisJob?.cancel()
         analysisJob = null
         if (_state.value.isSubmitting) {
@@ -479,6 +643,7 @@ internal class ReciteViewModel(
     }
 
     private fun restartRecording() {
+        cancelPendingReciteSession()
         cancelAnalysis(showEffect = false)
         val generation = ++recordingGeneration
         tickerJob?.cancel()
@@ -493,6 +658,9 @@ internal class ReciteViewModel(
                 result = null,
                 streamProgress = null,
                 streamSuggestion = "",
+                liveTranscript = "",
+                isConfirming = false,
+                isConfirmed = false,
                 statusMessage = "正在重录..."
             )
         }
@@ -505,6 +673,7 @@ internal class ReciteViewModel(
     }
 
     private fun retryCurrentArticle() {
+        cancelPendingReciteSession()
         cancelAnalysis(showEffect = false)
         tickerJob?.cancel()
         recordingGeneration += 1L
@@ -515,6 +684,7 @@ internal class ReciteViewModel(
     }
 
     private fun chooseAnotherArticle() {
+        cancelPendingReciteSession()
         cancelAnalysis(showEffect = false)
         tickerJob?.cancel()
         recordingGeneration += 1L
@@ -530,6 +700,9 @@ internal class ReciteViewModel(
             ReciteStep.Prepare -> {
                 recordingGeneration += 1L
                 recordingStartJob?.cancel()
+                voiceEngine.setAudioChunkListener(null)
+                audioChunkChannel?.close()
+                audioChunkChannel = null
                 _state.update {
                     it.copy(
                         step = ReciteStep.SelectArticle,
@@ -547,6 +720,9 @@ internal class ReciteViewModel(
             ReciteStep.Recording -> {
                 recordingGeneration += 1L
                 tickerJob?.cancel()
+                voiceEngine.setAudioChunkListener(null)
+                audioChunkChannel?.close()
+                audioChunkChannel = null
                 _state.update {
                     it.copy(
                         step = ReciteStep.Prepare,
@@ -566,14 +742,19 @@ internal class ReciteViewModel(
             }
 
             ReciteStep.Result -> {
+                cancelPendingReciteSession()
                 cancelAnalysis(showEffect = false)
                 _state.update {
                     it.copy(
                         step = ReciteStep.Prepare,
+                        result = null,
                         isSubmitting = false,
                         streamState = null,
                         streamProgress = null,
                         streamSuggestion = "",
+                        liveTranscript = "",
+                        isConfirming = false,
+                        isConfirmed = false,
                         statusMessage = null
                     )
                 }
@@ -610,6 +791,10 @@ internal class ReciteViewModel(
         recordingStartJob?.cancel()
         tickerJob?.cancel()
         analysisJob?.cancel()
+        cancelPendingReciteSession()
+        voiceEngine.setAudioChunkListener(null)
+        audioChunkChannel?.close()
+        audioChunkChannel = null
         runCatching { voiceEngine.release() }
         _state.update {
             it.copy(

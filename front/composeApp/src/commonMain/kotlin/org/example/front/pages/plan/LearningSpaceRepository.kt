@@ -12,6 +12,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import org.example.front.model.PlanCreateRequest
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceCuratedContentItem
+import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceFeatureDataUpdateRequest
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.SpaceUpdateRequest
@@ -106,8 +107,10 @@ internal interface LearningSpaceRepository {
 
     suspend fun loadCuratedContent(
         spaceId: Long,
-        userId: Long
-    ): Result<List<SpaceCuratedContentItem>>
+        userId: Long,
+        page: Int = 1,
+        size: Int = 20
+    ): Result<SpaceCuratedContentPage>
 
     suspend fun saveReadingProgress(
         materialId: Long,
@@ -119,6 +122,8 @@ internal interface LearningSpaceRepository {
         materialId: Long,
         quickSessionId: String,
         selectedText: String,
+        contextBefore: String,
+        contextAfter: String,
         anchor: String,
         question: String,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -157,9 +162,11 @@ internal class DefaultLearningSpaceRepository(
 
     override suspend fun loadCuratedContent(
         spaceId: Long,
-        userId: Long
-    ): Result<List<SpaceCuratedContentItem>> {
-        return apiClient.getSpaceCuratedContent(spaceId = spaceId, userId = userId)
+        userId: Long,
+        page: Int,
+        size: Int
+    ): Result<SpaceCuratedContentPage> {
+        return apiClient.getSpaceCuratedContent(spaceId = spaceId, userId = userId, page = page, size = size)
     }
 
     override suspend fun saveReadingProgress(
@@ -178,6 +185,8 @@ internal class DefaultLearningSpaceRepository(
         materialId: Long,
         quickSessionId: String,
         selectedText: String,
+        contextBefore: String,
+        contextAfter: String,
         anchor: String,
         question: String,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -187,8 +196,8 @@ internal class DefaultLearningSpaceRepository(
             quickSessionId = quickSessionId,
             selectedText = selectedText,
             anchor = anchor,
-            contextBefore = "",
-            contextAfter = "",
+            contextBefore = contextBefore,
+            contextAfter = contextAfter,
             question = question,
             onEvent = onEvent
         )
@@ -272,9 +281,11 @@ internal class LearningSpaceUseCases(
 
     suspend fun loadCuratedContent(
         spaceId: Long,
-        userId: Long
-    ): Result<List<SpaceCuratedContentItem>> =
-        repository.loadCuratedContent(spaceId, userId)
+        userId: Long,
+        page: Int = 1,
+        size: Int = 20
+    ): Result<SpaceCuratedContentPage> =
+        repository.loadCuratedContent(spaceId, userId, page, size)
 
     suspend fun saveReadingProgress(
         materialId: Long,
@@ -287,6 +298,8 @@ internal class LearningSpaceUseCases(
         materialId: Long,
         quickSessionId: String,
         selectedText: String,
+        contextBefore: String,
+        contextAfter: String,
         anchor: String,
         question: String,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -295,6 +308,8 @@ internal class LearningSpaceUseCases(
             materialId = materialId,
             quickSessionId = quickSessionId,
             selectedText = selectedText,
+            contextBefore = contextBefore,
+            contextAfter = contextAfter,
             anchor = anchor,
             question = question,
             onEvent = onEvent

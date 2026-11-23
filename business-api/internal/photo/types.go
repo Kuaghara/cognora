@@ -55,7 +55,7 @@ const (
 	MaxImageBytes = 20 << 20
 	// MaxQuestionTextLength bounds persisted normalized question text.
 	MaxQuestionTextLength = 64 << 10
-	// MaxAnswerTextLength bounds persisted solution text.
+	// MaxAnswerTextLength bounds temporary solution/judge text in responses.
 	MaxAnswerTextLength = 64 << 10
 	// MaxKnowledgeTags bounds labels returned by one photo operation.
 	MaxKnowledgeTags = 8
@@ -138,8 +138,8 @@ type Solution struct {
 	KnowledgeTags []string
 }
 
-// SolveResult is persisted as the first idempotent response and also returned
-// immediately after a successful solve.
+// SolveResult is returned immediately after a successful solve. Its idempotency
+// snapshot is redacted and excludes AI/RULE reference content.
 type SolveResult struct {
 	Mode            Mode
 	ProblemRecordID string

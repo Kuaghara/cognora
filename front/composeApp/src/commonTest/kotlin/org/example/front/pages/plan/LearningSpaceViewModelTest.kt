@@ -10,6 +10,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.SpaceCuratedContentItem
+import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceWorkspaceConfig
 import org.example.front.pages.common.stream.StreamSessionState
 import kotlin.test.Test
@@ -35,7 +36,7 @@ class LearningSpaceViewModelTest {
             it.subPage == LearningSpaceSubPage.CuratedReader && it.reader.item != null
         }
         assertEquals(item.id, state.reader.item?.id)
-        assertTrue(state.reader.selectedText.contains("正文第一段"))
+        assertEquals("", state.reader.selectedText)
         assertEquals(item.anchor, state.reader.anchor)
     }
 
@@ -77,6 +78,13 @@ class LearningSpaceViewModelTest {
         openReader(viewModel)
 
         viewModel.dispatch(LearningSpaceUiIntent.ShowQuickAi)
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
         viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("解释这段内容的重点"))
         streamStarted.await()
         viewModel.awaitState { it.reader.isStreaming }
@@ -108,6 +116,13 @@ class LearningSpaceViewModelTest {
         val viewModel = createViewModel(repository)
         openReader(viewModel)
         viewModel.dispatch(LearningSpaceUiIntent.ShowQuickAi)
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
         viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("总结这一页的核心观点"))
 
         val state = viewModel.awaitState {
@@ -116,8 +131,10 @@ class LearningSpaceViewModelTest {
                 !it.reader.isStreaming
         }
         assertEquals("server-quick-session", state.reader.quickSessionId)
-        assertEquals("正文第一段\n正文第二段", repository.quickStreamCalls.single().selectedText)
-        assertEquals("anchor-1", repository.quickStreamCalls.single().anchor)
+        val call = repository.quickStreamCalls.single()
+        assertEquals("正文第一段", call.selectedText)
+        assertEquals("正文第二段", call.contextAfter)
+        assertEquals("section-1-paragraph-1", call.anchor)
     }
 
     @Test
@@ -218,6 +235,8 @@ private data class QuickStreamCall(
     val materialId: Long,
     val quickSessionId: String,
     val selectedText: String,
+    val contextBefore: String,
+    val contextAfter: String,
     val anchor: String,
     val question: String
 )
@@ -257,8 +276,18 @@ private class FakeLearningSpaceRepository(
 
     override suspend fun loadCuratedContent(
         spaceId: Long,
-        userId: Long
-    ): Result<List<SpaceCuratedContentItem>> = Result.success(curatedItems)
+        userId: Long,
+        page: Int,
+        size: Int
+    ): Result<SpaceCuratedContentPage> = Result.success(
+        SpaceCuratedContentPage(
+            items = curatedItems,
+            page = page,
+            size = size,
+            total = curatedItems.size,
+            hasNext = false
+        )
+    )
 
     override suspend fun saveReadingProgress(
         materialId: Long,
@@ -273,6 +302,8 @@ private class FakeLearningSpaceRepository(
         materialId: Long,
         quickSessionId: String,
         selectedText: String,
+        contextBefore: String,
+        contextAfter: String,
         anchor: String,
         question: String,
         onEvent: suspend (SseStreamEvent) -> Unit
@@ -281,6 +312,8 @@ private class FakeLearningSpaceRepository(
             materialId = materialId,
             quickSessionId = quickSessionId,
             selectedText = selectedText,
+            contextBefore = contextBefore,
+            contextAfter = contextAfter,
             anchor = anchor,
             question = question
         )

@@ -70,6 +70,10 @@ fun AssistantRoute(
         onSelectPrompt = { stateHolder.dispatch(AssistantUiIntent.SelectPrompt(it)) },
         onToggleMessageTrace = { stateHolder.dispatch(AssistantUiIntent.ToggleMessageTrace(it)) },
         onLoadConversations = { stateHolder.dispatch(AssistantUiIntent.LoadConversations) },
+        onLoadMoreConversations = {
+            stateHolder.dispatch(AssistantUiIntent.LoadMoreConversations)
+        },
+        onLoadOlderMessages = { stateHolder.dispatch(AssistantUiIntent.LoadOlderMessages) },
         onNewConversation = { stateHolder.dispatch(AssistantUiIntent.CreateConversation) },
         onSelectConversation = {
             stateHolder.dispatch(AssistantUiIntent.SwitchConversation(it))

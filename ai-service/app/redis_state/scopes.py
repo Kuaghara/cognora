@@ -90,6 +90,14 @@ class RedisKeyBuilder:
     def run_lock(self, scope: RunScope) -> str:
         return f"{self._prefix}lock:{self._run_scope(scope)}"
 
+    def conversation_lock(self, conversation_id: str) -> str:
+        conversation = _component(conversation_id, field="conversation_id")
+        return f"{self._prefix}lock:{conversation}"
+
+    def summary_lock(self, conversation_id: str) -> str:
+        conversation = _component(conversation_id, field="conversation_id")
+        return f"{self._prefix}summary:{conversation}"
+
     def stream_buffer(self, scope: RunScope) -> str:
         return f"{self._prefix}stream:{self._run_scope(scope)}"
 

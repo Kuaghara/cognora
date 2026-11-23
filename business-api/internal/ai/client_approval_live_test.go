@@ -78,7 +78,7 @@ func newLiveClient(t *testing.T, address string) *Client {
 		if err != nil {
 			t.Fatalf("parse AI service address: %v", err)
 		}
-		option, err := NewMTLSDialOption(certPath, keyPath, caPath, host)
+		option, err := NewMTLSDialOption(certPath, keyPath, caPath, host, "business-api", "ai-service")
 		if err != nil {
 			t.Fatalf("configure live mTLS: %v", err)
 		}

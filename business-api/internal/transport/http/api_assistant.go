@@ -178,13 +178,13 @@ func (a *API) mountAssistantRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("/api/assistant/conversations/{id}/messages/stream", apiMethods(apiMethod{
 		method:  http.MethodPost,
-		handler: a.requireBearer(a.handleAssistantMessageStream),
+		handler: a.requireBearer(a.idempotentSSE(a.handleAssistantMessageStream)),
 	}))
 	mux.HandleFunc(
 		"/api/assistant/conversations/{id}/runs/{runId}/approval",
 		apiMethods(apiMethod{
 			method:  http.MethodPost,
-			handler: a.requireBearer(a.handleAssistantApprovalStream),
+			handler: a.requireBearer(a.idempotentSSE(a.handleAssistantApprovalStream)),
 		}),
 	)
 }
@@ -446,7 +446,7 @@ func (a *API) handleAssistantMessageStream(w http.ResponseWriter, r *http.Reques
 			Result: map[string]any{
 				"kind":      "INPUT",
 				"prompt":    plan.GetPrompt(),
-				"expiresAt": plan.GetExpiresAt(),
+				"expiresAt": apiWaitingExpiresAt(plan.GetExpiresAt(), a.waitingInputTTL),
 				"reason":    "DUPLICATE_MESSAGE",
 			},
 		})
@@ -474,7 +474,7 @@ func (a *API) handleAssistantMessageStream(w http.ResponseWriter, r *http.Reques
 				"kind":       "APPROVAL",
 				"prompt":     plan.GetPrompt(),
 				"preview":    plan.GetPreviewJson(),
-				"expiresAt":  plan.GetExpiresAt(),
+				"expiresAt":  apiWaitingExpiresAt(plan.GetExpiresAt(), a.waitingApprovalTTL),
 				"sequenceNo": plan.GetSequenceNo(),
 				"actions":    []string{"APPROVE", "REJECT"},
 			},
@@ -626,7 +626,7 @@ func (a *API) handleAssistantApprovalStream(w http.ResponseWriter, r *http.Reque
 			int(plan.GetSequenceNo()),
 			plan.GetPendingToolName(),
 			[]byte(plan.GetPreviewJson()),
-			5*time.Minute,
+			a.pendingActionTTL,
 		); err != nil && !errors.Is(err, approval.ErrConflict) {
 			log.Printf(
 				"assistant approval grant failed request_id=%s run_id=%s: %v",
@@ -729,7 +729,7 @@ func (a *API) assistantIdentity(
 		currentSpace.ID,
 		"",
 		assistantAllowedTools,
-		10*time.Minute,
+		a.runLeaseTTL,
 	)
 	if err != nil {
 		return "", space.Space{}, nil, err
@@ -893,6 +893,16 @@ func apiAssistantDate(value *time.Time) string {
 		return ""
 	}
 	return value.UTC().Format("2006-01-02")
+}
+
+func apiWaitingExpiresAt(value string, ttl time.Duration) string {
+	if strings.TrimSpace(value) != "" {
+		return value
+	}
+	if ttl <= 0 {
+		return ""
+	}
+	return time.Now().UTC().Add(ttl).Format(time.RFC3339Nano)
 }
 
 func jsonRawValue(value string) any {

@@ -41,11 +41,20 @@ type Config struct {
 
 // BusinessAPIConfig contains the business-api profile settings.
 type BusinessAPIConfig struct {
-	HTTPAddr         string          `yaml:"http_addr"`
-	GRPCAddr         string          `yaml:"grpc_addr"`
-	AIServiceGRPCURL string          `yaml:"ai_service_grpc_url"`
-	DatabaseDSNEnv   string          `yaml:"database_dsn_env"`
-	Heartbeat        HeartbeatConfig `yaml:"heartbeat"`
+	HTTPAddr         string                    `yaml:"http_addr"`
+	GRPCAddr         string                    `yaml:"grpc_addr"`
+	AIServiceGRPCURL string                    `yaml:"ai_service_grpc_url"`
+	DatabaseDSNEnv   string                    `yaml:"database_dsn_env"`
+	InternalAuth     ServiceMTLSIdentityConfig `yaml:"internal_auth"`
+	Heartbeat        HeartbeatConfig           `yaml:"heartbeat"`
+}
+
+// ServiceMTLSIdentityConfig binds this service to its own certificate and
+// the one peer certificate it is allowed to trust.
+type ServiceMTLSIdentityConfig struct {
+	Identity       string `yaml:"identity"`
+	PeerIdentity   string `yaml:"peer_identity"`
+	PeerServerName string `yaml:"peer_server_name"`
 }
 
 // HeartbeatConfig contains transport heartbeat settings.
@@ -58,11 +67,13 @@ type HeartbeatConfig struct {
 
 // SharedConfig is the shared runtime subset needed by business-api.
 type SharedConfig struct {
-	RequestTimeout    Duration           `yaml:"request_timeout"`
-	StreamIdleTimeout Duration           `yaml:"stream_idle_timeout"`
-	RateLimitRPS      int                `yaml:"rate_limit_rps"`
-	Auth              AuthConfig         `yaml:"auth"`
-	InternalAuth      InternalAuthConfig `yaml:"internal_auth"`
+	RequestTimeout    Duration             `yaml:"request_timeout"`
+	StreamIdleTimeout Duration             `yaml:"stream_idle_timeout"`
+	RateLimitRPS      int                  `yaml:"rate_limit_rps"`
+	Auth              AuthConfig           `yaml:"auth"`
+	InternalAuth      InternalAuthConfig   `yaml:"internal_auth"`
+	PendingActions    PendingActionsConfig `yaml:"pending_actions"`
+	Assistant         AssistantConfig      `yaml:"assistant"`
 }
 
 // AuthConfig contains token lifetimes used by the business API.
@@ -71,6 +82,19 @@ type AuthConfig struct {
 	RefreshTokenTTL        Duration `yaml:"refresh_token_ttl"`
 	WebSocketTicketTTL     Duration `yaml:"websocket_ticket_ttl"`
 	WebSocketTicketMaxUses int      `yaml:"websocket_ticket_max_uses"`
+	RateLimitRPS           int      `yaml:"rate_limit_rps"`
+}
+
+// PendingActionsConfig controls the lifetime of a server-side frozen action.
+type PendingActionsConfig struct {
+	TTL Duration `yaml:"ttl"`
+}
+
+// AssistantConfig controls resumable Assistant checkpoint retention.
+type AssistantConfig struct {
+	WaitingInputTTL     Duration `yaml:"waiting_input_ttl"`
+	WaitingApprovalTTL  Duration `yaml:"waiting_approval_ttl"`
+	TransitionRetention Duration `yaml:"transition_retention"`
 }
 
 // InternalAuthConfig contains service-to-service capability lifetimes.
@@ -234,6 +258,21 @@ func validate(cfg Config) error {
 	if cfg.Shared.Auth.WebSocketTicketMaxUses != 1 {
 		return errors.New("shared.auth.websocket_ticket_max_uses must be 1")
 	}
+	if cfg.Shared.Auth.RateLimitRPS <= 0 {
+		return errors.New("shared.auth.rate_limit_rps must be positive")
+	}
+	if cfg.Shared.PendingActions.TTL.AsDuration() <= 0 {
+		return errors.New("shared.pending_actions.ttl must be positive")
+	}
+	if cfg.Shared.Assistant.WaitingInputTTL.AsDuration() <= 0 {
+		return errors.New("shared.assistant.waiting_input_ttl must be positive")
+	}
+	if cfg.Shared.Assistant.WaitingApprovalTTL.AsDuration() <= 0 {
+		return errors.New("shared.assistant.waiting_approval_ttl must be positive")
+	}
+	if cfg.Shared.Assistant.TransitionRetention.AsDuration() <= 0 {
+		return errors.New("shared.assistant.transition_retention must be positive")
+	}
 	if cfg.Shared.InternalAuth.RunLeaseTTL.AsDuration() <= 0 {
 		return errors.New("shared.internal_auth.run_lease_ttl must be positive")
 	}
@@ -250,6 +289,33 @@ func validate(cfg Config) error {
 				return fmt.Errorf("%s is required when mTLS is enabled", name)
 			}
 		}
+		if err := validateServiceMTLSIdentity(cfg.BusinessAPI.InternalAuth); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateServiceMTLSIdentity(identity ServiceMTLSIdentityConfig) error {
+	values := map[string]string{
+		"business_api.internal_auth.identity":         identity.Identity,
+		"business_api.internal_auth.peer_identity":    identity.PeerIdentity,
+		"business_api.internal_auth.peer_server_name": identity.PeerServerName,
+	}
+	for name, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return fmt.Errorf("%s is required when mTLS is enabled", name)
+		}
+		if strings.ContainsAny(value, " \t\r\n/:") {
+			return fmt.Errorf("%s %q must be a single identity or DNS name", name, value)
+		}
+	}
+	if strings.EqualFold(
+		strings.TrimSpace(identity.Identity),
+		strings.TrimSpace(identity.PeerIdentity),
+	) {
+		return errors.New("business_api.internal_auth identity and peer_identity must differ")
 	}
 	return nil
 }

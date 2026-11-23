@@ -10,6 +10,7 @@ from app.assistant.fakes import InMemoryAssistantRepository
 from app.assistant.models import (
     ApprovalDecision,
     ApprovalSubmission,
+    AssistantMemoryRecord,
     ConversationRecord,
     ConversationState,
     InputKind,
@@ -27,15 +28,19 @@ from app.assistant.models import (
 from app.assistant.repository import AssistantRepository
 from app.assistant.service import AssistantHarnessCore
 from app.assistant.state_machine import RunStateMachine
+from app.assistant.summary import ConversationContextView, ConversationSummaryService
 from app.assistant.tools import ToolRegistry, default_tool_registry
 
 __all__ = [
     "ApprovalDecision",
     "ApprovalSubmission",
+    "AssistantMemoryRecord",
     "AssistantHarnessCore",
     "AssistantRepository",
     "CheckpointEnvelope",
     "CheckpointStore",
+    "ConversationContextView",
+    "ConversationSummaryService",
     "ConversationRecord",
     "ConversationState",
     "InMemoryAssistantRepository",

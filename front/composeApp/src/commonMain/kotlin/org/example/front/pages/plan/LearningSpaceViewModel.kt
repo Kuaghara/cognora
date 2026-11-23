@@ -49,6 +49,7 @@ internal class LearningSpaceViewModel(
             LearningSpaceUiIntent.NavigateBack -> navigateBack()
             LearningSpaceUiIntent.OpenCuratedLibrary -> openCuratedLibrary()
             LearningSpaceUiIntent.RefreshCurated -> loadCurated()
+            LearningSpaceUiIntent.LoadMoreCurated -> loadCurated(append = true)
             is LearningSpaceUiIntent.OpenReader -> openReader(intent.item)
             LearningSpaceUiIntent.SaveReadingProgress -> saveReadingProgress()
             LearningSpaceUiIntent.OpenFeatureArrange -> {
@@ -103,6 +104,8 @@ internal class LearningSpaceViewModel(
             LearningSpaceUiIntent.OpenSpaceManage -> emit(LearningSpaceUiEffect.OpenSpaceManage)
             LearningSpaceUiIntent.OpenAiSettings -> emit(LearningSpaceUiEffect.OpenAiSettings)
             LearningSpaceUiIntent.ShowQuickAi -> showQuickAi()
+            is LearningSpaceUiIntent.UpdateReaderSelection -> updateReaderSelection(intent)
+            LearningSpaceUiIntent.ClearReaderSelection -> clearReaderSelection()
             is LearningSpaceUiIntent.UpdateQuickQuestion -> {
                 _state.update { it.copy(reader = it.reader.copy(question = intent.value)) }
             }
@@ -397,21 +400,45 @@ internal class LearningSpaceViewModel(
         loadCurated()
     }
 
-    private fun loadCurated() {
+    private fun loadCurated(append: Boolean = false) {
         val snapshot = _state.value
         val spaceId = snapshot.currentSpaceId ?: return
+        val nextPage = if (append) snapshot.curated.page + 1 else 1
+        if (append && (!snapshot.curated.hasNext || snapshot.curated.isLoadingMore)) return
         _state.update {
-            it.copy(curated = it.curated.copy(isLoading = true, error = null))
+            it.copy(
+                curated = it.curated.copy(
+                    isLoading = !append,
+                    isLoadingMore = append,
+                    error = null
+                )
+            )
         }
         viewModelScope.launch(dispatcher) {
-            val result = useCases.loadCuratedContent(spaceId = spaceId, userId = snapshot.userId)
+            val result = useCases.loadCuratedContent(
+                spaceId = spaceId,
+                userId = snapshot.userId,
+                page = nextPage,
+                size = snapshot.curated.size
+            )
             if (_state.value.currentSpaceId != spaceId) return@launch
             _state.update { current ->
-                val rows = result.getOrNull()
-                if (rows != null) {
+                val page = result.getOrNull()
+                if (page != null) {
+                    val rows = if (append) {
+                        (current.curated.items + page.items).distinctBy { it.id }
+                    } else {
+                        page.items
+                    }
                     val retainedItem = current.reader.item
                     current.copy(
-                        curated = CuratedUiState(items = rows),
+                        curated = CuratedUiState(
+                            items = rows,
+                            page = page.page,
+                            size = page.size,
+                            total = page.total,
+                            hasNext = page.hasNext
+                        ),
                         reader = if (
                             retainedItem != null && rows.none { it.id == retainedItem.id }
                         ) {
@@ -422,7 +449,9 @@ internal class LearningSpaceViewModel(
                     )
                 } else {
                     current.copy(
-                        curated = CuratedUiState(
+                        curated = current.curated.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
                             error = result.exceptionOrNull()?.message ?: "加载失败"
                         )
                     )
@@ -430,15 +459,13 @@ internal class LearningSpaceViewModel(
             }
         }
     }
-
     private fun openReader(item: SpaceCuratedContentItem) {
-        val selectedText = normalizeCuratedContentForDisplay(item.content).take(12_000)
         _state.update {
             it.copy(
                 subPage = LearningSpaceSubPage.CuratedReader,
                 reader = LearningSpaceReaderUiState(
                     item = item,
-                    selectedText = selectedText,
+                    selectedText = "",
                     anchor = item.anchor,
                     quickSessionId = "reader-${item.id}-${Clock.System.now().toEpochMilliseconds()}"
                 )
@@ -619,6 +646,69 @@ internal class LearningSpaceViewModel(
         }
     }
 
+    private fun updateReaderSelection(intent: LearningSpaceUiIntent.UpdateReaderSelection) {
+        val snapshot = _state.value
+        val item = snapshot.reader.item ?: return
+        val body = curatedReaderBody(item.content)
+        val start = intent.selectionStart.coerceIn(0, body.length)
+        val end = intent.selectionEnd.coerceIn(start, body.length)
+        val selected = body.substring(start, end).trim()
+        if (selected.isBlank()) {
+            clearReaderSelection()
+            return
+        }
+        val ranges = paragraphRanges(body)
+        val selectedIndex = ranges.indexOfFirst { (start < it.last + 1) && (end > it.first) }
+            .takeIf { it >= 0 }
+            ?: 0
+        val before = ranges.getOrNull(selectedIndex - 1)
+            ?.let { body.substring(it.first, it.last + 1) }
+            .orEmpty()
+        val after = ranges.getOrNull(selectedIndex + 1)
+            ?.let { body.substring(it.first, it.last + 1) }
+            .orEmpty()
+        _state.update { current ->
+            current.copy(
+                reader = current.reader.copy(
+                    selectedText = selected.take(12_000),
+                    selectionStart = start,
+                    selectionEnd = end,
+                    contextBefore = before.take(2_000),
+                    contextAfter = after.take(2_000),
+                    anchor = "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
+                    error = null
+                )
+            )
+        }
+    }
+
+    private fun clearReaderSelection() {
+        _state.update { current ->
+            current.copy(
+                reader = current.reader.copy(
+                    selectedText = "",
+                    selectionStart = -1,
+                    selectionEnd = -1,
+                    contextBefore = "",
+                    contextAfter = "",
+                    error = null
+                )
+            )
+        }
+    }
+
+    private fun paragraphRanges(body: String): List<IntRange> {
+        if (body.isBlank()) return emptyList()
+        val ranges = mutableListOf<IntRange>()
+        var index = 0
+        for (paragraph in body.split("\n\n")) {
+            val start = index
+            val end = start + paragraph.length - 1
+            ranges += start..end
+            index += paragraph.length + 2
+        }
+        return ranges
+    }
     private fun showQuickAi() {
         _state.update {
             if (it.reader.item == null) {
@@ -684,6 +774,8 @@ internal class LearningSpaceViewModel(
                     materialId = item.id,
                     quickSessionId = sessionId,
                     selectedText = selectedText,
+                    contextBefore = snapshot.reader.contextBefore,
+                    contextAfter = snapshot.reader.contextAfter,
                     anchor = anchor,
                     question = normalized,
                     onEvent = ::handleQuickAiEvent

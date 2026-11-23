@@ -37,6 +37,9 @@ data class ReciteUiState(
     val result: ReciteAnalyzeResult? = null,
     val streamProgress: String? = null,
     val streamSuggestion: String = "",
+    val liveTranscript: String = "",
+    val isConfirming: Boolean = false,
+    val isConfirmed: Boolean = false,
     val statusMessage: String? = null,
     val showAddArticleDialog: Boolean = false,
     val draftArticleTitle: String = "",
@@ -60,6 +63,8 @@ sealed interface ReciteUiIntent {
     data object StartRecording : ReciteUiIntent
     data object TogglePause : ReciteUiIntent
     data object StopRecording : ReciteUiIntent
+    data object ConfirmResult : ReciteUiIntent
+    data object CancelResult : ReciteUiIntent
     data object CancelAnalysis : ReciteUiIntent
     data object RestartRecording : ReciteUiIntent
     data object ToggleHint : ReciteUiIntent
@@ -98,6 +103,9 @@ internal fun reduceReciteState(
                 streamState = null,
                 streamProgress = null,
                 streamSuggestion = "",
+                liveTranscript = "",
+                isConfirming = false,
+                isConfirmed = false,
                 statusMessage = null
             )
         }
@@ -152,6 +160,9 @@ internal fun reduceReciteState(
                 result = null,
                 streamProgress = null,
                 streamSuggestion = "",
+                liveTranscript = "",
+                isConfirming = false,
+                isConfirmed = false,
                 statusMessage = null
             )
         }
@@ -171,6 +182,9 @@ internal fun reduceReciteState(
             result = null,
             streamProgress = null,
             streamSuggestion = "",
+            liveTranscript = "",
+            isConfirming = false,
+            isConfirmed = false,
             statusMessage = null
         )
 
@@ -190,6 +204,8 @@ internal fun reduceReciteState(
         ReciteUiIntent.StartRecording,
         ReciteUiIntent.TogglePause,
         ReciteUiIntent.StopRecording,
+        ReciteUiIntent.ConfirmResult,
+        ReciteUiIntent.CancelResult,
         ReciteUiIntent.RestartRecording -> state
     }
 }

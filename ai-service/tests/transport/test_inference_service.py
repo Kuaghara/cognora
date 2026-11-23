@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from collections.abc import Iterable
 
 import grpc
@@ -8,6 +10,7 @@ import pytest
 from app.config import load_settings
 from app.inference import FakeAsrEngine, FakeOcrEngine
 from app.inference.schemas import AsrSegment, OcrLine, OcrPoint, OcrPolygon
+from app.redis_state import EphemeralStateNotFoundError, SessionScope
 from app.transport.grpc.inference_service import (
     InferenceServiceDependencies,
     InferenceServiceServicer,
@@ -202,3 +205,171 @@ def test_transcribe_asr_stream_emits_partial_and_final_chunks() -> None:
     assert events[0].result.is_final is False
     assert events[-1].result.is_final is True
     assert events[-1].result.text == "先天下之忧而忧"
+
+
+class _ReferenceStore:
+    def __init__(
+        self,
+        document: dict[str, object] | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.document = document
+        self.error = error
+        self.scope: SessionScope | None = None
+
+    async def save(self, scope: SessionScope, document, *, ttl=None) -> None:
+        self.scope = scope
+        self.document = dict(document)
+
+    async def require(self, scope: SessionScope) -> dict[str, object]:
+        self.scope = scope
+        if self.error is not None:
+            raise self.error
+        assert self.document is not None
+        return self.document
+
+
+def test_get_photo_reference_returns_ttl_document() -> None:
+    store = _ReferenceStore(
+        {
+            "problem_record_id": "problem-1",
+            "question_text": "1+1",
+            "answer": "2",
+            "analysis": "基础加法",
+            "knowledge_tags": ["算术"],
+        }
+    )
+    servicer = InferenceServiceServicer(
+        InferenceServiceDependencies(settings=_settings(), reference_store=store)
+    )
+
+    response = servicer.GetPhotoReference(
+        inference_pb2.GetPhotoReferenceRequest(
+            request_id="reference-1",
+            problem_record_id="problem-1",
+            judge_session_id="judge-1",
+            lease=_lease(),
+        ),
+        _Context(claims=_claims()),
+    )
+
+    assert response.request_id == "reference-1"
+    assert response.judge_session_id == "judge-1"
+    assert response.question_text == "1+1"
+    assert response.answer == "2"
+    assert response.analysis == "基础加法"
+    assert list(response.knowledge_tags) == ["算术"]
+    assert response.result_source == "SERVER_AI"
+    assert store.scope == SessionScope(user_id="user-1", space_id="space-1", session_id="judge-1")
+
+
+def test_get_photo_reference_reports_expired_reference() -> None:
+    store = _ReferenceStore(error=EphemeralStateNotFoundError("expired"))
+    servicer = InferenceServiceServicer(
+        InferenceServiceDependencies(settings=_settings(), reference_store=store)
+    )
+
+    with pytest.raises(_AbortError) as error:
+        servicer.GetPhotoReference(
+            inference_pb2.GetPhotoReferenceRequest(
+                request_id="reference-expired",
+                problem_record_id="problem-1",
+                judge_session_id="judge-1",
+                lease=_lease(),
+            ),
+            _Context(claims=_claims()),
+        )
+
+    assert error.value.code is grpc.StatusCode.NOT_FOUND
+    assert "solve the question again" in str(error.value)
+
+
+class _ToggleContext(_Context):
+    def __init__(self) -> None:
+        super().__init__(claims=_claims())
+        self.active = True
+
+    def is_active(self) -> bool:
+        return self.active
+
+
+def test_photo_stream_disconnect_cancels_upstream_generator() -> None:
+    cleanup = threading.Event()
+
+    async def stream_factory():
+        try:
+            yield inference_pb2.FeatureEvent(
+                request_id="solve-stream-cancel",
+                seq=1,
+                event="progress",
+                stage="ocr",
+            )
+            await asyncio.Event().wait()
+        finally:
+            cleanup.set()
+
+    servicer = InferenceServiceServicer(InferenceServiceDependencies())
+    context = _ToggleContext()
+    stream = servicer._stream_events(
+        context=context,
+        request_id="solve-stream-cancel",
+        stream_factory=stream_factory,
+    )
+    iterator = iter(stream)
+    first = next(iterator)
+    assert first.event == "progress"
+
+    context.active = False
+    with pytest.raises(StopIteration):
+        next(iterator)
+    assert cleanup.wait(timeout=2)
+
+
+def test_feature_stream_synthesizes_error_on_unexpected_eof() -> None:
+    async def stream_factory():
+        yield inference_pb2.FeatureEvent(
+            request_id="solve-eof",
+            seq=1,
+            event="progress",
+            stage="ocr",
+        )
+
+    servicer = InferenceServiceServicer(InferenceServiceDependencies())
+    events = list(
+        servicer._stream_events(
+            context=_Context(claims=_claims()),
+            request_id="solve-eof",
+            stream_factory=stream_factory,
+        )
+    )
+
+    assert [event.event for event in events] == ["progress", "error"]
+    assert events[-1].error_code == "STREAM_EOF"
+    assert events[-1].seq == 2
+
+
+def test_feature_stream_emits_only_one_terminal_event() -> None:
+    async def stream_factory():
+        yield inference_pb2.FeatureEvent(
+            request_id="solve-double-terminal",
+            seq=1,
+            event="done",
+            stage="done",
+        )
+        yield inference_pb2.FeatureEvent(
+            request_id="solve-double-terminal",
+            seq=2,
+            event="error",
+            error_code="DUPLICATE",
+        )
+
+    servicer = InferenceServiceServicer(InferenceServiceDependencies())
+    events = list(
+        servicer._stream_events(
+            context=_Context(claims=_claims()),
+            request_id="solve-double-terminal",
+            stream_factory=stream_factory,
+        )
+    )
+
+    assert [event.event for event in events] == ["done"]

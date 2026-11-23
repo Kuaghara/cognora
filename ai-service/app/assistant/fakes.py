@@ -16,6 +16,7 @@ from app.assistant.errors import (
     TerminalRunError,
 )
 from app.assistant.models import (
+    AssistantMemoryRecord,
     ConversationRecord,
     MessageRecord,
     PendingAction,
@@ -38,6 +39,7 @@ class InMemoryAssistantRepository:
         self._pending_actions: dict[tuple[str, int], PendingAction] = {}
         self._tool_invocations: dict[str, ToolInvocationRecord] = {}
         self._messages: list[MessageRecord] = []
+        self._memory: dict[str, AssistantMemoryRecord] = {}
         self._checkpoints: dict[str, dict[str, Any]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -164,6 +166,11 @@ class InMemoryAssistantRepository:
         self._conversations[conversation_id] = conversation.model_copy(
             update={"lifecycle_status": "DELETED", "active_run_id": None}
         )
+        self._memory = {
+            key: item
+            for key, item in self._memory.items()
+            if item.source_conversation_id != conversation_id
+        }
         return True
 
     async def append_message(self, message: MessageRecord) -> None:
@@ -210,6 +217,105 @@ class InMemoryAssistantRepository:
         page = items[: limit + 1]
         next_cursor = page[limit - 1].message_id if len(page) > limit and limit > 0 else None
         return page[:limit], next_cursor
+
+    async def list_messages_for_context(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        limit: int,
+    ) -> list[MessageRecord]:
+        _, _ = await self.list_messages(
+            conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+            limit=limit,
+        )
+        items = [
+            item
+            for item in self._messages
+            if item.conversation_id == conversation_id and item.user_id == user_id
+        ]
+        items.sort(key=lambda item: (item.created_at, item.message_id))
+        return items[-limit:]
+
+    async def list_messages_after(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        after_message_id: str | None,
+        limit: int,
+    ) -> list[MessageRecord]:
+        conversation = await self.get_conversation(
+            conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+        )
+        if conversation is None:
+            raise ConversationNotFoundError("conversation was not found")
+        items = [
+            item
+            for item in self._messages
+            if item.conversation_id == conversation_id and item.user_id == user_id
+        ]
+        items.sort(key=lambda item: (item.created_at, item.message_id))
+        if after_message_id is not None:
+            cursor = next((item for item in items if item.message_id == after_message_id), None)
+            if cursor is not None:
+                cursor_key = (cursor.created_at, cursor.message_id)
+                items = [item for item in items if (item.created_at, item.message_id) > cursor_key]
+        return items[:limit]
+
+    async def get_conversation_memory(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        memory_type: str,
+    ) -> AssistantMemoryRecord | None:
+        conversation = await self.get_conversation(
+            conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+        )
+        if conversation is None:
+            return None
+        return next(
+            (
+                item
+                for item in self._memory.values()
+                if item.user_id == user_id
+                and item.space_id == space_id
+                and item.source_conversation_id == conversation_id
+                and item.memory_type == memory_type
+            ),
+            None,
+        )
+
+    async def save_conversation_summary(
+        self,
+        memory: AssistantMemoryRecord,
+        *,
+        last_summarized_message_id: str,
+        summary_version: int,
+        summary_updated_at: datetime,
+    ) -> None:
+        conversation = self._conversations.get(memory.source_conversation_id or "")
+        if conversation is None:
+            raise ConversationNotFoundError("conversation was not found")
+        self._memory[memory.memory_id] = memory
+        self._conversations[conversation.conversation_id] = conversation.model_copy(
+            update={
+                "last_summarized_message_id": last_summarized_message_id,
+                "summary_version": summary_version,
+                "summary_updated_at": summary_updated_at,
+                "updated_at": summary_updated_at,
+            }
+        )
 
     async def create_run(self, run: RunRecord) -> None:
         if run.run_id in self._runs:

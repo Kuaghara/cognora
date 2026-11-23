@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.recite
 
 import androidx.compose.material3.SnackbarHostState
@@ -6,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.backhandler.BackHandler
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
@@ -26,6 +29,10 @@ fun ReciteRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.dispatch(ReciteUiIntent.Load())
+    }
+
+    BackHandler {
+        viewModel.dispatch(ReciteUiIntent.Back)
     }
 
     LaunchedEffect(viewModel, onBack) {

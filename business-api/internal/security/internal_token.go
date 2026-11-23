@@ -74,7 +74,11 @@ func VerifyInternalToken(
 	raw string,
 	expectedIssuer string,
 	expectedAudience string,
+	clockSkew time.Duration,
 ) (InternalClaims, error) {
+	if clockSkew < 0 {
+		return InternalClaims{}, errors.New("internal token clock skew must not be negative")
+	}
 	parts := strings.Split(raw, ".")
 	if len(parts) != 3 {
 		return InternalClaims{}, errors.New("internal token has an invalid format")
@@ -98,10 +102,11 @@ func VerifyInternalToken(
 		return InternalClaims{}, errors.New("internal token claims are malformed")
 	}
 	now := time.Now().UTC().Unix()
-	if claims.ExpiresAt <= now {
+	skewSeconds := int64(clockSkew / time.Second)
+	if claims.ExpiresAt+skewSeconds <= now {
 		return InternalClaims{}, errors.New("internal token has expired")
 	}
-	if claims.IssuedAt > now+60 {
+	if claims.IssuedAt > now+skewSeconds {
 		return InternalClaims{}, errors.New("internal token was issued in the future")
 	}
 	if claims.Issuer != expectedIssuer || claims.Audience != expectedAudience {

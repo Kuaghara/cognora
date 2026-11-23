@@ -67,6 +67,9 @@ class ReciteViewModelTest {
 }
 
 private class FakeReciteRepository : ReciteRepository {
+    var confirmCalls = 0
+    var cancelCalls = 0
+
     override suspend fun loadArticles(userId: Long): Result<ReciteArticleLoadResult> {
         return Result.success(
             ReciteArticleLoadResult(
@@ -95,13 +98,29 @@ private class FakeReciteRepository : ReciteRepository {
 
     override suspend fun streamAnalyze(
         request: ReciteAnalyzeRequest,
+        wavAudio: ByteArray?,
+        onPartial: suspend (String, Double) -> Unit,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
+        return Result.success(Unit)
+    }
+
+    override suspend fun confirmResult(sessionId: String): Result<Unit> {
+        confirmCalls += 1
+        return Result.success(Unit)
+    }
+
+    override suspend fun cancelResult(sessionId: String): Result<Unit> {
+        cancelCalls += 1
         return Result.success(Unit)
     }
 }
 
 private class FakeReciteVoiceEngine : ReciteVoiceEngine {
+    override fun setAudioChunkListener(
+        listener: ((org.example.front.platform.ReciteAudioChunk) -> Unit)?
+    ) = Unit
+
     override suspend fun start(): Result<Unit> = Result.success(Unit)
     override fun pause() = Unit
     override fun resume() = Unit

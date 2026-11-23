@@ -44,7 +44,14 @@ actual class VoskReciteEngine {
     @Volatile
     private var micLevel = 0f
 
+    @Volatile
+    private var audioChunkListener: ((ReciteAudioChunk) -> Unit)? = null
+
     private val finalTextBuffer = StringBuilder()
+
+    actual fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?) {
+        audioChunkListener = listener
+    }
 
     actual suspend fun prepare(): Result<Unit> = runCatching {
         val activity = requireActivity()
@@ -114,6 +121,14 @@ actual class VoskReciteEngine {
                     val nread = recorder.read(buffer, 0, buffer.size)
                     if (nread <= 0) continue
                     loopCount++
+
+                    audioChunkListener?.invoke(
+                        ReciteAudioChunk(
+                            pcm16 = pcm16LittleEndian(buffer, nread),
+                            sampleRateHz = sampleRateInt,
+                            channels = 1
+                        )
+                    )
 
                     if (loopCount % 4 == 0) {
                         micLevel = calculateMicLevel(buffer, nread)
@@ -201,6 +216,16 @@ actual class VoskReciteEngine {
             finalTextBuffer.append('\n')
         }
         finalTextBuffer.append(value)
+    }
+
+    private fun pcm16LittleEndian(buffer: ShortArray, size: Int): ByteArray {
+        val bytes = ByteArray(size * 2)
+        for (index in 0 until size) {
+            val value = buffer[index].toInt()
+            bytes[index * 2] = (value and 0xff).toByte()
+            bytes[index * 2 + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        return bytes
     }
 
     private fun calculateMicLevel(buffer: ShortArray, size: Int): Float {

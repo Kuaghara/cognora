@@ -3,6 +3,7 @@ package org.example.front.pages.wrongbook
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.model.WrongBookUpdateRequest
 import org.example.front.network.EduApiClient
 
@@ -12,6 +13,11 @@ interface WrongBookRepository {
     suspend fun loadKnowledgeTags(userId: Long): Result<List<String>>
 
     suspend fun loadRecommendations(userId: Long): Result<List<RecommendationItem>>
+
+    suspend fun addManual(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<WrongBookItem>
 
     suspend fun deleteRecord(userId: Long, itemId: Long): Result<Unit>
 
@@ -40,6 +46,16 @@ class EduApiWrongBookRepository(
 
     override suspend fun loadRecommendations(userId: Long): Result<List<RecommendationItem>> {
         return apiClient.getRecommendations(userId)
+    }
+
+    override suspend fun addManual(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<WrongBookItem> {
+        return apiClient.addWrongBookManual(
+            request = request,
+            idempotencyKey = idempotencyKey,
+        )
     }
 
     override suspend fun deleteRecord(userId: Long, itemId: Long): Result<Unit> {

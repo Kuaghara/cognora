@@ -44,6 +44,11 @@ class InferenceServiceStub:
                 request_serializer=zhijian_dot_v1_dot_inference__pb2.PhotoJudgeRequest.SerializeToString,
                 response_deserializer=zhijian_dot_v1_dot_inference__pb2.FeatureEvent.FromString,
                 _registered_method=True)
+        self.GetPhotoReference = channel.unary_unary(
+                '/zhijian.v1.InferenceService/GetPhotoReference',
+                request_serializer=zhijian_dot_v1_dot_inference__pb2.GetPhotoReferenceRequest.SerializeToString,
+                response_deserializer=zhijian_dot_v1_dot_inference__pb2.PhotoReferenceResult.FromString,
+                _registered_method=True)
         self.ReciteReview = channel.unary_stream(
                 '/zhijian.v1.InferenceService/ReciteReview',
                 request_serializer=zhijian_dot_v1_dot_inference__pb2.ReciteReviewRequest.SerializeToString,
@@ -94,6 +99,14 @@ class InferenceServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetPhotoReference(self, request, context):
+        """buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+        buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ReciteReview(self, request, context):
         """buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
         buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -134,6 +147,11 @@ def add_InferenceServiceServicer_to_server(servicer, server):
                     servicer.PhotoJudge,
                     request_deserializer=zhijian_dot_v1_dot_inference__pb2.PhotoJudgeRequest.FromString,
                     response_serializer=zhijian_dot_v1_dot_inference__pb2.FeatureEvent.SerializeToString,
+            ),
+            'GetPhotoReference': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetPhotoReference,
+                    request_deserializer=zhijian_dot_v1_dot_inference__pb2.GetPhotoReferenceRequest.FromString,
+                    response_serializer=zhijian_dot_v1_dot_inference__pb2.PhotoReferenceResult.SerializeToString,
             ),
             'ReciteReview': grpc.unary_stream_rpc_method_handler(
                     servicer.ReciteReview,
@@ -303,6 +321,33 @@ class InferenceService:
             '/zhijian.v1.InferenceService/PhotoJudge',
             zhijian_dot_v1_dot_inference__pb2.PhotoJudgeRequest.SerializeToString,
             zhijian_dot_v1_dot_inference__pb2.FeatureEvent.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetPhotoReference(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/zhijian.v1.InferenceService/GetPhotoReference',
+            zhijian_dot_v1_dot_inference__pb2.GetPhotoReferenceRequest.SerializeToString,
+            zhijian_dot_v1_dot_inference__pb2.PhotoReferenceResult.FromString,
             options,
             channel_credentials,
             insecure,

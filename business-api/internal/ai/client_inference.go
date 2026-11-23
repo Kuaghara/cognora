@@ -117,6 +117,20 @@ type PhotoJudgeRequest struct {
 	Lease          *zhijianv1.RunLease
 }
 
+// PhotoReferenceRequest asks ai-service to read one TTL-bound reference solution.
+type PhotoReferenceRequest struct {
+	RequestID       string
+	ProblemRecordID string
+	JudgeSessionID  string
+	Lease           *zhijianv1.RunLease
+}
+
+// PhotoReferenceInference is the optional unary capability used only for
+// idempotent PhotoSolve replay after business_db snapshots were redacted.
+type PhotoReferenceInference interface {
+	GetPhotoReference(context.Context, PhotoReferenceRequest) (*zhijianv1.PhotoReferenceResult, error)
+}
+
 // ReciteReviewRequest is the streaming semantic-review input.
 type ReciteReviewRequest struct {
 	RequestID          string
@@ -376,6 +390,27 @@ func (c *Client) photoJudge(
 		return (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal([]byte(payload), result)
 	}, handle); err != nil {
 		return nil, err
+	}
+	return result, nil
+}
+
+// GetPhotoReference reads a temporary reference solution from ai-redis.
+func (c *Client) GetPhotoReference(
+	ctx context.Context,
+	request PhotoReferenceRequest,
+) (*zhijianv1.PhotoReferenceResult, error) {
+	ctx, err := c.withInternalAuth(ctx, request.Lease, "inference:photo-reference", request.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	result, err := c.inference.GetPhotoReference(ctx, &zhijianv1.GetPhotoReferenceRequest{
+		RequestId:       requestIDOrContext(ctx, request.RequestID),
+		ProblemRecordId: request.ProblemRecordID,
+		JudgeSessionId:  request.JudgeSessionID,
+		Lease:           request.Lease,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get photo reference: %w", err)
 	}
 	return result, nil
 }

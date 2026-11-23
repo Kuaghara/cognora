@@ -1,6 +1,7 @@
 package org.example.front.pages.plan
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,12 +33,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
@@ -147,10 +155,9 @@ fun ReadingRoute(
                 title = uiState.curatedTitle ?: "资料库",
                 state = uiState.curated,
                 onBack = onExit,
+                onOpenDetail = { viewModel.dispatch(LearningSpaceUiIntent.OpenReader(it)) },
                 onRefresh = { viewModel.dispatch(LearningSpaceUiIntent.RefreshCurated) },
-                onOpenDetail = { item ->
-                    viewModel.dispatch(LearningSpaceUiIntent.OpenReader(item))
-                },
+                onLoadMore = { viewModel.dispatch(LearningSpaceUiIntent.LoadMoreCurated) }
             )
         }
         SnackbarHost(
@@ -168,6 +175,7 @@ private fun CuratedLibraryPage(
     state: CuratedUiState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenDetail: (SpaceCuratedContentItem) -> Unit,
 ) {
     val grouped = remember(state.items) {
@@ -271,6 +279,16 @@ private fun CuratedLibraryPage(
                                     }
                                 }
                             }
+                        }
+                    }
+                    if (state.hasNext || state.isLoadingMore) {
+                        item(key = "load-more-curated") {
+                            V10PrimaryButton(
+                                text = if (state.isLoadingMore) "正在加载更多…" else "加载更多资料",
+                                onClick = onLoadMore,
+                                enabled = !state.isLoadingMore,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -394,6 +412,7 @@ private fun CuratedReaderPage(
     onIntent: (LearningSpaceUiIntent) -> Unit,
 ) {
     val item = state.item
+    val clipboardManager = LocalClipboardManager.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -425,11 +444,9 @@ private fun CuratedReaderPage(
                     }
                 } else {
                     val paragraphs = remember(item.content) {
-                        normalizeCuratedContentForDisplay(item.content)
-                            .split("\n")
-                            .map { it.trim() }
-                            .filter { it.isNotBlank() }
+                        curatedReaderParagraphs(item.content)
                     }
+                    val body = remember(item.content) { curatedReaderBody(item.content) }
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -487,19 +504,19 @@ private fun CuratedReaderPage(
                                 color = UiTokens.Colors.hint,
                             )
                         } else {
-                            paragraphs.forEachIndexed { index, paragraph ->
-                                Text(
-                                    text = paragraph,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontFamily = UiTokens.Typography.readingSerif,
-                                        lineHeight = UiTokens.Typography.line30,
-                                    ),
-                                    color = UiTokens.Colors.readerText,
-                                )
-                                if (index != paragraphs.lastIndex) {
-                                    Spacer(modifier = Modifier.height(UiTokens.Spacing.space16))
+                            ReaderSelectableText(
+                                text = body,
+                                selectedText = state.selectedText,
+                                onSelection = { start, end, selected ->
+                                    onIntent(
+                                        LearningSpaceUiIntent.UpdateReaderSelection(
+                                            selectedText = selected,
+                                            selectionStart = start,
+                                            selectionEnd = end
+                                        )
+                                    )
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -528,6 +545,110 @@ private fun CuratedReaderPage(
                 }
             }
 
+            if (state.selectedText.isNotBlank() && !state.showQuickAi && item != null) {
+                V10Card(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(
+                            start = UiTokens.Spacing.space14,
+                            end = UiTokens.Spacing.space14,
+                            bottom = UiTokens.Spacing.space64,
+                        ),
+                    borderColor = UiTokens.Colors.primary,
+                    contentPadding = PaddingValues(UiTokens.Spacing.space12),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "已选 ${state.selectedText.length} 字",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                                Text(
+                                    text = "复制",
+                                    modifier = Modifier
+                                        .clickable {
+                                            clipboardManager.setText(
+                                                AnnotatedString(state.selectedText)
+                                            )
+                                        }
+                                        .padding(UiTokens.Spacing.space4),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.primaryStrong,
+                                )
+                                Text(
+                                    text = "清除",
+                                    modifier = Modifier
+                                        .clickable {
+                                            onIntent(LearningSpaceUiIntent.ClearReaderSelection)
+                                        }
+                                        .padding(UiTokens.Spacing.space4),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                            }
+                        }
+                        Text(
+                            text = state.selectedText.take(90).let {
+                                if (state.selectedText.length > 90) "$it…" else it
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.Colors.readerText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onIntent(
+                                        LearningSpaceUiIntent.AskQuickAi("解释当前选中内容")
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    UiTokens.Radius.control
+                                ),
+                                contentPadding = PaddingValues(UiTokens.Spacing.space8),
+                            ) {
+                                Text("解释", style = MaterialTheme.typography.labelMedium)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onIntent(LearningSpaceUiIntent.ShowQuickAi)
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    UiTokens.Radius.control
+                                ),
+                                contentPadding = PaddingValues(UiTokens.Spacing.space8),
+                            ) {
+                                Text("侧窗提问", style = MaterialTheme.typography.labelMedium)
+                            }
+                            V10PrimaryButton(
+                                text = "加入对话",
+                                onClick = {
+                                    onIntent(
+                                        LearningSpaceUiIntent.AskQuickAi(
+                                            "把当前选中内容整理成可加入学习对话的要点"
+                                        )
+                                    )
+                                },
+                                modifier = Modifier.weight(1.15f),
+                            )
+                        }
+                    }
+                }
+            }
             if (state.showQuickAi && item != null) {
                 V10Card(
                     modifier = Modifier
@@ -555,7 +676,7 @@ private fun CuratedReaderPage(
                                     color = UiTokens.Colors.text,
                                 )
                                 Text(
-                                    text = "当前资料 · 前后各 1 段",
+                                    text = "已选 ${state.selectedText.length} 字 · 前后各 1 段",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = UiTokens.Colors.hint,
                                 )
@@ -566,6 +687,22 @@ private fun CuratedReaderPage(
                                 onClick = {
                                     onIntent(LearningSpaceUiIntent.DismissQuickAi)
                                 },
+                            )
+                        }
+                        if (state.selectedText.isNotBlank()) {
+                            Text(
+                                text = "选中内容",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = UiTokens.Colors.hint,
+                            )
+                            Text(
+                                text = state.selectedText.take(120).let {
+                                    if (state.selectedText.length > 120) "$it…" else it
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.readerText,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
@@ -693,6 +830,45 @@ private fun CuratedReaderPage(
     }
 }
 
+@Composable
+private fun ReaderSelectableText(
+    text: String,
+    selectedText: String,
+    onSelection: (start: Int, end: Int, selected: String) -> Unit,
+) {
+    var fieldValue by remember(text) {
+        mutableStateOf(TextFieldValue(text = text, selection = TextRange(0)))
+    }
+    LaunchedEffect(selectedText) {
+        if (selectedText.isBlank() && !fieldValue.selection.collapsed) {
+            fieldValue = fieldValue.copy(
+                selection = TextRange(fieldValue.selection.max)
+            )
+        }
+    }
+    BasicTextField(
+        value = fieldValue,
+        onValueChange = { updated ->
+            fieldValue = updated
+            val start = minOf(updated.selection.start, updated.selection.end)
+                .coerceIn(0, text.length)
+            val end = maxOf(updated.selection.start, updated.selection.end)
+                .coerceIn(start, text.length)
+            val selected = text.substring(start, end)
+            if (selected.isNotBlank()) {
+                onSelection(start, end, selected)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        readOnly = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = UiTokens.Typography.readingSerif,
+            lineHeight = UiTokens.Typography.line30,
+            color = UiTokens.Colors.readerText,
+        ),
+        cursorBrush = SolidColor(UiTokens.Colors.primary.copy(alpha = 0f)),
+    )
+}
 @Composable
 private fun RowScope.ReaderFooterAction(
     label: String,

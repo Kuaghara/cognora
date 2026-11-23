@@ -200,6 +200,8 @@ func TestEmbeddedBusinessMigrations(t *testing.T) {
 		"0015_create_run_leases.sql",
 		"0016_create_recite_check_sessions.sql",
 		"0017_create_reading_schema.sql",
+		"0018_derive_wrongbook_public_id.sql",
+		"0019_redact_photo_solve_snapshots.sql",
 	}
 	if len(loaded) != len(wantVersions) {
 		t.Fatalf("embedded migration count = %d, want %d", len(loaded), len(wantVersions))
@@ -260,6 +262,8 @@ func TestEmbeddedBusinessMigrations(t *testing.T) {
 		"CREATE TABLE IF NOT EXISTS reading_progress",
 		"uk_reading_material_source",
 		"uk_reading_section_anchor",
+		"ENUM('PHOTO', 'RECITE', 'MANUAL')",
+		"chk_wrong_public_id",
 	}
 	for _, fragment := range required {
 		if !strings.Contains(sqlText, fragment) {

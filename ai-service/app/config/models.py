@@ -130,11 +130,31 @@ class AsrSettings(StrictModel):
     model_path: str | None = None
 
 
+class ServiceMTLSIdentitySettings(StrictModel):
+    identity: NonEmptyString
+    peer_identity: NonEmptyString
+    peer_server_name: NonEmptyString
+
+    @model_validator(mode="after")
+    def validate_identity_pair(self) -> ServiceMTLSIdentitySettings:
+        if self.identity == self.peer_identity:
+            raise ValueError("identity and peer_identity must differ")
+        for field_name, value in (
+            ("identity", self.identity),
+            ("peer_identity", self.peer_identity),
+            ("peer_server_name", self.peer_server_name),
+        ):
+            if any(character.isspace() or character in "/:" for character in value):
+                raise ValueError(f"{field_name} must be a single identity or DNS name")
+        return self
+
+
 class AiServiceSettings(StrictModel):
     grpc_addr: HostPort
     health_addr: HostPort
     business_api_grpc_url: HostPort
     database_dsn_env: EnvName
+    internal_auth: ServiceMTLSIdentitySettings
     redis_url: RedisUrl
     redis: RedisSettings
     llm: LlmSettings
@@ -155,6 +175,7 @@ class AuthSettings(StrictModel):
     refresh_token_ttl: Duration
     websocket_ticket_ttl: Duration
     websocket_ticket_max_uses: Annotated[int, Field(ge=1, le=1)]
+    rate_limit_rps: PositiveInt
 
 
 class InternalAuthSettings(StrictModel):

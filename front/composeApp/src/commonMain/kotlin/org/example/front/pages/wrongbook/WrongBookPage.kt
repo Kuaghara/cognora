@@ -100,6 +100,30 @@ fun WrongBookPage(
     }
 
     val editor = uiState.editor
+    val createForm = uiState.createForm
+    if (createForm != null) {
+        ManualAddRecordOverlay(
+            form = createForm,
+            onQuestionChange = {
+                onIntent(WrongBookUiIntent.UpdateCreateQuestion(it))
+            },
+            onWrongAnswerChange = {
+                onIntent(WrongBookUiIntent.UpdateCreateWrongAnswer(it))
+            },
+            onCorrectAnswerChange = {
+                onIntent(WrongBookUiIntent.UpdateCreateCorrectAnswer(it))
+            },
+            onKnowledgeTagChange = {
+                onIntent(WrongBookUiIntent.UpdateCreateKnowledgeTag(it))
+            },
+            onPriorityChange = {
+                onIntent(WrongBookUiIntent.UpdateCreatePriority(it))
+            },
+            onDismiss = { onIntent(WrongBookUiIntent.DismissCreateRecord) },
+            onConfirm = { onIntent(WrongBookUiIntent.ConfirmCreateRecord) },
+        )
+    }
+
     if (editor != null) {
         EditRecordDialog(
             item = editor.item,
@@ -251,14 +275,17 @@ private fun WrongBookReadyContent(
                         onIntent(
                             WrongBookUiIntent.UpdateRecord(
                                 item = item,
-                                priority = priority.coerceIn(1, 4),
+                                priority = priority.coerceIn(WrongBookPriorityRange),
                                 knowledgeTag = item.knowledgeTag
                             )
                         )
                     },
                     onOpenEditor = {
                         onIntent(WrongBookUiIntent.BeginEditRecord(it))
-                    }
+                    },
+                    onOpenCreate = {
+                        onIntent(WrongBookUiIntent.BeginCreateRecord)
+                    },
                 )
             }
         }

@@ -30,7 +30,12 @@ internal data class LearningOutcomesUiState(
 
 internal data class CuratedUiState(
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val items: List<SpaceCuratedContentItem> = emptyList(),
+    val page: Int = 0,
+    val size: Int = 20,
+    val total: Int = 0,
+    val hasNext: Boolean = false,
     val error: String? = null
 )
 
@@ -65,6 +70,10 @@ internal object SummaryCacheStore {
 internal data class LearningSpaceReaderUiState(
     val item: SpaceCuratedContentItem? = null,
     val selectedText: String = "",
+    val selectionStart: Int = -1,
+    val selectionEnd: Int = -1,
+    val contextBefore: String = "",
+    val contextAfter: String = "",
     val anchor: String? = null,
     val quickSessionId: String = "",
     val showQuickAi: Boolean = false,
@@ -147,6 +156,7 @@ internal sealed interface LearningSpaceUiIntent {
     data object NavigateBack : LearningSpaceUiIntent
     data object OpenCuratedLibrary : LearningSpaceUiIntent
     data object RefreshCurated : LearningSpaceUiIntent
+    data object LoadMoreCurated : LearningSpaceUiIntent
     data class OpenReader(val item: SpaceCuratedContentItem) : LearningSpaceUiIntent
     data object SaveReadingProgress : LearningSpaceUiIntent
     data object OpenFeatureArrange : LearningSpaceUiIntent
@@ -170,6 +180,12 @@ internal sealed interface LearningSpaceUiIntent {
     data object OpenSpaceManage : LearningSpaceUiIntent
     data object OpenAiSettings : LearningSpaceUiIntent
     data object ShowQuickAi : LearningSpaceUiIntent
+    data class UpdateReaderSelection(
+        val selectedText: String,
+        val selectionStart: Int,
+        val selectionEnd: Int
+    ) : LearningSpaceUiIntent
+    data object ClearReaderSelection : LearningSpaceUiIntent
     data class UpdateQuickQuestion(val value: String) : LearningSpaceUiIntent
     data class AskQuickAi(val prompt: String) : LearningSpaceUiIntent
     data object CancelQuickAi : LearningSpaceUiIntent

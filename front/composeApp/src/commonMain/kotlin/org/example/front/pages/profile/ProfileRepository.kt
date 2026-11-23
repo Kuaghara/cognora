@@ -5,7 +5,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.UserProfile
 import org.example.front.network.EduApiClient
-import org.example.front.pages.plan.PlanStore
+import org.example.front.pages.plan.planRouteStartOfWeek
 import org.example.front.platform.LoginSessionData
 import org.example.front.platform.LoginSessionStore
 import org.example.front.platform.UserAvatarStore
@@ -32,20 +32,47 @@ internal class DefaultProfileRepository(
         cachedAvatarBase64: String?
     ): Result<ProfileLoadResult> {
         return runCatching {
+            val userId = user?.userId
             val today = Clock.System.now()
                 .toLocalDateTime(TimeZone.currentSystemDefault())
                 .date
-            PlanStore.ensureSeed(today)
-            val summary = PlanStore.todaySummary(today)
+            val todayKey = today.toString()
+            val weekStart = planRouteStartOfWeek(today).toString()
+
+            val weekPlans = if (userId != null) {
+                apiClient.getWeekPlans(userId = userId, weekStart = weekStart)
+                    .getOrThrow()
+                    .tasks
+            } else {
+                emptyList()
+            }
+            val weekly = if (userId != null) {
+                apiClient.getWeeklyReport(userId)
+                    .getOrThrow()
+            } else {
+                null
+            }
+            val todayTasks = weekPlans.count { task ->
+                task.startDate <= todayKey && task.endDate >= todayKey
+            }
             ProfileLoadResult(
                 user = user,
                 customAvatarBase64 = cachedAvatarBase64
-                    ?: user?.userId?.let(UserAvatarStore::load),
+                    ?: userId?.let(UserAvatarStore::load),
                 learningSummary = ProfileLearningSummary(
-                    todayTaskCount = summary.todayTaskCount,
-                    activeLongTermCount = summary.activeLongTermCount,
-                    weekPlannedCount = summary.weekPlannedCount,
-                    todayCreatedCount = summary.todayCreatedCount
+                    todayTaskCount = todayTasks,
+                    activeLongTermCount = weekPlans.count { it.isLongTerm },
+                    weekPlannedCount = weekPlans.size,
+                    todayCreatedCount = todayTasks,
+                    weeklyProblemCount = weekly?.totalProblems ?: 0,
+                    weeklyCorrectCount = weekly?.correctProblems ?: 0,
+                    weeklyReciteCount = weekly?.totalRecites ?: 0,
+                    weeklyProblemAccuracy = if (weekly != null && weekly.totalProblems > 0) {
+                        weekly.correctProblems.toDouble() / weekly.totalProblems * 100.0
+                    } else {
+                        0.0
+                    },
+                    weeklyReciteAccuracy = weekly?.avgReciteAccuracy ?: 0.0
                 )
             )
         }

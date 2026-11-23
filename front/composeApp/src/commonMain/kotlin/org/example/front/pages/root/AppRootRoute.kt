@@ -60,6 +60,7 @@ import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
 import org.example.front.pages.photo.PhotoJudgeViewModel
 import org.example.front.pages.profile.ProfileRoute
+import org.example.front.pages.report.WeeklyReportRoute
 import org.example.front.pages.recite.ReciteRoute
 import org.example.front.pages.space.SpaceManagePage
 import org.example.front.pages.space.SpaceOnboardingPage
@@ -212,7 +213,10 @@ private fun AppRootContent(
     val photoViewModel: PhotoJudgeViewModel = koinViewModel(
         key = "photo-judge-${activeUser.userId}"
     ) {
-        parametersOf(activeUser.userId)
+        parametersOf(activeUser.userId, appSettings.enableLocalFallback)
+    }
+    LaunchedEffect(photoViewModel, appSettings.enableLocalFallback) {
+        photoViewModel.setEdgeModelFallbackAllowed(appSettings.enableLocalFallback)
     }
 
     Box(
@@ -341,6 +345,13 @@ private fun AppRootContent(
                     )
                 }
 
+                composable(AppDestination.Report.route) {
+                    WeeklyReportRoute(
+                        userId = currentUser.userId,
+                        currentSpaceName = currentSpaceName,
+                        onBack = { viewModel.dispatch(AppRootIntent.Back) },
+                    )
+                }
                 composable(AppDestination.Assistant.route) {
                     AssistantDestination(
                         rootViewModel = viewModel,
@@ -475,6 +486,7 @@ private fun TodayDestination(
         onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },
         onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlan) },
         onOpenReading = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading)) },
+        onOpenReport = { viewModel.dispatch(AppRootIntent.OpenReport) },
         externalRefreshToken = spaceChangedToken,
     )
 }
@@ -658,6 +670,7 @@ private fun ProfileDestination(
         onOpenSpaceSwitcher = {
             rootViewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
         },
+        onOpenReport = { rootViewModel.dispatch(AppRootIntent.OpenReport) },
     )
 }
 @Composable

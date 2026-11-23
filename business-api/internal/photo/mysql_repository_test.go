@@ -95,7 +95,7 @@ func TestMySQLCompleteSolveIsAtomic(t *testing.T) {
 	mock.ExpectExec("INSERT INTO problem_records").
 		WithArgs(
 			problem.PublicID, int64(7), int64(4), string(ModeSolve), session.PublicID,
-			problem.RawQuestionText, problem.QuestionText, problem.AnswerText,
+			problem.RawQuestionText, problem.QuestionText, "",
 			string(CorrectionSourceServerHarness), 0.98, tags,
 			string(ResultSourceServerAI), now, now,
 		).
@@ -378,7 +378,7 @@ func expectProblemRow(mock sqlmock.Sqlmock, problem ProblemRecord) {
 			"result_source", "created_at", "updated_at",
 		}).AddRow(
 			problem.PublicID, string(problem.Mode), problem.JudgeSessionID,
-			problem.RawQuestionText, problem.QuestionText, problem.AnswerText,
+			problem.RawQuestionText, problem.QuestionText, "",
 			string(problem.CorrectionSource), correction, isCorrect, score,
 			[]byte(tags), string(problem.ResultSource), problem.CreatedAt, problem.UpdatedAt,
 		))

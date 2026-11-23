@@ -2,6 +2,7 @@ package org.example.front.pages.photo
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,8 +28,15 @@ import org.example.front.pages.common.stream.logStreamMetric
 class PhotoJudgeViewModel(
     private val userId: Long,
     private val useCase: PhotoJudgeUseCase,
+    allowEdgeModelFallback: Boolean = false,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
+    private var edgeModelFallbackAllowed = allowEdgeModelFallback
+
+    fun setEdgeModelFallbackAllowed(allowed: Boolean) {
+        edgeModelFallbackAllowed = allowed
+    }
+
     private val streamJson = Json { ignoreUnknownKeys = true }
 
     private val _uiState = MutableStateFlow(PhotoJudgeUiState())
@@ -437,7 +445,7 @@ class PhotoJudgeViewModel(
                         reducePhotoAnalyzeCompleted(
                             it,
                             solved,
-                            statusMessage = "解题完成"
+                            statusMessage = photoCompletionMessage(solved, "解题完成")
                         )
                     }
                     logStreamMetric(tag = "photo", metrics = streamSession.metrics())
@@ -509,7 +517,7 @@ class PhotoJudgeViewModel(
                         reducePhotoAnalyzeCompleted(
                             it,
                             judgedResult,
-                            statusMessage = "判题完成"
+                            statusMessage = photoCompletionMessage(judgedResult, "判题完成")
                         )
                     }
                     logStreamMetric(tag = "photo_judge", metrics = judgeSession.metrics())
@@ -577,20 +585,51 @@ class PhotoJudgeViewModel(
     }
 
     private suspend fun applyLocalFallback(snapshot: PhotoJudgeUiState): Boolean {
-        val fallback = runCatching {
+        val outcome = try {
             useCase.fallback(
                 questionText = snapshot.questionText,
-                answerText = snapshot.answerText
+                answerText = snapshot.answerText,
+                allowEdgeModel = edgeModelFallbackAllowed
             )
-        }.getOrNull() ?: return false
-        _uiState.update { current ->
-            reducePhotoAnalyzeCompleted(
-                current = current,
-                result = fallback,
-                statusMessage = "服务端 AI 不可用，已使用本地规则兜底"
-            ).copy(streamProgress = "本地兜底完成")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            PhotoJudgeFallbackOutcome.Unavailable(error.message ?: "本地兜底执行失败")
         }
-        return true
+
+        return when (outcome) {
+            is PhotoJudgeFallbackOutcome.Completed -> {
+                _uiState.update { current ->
+                    reducePhotoAnalyzeCompleted(
+                        current = current,
+                        result = outcome.result,
+                        statusMessage = outcome.message
+                    ).copy(
+                        streamProgress = when (outcome.source) {
+                            PhotoFallbackSource.EDGE_MODEL -> "端侧模型兜底完成"
+                            PhotoFallbackSource.RULE -> "本地规则兜底完成"
+                        }
+                    )
+                }
+                true
+            }
+
+            is PhotoJudgeFallbackOutcome.Unavailable -> {
+                _uiState.update { current ->
+                    current.copy(
+                        step = PhotoJudgeStep.Result,
+                        isBusy = false,
+                        streamState = StreamSessionState.Error,
+                        isStreaming = false,
+                        streamProgress = null,
+                        isSavingWrongBook = false,
+                        statusMessage = "本地兜底不可用",
+                        errorMessage = "服务端 AI 与本地兜底均不可用：${outcome.reason}"
+                    )
+                }
+                true
+            }
+        }
     }
 
     private fun saveWrongBook() {
@@ -725,6 +764,15 @@ class PhotoJudgeViewModel(
     override fun onCleared() {
         cancelAsyncWork()
         super.onCleared()
+    }
+}
+
+private fun photoCompletionMessage(result: PhotoAnalyzeResult, serverDefault: String): String {
+    return when (result.resultSource?.trim()?.uppercase()) {
+        null, "", "SERVER_AI" -> serverDefault
+        "EDGE_MODEL" -> "服务端 AI 不可用，已使用端侧模型兜底"
+        "RULE" -> "服务端 AI 不可用，已使用规则兜底"
+        else -> "分析完成（${result.resultSource}）"
     }
 }
 

@@ -9,13 +9,20 @@ from app.redis_state.errors import (
     RedisStateValidationError,
     RedisUnavailableError,
 )
-from app.redis_state.lock import RunLockHandle, RunLockStore
+from app.redis_state.lock import (
+    ConversationLockHandle,
+    ConversationLockStore,
+    RunLockHandle,
+    RunLockStore,
+)
 from app.redis_state.run_state import RunSnapshot, RunStateStore, RunStatus
 from app.redis_state.scopes import RedisKeyBuilder, RunScope, SessionScope, validate_identifier
 from app.redis_state.stream import StreamBufferStore
 from app.redis_state.tool_cache import ToolCacheStore
 
 __all__ = [
+    "ConversationLockHandle",
+    "ConversationLockStore",
     "EphemeralStateNotFoundError",
     "PhotoJudgeReferenceStore",
     "QuickReaderSessionStore",

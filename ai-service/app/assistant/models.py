@@ -160,6 +160,9 @@ class ConversationRecord(AssistantModel):
     active_run_status: RunStatus | None = None
     last_run_id: str | None = Field(default=None, max_length=128)
     last_message_at: datetime | None = None
+    last_summarized_message_id: str | None = Field(default=None, max_length=128)
+    summary_version: int = Field(default=0, ge=0)
+    summary_updated_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -185,6 +188,16 @@ def conversation_state_for(status: RunStatus) -> ConversationState:
         RunStatus.FAILED: ConversationState.IDLE,
         RunStatus.EXPIRED: ConversationState.IDLE,
     }[status]
+
+
+class AssistantMemoryRecord(AssistantModel):
+    memory_id: str = Field(min_length=1, max_length=64)
+    user_id: str = Field(min_length=1, max_length=128)
+    space_id: str = Field(min_length=1, max_length=128)
+    source_conversation_id: str | None = Field(default=None, max_length=128)
+    memory_type: str = Field(min_length=1, max_length=64)
+    content_json: dict[str, Any]
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class MessageRecord(AssistantModel):

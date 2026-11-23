@@ -222,7 +222,7 @@ VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
 		problem.JudgeSessionID,
 		problem.RawQuestionText,
 		problem.QuestionText,
-		problem.AnswerText,
+		"", // AI/RULE reference answers are temporary and never persisted here.
 		string(problem.CorrectionSource),
 		nullableFloat(problem.CorrectionConfidence),
 		[]byte(tags),

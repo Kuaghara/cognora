@@ -3,6 +3,7 @@ package httptransport
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,6 +47,13 @@ type readingMaterialDTO struct {
 	UpdatedAt       string  `json:"updatedAt"`
 }
 
+type readingMaterialPageDTO struct {
+	Items   []readingMaterialDTO `json:"items"`
+	Page    int                  `json:"page"`
+	Size    int                  `json:"size"`
+	Total   int                  `json:"total"`
+	HasNext bool                 `json:"hasNext"`
+}
 type readingSectionDTO struct {
 	ID     string `json:"id"`
 	Index  int    `json:"index"`
@@ -117,18 +125,39 @@ func (a *API) handleListReadingMaterials(w http.ResponseWriter, r *http.Request)
 		apiWriteError(w, r, err)
 		return
 	}
-	items, err := a.reading.ListMaterials(r.Context(), actor, currentSpace.ID)
+	page, size := parseReadingPage(r)
+	paged, err := a.reading.ListMaterialsPage(r.Context(), actor, currentSpace.ID, page, size)
 	if err != nil {
 		apiWriteReadingError(w, r, err)
 		return
 	}
-	result := make([]readingMaterialDTO, 0, len(items))
-	for _, item := range items {
-		result = append(result, toReadingMaterialDTO(item))
+	items := make([]readingMaterialDTO, 0, len(paged.Items))
+	for _, item := range paged.Items {
+		items = append(items, toReadingMaterialDTO(item))
 	}
-	apiWriteSuccess(w, r, result)
+	apiWriteSuccess(w, r, readingMaterialPageDTO{
+		Items:   items,
+		Page:    paged.Page,
+		Size:    paged.Size,
+		Total:   paged.Total,
+		HasNext: paged.HasNext,
+	})
 }
 
+func parseReadingPage(r *http.Request) (int, int) {
+	page := 1
+	size := 20
+	if parsed, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("page"))); err == nil && parsed > 0 {
+		page = parsed
+	}
+	if parsed, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("size"))); err == nil && parsed > 0 {
+		size = parsed
+	}
+	if size > 100 {
+		size = 100
+	}
+	return page, size
+}
 func (a *API) handleGetReadingMaterial(w http.ResponseWriter, r *http.Request) {
 	actor, err := apiActorPublicID(r)
 	if err != nil {
@@ -274,7 +303,7 @@ func (a *API) handleSaveQuickReaderConversation(w http.ResponseWriter, r *http.R
 		currentSpace.ID,
 		quickSessionID,
 		nil,
-		10*time.Minute,
+		a.runLeaseTTL,
 	)
 	if err != nil {
 		apiWriteError(w, r, err)
@@ -368,7 +397,7 @@ func (a *API) handleQuickReaderChat(w http.ResponseWriter, r *http.Request) {
 		apiWriteReadingError(w, r, err)
 		return
 	}
-	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, 10*time.Minute)
+	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
 	if err != nil {
 		apiWriteError(w, r, err)
 		return
@@ -512,7 +541,7 @@ func (a *API) handleFeatureTextStream(w http.ResponseWriter, r *http.Request) {
 		apiWriteError(w, r, errInvalidRequest)
 		return
 	}
-	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, 10*time.Minute)
+	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
 	if err != nil {
 		apiWriteError(w, r, err)
 		return

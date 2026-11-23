@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
 	"github.com/Kuaghara/complection/business-api/internal/ai"
+	"github.com/Kuaghara/complection/business-api/internal/idempotency"
 	"github.com/Kuaghara/complection/business-api/internal/security"
 )
 
@@ -178,12 +180,14 @@ func TestAssistantMessageStreamResolvesRunAndRelaysSSE(t *testing.T) {
 		},
 		chatStream: stream,
 	}
+	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
 	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
-		Auth:      &fakeAuthService{},
-		Spaces:    &fakeSpaceService{current: apiTestSpace()},
-		Tickets:   &fakeWSTicketService{},
-		Plans:     &fakePlanService{},
-		Assistant: assistant,
+		Auth:        &fakeAuthService{},
+		Spaces:      &fakeSpaceService{current: apiTestSpace()},
+		Tickets:     &fakeWSTicketService{},
+		Plans:       &fakePlanService{},
+		Assistant:   assistant,
+		Idempotency: idempotencyService,
 		AccessTokenVerifier: &fakeAccessTokenVerifier{
 			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
 		},
@@ -218,6 +222,21 @@ func TestAssistantMessageStreamResolvesRunAndRelaysSSE(t *testing.T) {
 		assistant.lastChat.Content != "你好" {
 		t.Fatalf("unexpected chat request: %+v", assistant.lastChat)
 	}
+	if idempotencyService.completeCall != 1 {
+		t.Fatalf("idempotent stream completions = %d, want 1", idempotencyService.completeCall)
+	}
 }
 
 var _ AssistantService = (*fakeAssistantService)(nil)
+
+func TestAPIWaitingExpiresAtUsesConfiguredTTL(t *testing.T) {
+	before := time.Now().UTC()
+	value := apiWaitingExpiresAt("", 30*time.Minute)
+	expiresAt, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		t.Fatalf("parse expiresAt %q: %v", value, err)
+	}
+	if expiresAt.Before(before.Add(29*time.Minute)) || expiresAt.After(before.Add(31*time.Minute)) {
+		t.Fatalf("expiresAt = %s, want approximately 30m from now", expiresAt)
+	}
+}

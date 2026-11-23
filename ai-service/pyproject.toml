@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Zhijian AI service skeleton"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "cryptography>=44.0.0,<51.0.0",
     "grpcio>=1.68.0,<2.0.0",
     "grpcio-health-checking>=1.68.0,<2.0.0",
     "langchain-anthropic>=0.3.0,<2.0.0",

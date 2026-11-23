@@ -1,7 +1,6 @@
 package org.example.front.pages.photo
 
 import org.example.front.model.PhotoAnalyzeRequest
-import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.PhotoJudgeRequest
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.WrongBookAddRequest
@@ -73,8 +72,11 @@ interface PhotoJudgeUseCase {
 
     suspend fun fallback(
         questionText: String,
-        answerText: String
-    ): PhotoAnalyzeResult? = null
+        answerText: String,
+        allowEdgeModel: Boolean
+    ): PhotoJudgeFallbackOutcome = PhotoJudgeFallbackOutcome.Unavailable(
+        "本地兜底未配置"
+    )
 }
 
 class DefaultPhotoJudgeUseCase(
@@ -129,8 +131,9 @@ class DefaultPhotoJudgeUseCase(
 
     override suspend fun fallback(
         questionText: String,
-        answerText: String
-    ): PhotoAnalyzeResult? {
-        return fallback.solve(questionText, answerText)
+        answerText: String,
+        allowEdgeModel: Boolean
+    ): PhotoJudgeFallbackOutcome {
+        return fallback.solve(questionText, answerText, allowEdgeModel)
     }
 }

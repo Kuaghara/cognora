@@ -12,7 +12,7 @@ import (
 
 func TestInternalAuthInterceptorAcceptsDelegatedBusinessToolToken(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
-	interceptor, err := NewInternalAuthUnaryInterceptor(secret)
+	interceptor, err := NewInternalAuthUnaryInterceptor(secret, 30*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestInternalAuthInterceptorAcceptsDelegatedBusinessToolToken(t *testing.T) 
 
 func TestInternalAuthInterceptorRejectsMissingToken(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
-	interceptor, err := NewInternalAuthUnaryInterceptor(secret)
+	interceptor, err := NewInternalAuthUnaryInterceptor(secret, 30*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}

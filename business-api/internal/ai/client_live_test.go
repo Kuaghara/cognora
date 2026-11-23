@@ -28,7 +28,7 @@ func TestClientPingsLiveServiceWhenConfigured(t *testing.T) {
 		if splitErr != nil {
 			t.Fatalf("parse AI service address: %v", splitErr)
 		}
-		option, optionErr := NewMTLSDialOption(certPath, keyPath, caPath, host)
+		option, optionErr := NewMTLSDialOption(certPath, keyPath, caPath, host, "business-api", "ai-service")
 		if optionErr != nil {
 			t.Fatalf("configure live mTLS: %v", optionErr)
 		}

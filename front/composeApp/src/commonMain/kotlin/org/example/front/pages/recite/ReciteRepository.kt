@@ -4,6 +4,7 @@ import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.SseStreamEvent
 import org.example.front.network.EduApiClient
 import org.example.front.platform.ReciteArticleStore
+import org.example.front.platform.ReciteAudioChunk
 import org.example.front.platform.VoskReciteEngine
 
 internal data class ReciteArticleLoadResult(
@@ -19,8 +20,12 @@ internal interface ReciteRepository {
     suspend fun deleteArticle(userId: Long, article: ReciteArticle): Result<Unit>
     suspend fun streamAnalyze(
         request: ReciteAnalyzeRequest,
+        wavAudio: ByteArray? = null,
+        onPartial: suspend (String, Double) -> Unit = { _, _ -> },
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit>
+    suspend fun confirmResult(sessionId: String): Result<Unit>
+    suspend fun cancelResult(sessionId: String): Result<Unit>
 }
 
 internal class DefaultReciteRepository(
@@ -115,13 +120,33 @@ internal class DefaultReciteRepository(
 
     override suspend fun streamAnalyze(
         request: ReciteAnalyzeRequest,
+        wavAudio: ByteArray?,
+        onPartial: suspend (String, Double) -> Unit,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        return apiClient.streamReciteAnalyze(request = request, onEvent = onEvent)
+        return if (wavAudio != null && request.articleId != null) {
+            apiClient.streamReciteAudioAnalyze(
+                request = request,
+                wavAudio = wavAudio,
+                onPartial = onPartial,
+                onEvent = onEvent
+            )
+        } else {
+            apiClient.streamReciteAnalyze(request = request, onEvent = onEvent)
+        }
+    }
+
+    override suspend fun confirmResult(sessionId: String): Result<Unit> {
+        return apiClient.confirmReciteCheck(sessionId)
+    }
+
+    override suspend fun cancelResult(sessionId: String): Result<Unit> {
+        return apiClient.cancelReciteCheck(sessionId)
     }
 }
 
 internal interface ReciteVoiceEngine {
+    fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?)
     suspend fun start(): Result<Unit>
     fun pause()
     fun resume()
@@ -133,6 +158,10 @@ internal interface ReciteVoiceEngine {
 internal class VoskReciteVoiceEngine(
     private val delegate: VoskReciteEngine = VoskReciteEngine()
 ) : ReciteVoiceEngine {
+    override fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?) {
+        delegate.setAudioChunkListener(listener)
+    }
+
     override suspend fun start(): Result<Unit> = delegate.start()
     override fun pause() = delegate.pause()
     override fun resume() = delegate.resume()

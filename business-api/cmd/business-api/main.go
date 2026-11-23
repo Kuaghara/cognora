@@ -68,12 +68,13 @@ func run(logger *slog.Logger) error {
 		if resolveErr != nil {
 			return fmt.Errorf("resolve mTLS CA path: %w", resolveErr)
 		}
-		serverHost, _, _ := net.SplitHostPort(cfg.BusinessAPI.AIServiceGRPCURL)
 		clientOption, optionErr := aiclient.NewMTLSDialOption(
 			certPath,
 			keyPath,
 			caPath,
-			serverHost,
+			cfg.BusinessAPI.InternalAuth.PeerServerName,
+			cfg.BusinessAPI.InternalAuth.Identity,
+			cfg.BusinessAPI.InternalAuth.PeerIdentity,
 		)
 		if optionErr != nil {
 			return fmt.Errorf("configure AI client mTLS: %w", optionErr)
@@ -82,6 +83,8 @@ func run(logger *slog.Logger) error {
 			certPath,
 			keyPath,
 			caPath,
+			cfg.BusinessAPI.InternalAuth.Identity,
+			cfg.BusinessAPI.InternalAuth.PeerIdentity,
 		)
 		if optionErr != nil {
 			return fmt.Errorf("configure business gRPC mTLS: %w", optionErr)
@@ -91,6 +94,7 @@ func run(logger *slog.Logger) error {
 	}
 	internalAuthInterceptor, err := grpctransport.NewInternalAuthUnaryInterceptor(
 		[]byte(os.Getenv("INTERNAL_AUTH_SIGNING_KEY")),
+		cfg.Shared.InternalAuth.ClockSkew.AsDuration(),
 	)
 	if err != nil {
 		return fmt.Errorf("configure business gRPC internal auth: %w", err)

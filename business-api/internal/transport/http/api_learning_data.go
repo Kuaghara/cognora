@@ -28,6 +28,14 @@ type wrongBookAddRequest struct {
 	Priority       int    `json:"priority"`
 }
 
+type wrongBookManualAddRequest struct {
+	KnowledgeTag  string `json:"knowledgeTag"`
+	QuestionText  string `json:"questionText"`
+	WrongAnswer   string `json:"wrongAnswer"`
+	CorrectAnswer string `json:"correctAnswer"`
+	Priority      int    `json:"priority"`
+}
+
 type wrongBookUpdateRequest struct {
 	KnowledgeTag *string `json:"knowledgeTag"`
 	Priority     *int    `json:"priority"`
@@ -115,6 +123,11 @@ type recommendationGenerateDTO struct {
 type WrongBookService interface {
 	List(ctx context.Context, actorUserID string, options wrongbook.ListOptions) (wrongbook.ListPage, error)
 	Add(ctx context.Context, actorUserID string, input wrongbook.AddInput) (wrongbook.Entry, error)
+	AddManual(
+		ctx context.Context,
+		actorUserID string,
+		input wrongbook.AddManualInput,
+	) (wrongbook.Entry, error)
 	Update(
 		ctx context.Context,
 		actorUserID string,
@@ -189,8 +202,10 @@ type apiSSEEvent struct {
 	StateVersion int64  `json:"stateVersion,omitempty"`
 	Seq          int    `json:"seq"`
 	Timestamp    string `json:"timestamp"`
+	Module       string `json:"module,omitempty"`
 	Stage        string `json:"stage,omitempty"`
 	Field        string `json:"field,omitempty"`
+	Percent      *int   `json:"percent,omitempty"`
 	Delta        string `json:"delta,omitempty"`
 	Result       any    `json:"result,omitempty"`
 	ErrorCode    string `json:"errorCode,omitempty"`
@@ -199,10 +214,16 @@ type apiSSEEvent struct {
 
 func (a *API) mountLearningDataRoutes(mux *http.ServeMux) {
 	if a.wrongBook != nil {
-		mux.HandleFunc("/api/wrongbook", apiMethods(apiMethod{
-			method:  http.MethodGet,
-			handler: a.requireBearer(a.handleListWrongBook),
-		}))
+		mux.HandleFunc("/api/wrongbook", apiMethods(
+			apiMethod{
+				method:  http.MethodGet,
+				handler: a.requireBearer(a.handleListWrongBook),
+			},
+			apiMethod{
+				method:  http.MethodPost,
+				handler: a.requireBearer(a.idempotent(a.handleAddManualWrongBook)),
+			},
+		))
 		mux.HandleFunc("/api/wrongbook/photo/add", apiMethods(apiMethod{
 			method:  http.MethodPost,
 			handler: a.requireBearer(a.idempotent(a.handleAddPhotoWrongBook)),
@@ -284,7 +305,7 @@ func (a *API) handleWrongBookCleanup(w http.ResponseWriter, r *http.Request) {
 		apiWriteLearningDataError(w, r, errInvalidRequest)
 		return
 	}
-	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, 10*time.Minute)
+	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
 	if err != nil {
 		apiWriteLearningDataError(w, r, err)
 		return
@@ -430,6 +451,31 @@ func (a *API) handleListWrongBook(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleAddPhotoWrongBook(w http.ResponseWriter, r *http.Request) {
 	a.handleAddWrongBook(w, r, wrongbook.SourcePhoto)
+}
+
+func (a *API) handleAddManualWrongBook(w http.ResponseWriter, r *http.Request) {
+	actor, err := apiActorPublicID(r)
+	if err != nil {
+		apiWriteLearningDataError(w, r, err)
+		return
+	}
+	var payload wrongBookManualAddRequest
+	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
+		apiWriteLearningDataError(w, r, err)
+		return
+	}
+	item, err := a.wrongBook.AddManual(r.Context(), actor, wrongbook.AddManualInput{
+		KnowledgeTag:  payload.KnowledgeTag,
+		QuestionText:  payload.QuestionText,
+		WrongAnswer:   payload.WrongAnswer,
+		CorrectAnswer: payload.CorrectAnswer,
+		Priority:      payload.Priority,
+	})
+	if err != nil {
+		apiWriteLearningDataError(w, r, err)
+		return
+	}
+	apiWriteSuccess(w, r, toWrongBookEntryDTO(item))
 }
 
 func (a *API) handleAddReciteWrongBook(w http.ResponseWriter, r *http.Request) {
@@ -807,6 +853,14 @@ func apiWriteLearningDataError(w http.ResponseWriter, r *http.Request, err error
 	case errors.Is(err, wrongbook.ErrConflict),
 		errors.Is(err, recommendation.ErrIdempotencyConflict):
 		apiWriteProblem(w, r, http.StatusConflict, apiCodeIdempotencyConflict, "request conflict")
+	case errors.Is(err, wrongbook.ErrPublicIDRange):
+		apiWriteProblem(
+			w,
+			r,
+			http.StatusConflict,
+			apiCodeWrongBookIDExhausted,
+			"wrong-book public ID space is exhausted",
+		)
 	case errors.Is(err, recommendation.ErrIdempotencyInProgress):
 		apiWriteProblem(w, r, http.StatusConflict, apiCodeOperationRunning, "operation is still running")
 	case errors.Is(err, recommendation.ErrGeneratorUnavailable),

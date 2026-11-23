@@ -6,6 +6,7 @@ import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantConversationPage
 import org.example.front.model.AssistantConversationSummary
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.AssistantHistoryPage
 import org.example.front.model.SseStreamEvent
 import org.example.front.network.EduApiClient
 
@@ -18,10 +19,12 @@ sealed interface AssistantUiIntent {
     data object Cancel : AssistantUiIntent
     data class ResolveApproval(val approved: Boolean) : AssistantUiIntent
     data object LoadConversations : AssistantUiIntent
+    data object LoadMoreConversations : AssistantUiIntent
     data object CreateConversation : AssistantUiIntent
     data class SwitchConversation(val conversationId: String) : AssistantUiIntent
     data class RenameConversation(val conversationId: String, val title: String) : AssistantUiIntent
     data class DeleteConversation(val conversationId: String) : AssistantUiIntent
+    data object LoadOlderMessages : AssistantUiIntent
     data class OpenAction(val action: AssistantAction) : AssistantUiIntent
 }
 
@@ -50,7 +53,11 @@ interface AssistantRepository {
     suspend fun fallbackReply(request: AssistantChatRequest): Result<AssistantChatResult> =
         Result.failure(UnsupportedOperationException("assistant fallback is not configured"))
 
-    suspend fun listConversations(userId: Long): Result<AssistantConversationPage> =
+    suspend fun listConversations(
+        userId: Long,
+        cursor: String? = null,
+        limit: Int = 20
+    ): Result<AssistantConversationPage> =
         Result.success(AssistantConversationPage(emptyList()))
 
     suspend fun loadConversationHistory(
@@ -58,6 +65,16 @@ interface AssistantRepository {
         conversationId: String
     ): Result<List<AssistantHistoryItem>> =
         Result.failure(UnsupportedOperationException("conversation history is not configured"))
+
+    suspend fun loadConversationHistoryPage(
+        userId: Long,
+        conversationId: String,
+        before: String?,
+        limit: Int = 20
+    ): Result<AssistantHistoryPage> =
+        loadConversationHistory(userId, conversationId).map { items ->
+            AssistantHistoryPage(items = items)
+        }
 
     suspend fun createConversation(
         userId: Long,
@@ -100,14 +117,40 @@ class NetworkAssistantRepository(
     override suspend fun fallbackReply(request: AssistantChatRequest): Result<AssistantChatResult> =
         apiClient.assistantChat(request)
 
-    override suspend fun listConversations(userId: Long): Result<AssistantConversationPage> =
-        apiClient.listAssistantConversations(userId)
+    override suspend fun listConversations(
+        userId: Long,
+        cursor: String?,
+        limit: Int
+    ): Result<AssistantConversationPage> =
+        apiClient.listAssistantConversations(
+            userId = userId,
+            cursor = cursor,
+            limit = limit
+        )
 
     override suspend fun loadConversationHistory(
         userId: Long,
         conversationId: String
     ): Result<List<AssistantHistoryItem>> =
-        apiClient.getAssistantConversationHistory(userId, conversationId)
+        loadConversationHistoryPage(
+            userId = userId,
+            conversationId = conversationId,
+            before = null,
+            limit = 50
+        ).map { it.items }
+
+    override suspend fun loadConversationHistoryPage(
+        userId: Long,
+        conversationId: String,
+        before: String?,
+        limit: Int
+    ): Result<AssistantHistoryPage> =
+        apiClient.getAssistantConversationHistory(
+            userId = userId,
+            conversationId = conversationId,
+            before = before,
+            limit = limit
+        )
 
     override suspend fun createConversation(
         userId: Long,
@@ -154,14 +197,34 @@ class AssistantChatUseCases(
 class AssistantConversationUseCases(
     private val repository: AssistantRepository
 ) {
+    suspend fun loadConversationPage(
+        userId: Long,
+        cursor: String? = null,
+        limit: Int = 20
+    ): Result<AssistantConversationPage> =
+        repository.listConversations(userId = userId, cursor = cursor, limit = limit)
+
     suspend fun loadConversations(userId: Long): Result<List<AssistantConversationSummary>> =
-        repository.listConversations(userId).map { it.items }
+        loadConversationPage(userId).map { it.items }
+
+    suspend fun loadHistoryPage(
+        userId: Long,
+        conversationId: String,
+        before: String? = null,
+        limit: Int = 20
+    ): Result<AssistantHistoryPage> =
+        repository.loadConversationHistoryPage(
+            userId = userId,
+            conversationId = conversationId,
+            before = before,
+            limit = limit
+        )
 
     suspend fun loadHistory(
         userId: Long,
         conversationId: String
     ): Result<List<AssistantHistoryItem>> =
-        repository.loadConversationHistory(userId, conversationId)
+        loadHistoryPage(userId, conversationId).map { it.items }
 
     suspend fun create(
         userId: Long,

@@ -124,6 +124,64 @@ func TestClientStreamingInferenceSuccess(t *testing.T) {
 	}
 }
 
+func TestClientPhotoReferenceAndExpiryMapping(t *testing.T) {
+	server := &inferenceTestServer{
+		getPhotoReference: func(
+			_ context.Context,
+			request *zhijianv1.GetPhotoReferenceRequest,
+		) (*zhijianv1.PhotoReferenceResult, error) {
+			return &zhijianv1.PhotoReferenceResult{
+				RequestId:      request.GetRequestId(),
+				JudgeSessionId: request.GetJudgeSessionId(),
+				QuestionText:   "求 x+1",
+				Answer:         "x+1",
+				Analysis:       "合并同类项",
+				KnowledgeTags:  []string{"代数"},
+				ResultSource:   "SERVER_AI",
+			}, nil
+		},
+	}
+	client := newBufconnClient(t, server)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	reference, err := client.GetPhotoReference(ctx, PhotoReferenceRequest{
+		RequestID:       "reference-1",
+		ProblemRecordID: "PROBLEM0000000000000000001",
+		JudgeSessionID:  "JUDGE0000000000000000000001",
+	})
+	if err != nil {
+		t.Fatalf("GetPhotoReference() error = %v", err)
+	}
+	if reference.GetQuestionText() != "求 x+1" || reference.GetAnswer() != "x+1" {
+		t.Fatalf("unexpected reference: %+v", reference)
+	}
+
+	server.getPhotoReference = func(
+		context.Context,
+		*zhijianv1.GetPhotoReferenceRequest,
+	) (*zhijianv1.PhotoReferenceResult, error) {
+		return nil, status.Error(codes.NotFound, "expired")
+	}
+	processor, err := NewPhotoProcessor(client, time.Minute)
+	if err != nil {
+		t.Fatalf("NewPhotoProcessor() error = %v", err)
+	}
+	loader, ok := processor.(photo.ReferenceLoader)
+	if !ok {
+		t.Fatal("photo processor does not implement ReferenceLoader")
+	}
+	if _, err := loader.LoadReference(ctx, photo.ReferenceRequest{
+		RequestID:       "reference-expired",
+		ProblemRecordID: "PROBLEM0000000000000000001",
+		JudgeSessionID:  "JUDGE0000000000000000000001",
+		ActorUserID:     "USER00000000000000000000001",
+		SpaceID:         "SPACE0000000000000000000001",
+	}); !errors.Is(err, photo.ErrReferenceExpired) {
+		t.Fatalf("LoadReference() error = %v, want ErrReferenceExpired", err)
+	}
+}
+
 func TestClientStreamingForwardsNonTerminalEvents(t *testing.T) {
 	server := &inferenceTestServer{}
 	server.photoSolve = sendEvents(
@@ -310,7 +368,7 @@ func TestPhotoAndReciteAdaptersMapResults(t *testing.T) {
 		ResultJson: `{"suggestion":"注意漏字","suggestionSource":"SERVER_AI","missingWords":["忧"],"wrongWords":[],"lowConfidenceWords":[]}`,
 	})
 	client := newBufconnClient(t, server)
-	processor, err := NewPhotoProcessor(client)
+	processor, err := NewPhotoProcessor(client, time.Minute)
 	if err != nil {
 		t.Fatalf("create photo processor: %v", err)
 	}
@@ -413,11 +471,12 @@ func newBufconnClient(t *testing.T, service zhijianv1.InferenceServiceServer) *C
 
 type inferenceTestServer struct {
 	zhijianv1.UnimplementedInferenceServiceServer
-	recognizeOCR  func(context.Context, *zhijianv1.RecognizeOcrRequest) (*zhijianv1.RecognizeOcrResponse, error)
-	transcribeASR func(context.Context, *zhijianv1.TranscribeAsrRequest) (*zhijianv1.TranscribeAsrResponse, error)
-	photoSolve    func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
-	photoJudge    func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
-	reciteReview  func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
+	recognizeOCR      func(context.Context, *zhijianv1.RecognizeOcrRequest) (*zhijianv1.RecognizeOcrResponse, error)
+	transcribeASR     func(context.Context, *zhijianv1.TranscribeAsrRequest) (*zhijianv1.TranscribeAsrResponse, error)
+	photoSolve        func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
+	getPhotoReference func(context.Context, *zhijianv1.GetPhotoReferenceRequest) (*zhijianv1.PhotoReferenceResult, error)
+	photoJudge        func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
+	reciteReview      func(grpc.ServerStreamingServer[zhijianv1.FeatureEvent]) error
 }
 
 func (s *inferenceTestServer) RecognizeOcr(
@@ -451,6 +510,24 @@ func (s *inferenceTestServer) PhotoSolve(
 		Event:      "final",
 		ResultJson: `{"questionText":"q","answer":"a","analysis":"n","knowledgeTags":["t"],"judgeSessionId":"JUDGE0000000000000000000001","expiresAt":"2030-01-02T03:04:05Z","resultSource":"SERVER_AI"}`,
 	})(stream)
+}
+
+func (s *inferenceTestServer) GetPhotoReference(
+	ctx context.Context,
+	request *zhijianv1.GetPhotoReferenceRequest,
+) (*zhijianv1.PhotoReferenceResult, error) {
+	if s.getPhotoReference != nil {
+		return s.getPhotoReference(ctx, request)
+	}
+	return &zhijianv1.PhotoReferenceResult{
+		RequestId:      request.GetRequestId(),
+		JudgeSessionId: request.GetJudgeSessionId(),
+		QuestionText:   "q",
+		Answer:         "a",
+		Analysis:       "n",
+		KnowledgeTags:  []string{"t"},
+		ResultSource:   "SERVER_AI",
+	}, nil
 }
 
 func (s *inferenceTestServer) PhotoJudge(

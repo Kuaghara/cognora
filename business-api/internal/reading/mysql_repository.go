@@ -210,6 +210,69 @@ ORDER BY m.updated_at DESC, m.id DESC`, actorUserID, spaceID)
 	return items, nil
 }
 
+func (r *MySQLRepository) ListMaterialsPage(
+	ctx context.Context,
+	actorUserID, spaceID string,
+	page, size int,
+) (MaterialPage, error) {
+	var total int
+	if err := r.db.QueryRowContext(ctx, `
+SELECT COUNT(*)
+FROM reading_materials AS m
+JOIN users AS u ON u.id = m.user_id
+JOIN learning_spaces AS s ON s.id = m.space_id AND s.user_id = m.user_id
+WHERE u.public_id = ? AND u.is_deleted = 0
+  AND s.public_id = ? AND s.is_active = 1 AND s.is_deleted = 0`,
+		actorUserID,
+		spaceID,
+	).Scan(&total); err != nil {
+		return MaterialPage{}, fmt.Errorf("count reading materials: %w", err)
+	}
+
+	offset := (page - 1) * size
+	rows, err := r.db.QueryContext(ctx, `
+SELECT m.public_id, m.title, m.summary, m.source_type, m.parse_status,
+       m.version, COALESCE(p.percent,0), m.updated_at
+FROM reading_materials AS m
+JOIN users AS u ON u.id = m.user_id
+JOIN learning_spaces AS s ON s.id = m.space_id AND s.user_id = m.user_id
+LEFT JOIN reading_progress AS p ON p.user_id = m.user_id AND p.material_id = m.id
+WHERE u.public_id = ? AND u.is_deleted = 0
+  AND s.public_id = ? AND s.is_active = 1 AND s.is_deleted = 0
+ORDER BY m.updated_at DESC, m.id DESC
+LIMIT ? OFFSET ?`, actorUserID, spaceID, size, offset)
+	if err != nil {
+		return MaterialPage{}, fmt.Errorf("list reading materials page: %w", err)
+	}
+	defer rows.Close()
+	items := make([]Material, 0, size)
+	for rows.Next() {
+		var item Material
+		if err := rows.Scan(
+			&item.PublicID,
+			&item.Title,
+			&item.Summary,
+			&item.SourceType,
+			&item.ParseStatus,
+			&item.Version,
+			&item.ProgressPercent,
+			&item.UpdatedAt,
+		); err != nil {
+			return MaterialPage{}, fmt.Errorf("scan reading material page: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return MaterialPage{}, fmt.Errorf("iterate reading materials page: %w", err)
+	}
+	return MaterialPage{
+		Items:   items,
+		Page:    page,
+		Size:    size,
+		Total:   total,
+		HasNext: offset+len(items) < total,
+	}, nil
+}
 func (r *MySQLRepository) GetSections(
 	ctx context.Context,
 	actorUserID, spaceID, materialPublicID string,

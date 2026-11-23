@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import queue
-import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any, NoReturn, Protocol, TypeVar
+from typing import Annotated, Any, NoReturn, Protocol
 
 import grpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from app.async_runtime import run_async
+from app.async_runtime import AsyncStreamBridge, AsyncStreamCancelledError, run_async
 from app.auth.internal_token import verified_internal_claims
 from app.config.models import AiServiceSettings
 from app.harness.context import (
@@ -40,6 +38,7 @@ from app.inference import (
 from app.inference.interfaces import AsrEngine, OcrEngine
 from app.inference.schemas import AsrRequest, AsrResponse, OcrRequest, OcrResponse
 from app.providers.errors import ProviderConfigurationError
+from app.providers.factory import close_chat_model
 from app.redis_state import (
     EphemeralStateNotFoundError,
     RedisStateCorruptError,
@@ -49,10 +48,9 @@ from app.redis_state import (
 from app.transport.grpc.services import _request_id
 from zhijian.v1 import inference_pb2, inference_pb2_grpc
 
-_T = TypeVar("_T")
-_END = object()
 _DEFAULT_INFERENCE_TIMEOUT_SECONDS = 30.0
 _SERVER_AI = "SERVER_AI"
+_FEATURE_TERMINAL_EVENTS = frozenset({"done", "error", "cancelled"})
 
 
 class ChatModelFactory(Protocol):
@@ -159,6 +157,11 @@ class PhotoJudgeInput(_FeatureRequest):
         return self
 
 
+class PhotoReferenceInput(_FeatureRequest):
+    problem_record_id: Annotated[str, Field(min_length=1, max_length=128)]
+    judge_session_id: Annotated[str, Field(min_length=1, max_length=128)]
+
+
 class ReciteReviewInput(_FeatureRequest):
     recite_record_id: Annotated[str, Field(min_length=1, max_length=128)]
     target_text: Annotated[str, Field(min_length=1)]
@@ -252,73 +255,6 @@ class _StoredReference(_StrictModel):
     answer: str
     analysis: str
     knowledge_tags: tuple[str, ...] = ()
-
-
-class _AsyncStreamBridge[T]:
-    """Run an async iterator in an owned loop and expose it to sync gRPC."""
-
-    def __init__(self, factory: Callable[[], AsyncIterator[_T]]) -> None:
-        self._factory = factory
-        self._queue: queue.Queue[_T | BaseException | object] = queue.Queue()
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._task: asyncio.Task[None] | None = None
-        self._ready = threading.Event()
-        self._cancel_requested = False
-        self._thread = threading.Thread(
-            target=self._run,
-            name="inference-grpc-stream",
-            daemon=True,
-        )
-        self._thread.start()
-
-    def __iter__(self) -> Iterator[_T]:
-        while True:
-            item = self._queue.get()
-            if item is _END:
-                return
-            if isinstance(item, BaseException):
-                raise item
-            yield item
-
-    def cancel(self) -> None:
-        self._ready.wait(timeout=5)
-        self._cancel_requested = True
-        if self._loop is not None:
-            self._loop.call_soon_threadsafe(self._cancel_task)
-
-    def join(self, timeout: float = 5.0) -> None:
-        self._thread.join(timeout=timeout)
-
-    def _run(self) -> None:
-        loop = asyncio.new_event_loop()
-        self._loop = loop
-        asyncio.set_event_loop(loop)
-        try:
-            task = loop.create_task(self._pump())
-            self._task = task
-            self._ready.set()
-            if self._cancel_requested:
-                task.cancel()
-            loop.run_until_complete(task)
-        except asyncio.CancelledError:
-            pass
-        finally:
-            with suppress(Exception):
-                loop.run_until_complete(loop.shutdown_asyncgens())
-            loop.close()
-
-    async def _pump(self) -> None:
-        try:
-            async for item in self._factory():
-                self._queue.put(item)
-        except BaseException as exc:
-            self._queue.put(exc)
-        finally:
-            self._queue.put(_END)
-
-    def _cancel_task(self) -> None:
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
 
 
 class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
@@ -570,6 +506,64 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
             stream_factory=lambda: self._photo_judge_events(item, model),
         )
 
+    def GetPhotoReference(self, request, context):  # noqa: N802
+        effective_request_id = _request_id(request.request_id, context)
+        try:
+            item = PhotoReferenceInput(
+                request_id=effective_request_id,
+                problem_record_id=request.problem_record_id,
+                judge_session_id=request.judge_session_id,
+                lease=_lease_from_proto(request) if request.HasField("lease") else None,
+            )
+            _require_lease_scope(context, item)
+        except (ValidationError, ValueError) as exc:
+            _abort(
+                context,
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "photo reference request is invalid",
+                exc,
+            )
+
+        self._require_reference_store(context)
+        store = self._deps.reference_store
+        assert store is not None
+        scope = SessionScope(
+            user_id=item.lease.user_id,
+            space_id=item.lease.space_id,
+            session_id=item.judge_session_id,
+        )
+        try:
+            reference_data = self._run_unary(store.require(scope), context)
+            reference = _StoredReference.model_validate(reference_data)
+            if reference.problem_record_id != item.problem_record_id:
+                raise EphemeralStateNotFoundError("photo reference does not match problem")
+        except EphemeralStateNotFoundError as exc:
+            _abort(
+                context,
+                grpc.StatusCode.NOT_FOUND,
+                "photo reference is expired or unavailable; solve the question again",
+                exc,
+            )
+        except ValidationError as exc:
+            _abort(
+                context,
+                grpc.StatusCode.INTERNAL,
+                "temporary photo reference is corrupt",
+                exc,
+            )
+        except Exception as exc:
+            _abort_inference(context, exc)
+
+        return inference_pb2.PhotoReferenceResult(
+            request_id=item.request_id,
+            judge_session_id=item.judge_session_id,
+            question_text=reference.question_text,
+            answer=reference.answer,
+            analysis=reference.analysis,
+            knowledge_tags=reference.knowledge_tags,
+            result_source=_SERVER_AI,
+        )
+
     def ReciteReview(self, request, context):  # noqa: N802
         effective_request_id = _request_id(request.request_id, context)
         try:
@@ -807,47 +801,61 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
     ) -> AsyncIterator[inference_pb2.FeatureEvent]:
         seq = start_seq
         runner = self._runner(model)
-        async for harness_event in runner.stream(harness_request):
-            if harness_event.event == "start":
-                continue
-            if harness_event.event == "final":
-                try:
-                    result_json = await finalize(harness_event.result_json)
-                except BaseException as exc:
-                    yield _mapped_exception_event(request_id, seq + 1, exc)
+        try:
+            async for harness_event in runner.stream(harness_request):
+                if harness_event.event == "start":
+                    continue
+                if harness_event.event == "final":
+                    try:
+                        result_json = await finalize(harness_event.result_json)
+                    except BaseException as exc:
+                        seq += 1
+                        yield _mapped_exception_event(request_id, seq, exc)
+                        return
+                    seq += 1
+                    yield _event(
+                        request_id,
+                        seq,
+                        "final",
+                        field="result",
+                        result_json=result_json,
+                    )
+                    continue
+                if harness_event.event == "done":
+                    seq += 1
+                    yield _event(request_id, seq, "done", stage="done")
+                    return
+                if harness_event.event in {"error", "cancelled"}:
+                    seq += 1
+                    yield _event(
+                        request_id,
+                        seq,
+                        harness_event.event,
+                        error_code=harness_event.error_code or "INFERENCE_FAILED",
+                        error_message=(
+                            harness_event.error_message or "feature workflow failed"
+                        ),
+                    )
                     return
                 seq += 1
                 yield _event(
                     request_id,
                     seq,
-                    "final",
-                    field="result",
-                    result_json=result_json,
+                    "progress" if harness_event.event == "stage" else "delta",
+                    stage=harness_event.stage,
+                    field=harness_event.field,
+                    delta=harness_event.delta,
                 )
-                continue
-            if harness_event.event == "done":
-                seq += 1
-                yield _event(request_id, seq, "done", stage="done")
-                return
-            if harness_event.event in {"error", "cancelled"}:
-                seq += 1
-                yield _event(
-                    request_id,
-                    seq,
-                    harness_event.event,
-                    error_code=harness_event.error_code or "INFERENCE_FAILED",
-                    error_message=harness_event.error_message or "feature workflow failed",
-                )
-                return
             seq += 1
             yield _event(
                 request_id,
                 seq,
-                "progress" if harness_event.event == "stage" else "delta",
-                stage=harness_event.stage,
-                field=harness_event.field,
-                delta=harness_event.delta,
+                "error",
+                error_code="STREAM_EOF",
+                error_message="inference stream ended without a terminal event",
             )
+        finally:
+            await close_chat_model(model)
 
     def _stream_events(
         self,
@@ -859,21 +867,40 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
         if not context.is_active():
             _abort(context, grpc.StatusCode.CANCELLED, "request was cancelled")
 
-        bridge = _AsyncStreamBridge(stream_factory)
+        bridge = AsyncStreamBridge(
+            stream_factory,
+            thread_name="inference-grpc-stream",
+        )
         emitted = False
+        terminal_emitted = False
+        last_seq = 0
         try:
-            for item in bridge:
+            for item in bridge.iter_until(lambda: not context.is_active()):
                 if not context.is_active():
                     return
+                if terminal_emitted:
+                    raise RuntimeError("inference stream emitted a second terminal event")
                 emitted = True
+                last_seq = max(last_seq, item.seq)
                 yield item
+                terminal_emitted = item.event in _FEATURE_TERMINAL_EVENTS
+            if context.is_active() and not terminal_emitted:
+                yield _event(
+                    request_id,
+                    last_seq + 1,
+                    "error",
+                    error_code="STREAM_EOF",
+                    error_message="inference stream ended without a terminal event",
+                )
+        except AsyncStreamCancelledError:
+            return
         except BaseException as exc:
+            if not context.is_active():
+                return
             if not emitted:
                 _abort_inference(context, exc)
-            yield _mapped_exception_event(request_id, 1, exc)
-        finally:
-            bridge.cancel()
-            bridge.join()
+            if not terminal_emitted:
+                yield _mapped_exception_event(request_id, last_seq + 1, exc)
 
     async def _resolve_image_text(
         self,

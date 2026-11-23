@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kuaghara/complection/business-api/internal/idempotency"
 	"github.com/Kuaghara/complection/business-api/internal/recommendation"
 	"github.com/Kuaghara/complection/business-api/internal/report"
 	"github.com/Kuaghara/complection/business-api/internal/security"
@@ -20,6 +21,7 @@ type fakeWrongBookService struct {
 	tags        []wrongbook.KnowledgeTag
 	err         error
 	lastActor   string
+	lastAdd     wrongbook.AddManualInput
 	lastOptions wrongbook.ListOptions
 	corrected   bool
 	lastSource  string
@@ -41,6 +43,16 @@ func (f *fakeWrongBookService) Add(
 	_ string,
 	_ wrongbook.AddInput,
 ) (wrongbook.Entry, error) {
+	return f.entry, f.err
+}
+
+func (f *fakeWrongBookService) AddManual(
+	_ context.Context,
+	actor string,
+	input wrongbook.AddManualInput,
+) (wrongbook.Entry, error) {
+	f.lastActor = actor
+	f.lastAdd = input
 	return f.entry, f.err
 }
 
@@ -154,6 +166,9 @@ func TestWrongBookListUsesBearerAndPagination(t *testing.T) {
 		Tickets:   &fakeWSTicketService{},
 		Plans:     &fakePlanService{},
 		WrongBook: wrongBook,
+		Idempotency: &fakeIdempotencyService{
+			claim: idempotency.ClaimResult{Acquired: true},
+		},
 		AccessTokenVerifier: &fakeAccessTokenVerifier{
 			claims: security.AccessTokenClaims{UserPublicID: "usr_1"},
 		},
@@ -173,6 +188,112 @@ func TestWrongBookListUsesBearerAndPagination(t *testing.T) {
 		wrongBook.lastOptions.Limit != 10 || wrongBook.lastOptions.Tag != "矩阵" {
 		t.Fatalf("unexpected list call: actor=%s options=%+v", wrongBook.lastActor, wrongBook.lastOptions)
 	}
+}
+
+func TestWrongBookManualAddRequiresIdempotencyAndForwardsActor(t *testing.T) {
+	wrongBook := &fakeWrongBookService{
+		entry: wrongbook.Entry{
+			PublicID:      "0021_0031",
+			ItemID:        "manual_1",
+			KnowledgeTag:  "线性代数",
+			Source:        wrongbook.SourceManual,
+			QuestionText:  "求矩阵 A 的特征值",
+			WrongAnswer:   "答案 A",
+			CorrectAnswer: "答案 B",
+			Priority:      4,
+			ErrorCount:    1,
+		},
+	}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:      &fakeAuthService{},
+		Spaces:    &fakeSpaceService{},
+		Tickets:   &fakeWSTicketService{},
+		Plans:     &fakePlanService{},
+		WrongBook: wrongBook,
+		Idempotency: &fakeIdempotencyService{
+			claim: idempotency.ClaimResult{Acquired: true},
+		},
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_1"},
+		},
+	})
+
+	body := `{"questionText":"求矩阵 A 的特征值","wrongAnswer":"答案 A","correctAnswer":"答案 B","knowledgeTag":"线性代数","priority":4}`
+	recorder := apiPerformRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/wrongbook",
+		body,
+		"token",
+		"request-1",
+	)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("missing Idempotency-Key status = %d, want 400", recorder.Code)
+	}
+
+	request := httptestNewRequest(http.MethodPost, "/api/wrongbook", body, "token", "request-1")
+	request.Header.Set("Idempotency-Key", "wrongbook-manual-1")
+	recorder = httptestServe(handler, request)
+	apiAssertCode(t, recorder, http.StatusOK, apiCodeOK)
+	if wrongBook.lastActor != "usr_1" || wrongBook.lastAdd.QuestionText != "求矩阵 A 的特征值" ||
+		wrongBook.lastAdd.KnowledgeTag != "线性代数" || wrongBook.lastAdd.Priority != 4 {
+		t.Fatalf("unexpected manual add call: actor=%s input=%+v", wrongBook.lastActor, wrongBook.lastAdd)
+	}
+	if !strings.Contains(recorder.Body.String(), `"publicId":"0021_0031"`) {
+		t.Fatalf("response missing derived public ID: %s", recorder.Body.String())
+	}
+}
+
+func TestWrongBookManualAddValidationError(t *testing.T) {
+	wrongBook := &fakeWrongBookService{err: wrongbook.ErrInvalidInput}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:      &fakeAuthService{},
+		Spaces:    &fakeSpaceService{},
+		Tickets:   &fakeWSTicketService{},
+		Plans:     &fakePlanService{},
+		WrongBook: wrongBook,
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_1"},
+		},
+	})
+	request := httptestNewRequest(
+		http.MethodPost,
+		"/api/wrongbook",
+		`{"questionText":""}`,
+		"token",
+		"request-1",
+	)
+	request.Header.Set("Idempotency-Key", "wrongbook-manual-invalid")
+	recorder := httptestServe(handler, request)
+	apiAssertCode(t, recorder, http.StatusBadRequest, apiCodeInvalid)
+}
+
+func TestWrongBookManualAddMapsPublicIDExhaustion(t *testing.T) {
+	wrongBook := &fakeWrongBookService{err: wrongbook.ErrPublicIDRange}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:      &fakeAuthService{},
+		Spaces:    &fakeSpaceService{},
+		Tickets:   &fakeWSTicketService{},
+		Plans:     &fakePlanService{},
+		WrongBook: wrongBook,
+		Idempotency: &fakeIdempotencyService{
+			claim: idempotency.ClaimResult{Acquired: true},
+		},
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_1"},
+		},
+	})
+	request := httptestNewRequest(
+		http.MethodPost,
+		"/api/wrongbook",
+		`{"questionText":"题目"}`,
+		"token",
+		"request-1",
+	)
+	request.Header.Set("Idempotency-Key", "wrongbook-manual-exhausted")
+	recorder := httptestServe(handler, request)
+	apiAssertCode(t, recorder, http.StatusConflict, apiCodeWrongBookIDExhausted)
 }
 
 func TestRecommendationGenerateRequiresAndForwardsIdempotencyKey(t *testing.T) {

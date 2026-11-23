@@ -190,6 +190,7 @@ _METHOD_SCOPES = {
     "/zhijian.v1.InferenceService/TranscribeAsrStream": "inference:asr-stream",
     "/zhijian.v1.InferenceService/PhotoSolve": "inference:photo-solve",
     "/zhijian.v1.InferenceService/PhotoJudge": "inference:photo-judge",
+    "/zhijian.v1.InferenceService/GetPhotoReference": "inference:photo-reference",
     "/zhijian.v1.InferenceService/ReciteReview": "inference:recite-review",
 }
 

@@ -31,6 +31,7 @@ const (
 	apiCodeOperationRunning     = 4093
 	apiCodeRunStateRejected     = 4095
 	apiCodeLeaseRejected        = 4096
+	apiCodeWrongBookIDExhausted = 4098
 	apiCodeSchemaInvalid        = 4220
 	apiCodeInternal             = 5000
 	apiCodeAIServiceFailed      = 5020

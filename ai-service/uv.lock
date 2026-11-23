@@ -1943,6 +1943,7 @@ name = "zhijian-ai-service"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "grpcio" },
     { name = "grpcio-health-checking" },
     { name = "langchain-anthropic" },
@@ -1973,6 +1974,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=44.0.0,<51.0.0" },
     { name = "funasr", marker = "extra == 'inference'", specifier = ">=1.2.0,<2.0.0" },
     { name = "grpcio", specifier = ">=1.68.0,<2.0.0" },
     { name = "grpcio-health-checking", specifier = ">=1.68.0,<2.0.0" },

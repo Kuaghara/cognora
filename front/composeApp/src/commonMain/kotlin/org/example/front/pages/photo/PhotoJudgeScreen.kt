@@ -80,8 +80,16 @@ fun PhotoJudgeScreen(
     } else {
         "拍照解题"
     }
+    val degradedSourceLabel = uiState.result?.resultSource
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && !it.equals("SERVER_AI", ignoreCase = true) }
+        ?.let(::photoResultSourceLabel)
     val appBarSubtitle = if (isResult) {
-        if (uiState.result?.mode == "JUDGE") "错因与知识点" else "AI 推导与参考答案"
+        if (degradedSourceLabel != null) {
+            "降级结果 · $degradedSourceLabel"
+        } else {
+            if (uiState.result?.mode == "JUDGE") "错因与知识点" else "AI 推导与参考答案"
+        }
     } else {
         "先拍题目，解答可选"
     }
@@ -130,7 +138,7 @@ fun PhotoJudgeScreen(
             } else if (
                 uiState.statusMessage.isNotBlank() &&
                 uiState.step != PhotoJudgeStep.CaptureQuestion &&
-                uiState.step != PhotoJudgeStep.Result
+                (uiState.step != PhotoJudgeStep.Result || degradedSourceLabel != null)
             ) {
                 item {
                     InlineNotice(
@@ -917,7 +925,7 @@ private fun ResultHero(result: PhotoAnalyzeResult) {
                     verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
                 ) {
                     Text(
-                        text = "AI 分析完成",
+                        text = "分析完成",
                         style = MaterialTheme.typography.labelMedium,
                         color = UiTokens.Colors.accent,
                     )

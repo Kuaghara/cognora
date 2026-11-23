@@ -32,7 +32,16 @@ def test_loads_repository_config_and_selected_profile() -> None:
     assert settings.ai_service.grpc_addr == "127.0.0.1:9090"
     assert settings.ai_service.health_addr == "127.0.0.1:9091"
     assert settings.ai_service.database_dsn_env == "AI_DB_DSN"
+    assert settings.ai_service.internal_auth.identity == "ai-service"
+    assert settings.ai_service.internal_auth.peer_identity == "business-api"
+    assert settings.ai_service.internal_auth.peer_server_name == "business-api"
     assert settings.ai_service.llm.providers["deepseek"].api_key_env == "DEEPSEEK_API_KEY"
+    budget = settings.ai_service.llm.budget
+    assert budget.input_token_budget == 24576
+    assert budget.summary_max_tokens == 1024
+    assert budget.summary_trigger_message_count == 20
+    assert budget.summary_trigger_input_ratio == 0.60
+    assert budget.summary_keep_recent_messages == 10
     assert settings.ai_service.redis.run_ttl.total_seconds() == 3600
     assert settings.shared.request_timeout.total_seconds() == 30
 

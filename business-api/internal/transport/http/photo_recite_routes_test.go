@@ -427,6 +427,7 @@ func TestPhotoRouteErrorMappings(t *testing.T) {
 		{name: "idempotency conflict", err: photo.ErrIdempotencyConflict, wantStatus: http.StatusConflict, wantCode: apiCodeIdempotencyConflict},
 		{name: "operation running", err: photo.ErrIdempotencyInProgress, wantStatus: http.StatusConflict, wantCode: apiCodeOperationRunning},
 		{name: "judge expired", err: photo.ErrJudgeSessionExpired, wantStatus: http.StatusConflict, wantCode: apiCodeJudgeSessionExpired},
+		{name: "reference expired", err: photo.ErrReferenceExpired, wantStatus: http.StatusConflict, wantCode: apiCodeJudgeSessionExpired},
 		{name: "judge unavailable", err: photo.ErrJudgeSessionNotFound, wantStatus: http.StatusConflict, wantCode: apiCodeJudgeSessionExpired},
 	}
 
@@ -841,12 +842,43 @@ func TestPhotoAndReciteStreamsRelayNativeEventsWithSingleTerminal(t *testing.T) 
 			"",
 			"req-recite-stream",
 		)
-		apiAssertNativeSSE(t, response, "progress", "delta", "final", "done")
+		apiAssertNativeSSE(t, response, "meta", "progress", "delta", "final", "done")
 		if strings.Count(response.Body.String(), "event: final") != 1 ||
 			strings.Contains(response.Body.String(), "event: error") {
 			t.Fatalf("recite SSE terminal is not unique:\n%s", response.Body.String())
 		}
+		if !strings.Contains(response.Body.String(), `"module":"recite"`) ||
+			!strings.Contains(response.Body.String(), `"lowConfidenceWords":[]`) ||
+			!strings.Contains(response.Body.String(), `"suggestionSource":"RULE"`) ||
+			!strings.Contains(response.Body.String(), `"suggestedActions"`) {
+			t.Fatalf("recite SSE result lost contract fields:\n%s", response.Body.String())
+		}
 	})
+}
+
+func TestReciteResultStreamMapsCancelledToSingleTerminal(t *testing.T) {
+	recites := &fakeReciteRouteService{finishErr: recite.ErrCheckCancelled}
+	verifier := &fakeAccessTokenVerifier{claims: security.AccessTokenClaims{UserPublicID: "usr_token"}}
+	handler := apiNewPhotoReciteTestRouter(t, nil, recites, verifier)
+	response := apiPerformPhotoReciteRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/analyze/recite/SESSION00000000000000000001/result/stream",
+		"",
+		"access-token",
+		"",
+		"req-recite-cancelled",
+	)
+
+	apiAssertNativeSSE(t, response, "meta", "progress", "delta", "cancelled")
+	body := response.Body.String()
+	if strings.Count(body, "event: cancelled") != 1 ||
+		strings.Contains(body, "event: error") ||
+		strings.Contains(body, "event: final") ||
+		strings.Contains(body, "event: done") {
+		t.Fatalf("cancelled recite SSE terminal is not unique:\n%s", body)
+	}
 }
 
 func apiAssertNativeSSE(t *testing.T, response *httptest.ResponseRecorder, want ...string) {

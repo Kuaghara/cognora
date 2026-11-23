@@ -181,6 +181,7 @@ def test_stream_buffer_order_trim_ttl_and_isolation() -> None:
 
         events = await store.read(scope)
         assert [event["seq"] for event in events] == [2, 3, 4]
+        assert [event["seq"] for event in await store.read_after(scope, after_seq=2)] == [3, 4]
         assert await store.last_sequence(scope) == 4
         assert await store.read(other_run) == []
 

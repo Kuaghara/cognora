@@ -79,6 +79,8 @@ fun AssistantPage(
     onActionClick: (AssistantAction) -> Unit,
     onToggleMessageTrace: (Long) -> Unit,
     onLoadConversations: () -> Unit,
+    onLoadMoreConversations: () -> Unit,
+    onLoadOlderMessages: () -> Unit,
     onNewConversation: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onRenameConversation: (String, String) -> Unit,
@@ -93,12 +95,17 @@ fun AssistantPage(
     var renameTitle by remember { mutableStateOf("") }
     var deleteConversationId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(uiState.messages.size, uiState.isSending) {
-        if (uiState.messages.isNotEmpty()) {
+    var hasPositionedInitialHistory by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.activeConversationId) {
+        hasPositionedInitialHistory = false
+    }
+    LaunchedEffect(uiState.messages.size, uiState.isSending, hasPositionedInitialHistory) {
+        if (uiState.messages.isNotEmpty() && (uiState.isSending || !hasPositionedInitialHistory)) {
             listState.animateScrollToItem(
                 (uiState.messages.size - 1 + if (showTypingBubble) 1 else 0)
                     .coerceAtLeast(0)
             )
+            hasPositionedInitialHistory = true
         }
     }
 
@@ -175,6 +182,21 @@ fun AssistantPage(
                     }
                 }
 
+                if (uiState.historyHasNext || uiState.historyLoading) {
+                    item(key = "load-older-messages") {
+                        Text(
+                            text = if (uiState.historyLoading) "正在加载更早消息…" else "加载更早消息",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !uiState.historyLoading) {
+                                    onLoadOlderMessages()
+                                }
+                                .padding(vertical = UiTokens.Spacing.space8),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UiTokens.Colors.primaryStrong
+                        )
+                    }
+                }
                 items(uiState.messages, key = { it.id }) { message ->
                     if (
                         message.role == AssistantRole.Assistant &&
@@ -354,6 +376,25 @@ fun AssistantPage(
                                         )
                                     }
                                 }
+                            }
+                        }
+                        if (uiState.conversationsHasNext || uiState.conversationsLoadingMore) {
+                            item(key = "load-more-conversations") {
+                                Text(
+                                    text = if (uiState.conversationsLoadingMore) {
+                                        "正在加载更多会话…"
+                                    } else {
+                                        "加载更多会话"
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !uiState.conversationsLoadingMore) {
+                                            onLoadMoreConversations()
+                                        }
+                                        .padding(vertical = UiTokens.Spacing.space10),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = UiTokens.Colors.primaryStrong
+                                )
                             }
                         }
                     }

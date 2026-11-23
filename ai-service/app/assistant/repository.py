@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from app.assistant.models import (
+    AssistantMemoryRecord,
     ConversationRecord,
     MessageRecord,
     PendingAction,
@@ -83,6 +84,43 @@ class AssistantRepository(Protocol):
         limit: int,
         before: str | None = None,
     ) -> tuple[list[MessageRecord], str | None]: ...
+
+    async def list_messages_for_context(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        limit: int,
+    ) -> list[MessageRecord]: ...
+
+    async def list_messages_after(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        after_message_id: str | None,
+        limit: int,
+    ) -> list[MessageRecord]: ...
+
+    async def get_conversation_memory(
+        self,
+        conversation_id: str,
+        *,
+        user_id: str,
+        space_id: str,
+        memory_type: str,
+    ) -> AssistantMemoryRecord | None: ...
+
+    async def save_conversation_summary(
+        self,
+        memory: AssistantMemoryRecord,
+        *,
+        last_summarized_message_id: str,
+        summary_version: int,
+        summary_updated_at: datetime,
+    ) -> None: ...
 
     async def create_run(self, run: RunRecord) -> None: ...
 

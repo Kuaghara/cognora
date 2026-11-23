@@ -63,8 +63,17 @@ type ProgressInput struct {
 	Percent float64
 }
 
+type MaterialPage struct {
+	Items   []Material
+	Page    int
+	Size    int
+	Total   int
+	HasNext bool
+}
+
 type Service interface {
 	ListMaterials(ctx context.Context, actorUserID, spaceID string) ([]Material, error)
+	ListMaterialsPage(ctx context.Context, actorUserID, spaceID string, page, size int) (MaterialPage, error)
 	GetContent(
 		ctx context.Context,
 		actorUserID, spaceID, materialPublicID, anchor string,
@@ -84,6 +93,7 @@ type Service interface {
 type repository interface {
 	SyncCuratedMaterials(ctx context.Context, actorUserID, spaceID string) error
 	ListMaterials(ctx context.Context, actorUserID, spaceID string) ([]Material, error)
+	ListMaterialsPage(ctx context.Context, actorUserID, spaceID string, page, size int) (MaterialPage, error)
 	GetSections(
 		ctx context.Context,
 		actorUserID, spaceID, materialPublicID string,
@@ -122,6 +132,26 @@ func (s *service) ListMaterials(
 		return nil, err
 	}
 	return append([]Material(nil), items...), nil
+}
+
+func (s *service) ListMaterialsPage(
+	ctx context.Context,
+	actorUserID, spaceID string,
+	page, size int,
+) (MaterialPage, error) {
+	if err := validScope(actorUserID, spaceID); err != nil {
+		return MaterialPage{}, err
+	}
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 20
+	}
+	if err := s.repository.SyncCuratedMaterials(ctx, actorUserID, spaceID); err != nil {
+		return MaterialPage{}, err
+	}
+	return s.repository.ListMaterialsPage(ctx, actorUserID, spaceID, page, size)
 }
 
 func (s *service) GetContent(

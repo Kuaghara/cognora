@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
+import org.example.front.model.WrongBookManualAddRequest
+import kotlin.random.Random
 
 sealed interface WrongBookUiIntent {
     data class Load(
@@ -41,6 +43,15 @@ sealed interface WrongBookUiIntent {
         val priority: Int,
         val knowledgeTag: String
     ) : WrongBookUiIntent
+
+    data object BeginCreateRecord : WrongBookUiIntent
+    data class UpdateCreateQuestion(val value: String) : WrongBookUiIntent
+    data class UpdateCreateWrongAnswer(val value: String) : WrongBookUiIntent
+    data class UpdateCreateCorrectAnswer(val value: String) : WrongBookUiIntent
+    data class UpdateCreateKnowledgeTag(val value: String) : WrongBookUiIntent
+    data class UpdateCreatePriority(val priority: Int) : WrongBookUiIntent
+    data object ConfirmCreateRecord : WrongBookUiIntent
+    data object DismissCreateRecord : WrongBookUiIntent
 
     data class BeginEditRecord(val item: WrongBookItem) : WrongBookUiIntent
     data class UpdateEditorKnowledgeTag(val knowledgeTag: String) : WrongBookUiIntent
@@ -85,6 +96,7 @@ class WrongBookViewModel(
 
     private var loadJob: Job? = null
     private var recordMutationJob: Job? = null
+    private var createRecordJob: Job? = null
     private var recommendationMutationJob: Job? = null
     private var generationJob: Job? = null
 
@@ -123,12 +135,56 @@ class WrongBookViewModel(
                 knowledgeTag = intent.knowledgeTag
             )
 
+            WrongBookUiIntent.BeginCreateRecord -> beginCreateRecord()
+            is WrongBookUiIntent.UpdateCreateQuestion -> updateCreateForm { form ->
+                form.copy(
+                    questionText = intent.value,
+                    errors = form.errors.copy(questionText = null),
+                    submitError = null,
+                )
+            }
+
+            is WrongBookUiIntent.UpdateCreateWrongAnswer -> updateCreateForm { form ->
+                form.copy(
+                    wrongAnswer = intent.value,
+                    errors = form.errors.copy(wrongAnswer = null),
+                    submitError = null,
+                )
+            }
+
+            is WrongBookUiIntent.UpdateCreateCorrectAnswer -> updateCreateForm { form ->
+                form.copy(
+                    correctAnswer = intent.value,
+                    errors = form.errors.copy(correctAnswer = null),
+                    submitError = null,
+                )
+            }
+
+            is WrongBookUiIntent.UpdateCreateKnowledgeTag -> updateCreateForm { form ->
+                form.copy(
+                    knowledgeTag = intent.value,
+                    errors = form.errors.copy(knowledgeTag = null),
+                    submitError = null,
+                )
+            }
+
+            is WrongBookUiIntent.UpdateCreatePriority -> updateCreateForm { form ->
+                form.copy(
+                    priority = intent.priority.coerceIn(WrongBookPriorityRange),
+                    errors = form.errors.copy(priority = null),
+                    submitError = null,
+                )
+            }
+
+            WrongBookUiIntent.ConfirmCreateRecord -> confirmCreateRecord()
+            WrongBookUiIntent.DismissCreateRecord -> dismissCreateRecord()
+
             is WrongBookUiIntent.BeginEditRecord -> _state.update {
                 it.copy(
                     editor = WrongBookEditorState(
                         item = intent.item,
                         knowledgeTag = intent.item.knowledgeTag,
-                        priority = intent.item.priority.coerceIn(1, 4)
+                        priority = intent.item.priority.coerceIn(WrongBookPriorityRange)
                     )
                 )
             }
@@ -141,7 +197,9 @@ class WrongBookViewModel(
 
             is WrongBookUiIntent.UpdateEditorPriority -> _state.update { current ->
                 current.copy(
-                    editor = current.editor?.copy(priority = intent.priority.coerceIn(1, 4))
+                    editor = current.editor?.copy(
+                        priority = intent.priority.coerceIn(WrongBookPriorityRange)
+                    )
                 )
             }
 
@@ -351,6 +409,162 @@ class WrongBookViewModel(
                 selectedKnowledgeTags = current.selectedKnowledgeTags.toggle(tag)
             )
         }
+    }
+
+    private fun beginCreateRecord() {
+        val current = _state.value
+        if (current.userId <= 0L) {
+            showMessage("请先登录后新增错题")
+            return
+        }
+        _state.update {
+            it.copy(
+                editor = null,
+                createForm = WrongBookCreateFormState(
+                    idempotencyKey = newWrongBookIdempotencyKey()
+                ),
+            )
+        }
+    }
+
+    private fun updateCreateForm(transform: (WrongBookCreateFormState) -> WrongBookCreateFormState) {
+        _state.update { current ->
+            val form = current.createForm ?: return@update current
+            if (form.isSubmitting) {
+                current
+            } else {
+                val edited = transform(form)
+                val contentChanged = edited.questionText != form.questionText ||
+                    edited.wrongAnswer != form.wrongAnswer ||
+                    edited.correctAnswer != form.correctAnswer ||
+                    edited.knowledgeTag != form.knowledgeTag ||
+                    edited.priority != form.priority
+                current.copy(
+                    createForm = edited.copy(
+                        idempotencyKey = if (contentChanged && form.submitError != null) {
+                            newWrongBookIdempotencyKey()
+                        } else {
+                            form.idempotencyKey
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    private fun dismissCreateRecord() {
+        if (_state.value.createForm?.isSubmitting == true) return
+        createRecordJob?.cancel()
+        createRecordJob = null
+        _state.update { it.copy(createForm = null) }
+    }
+
+    private fun confirmCreateRecord() {
+        val form = _state.value.createForm ?: return
+        if (form.isSubmitting) return
+
+        val errors = form.validate()
+        if (errors.hasErrors) {
+            _state.update { it.copy(createForm = form.copy(errors = errors)) }
+            return
+        }
+
+        val userId = _state.value.userId.takeIf { it > 0L } ?: initialUserId
+        if (userId <= 0L) {
+            _state.update {
+                it.copy(
+                    createForm = form.copy(submitError = "请先登录后新增错题")
+                )
+            }
+            return
+        }
+
+        val request = WrongBookManualAddRequest(
+            questionText = form.questionText.trim(),
+            wrongAnswer = form.wrongAnswer,
+            correctAnswer = form.correctAnswer,
+            knowledgeTag = form.knowledgeTag,
+            priority = form.priority,
+        )
+        _state.update {
+            it.copy(
+                createForm = form.copy(
+                    isSubmitting = true,
+                    errors = WrongBookCreateFormErrors(),
+                    submitError = null,
+                )
+            )
+        }
+
+        createRecordJob?.cancel()
+        createRecordJob = viewModelScope.launch(dispatcher) {
+            useCase.addManual(
+                userId = userId,
+                request = request,
+                idempotencyKey = form.idempotencyKey,
+            ).fold(
+                onSuccess = { saved ->
+                    applyCreatedRecord(saved)
+                    refreshAfterCreate(userId = userId, saved = saved)
+                },
+                onFailure = { error ->
+                    val message = error.message
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "新增失败，请稍后重试"
+                    _state.update { current ->
+                        current.copy(
+                            createForm = current.createForm?.copy(
+                                isSubmitting = false,
+                                submitError = message,
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun applyCreatedRecord(saved: WrongBookItem) {
+        _state.update { current ->
+            pruneSelections(
+                current.copy(
+                    currentTab = WrongBookTab.Records,
+                    createForm = null,
+                    records = (listOf(saved) + current.records.filterNot { it.id == saved.id })
+                        .distinctBy { it.id },
+                    availableKnowledgeTags = (
+                        current.availableKnowledgeTags + saved.knowledgeTag
+                        ).filter { it.isNotBlank() }.distinct(),
+                    expandedRecordId = saved.id,
+                    sourceFilter = WrongBookSourceFilter.All,
+                )
+            )
+        }
+        showMessage("已新增错题")
+    }
+
+    private suspend fun refreshAfterCreate(userId: Long, saved: WrongBookItem) {
+        useCase.load(userId).fold(
+            onSuccess = { data ->
+                _state.update { current ->
+                    pruneSelections(
+                        current.copy(
+                            records = (data.records + saved).distinctBy { it.id },
+                            recommendations = data.recommendations,
+                            availableKnowledgeTags = (
+                                data.availableKnowledgeTags + saved.knowledgeTag
+                                ).filter { it.isNotBlank() }.distinct(),
+                        )
+                    )
+                }
+            },
+            onFailure = { error ->
+                val reason = error.message?.takeIf { it.isNotBlank() }
+                showMessage(
+                    "已新增错题，但列表刷新失败${reason?.let { "：$it" }.orEmpty()}"
+                )
+            }
+        )
     }
 
     private fun deleteRecord(item: WrongBookItem) {
@@ -650,10 +864,12 @@ class WrongBookViewModel(
         recommendationGeneration += 1L
         loadJob?.cancel()
         recordMutationJob?.cancel()
+        createRecordJob?.cancel()
         recommendationMutationJob?.cancel()
         generationJob?.cancel()
         loadJob = null
         recordMutationJob = null
+        createRecordJob = null
         recommendationMutationJob = null
         generationJob = null
         _state.update {
@@ -661,6 +877,7 @@ class WrongBookViewModel(
                 isRefreshing = false,
                 isBulkDeleting = false,
                 isGeneratingRecommendations = false,
+                createForm = null,
                 pendingRecordId = null,
                 pendingRecommendationId = null
             )
@@ -681,6 +898,11 @@ class WrongBookViewModel(
         cancelPendingWork()
         super.onCleared()
     }
+}
+
+private fun newWrongBookIdempotencyKey(): String {
+    val entropy = Random.nextLong().toULong().toString(16)
+    return "wrongbook-manual-$entropy"
 }
 
 private fun Set<Long>.toggle(id: Long): Set<Long> {

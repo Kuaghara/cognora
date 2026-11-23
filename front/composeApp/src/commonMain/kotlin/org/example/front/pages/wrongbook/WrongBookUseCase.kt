@@ -5,6 +5,7 @@ import kotlinx.coroutines.coroutineScope
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.model.WrongBookUpdateRequest
 
 data class WrongBookLoadedData(
@@ -34,6 +35,12 @@ sealed interface RecommendationGenerationOutcome {
 
 interface WrongBookUseCase {
     suspend fun load(userId: Long): Result<WrongBookLoadedData>
+
+    suspend fun addManual(
+        userId: Long,
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<WrongBookItem>
 
     suspend fun deleteRecords(
         userId: Long,
@@ -109,6 +116,53 @@ class DefaultWrongBookUseCase(
         )
     }
 
+    override suspend fun addManual(
+        userId: Long,
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<WrongBookItem> {
+        if (userId <= 0L) {
+            return Result.failure(IllegalStateException("请先登录后新增错题"))
+        }
+        val questionText = request.questionText.trim()
+        if (questionText.isEmpty()) {
+            return Result.failure(IllegalArgumentException("请输入题目内容"))
+        }
+        if (questionText.length > WRONG_BOOK_TEXT_MAX_LENGTH) {
+            return Result.failure(
+                IllegalArgumentException("题目不能超过 $WRONG_BOOK_TEXT_MAX_LENGTH 个字符")
+            )
+        }
+        if (request.wrongAnswer.length > WRONG_BOOK_TEXT_MAX_LENGTH ||
+            request.correctAnswer.length > WRONG_BOOK_TEXT_MAX_LENGTH
+        ) {
+            return Result.failure(
+                IllegalArgumentException("答案不能超过 $WRONG_BOOK_TEXT_MAX_LENGTH 个字符")
+            )
+        }
+        val normalizedTag = request.knowledgeTag.trim()
+        if (normalizedTag.length > WRONG_BOOK_KNOWLEDGE_TAG_MAX_LENGTH) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "知识点不能超过 $WRONG_BOOK_KNOWLEDGE_TAG_MAX_LENGTH 个字符"
+                )
+            )
+        }
+        if (idempotencyKey.isBlank()) {
+            return Result.failure(IllegalStateException("缺少 Idempotency-Key"))
+        }
+        return repository.addManual(
+            request = request.copy(
+                questionText = questionText,
+                wrongAnswer = request.wrongAnswer.trim(),
+                correctAnswer = request.correctAnswer.trim(),
+                knowledgeTag = normalizedTag.ifBlank { "未分类" },
+                priority = request.priority.coerceIn(WrongBookPriorityRange),
+            ),
+            idempotencyKey = idempotencyKey.trim(),
+        )
+    }
+
     override suspend fun deleteRecords(
         userId: Long,
         itemIds: Set<Long>
@@ -173,7 +227,7 @@ class DefaultWrongBookUseCase(
             request = WrongBookUpdateRequest(
                 userId = userId,
                 knowledgeTag = normalizeKnowledgeTagsForSave(knowledgeTag, item.knowledgeTag),
-                priority = priority.coerceIn(1, 4)
+                priority = priority.coerceIn(WrongBookPriorityRange)
             )
         )
     }
@@ -242,7 +296,7 @@ private fun buildLocalGeneratedRecommendations(
                 knowledgeTag = pickedTag,
                 reason = "根据你选择的知识点与历史错题自动生成",
                 answerText = record.correctAnswer,
-                priority = record.priority.coerceIn(1, 4),
+                priority = record.priority.coerceIn(WrongBookPriorityRange),
                 createdAt = record.updatedAt
             )
         }

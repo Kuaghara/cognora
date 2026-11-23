@@ -117,7 +117,7 @@ func Build(
 	if err != nil {
 		return httptransport.APIDependencies{}, err
 	}
-	photoProcessor, err := ai.NewPhotoProcessor(aiClient)
+	photoProcessor, err := ai.NewPhotoProcessor(aiClient, cfg.Shared.InternalAuth.RunLeaseTTL.AsDuration())
 	if err != nil {
 		return httptransport.APIDependencies{}, err
 	}
@@ -213,23 +213,30 @@ func Build(
 	}
 
 	return httptransport.APIDependencies{
-		Auth:                authService,
-		Spaces:              spaceService,
-		Plans:               planService,
-		Photos:              photoService,
-		Recite:              reciteService,
-		WrongBook:           wrongBookService,
-		Recommendations:     recommendationService,
-		Reports:             reportService,
-		Reading:             readingService,
-		Tickets:             ticketService,
-		Assistant:           aiClient,
-		Approvals:           approvalService,
-		Inference:           aiClient,
-		Idempotency:         idempotencyService,
-		Leases:              leaseService,
-		SSEHeartbeat:        cfg.BusinessAPI.Heartbeat.SSEInterval.AsDuration(),
-		AccessTokenVerifier: accessTokens,
+		Auth:                  authService,
+		Spaces:                spaceService,
+		Plans:                 planService,
+		Photos:                photoService,
+		Recite:                reciteService,
+		WrongBook:             wrongBookService,
+		Recommendations:       recommendationService,
+		Reports:               reportService,
+		Reading:               readingService,
+		Tickets:               ticketService,
+		Assistant:             aiClient,
+		Approvals:             approvalService,
+		Inference:             aiClient,
+		Idempotency:           idempotencyService,
+		Leases:                leaseService,
+		SSEHeartbeat:          cfg.BusinessAPI.Heartbeat.SSEInterval.AsDuration(),
+		WebSocketPingInterval: cfg.BusinessAPI.Heartbeat.WebSocketPingInterval.AsDuration(),
+		WebSocketPongTimeout:  cfg.BusinessAPI.Heartbeat.WebSocketPongTimeout.AsDuration(),
+		RunLeaseTTL:           cfg.Shared.InternalAuth.RunLeaseTTL.AsDuration(),
+		WaitingInputTTL:       cfg.Shared.Assistant.WaitingInputTTL.AsDuration(),
+		WaitingApprovalTTL:    cfg.Shared.Assistant.WaitingApprovalTTL.AsDuration(),
+		PendingActionTTL:      cfg.Shared.PendingActions.TTL.AsDuration(),
+		AuthRateLimitRPS:      cfg.Shared.Auth.RateLimitRPS,
+		AccessTokenVerifier:   accessTokens,
 	}, nil
 }
 

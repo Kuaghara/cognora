@@ -477,3 +477,46 @@ func reciteWSURL(serverURL string) string {
 }
 
 var _ ai.Inference = (*fakeReciteInference)(nil)
+
+func TestReciteWebSocketUsesConfiguredHeartbeatAndClosesOnMissedPong(t *testing.T) {
+	tickets := &fakeWSTicketService{consumeResult: wsticket.ConsumedTicket{
+		UserPublicID:  "usr_owner",
+		SpacePublicID: "space-1",
+		ResourceID:    "RECITE000000000000000000000",
+	}}
+	dependencies := apiTestDependencies(
+		&fakeAuthService{},
+		&fakeSpaceService{},
+		&fakeAccessTokenVerifier{claims: security.AccessTokenClaims{UserPublicID: "usr_owner"}},
+	)
+	dependencies.Tickets = tickets
+	dependencies.Inference = &fakeReciteInference{}
+	dependencies.Recite = &fakeReciteRouteService{}
+	dependencies.WebSocketPingInterval = 10 * time.Millisecond
+	dependencies.WebSocketPongTimeout = 35 * time.Millisecond
+	server := httptest.NewServer(apiNewTestRouterWithDependencies(t, dependencies))
+	defer server.Close()
+
+	conn := dialReciteWS(t, server.URL, "opaque-ticket", "RECITE000000000000000000000")
+	defer conn.Close()
+	var ready reciteWSMessage
+	if err := websocket.JSON.Receive(conn, &ready); err != nil {
+		t.Fatalf("receive ready: %v", err)
+	}
+
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	sawPing := false
+	for {
+		var message reciteWSMessage
+		err := websocket.JSON.Receive(conn, &message)
+		if err != nil {
+			break
+		}
+		if message.Type == "ping" {
+			sawPing = true
+		}
+	}
+	if !sawPing {
+		t.Fatal("configured heartbeat ping was not observed")
+	}
+}

@@ -48,6 +48,7 @@ func TestWithInternalAuthCarriesLeaseIdentityClaims(t *testing.T) {
 		strings.TrimPrefix(values[0], "Bearer "),
 		"business-api",
 		"ai-service",
+		30*time.Second,
 	)
 	if err != nil {
 		t.Fatalf("verify internal token: %v", err)

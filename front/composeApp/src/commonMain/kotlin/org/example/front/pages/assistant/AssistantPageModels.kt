@@ -72,5 +72,9 @@ data class AssistantPageUiState(
     val conversations: List<AssistantConversationSummary> = emptyList(),
     val activeConversationId: String? = null,
     val conversationsLoading: Boolean = false,
+    val conversationsHasNext: Boolean = false,
+    val conversationsLoadingMore: Boolean = false,
+    val historyHasNext: Boolean = false,
+    val historyLoading: Boolean = false,
     val statusMessage: String?
 )

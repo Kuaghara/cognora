@@ -43,6 +43,10 @@ var (
 	// ErrPhotoConflict means a generated public id already exists.
 	ErrPhotoConflict = errors.New("photo record conflict")
 
+	// ErrReferenceExpired means the TTL-bound AI/RULE reference needed to replay
+	// a PhotoSolve is no longer available. The client can recover by solving again.
+	ErrReferenceExpired = errors.New("photo reference expired")
+
 	// ErrAIUnavailable is returned by the injected processor when ai-service is
 	// unavailable. Concrete adapters may wrap it with more detail.
 	ErrAIUnavailable = errors.New("photo ai service unavailable")

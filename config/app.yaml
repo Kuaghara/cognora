@@ -9,6 +9,10 @@ profiles:
       grpc_addr: "127.0.0.1:9092"
       ai_service_grpc_url: "127.0.0.1:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      internal_auth:
+        identity: "business-api"
+        peer_identity: "ai-service"
+        peer_server_name: "ai-service"
       heartbeat:
         websocket_ping_interval: "25s"
         websocket_pong_timeout: "45s"
@@ -20,6 +24,10 @@ profiles:
       health_addr: "127.0.0.1:9091"
       business_api_grpc_url: "127.0.0.1:9092"
       database_dsn_env: "AI_DB_DSN"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
       redis_url: "redis://127.0.0.1:6379/0"
       redis:
         key_prefix: "zhijian:ai:"
@@ -77,6 +85,10 @@ profiles:
       grpc_addr: "0.0.0.0:9092"
       ai_service_grpc_url: "ai-service:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      internal_auth:
+        identity: "business-api"
+        peer_identity: "ai-service"
+        peer_server_name: "ai-service"
       heartbeat:
         websocket_ping_interval: "25s"
         websocket_pong_timeout: "45s"
@@ -88,6 +100,10 @@ profiles:
       health_addr: "0.0.0.0:9091"
       business_api_grpc_url: "business-api:9092"
       database_dsn_env: "AI_DB_DSN"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
       redis_url: "redis://ai-redis:6379/0"
       redis:
         key_prefix: "zhijian:ai:"
@@ -148,6 +164,7 @@ shared:
     refresh_token_ttl: "30d"
     websocket_ticket_ttl: "60s"
     websocket_ticket_max_uses: 1
+    rate_limit_rps: 5
   internal_auth:
     mtls_enabled: true
     run_lease_ttl: "10m"

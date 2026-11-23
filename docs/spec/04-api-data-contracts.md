@@ -84,10 +84,11 @@
 | 409 | 4091 | 无激活空间 |
 | 409 | 4092 | 幂等键冲突或相同 key 的请求参数不一致 |
 | 409 | 4093 | 相同幂等键或当前会话 Run 仍在执行 |
-| 409 | 4094 | 判题会话过期或已完成 |
+| 409 | 4094 | 判题会话或临时参考解过期、缺失或已完成；客户端应重新拍题 |
 | 409 | 4095 | Run 状态不允许当前操作，或审批已处理 |
 | 409 | 4096 | Run lease 过期、撤销或 generation 不匹配 |
 | 409 | 4097 | 快捷 AI 临时会话不存在或已过期 |
+| 409 | 4098 | 错题 ID 的 4 位分段已耗尽，需要迁移扩宽 |
 | 422 | 4220 | AI 输出无法通过 schema 校验 |
 | 429 | 4290 | 请求超过限流阈值 |
 | 500 | 5000 | 未预期系统异常 |
@@ -169,6 +170,7 @@
 | POST | `/api/recite/checks/{sessionId}/confirm` | 幂等确认结果并写入背诵记录 | 是 |
 | POST | `/api/recite/checks/{sessionId}/cancel` | 取消未确认检查 | 是 |
 | GET | `/api/wrongbook` | 错题列表 | 是 |
+| POST | `/api/wrongbook` | 手工新增错题 | 是 |
 | POST | `/api/wrongbook/photo/add` | 从拍照结果加入错题 | 是 |
 | POST | `/api/wrongbook/recite/add` | 用户确认后加入背诵错题 | 是 |
 | POST | `/api/wrongbook/cleanup` | 对 OCR 来源题干执行端侧优先纠错，超时走服务端 Harness | 是 |
@@ -221,7 +223,7 @@ Assistant 会话时间戳统一为 UTC：`createdAt`、`updatedAt`、`lastMessag
 |---|---|---|---|
 | GET | `/api/reading/official-materials?spaceId=` | 官方资料列表 | 是 |
 | POST | `/api/reading/materials/import` | 导入文字资料并创建解析任务 | 是 |
-| GET | `/api/reading/materials?spaceId=` | 资料列表与解析状态 | 是 |
+| GET | `/api/reading/materials?page=1&size=20` | 资料列表与解析状态，返回统一页码分页 | 是 |
 | GET | `/api/reading/materials/{id}` | 资料元数据 | 是 |
 | GET | `/api/reading/materials/{id}/content` | 分页/分章节读取正文 | 是 |
 | DELETE | `/api/reading/materials/{id}` | 硬删除用户导入资料 | 是 |
@@ -232,7 +234,7 @@ Assistant 会话时间戳统一为 UTC：`createdAt`、`updatedAt`、`lastMessag
 | POST | `/api/reading/materials/{id}/quick-ai/stream` | 阅读器内快捷 AI 流式问答，不要求创建完整会话 | 是 |
 | POST | `/api/reading/quick-ai/{quickSessionId}/save-to-assistant` | 将快捷 AI 临时会话显式保存为正式 Assistant 会话 | 是 |
 
-所有路径按 JWT 用户和学习空间隔离。最小只读正文、前后各一段邻接文本、阅读进度写入和快捷 AI 已实现；资料导入、解析、删除、批注和全文搜索仍为 `DEFERRED`。官方资料由 `space_curated_content` 幂等物化为 `reading_materials/reading_sections`。AI 问答必须通过 `business-api` 调用 `ai-service` 的 `QuickReaderChat` Harness；选中文本必须能在指定 anchor 的章节正文中精确匹配，前后段落由 `business-api` 装配，不信任客户端提交的邻接上下文；临时上下文按 `quickSessionId` 保存在 `ai-redis`，TTL 15 分钟。
+所有路径按 JWT 用户和学习空间隔离。资料列表统一使用 `items/page/size/total/hasNext` 页码分页；最小只读正文、前后各一段邻接文本、阅读进度写入和快捷 AI 已实现；资料导入、解析、删除、批注和全文搜索仍为 `DEFERRED`。官方资料由 `space_curated_content` 幂等物化为 `reading_materials/reading_sections`。AI 问答必须通过 `business-api` 调用 `ai-service` 的 `QuickReaderChat` Harness；选中文本必须能在指定 anchor 的章节正文中精确匹配，前后段落由 `business-api` 装配，不信任客户端提交的邻接上下文；临时上下文按 `quickSessionId` 保存在 `ai-redis`，TTL 15 分钟。
 
 ## 4. 关键请求与响应
 
@@ -333,7 +335,7 @@ file=<解答图片>
 }
 ```
 
-AI 推导的临时参考解只在判题会话中保留，不写入 `problem_records`，也不返回可长期保存的 `standardAnswer`。单步解题返回的 `solution` 是本次解题结果，不参与后续判题的持久化标准答案。
+AI 推导的临时参考解只在判题会话中保留，不写入 `problem_records`，也不返回可长期保存的 `standardAnswer`。单步解题返回的 `solution` 是本次解题结果，不参与后续判题的持久化标准答案。PhotoSolve 的幂等快照只保存关联元数据，不保存 `answer`、`analysis` 或参考答案；重复请求会从 ai-service 的 TTL reference 重新读取，RULE 结果则确定性重算。参考解已过期或缺失时返回 `4094`，客户端需要重新拍题。
 
 两次请求是两条独立 SSE，第二条不是第一条流的延续：
 
@@ -710,6 +712,52 @@ Content-Type: application/json
 - `RUNNING` 或 `RECOVERING` 时不允许普通并发请求，返回 `4093`。
 - `WAITING_APPROVAL` 时普通消息不产生副作用，返回当前 `input_required`。
 - `4095` 表示 Run 状态不允许当前操作或审批已经处理；`4096` 表示 Lease、generation 或 fencing 失败。
+
+### 4.13 手工新增错题
+
+```http
+POST /api/wrongbook
+Authorization: Bearer <access-token>
+Idempotency-Key: wrongbook-manual-001
+Content-Type: application/json
+```
+
+```json
+{
+  "questionText": "求矩阵 A 的特征值",
+  "wrongAnswer": "只计算了特征向量",
+  "correctAnswer": "特征值为 1 和 3",
+  "knowledgeTag": "线性代数",
+  "priority": 4
+}
+```
+
+响应 `data` 为 `WrongBookEntry`：
+
+```json
+{
+  "publicId": "0021_0031",
+  "itemId": "manual_...",
+  "knowledgeTag": "线性代数",
+  "source": "MANUAL",
+  "sourceRecordId": "manual_...",
+  "questionText": "求矩阵 A 的特征值",
+  "wrongAnswer": "只计算了特征向量",
+  "correctAnswer": "特征值为 1 和 3",
+  "note": "",
+  "priority": 4,
+  "errorCount": 1,
+  "createdAt": "2026-11-22T02:00:00Z",
+  "updatedAt": "2026-11-22T02:00:00Z"
+}
+```
+
+- `questionText` 必填，长度为 1–100000 个字符；`wrongAnswer`、`correctAnswer` 可空，最长 100000 个字符。
+- `knowledgeTag` 为空时使用“未分类”，最长 128 个字符；`priority` 默认 3、范围 1–5。
+- 用户身份取自 Bearer JWT，空间取自该用户当前激活空间；不接受客户端传入 `userId` 或 `spaceId`。
+- 写操作必须带 `Idempotency-Key`；同 key 和同参数只返回第一次创建结果。
+- `publicId` 固定由内部 `user_id` 和 `wrong_book.id` 各取 4 位数字、倒序后拼接，例如 `user_id=12, wrong_book.id=13 → 0021_0031`。任一分段超过 9999 时拒绝写入并返回 `4098`，需要新增迁移扩宽分段；数据库仍以 `uk_wrong_public_id` 唯一约束兜底。
+
 ## 5. 流式契约：SSE 与 gRPC
 
 ### 5.1 帧格式
@@ -804,18 +852,18 @@ Assistant 对外 SSE 正常顺序：`start → stage* → (tool_call → tool_re
 | `reading_progress` | 用户+资料 | `material_id`、`anchor`、`percent`、`updated_at` | 每用户资料唯一 |
 | `reading_annotations` | 用户+资料 | `type`、`anchor`、`selected_text`、`content` | 仅书签和高亮；随资料硬删除 |
 | `study_plans` | 用户+空间 | `plan_type`、`start_date`、`end_date`、`status`、`source` | 按用户空间查询 |
-| `problem_records` | 用户+空间 | `mode`、`judge_session_id`、`raw_question_text`、`question_text`、`answer_text`、`correction_source`、`correction_confidence`、`is_correct`、`score`、`knowledge_tags_json` | `SOLVE` 时 `is_correct` 可空；不保存标准答案；保留纠错审计字段；时间索引 |
+| `problem_records` | 用户+空间 | `mode`、`judge_session_id`、`raw_question_text`、`question_text`、`answer_text`、`correction_source`、`correction_confidence`、`is_correct`、`score`、`knowledge_tags_json` | `SOLVE` 时 `is_correct` 可空；`answer_text` 不保存 AI/RULE 临时参考解，照片场景固定为空；保留纠错审计字段；时间索引 |
 | `recite_articles` | 用户+空间 | `title`、`content`、`is_builtin`、`source_material_id`、`source_section_id`、`is_deleted` | 可从资料创建；资料阅读延期 |
 | `recite_check_sessions` | 用户+空间 | `public_id`、`article_id`、`status`、标题/正文快照、`started_at`、`expires_at`、`finish_started_at` | 状态 `ACTIVE/FINISHING/FINISHED/CONFIRMED/CANCELLED/EXPIRED` |
 | `recite_check_transcripts` | 检查会话 | `asr_text`、`asr_confidence`、`low_confidence_words_json` | 每个会话一条；仅可变状态允许覆盖 |
 | `recite_check_results` | 检查会话 | 确定性评分、漏字/错词、建议、来源、完成时间 | 未确认结果持久化；确认时与记录写入同一事务 |
 | `recite_records` | 用户+空间 | `accuracy`、`missing_words_json`、`wrong_words_json` | 时间索引 |
-| `wrong_book` | 用户+空间 | `item_id`、`knowledge_tag`、`source_type`、`source_record_id`、`priority`、`error_count` | `(user_id,item_id)` 唯一；对外 `wrongBookPublicId` |
+| `wrong_book` | 用户+空间 | `public_id`、`item_id`、`knowledge_tag`、`source_type`、`source_record_id`、`priority`、`error_count` | `public_id` 与 `(user_id,item_id)` 唯一；对外 `wrongBookPublicId` |
 | `knowledge_tags` | 用户 | `knowledge_tag`、`mastery_level`、`wrong_count` | 用户标签唯一 |
 | `recommendations` | 用户+空间 | `knowledge_tag`、`knowledge_tags_json`、`answer_text`、`reason`、`priority` | `knowledge_tag` 为主标签用于索引；JSON 保存完整去重标签；每空间最多 50 条 |
 | `study_reports` | 用户 | `week_start`、`week_end`、汇总字段 | 当前可为预留表 |
 | `photo_judge_sessions` | 用户+空间 | `id`、`problem_record_id`、`question_text`、`status`、`expires_at` | 短生命周期；临时参考解只存 `ai-redis`，业务库不保存 |
-| `idempotency_keys` | 用户 | `key`、`method`、`path`、`request_hash`、`response_snapshot`、`expires_at` | 用户+key 唯一 |
+| `idempotency_keys` | 用户 | `key`、`method`、`path`、`request_hash`、`response_snapshot`、`expires_at` | 用户+key 唯一；PhotoSolve 快照必须脱敏，不保存临时参考答案 |
 | `ws_tickets` | 用户+空间 | `id`、`user_id`、`space_id`、`purpose`、`resource_id`、`token_hash`、`expires_at`、`used_at` | 单次使用；只存哈希；按用户+空间校验 |
 | `pending_actions` | 用户+空间 | `id`、`run_id`、`sequence_no`、`user_id`、`space_id`、`action_type`、`resource_type`、`resource_id`、`status`、`payload_json`、`payload_hash`、`result_json`、`expires_at`、`executed_at`、`finished_at`、`created_at` | 仅内部审批检查点，不对外暴露 ID；`(run_id, sequence_no)` 唯一；冻结动作不可替换 |
 
@@ -879,7 +927,7 @@ Assistant 对外 SSE 正常顺序：`start → stage* → (tool_call → tool_re
 | `problem_records` | `idx_problem_user_space_time(user_id, space_id, created_at, id)`、`idx_problem_user_space_mode_time(user_id, space_id, mode, created_at, id)`、`idx_problem_user_space_result(user_id, space_id, is_correct, created_at, id)`、`idx_problem_session(judge_session_id)` |
 | `recite_articles` | `idx_recite_article_user_space(user_id, space_id, is_deleted, updated_at)`、`idx_recite_article_source(source_material_id, source_section_id)` |
 | `recite_records` | `idx_recite_record_user_space_time(user_id, space_id, created_at)` |
-| `wrong_book` | `uk_wrong_user_item(user_id, item_id)`、`idx_wrong_user_space_priority(user_id, space_id, priority, updated_at)`、`idx_wrong_user_source(user_id, source_type, error_count)`、`idx_wrong_user_tag(user_id, knowledge_tag)` |
+| `wrong_book` | `uk_wrong_public_id(public_id)`、`uk_wrong_user_item(user_id, item_id)`、`idx_wrong_user_space_priority(user_id, space_id, priority, updated_at)`、`idx_wrong_user_source(user_id, source_type, error_count)`、`idx_wrong_user_tag(user_id, knowledge_tag)` |
 | `knowledge_tags` | `uk_tag_user_name(user_id, knowledge_tag)`、`idx_tag_user_mastery(user_id, mastery_level)` |
 | `recommendations` | `idx_recommend_user_space_priority(user_id, space_id, priority, created_at)`、`idx_recommend_user_space_tag(user_id, space_id, knowledge_tag)` |
 | `assistant_conversations` | `idx_conversation_user_lifecycle(user_id, lifecycle_status, last_message_at, id)`、`idx_conversation_user_space(user_id, space_id, last_message_at, id)`、`uk_conversation_quick_source(source_quick_session_id)`、`uk_conversation_active_run(active_run_id)` |
@@ -897,7 +945,7 @@ Assistant 对外 SSE 正常顺序：`start → stage* → (tool_call → tool_re
 
 说明：
 
-- `wrongBookPublicId` 不作为数据库索引列，查询通过 `user_id + item_id` 解析。
+- `wrongBookPublicId` 存储在 `wrong_book.public_id`，由 `uk_wrong_public_id` 唯一约束保护；所有更新、删除查询还必须同时匹配 JWT 用户和当前空间。
 - `reading_sections.text` 的全文索引仅在全文搜索确认上线后启用；除最小只读正文和快捷 AI 外，其余资料阅读能力仍为 `DEFERRED`。
 - 索引数量和组合必须在真实查询和 `EXPLAIN` 结果上校准，避免写放大。
 
@@ -1451,6 +1499,23 @@ message PhotoJudgeRequest {
   RunLease lease = 7;
 }
 
+message GetPhotoReferenceRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  string judge_session_id = 3;
+  RunLease lease = 4;
+}
+
+message PhotoReferenceResult {
+  string request_id = 1;
+  string judge_session_id = 2;
+  string question_text = 3;
+  string answer = 4;
+  string analysis = 5;
+  repeated string knowledge_tags = 6;
+  string result_source = 7;
+}
+
 message PhotoSolveResult {
   string question_text = 1;
   string answer = 2;
@@ -1507,7 +1572,7 @@ message FeatureEvent {
 - `ai-service` 执行 RapidOCR、SenseVoice/Paraformer 以及照片求解/比较、背诵复核等模型能力，不写 `business_db`。
 - `PhotoSolve`/`PhotoJudge` 内部完成 OCR → LLM 求解/比较；business-api 只发送图片或客户端 OCR 文本，通过 `FeatureEvent` 接收阶段事件和最终结果，不接收中间 OCR 文本。
 - 最终 `questionText` 仍随 PhotoSolve 结果返回，供 business-api 展示和持久化；中间 OCR 增量事件只用于阶段展示，不作为独立业务响应。
-- PhotoSolve 将临时参考解写入 `ai-redis`，TTL 30 分钟；business-api 只保存 `judgeSessionId` 和长期解题记录。PhotoJudge 使用 `judgeSessionId` 从 ai-redis 读取临时参考解。
+- PhotoSolve 将临时参考解写入 `ai-redis`，TTL 30 分钟；business-api 只保存 `judgeSessionId` 和长期解题记录。临时参考解只通过 PhotoSolve 响应/SSE `final` 返回给客户端，不写入 `problem_records.answer_text`。PhotoSolve 的 `idempotency_keys.response_snapshot` 只保存 `problemRecordId`、`judgeSessionId`、`questionText`、`expiresAt`、`resultSource` 等恢复元数据，不保存 `answer`、`analysis` 或知识标签内容；重复请求调用 `GetPhotoReference` 从 ai-redis 恢复，RULE 结果由确定性规则重算。PhotoJudge 使用 `judgeSessionId` 从 ai-redis 读取临时参考解。
 - 业务状态、评分阈值、用户确认和持久化仍由 `business-api` 负责。
 - OCR 返回文本、置信度、可选框；ASR 返回部分文本、最终文本、置信度和时间片。
 - `TranscribeAsrStream` 必须以一个包含完整 `RunLease` 的 `start` 开始，随后发送一个或多个
@@ -1519,7 +1584,9 @@ message FeatureEvent {
   provider-native 字幕流；后续替换原生流式引擎时保持消息语义不变。
 - 端侧多模态模型不经过该 gRPC，由 Compose 客户端本地调用。
 - `FeatureEvent.result_json` 必须分别符合 `PhotoSolveResult`、`PhotoJudgeResult` 或 `ReciteReviewResult`，并先通过 schema 校验；`business-api` 只在结果校验和持久化成功后向客户端发送 `final`，失败时发送 `error`。
+- 当 PhotoSolve/PhotoJudge 的 ai-service 调用失败或返回不可校验结果时，`business-api` 可在客户端 OCR 文本足以完整解析基础算式时执行确定性 `RULE` 兜底，并返回 `resultSource=RULE`。无法确定解析时必须失败，不得猜测或伪造完成结果。客户端仅在“允许端侧模型回退”开启时尝试端侧模型；端侧模型不可用或已被关闭时必须展示原因，并明确标注随后是否使用了 `RULE`。
 - `FeatureEvent` 每条流只有一个终态 `done/error/cancelled`；`final` 只承载结构化结果，heartbeat 不是终态。
+- `GetPhotoReference` 是幂等重放专用的 unary RPC；参考解缺失、过期或与 `problemRecordId` 不匹配时返回 gRPC `NOT_FOUND`，business-api 映射为 `4094`，不得用空字段伪造重放成功。
 
 ### 7.4 gRPC 状态映射
 
@@ -1528,7 +1595,7 @@ message FeatureEvent {
 | `UNAUTHENTICATED` | 内部令牌缺失、无效或过期 |
 | `PERMISSION_DENIED` | 无权访问会话、资料或工具作用域 |
 | `INVALID_ARGUMENT` | 参数、状态或幂等键不合法 |
-| `NOT_FOUND` | 会话、消息、Run 或业务资源不存在 |
+| `NOT_FOUND` | 会话、消息、Run 或业务资源不存在；临时照片参考解缺失/过期时映射 `4094` |
 | `DEADLINE_EXCEEDED` | 模型、工具或推理超时 |
 | `CANCELLED` | 用户取消或连接关闭 |
 | `RESOURCE_EXHAUSTED` | 限流或并发配额耗尽，映射 `4290` |
@@ -1548,5 +1615,3 @@ message FeatureEvent {
 - [ ] 两库使用独立 MySQL 实例、账号和迁移，不存在共享 schema、跨库查询或分布式事务。
 - [ ] 数据迁移、种子数据与兼容读取方案已确认。
 - [ ] 前后端 DTO、测试和文档同步更新。
-
-

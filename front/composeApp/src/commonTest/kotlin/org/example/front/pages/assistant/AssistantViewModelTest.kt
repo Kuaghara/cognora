@@ -350,7 +350,11 @@ private class FakeAssistantRepository(
     override suspend fun fallbackReply(request: AssistantChatRequest): Result<AssistantChatResult> =
         fallbackHandler(request)
 
-    override suspend fun listConversations(userId: Long): Result<AssistantConversationPage> =
+    override suspend fun listConversations(
+        userId: Long,
+        cursor: String?,
+        limit: Int
+    ): Result<AssistantConversationPage> =
         listConversationsHandler(userId)
 
     override suspend fun loadConversationHistory(

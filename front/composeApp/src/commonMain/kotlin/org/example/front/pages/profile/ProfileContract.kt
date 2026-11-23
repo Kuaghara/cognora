@@ -7,7 +7,12 @@ internal data class ProfileLearningSummary(
     val todayTaskCount: Int = 0,
     val activeLongTermCount: Int = 0,
     val weekPlannedCount: Int = 0,
-    val todayCreatedCount: Int = 0
+    val todayCreatedCount: Int = 0,
+    val weeklyProblemCount: Int = 0,
+    val weeklyCorrectCount: Int = 0,
+    val weeklyReciteCount: Int = 0,
+    val weeklyProblemAccuracy: Double = 0.0,
+    val weeklyReciteAccuracy: Double = 0.0
 )
 
 internal data class ProfileEditForm(

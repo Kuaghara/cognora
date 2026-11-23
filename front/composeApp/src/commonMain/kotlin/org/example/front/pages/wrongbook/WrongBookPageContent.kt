@@ -75,7 +75,8 @@ internal fun WrongBookScrollableContent(
     onDeleteRecord: (WrongBookItem) -> Unit,
     onDeleteRecommendation: (RecommendationItem) -> Unit,
     onQuickPriorityChange: (WrongBookItem, Int) -> Unit,
-    onOpenEditor: (WrongBookItem) -> Unit
+    onOpenEditor: (WrongBookItem) -> Unit,
+    onOpenCreate: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -117,6 +118,9 @@ internal fun WrongBookScrollableContent(
                     )
                 }
                 item {
+                    ManualAddEntryCard(onOpenCreate = onOpenCreate)
+                }
+                item {
                     V10SectionTitle(
                         title = "错题",
                         meta = "${filteredRecords.size} 道",
@@ -124,7 +128,10 @@ internal fun WrongBookScrollableContent(
                 }
                 if (filteredRecords.isEmpty()) {
                     item {
-                        EmptyState("暂无符合条件的错题")
+                        EmptyState(
+                            text = "暂无符合条件的错题",
+                            onCreate = onOpenCreate,
+                        )
                     }
                 } else {
                     items(filteredRecords, key = { it.id }) { item ->
@@ -274,6 +281,43 @@ internal fun WrongBookScrollableContent(
 }
 
 @Composable
+private fun ManualAddEntryCard(onOpenCreate: () -> Unit) {
+    V10Card(
+        color = UiTokens.Colors.infoSoft,
+        borderColor = UiTokens.Colors.info.copy(alpha = 0.24f),
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+            ) {
+                Text(
+                    text = "手工记录一道错题",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+                Text(
+                    text = "适合录入纸质练习、课堂例题或暂时未拍照的题目。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            V10PrimaryButton(
+                text = "新增",
+                onClick = onOpenCreate,
+                variant = AppButtonVariant.PRIMARY,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RecordFilters(
     sourceFilter: WrongBookSourceFilter,
     recordSort: WrongBookRecordSort,
@@ -287,6 +331,7 @@ private fun RecordFilters(
                     "全部" to WrongBookSourceFilter.All,
                     "拍题" to WrongBookSourceFilter.Photo,
                     "背诵" to WrongBookSourceFilter.Recite,
+                    "手工" to WrongBookSourceFilter.Manual,
                 )
             ) { (label, value) ->
                 TagButton(
@@ -359,7 +404,11 @@ private fun RecordV10Card(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     V10Pill(
-                        text = if (item.sourceType.contains("recite", true)) "背诵" else "拍题",
+                        text = when {
+                            item.sourceType.contains("recite", true) -> "背诵"
+                            item.sourceType.contains("manual", true) -> "手工"
+                            else -> "拍题"
+                        },
                         foreground = UiTokens.Colors.info,
                         background = UiTokens.Colors.infoSoft,
                     )
@@ -370,7 +419,7 @@ private fun RecordV10Card(
                     )
                 }
                 Text(
-                    text = "P${item.priority.coerceIn(1, 4)} · 错 ${item.errorCount} 次",
+                    text = "P${item.priority.coerceIn(WrongBookPriorityRange)} · 错 ${item.errorCount} 次",
                     style = MaterialTheme.typography.labelSmall,
                     color = UiTokens.Colors.hint,
                 )
@@ -418,7 +467,7 @@ private fun RecordV10Card(
                         text = "优先级 +",
                         onClick = onPriorityUp,
                         modifier = Modifier.weight(1f),
-                        enabled = !pending && item.priority < 4,
+                        enabled = !pending && item.priority < WrongBookPriorityRange.last,
                         variant = AppButtonVariant.SECONDARY,
                     )
                 }
@@ -576,7 +625,7 @@ private fun DetailLine(title: String, value: String) {
 }
 
 @Composable
-private fun EmptyState(text: String) {
+private fun EmptyState(text: String, onCreate: (() -> Unit)? = null) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -604,5 +653,12 @@ private fun EmptyState(text: String) {
             style = MaterialTheme.typography.bodySmall,
             color = UiTokens.Colors.hint,
         )
+        if (onCreate != null) {
+            V10PrimaryButton(
+                text = "手工新增错题",
+                onClick = onCreate,
+                variant = AppButtonVariant.PRIMARY,
+            )
+        }
     }
 }

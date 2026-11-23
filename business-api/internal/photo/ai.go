@@ -56,6 +56,30 @@ type SolveAIResult struct {
 	CorrectionConfidence *float64
 }
 
+// ReferenceLoader is implemented by processors that can read the same TTL-bound
+// reference solution used by PhotoJudge. It is called only when an idempotent
+// PhotoSolve replay needs content omitted from the redacted business snapshot.
+type ReferenceLoader interface {
+	LoadReference(context.Context, ReferenceRequest) (ReferenceResult, error)
+}
+
+// ReferenceRequest is scoped by the original user, space and judge session.
+type ReferenceRequest struct {
+	RequestID       string
+	ProblemRecordID string
+	JudgeSessionID  string
+	ActorUserID     string
+	SpaceID         string
+}
+
+// ReferenceResult is temporary AI-derived content restored from ai-redis.
+type ReferenceResult struct {
+	QuestionText  string
+	Answer        string
+	Analysis      string
+	KnowledgeTags []string
+}
+
 // JudgeAIRequest asks PhotoJudge to compare an answer against the temporary
 // reference solution already stored in ai-redis for JudgeSessionID.
 type JudgeAIRequest struct {

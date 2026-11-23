@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -50,8 +51,9 @@ from app.assistant.models import (
 )
 from app.assistant.repository import AssistantRepository
 from app.assistant.state_machine import RunStateMachine, StateTransitionResult
+from app.assistant.summary import ConversationContextView, ConversationSummaryService
 from app.assistant.tools import ToolPreparation, ToolRegistry, default_tool_registry
-from app.redis_state.scopes import RunScope
+from app.redis_state import ConversationLockStore, RedisStateError, RunScope
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,8 @@ class AssistantHarnessCore:
         checkpoints: CheckpointStore,
         tools: ToolRegistry | None = None,
         state_machine: RunStateMachine | None = None,
+        conversation_locks: ConversationLockStore | None = None,
+        summaries: ConversationSummaryService | None = None,
         clock: Callable[[], datetime] = _utc_now,
         run_id_factory: Callable[[], str] = _new_run_id,
     ) -> None:
@@ -97,6 +101,9 @@ class AssistantHarnessCore:
         self._checkpoints = checkpoints
         self._tools = tools or default_tool_registry()
         self._state_machine = state_machine or RunStateMachine()
+        self._conversation_locks = conversation_locks
+        self._summaries = summaries
+        self._lock_owner_id = f"assistant-{uuid4().hex[:16]}"
         self._clock = clock
         self._run_id_factory = run_id_factory
 
@@ -126,7 +133,7 @@ class AssistantHarnessCore:
         )
         for run in runs:
             try:
-                async with self._repository.conversation_lock(run.conversation_id):
+                async with self._conversation_lock(run.conversation_id):
                     current = await self._repository.get_run(
                         run.run_id,
                         conversation_id=run.conversation_id,
@@ -226,6 +233,23 @@ class AssistantHarnessCore:
         if conversation is None:
             raise ConversationNotFoundError("conversation was not found")
         return conversation
+
+    async def load_chat_context(
+        self,
+        *,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+        fallback_history: tuple[tuple[str, str], ...] = (),
+    ) -> ConversationContextView:
+        if self._summaries is None:
+            return ConversationContextView(summary=None, messages=fallback_history)
+        return await self._summaries.load_context(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+            fallback_history=fallback_history,
+        )
 
     async def get_conversation_by_quick_session(
         self,
@@ -412,7 +436,7 @@ class AssistantHarnessCore:
 
     async def resolve_turn(self, command: ResolveTurnCommand) -> TurnPlan:
         now = self._clock()
-        async with self._repository.conversation_lock(command.conversation_id):
+        async with self._conversation_lock(command.conversation_id):
             conversation = await self._require_conversation(command)
             duplicate = await self._duplicate_message_plan(command)
             if duplicate is not None:
@@ -658,7 +682,7 @@ class AssistantHarnessCore:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         now = self._clock()
-        async with self._repository.conversation_lock(conversation_id):
+        async with self._conversation_lock(conversation_id):
             run = await self._require_active_run(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -696,7 +720,7 @@ class AssistantHarnessCore:
 
     async def prepare_tool_call(self, request: ToolRunRequest) -> ToolPreparation:
         now = self._clock()
-        async with self._repository.conversation_lock(request.conversation_id):
+        async with self._conversation_lock(request.conversation_id):
             run = await self._require_active_run(
                 run_id=request.run_id,
                 conversation_id=request.conversation_id,
@@ -745,9 +769,13 @@ class AssistantHarnessCore:
                 stage="WAITING_APPROVAL",
                 payload={
                     "toolName": preparation.tool_name,
+                    "arguments": preparation.validated_arguments,
                     "argumentsHash": preparation.args_hash,
+                    "idempotencyKey": preparation.idempotency_key,
                     "preview": pending.preview,
                     "sequenceNo": pending.sequence_no,
+                    "resumeStateVersion": run.state_version,
+                    "resumeLeaseGeneration": run.lease_generation,
                 },
             )
             await self._repository.save_pending_action(pending)
@@ -814,7 +842,7 @@ class AssistantHarnessCore:
         lease_id: str,
     ) -> RunRecord:
         now = self._clock()
-        async with self._repository.conversation_lock(conversation_id):
+        async with self._conversation_lock(conversation_id):
             run = await self._require_active_run(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -858,7 +886,7 @@ class AssistantHarnessCore:
         lease_id: str,
     ) -> RunRecord:
         now = self._clock()
-        async with self._repository.conversation_lock(conversation_id):
+        async with self._conversation_lock(conversation_id):
             run = await self._require_active_run(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -987,7 +1015,7 @@ class AssistantHarnessCore:
         expected_lease_generation: int,
     ) -> RunRecord:
         now = self._clock()
-        async with self._repository.conversation_lock(conversation_id):
+        async with self._conversation_lock(conversation_id):
             run = await self._require_active_run(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -1013,7 +1041,7 @@ class AssistantHarnessCore:
         terminal_code: str | None = None,
     ) -> RunRecord:
         now = self._clock()
-        async with self._repository.conversation_lock(conversation_id):
+        async with self._conversation_lock(conversation_id):
             run = await self._require_active_run(
                 run_id=run_id,
                 conversation_id=conversation_id,
@@ -1240,12 +1268,27 @@ class AssistantHarnessCore:
                 exc_info=True,
             )
 
-    async def _require_checkpoint(
+    async def load_checkpoint_for_run(
         self,
-        run: RunRecord,
         *,
-        expected_status: RunStatus | None,
+        run_id: str,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
     ) -> CheckpointEnvelope:
+        """Load the durable checkpoint for a Run after its waiting state has resumed."""
+
+        run = await self.get_run(
+            run_id,
+            conversation_id=conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+        )
+        if run is None:
+            raise RunNotFoundError(f"run {run_id} was not found")
+        return await self._load_checkpoint(run)
+
+    async def _load_checkpoint(self, run: RunRecord) -> CheckpointEnvelope:
         durable = await self._repository.get_run_checkpoint(run.run_id)
         checkpoint: CheckpointEnvelope | None = None
         if durable is not None:
@@ -1255,6 +1298,15 @@ class AssistantHarnessCore:
                 raise CheckpointCorruptError("durable checkpoint schema is invalid") from exc
         if checkpoint is None:
             checkpoint = await self._checkpoints.load_required(self._scope(run))
+        return checkpoint
+
+    async def _require_checkpoint(
+        self,
+        run: RunRecord,
+        *,
+        expected_status: RunStatus | None,
+    ) -> CheckpointEnvelope:
+        checkpoint = await self._load_checkpoint(run)
         if expected_status is not None and (
             checkpoint.status is not expected_status
             or checkpoint.state_version != run.state_version
@@ -1408,6 +1460,27 @@ class AssistantHarnessCore:
                 expected_lease_generation,
                 run.lease_generation,
             )
+
+    @asynccontextmanager
+    async def _conversation_lock(self, conversation_id: str) -> AsyncIterator[None]:
+        lock = None
+        if self._conversation_locks is not None:
+            try:
+                lock = await self._conversation_locks.acquire(
+                    conversation_id,
+                    owner_id=self._lock_owner_id,
+                )
+            except RedisStateError:
+                logger.warning("assistant_conversation_lock_unavailable", exc_info=True)
+        try:
+            async with self._repository.conversation_lock(conversation_id):
+                yield
+        finally:
+            if lock is not None and self._conversation_locks is not None:
+                try:
+                    await self._conversation_locks.release(lock)
+                except RedisStateError:
+                    logger.warning("assistant_conversation_lock_release_failed", exc_info=True)
 
     @staticmethod
     def _scope(run: RunRecord) -> RunScope:

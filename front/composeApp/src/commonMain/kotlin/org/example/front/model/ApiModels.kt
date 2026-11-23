@@ -173,6 +173,14 @@ data class SpaceCuratedContentItem(
     val progressPercent: Double = 0.0
 )
 
+data class SpaceCuratedContentPage(
+    val items: List<SpaceCuratedContentItem>,
+    val page: Int,
+    val size: Int,
+    val total: Int,
+    val hasNext: Boolean
+)
+
 data class AssistantConversationSummary(
     val id: String,
     val title: String,
@@ -183,6 +191,12 @@ data class AssistantConversationSummary(
 
 data class AssistantConversationPage(
     val items: List<AssistantConversationSummary>,
+    val nextCursor: String? = null,
+    val hasNext: Boolean = false
+)
+
+data class AssistantHistoryPage(
+    val items: List<AssistantHistoryItem>,
     val nextCursor: String? = null,
     val hasNext: Boolean = false
 )
@@ -294,10 +308,22 @@ data class PhotoAnalyzeResult(
 // 背诵结果
 @Serializable
 data class ReciteAnalyzeResult(
+    val sessionId: String = "",
     val accuracy: Double,
-    val missingWords: List<String>,
-    val wrongWords: List<String>,
-    val suggestion: String
+    val missingWords: List<String> = emptyList(),
+    val wrongWords: List<String> = emptyList(),
+    val lowConfidenceWords: List<String> = emptyList(),
+    val suggestion: String = "",
+    val lowAccuracy: Boolean = false,
+    val comparisonVersion: String = "",
+    val suggestionSource: String = "",
+    val suggestedActions: List<ReciteSuggestedAction> = emptyList()
+)
+
+@Serializable
+data class ReciteSuggestedAction(
+    val type: String,
+    val label: String
 )
 
 // 助教结果
@@ -346,6 +372,15 @@ data class WrongBookAddRequest(
     val correctAnswerRaw: String,
     val knowledgeTag: String? = null,
     val sourceRecordId: Long? = null,
+    val priority: Int = 3
+)
+
+@Serializable
+data class WrongBookManualAddRequest(
+    val questionText: String,
+    val wrongAnswer: String = "",
+    val correctAnswer: String = "",
+    val knowledgeTag: String = "",
     val priority: Int = 3
 )
 
@@ -433,7 +468,15 @@ data class WeeklyReport(
     val correctProblems: Int,
     val totalRecites: Int,
     val avgReciteAccuracy: Double,
-    val dailyStats: List<DailyStat>
+    val dailyStats: List<DailyStat>,
+    val knowledgeTags: List<KnowledgeTagStat> = emptyList()
+)
+
+@Serializable
+data class KnowledgeTagStat(
+    val knowledgeTag: String,
+    val problemCount: Int,
+    val wrongCount: Int
 )
 
 @Serializable

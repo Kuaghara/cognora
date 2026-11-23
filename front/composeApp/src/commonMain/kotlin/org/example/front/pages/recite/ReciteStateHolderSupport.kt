@@ -3,7 +3,54 @@ package org.example.front.pages.recite
 import org.example.front.model.ReciteArticleItem
 import org.example.front.network.EduApiClient
 import org.example.front.platform.CustomReciteArticleData
+import org.example.front.platform.ReciteAudioChunk
 import org.example.front.platform.ReciteArticleStore
+
+internal fun buildWavFromChunks(chunks: List<ReciteAudioChunk>): ByteArray? {
+    val usable = chunks.filter { it.pcm16.isNotEmpty() }
+    if (usable.isEmpty()) return null
+    val sampleRate = usable.first().sampleRateHz
+    val channels = usable.first().channels
+    if (sampleRate <= 0 || channels <= 0) return null
+    if (usable.any { it.sampleRateHz != sampleRate || it.channels != channels }) return null
+
+    val totalPcmBytes = usable.sumOf { it.pcm16.size }
+    val output = ByteArray(44 + totalPcmBytes)
+    var cursor = 0
+    fun writeAscii(value: String) {
+        value.forEach { output[cursor++] = it.code.toByte() }
+    }
+    fun writeIntLE(value: Int) {
+        output[cursor++] = (value and 0xff).toByte()
+        output[cursor++] = ((value ushr 8) and 0xff).toByte()
+        output[cursor++] = ((value ushr 16) and 0xff).toByte()
+        output[cursor++] = ((value ushr 24) and 0xff).toByte()
+    }
+    fun writeShortLE(value: Int) {
+        output[cursor++] = (value and 0xff).toByte()
+        output[cursor++] = ((value ushr 8) and 0xff).toByte()
+    }
+
+    val byteRate = sampleRate * channels * 2
+    writeAscii("RIFF")
+    writeIntLE(36 + totalPcmBytes)
+    writeAscii("WAVE")
+    writeAscii("fmt ")
+    writeIntLE(16)
+    writeShortLE(1)
+    writeShortLE(channels)
+    writeIntLE(sampleRate)
+    writeIntLE(byteRate)
+    writeShortLE(channels * 2)
+    writeShortLE(16)
+    writeAscii("data")
+    writeIntLE(totalPcmBytes)
+    usable.forEach { chunk ->
+        chunk.pcm16.copyInto(output, destinationOffset = cursor)
+        cursor += chunk.pcm16.size
+    }
+    return output
+}
 
 internal fun splitIntoSegments(text: String): List<String> {
     val normalized = text

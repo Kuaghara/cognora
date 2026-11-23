@@ -52,6 +52,19 @@ class StreamBufferStore:
         raw_events = await self._client.list_range(self._keys.stream_buffer(scope))
         return [load_mapping(raw, object_name="stream event") for raw in raw_events]
 
+    async def read_after(self, scope: RunScope, *, after_seq: int = 0) -> list[dict[str, Any]]:
+        if not isinstance(after_seq, int) or isinstance(after_seq, bool) or after_seq < 0:
+            raise RedisStateValidationError("after_seq must be a non-negative integer")
+        events = await self.read(scope)
+        replay: list[dict[str, Any]] = []
+        for event in events:
+            sequence = event.get("seq")
+            if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1:
+                raise RedisStateCorruptError("stored stream event has an invalid seq")
+            if sequence > after_seq:
+                replay.append(event)
+        return replay
+
     async def last_sequence(self, scope: RunScope) -> int | None:
         events = await self.read(scope)
         if not events:

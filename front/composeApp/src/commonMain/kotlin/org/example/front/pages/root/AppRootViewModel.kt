@@ -63,6 +63,7 @@ enum class AppDestination(
     WrongBook("learning/wrong-book", RootTab.Learning),
     Plan("space/plan", RootTab.Plan),
     Reading("reading", RootTab.Reading),
+    Report("reports/weekly", null),
     Assistant("assistant", null),
     Profile("profile", RootTab.Profile);
 
@@ -127,6 +128,7 @@ sealed interface AppRootIntent {
     data object OpenPlan : AppRootIntent
     data object OpenPlanFeature : AppRootIntent
     data object OpenAssistant : AppRootIntent
+    data object OpenReport : AppRootIntent
     data object OpenTargetDateEditor : AppRootIntent
     data object Back : AppRootIntent
     data object BackToLearningHome : AppRootIntent
@@ -237,6 +239,10 @@ class AppRootViewModel(
                 PendingAction.OpenAssistant,
                 AppDestination.Assistant,
                 AppNavigationMode.Tab
+            )
+            AppRootIntent.OpenReport -> navigateTo(
+                AppDestination.Report,
+                AppNavigationMode.Push
             )
             AppRootIntent.OpenTargetDateEditor -> openTargetDateEditor()
             AppRootIntent.Back -> emit(AppRootEffect.PopBackStack)

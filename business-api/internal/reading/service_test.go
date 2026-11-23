@@ -26,6 +26,29 @@ func (f *fakeRepository) ListMaterials(context.Context, string, string) ([]Mater
 	return []Material{f.material}, nil
 }
 
+func (f *fakeRepository) ListMaterialsPage(
+	_ context.Context,
+	_, _ string,
+	page, size int,
+) (MaterialPage, error) {
+	items := []Material{f.material}
+	total := len(items)
+	start := (page - 1) * size
+	if start > total {
+		start = total
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+	return MaterialPage{
+		Items:   items[start:end],
+		Page:    page,
+		Size:    size,
+		Total:   total,
+		HasNext: end < total,
+	}, nil
+}
 func (f *fakeRepository) GetSections(
 	context.Context,
 	string,

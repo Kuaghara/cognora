@@ -68,7 +68,7 @@ internal fun EditRecordDialog(
                     color = UiTokens.Colors.textSecondary,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
-                    (1..4).forEach { value ->
+                    WrongBookPriorityRange.forEach { value ->
                         V10Pill(
                             text = "P$value",
                             modifier = Modifier.clickable(enabled = !pending) {

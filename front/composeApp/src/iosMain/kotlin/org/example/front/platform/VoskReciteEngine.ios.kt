@@ -35,6 +35,11 @@ actual class VoskReciteEngine {
     private var micLevel = 0f
     private var tapInstalled = false
     private var started = false
+    private var audioChunkListener: ((ReciteAudioChunk) -> Unit)? = null
+
+    actual fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?) {
+        audioChunkListener = listener
+    }
 
     actual suspend fun prepare(): Result<Unit> {
         val speech = ensureSpeechPermission()
@@ -85,6 +90,13 @@ actual class VoskReciteEngine {
             if (buffer == null || request == null) return@installTapOnBus
             request?.appendAudioPCMBuffer(buffer)
             micLevel = rmsLevel(buffer)
+            audioChunkListener?.invoke(
+                ReciteAudioChunk(
+                    pcm16 = pcm16LittleEndian(buffer),
+                    sampleRateHz = format.sampleRate.toInt(),
+                    channels = format.channelCount.toInt().coerceAtLeast(1)
+                )
+            )
         }
         tapInstalled = true
         audioEngine.prepare()
@@ -198,6 +210,23 @@ actual class VoskReciteEngine {
             else -> error("麦克风权限不可用")
         }
     }
+}
+
+private fun pcm16LittleEndian(buffer: AVAudioPCMBuffer): ByteArray {
+    val frames = buffer.frameLength.toInt()
+    val channels = buffer.format.channelCount.toInt().coerceAtLeast(1)
+    val channelData = buffer.floatChannelData ?: return ByteArray(0)
+    val bytes = ByteArray(frames * channels * 2)
+    var offset = 0
+    for (frame in 0 until frames) {
+        for (channel in 0 until channels) {
+            val sample = channelData[channel][frame]
+            val value = (sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt()
+            bytes[offset++] = (value and 0xff).toByte()
+            bytes[offset++] = ((value shr 8) and 0xff).toByte()
+        }
+    }
+    return bytes
 }
 
 private fun rmsLevel(buffer: AVAudioPCMBuffer): Float {

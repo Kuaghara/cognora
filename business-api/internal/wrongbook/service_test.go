@@ -3,6 +3,7 @@ package wrongbook
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,9 @@ func (r *fakeRepository) AddOrIncrement(_ context.Context, _, _ string, item Ent
 		return existing, nil
 	}
 	item.ErrorCount = 1
+	if item.PublicID == "" {
+		item.PublicID = "0001_0001"
+	}
 	r.items[item.ItemID] = item
 	return item, nil
 }
@@ -113,7 +117,7 @@ func TestAddAndIncrement(t *testing.T) {
 func TestAddRejectsInvalidInput(t *testing.T) {
 	tests := []AddInput{
 		{ItemID: "", KnowledgeTag: "tag", Source: SourcePhoto, SourceRecordID: "rec"},
-		{ItemID: "item", KnowledgeTag: "", Source: SourcePhoto, SourceRecordID: "rec"},
+		{ItemID: "item", KnowledgeTag: strings.Repeat("a", 129), Source: SourcePhoto, SourceRecordID: "rec"},
 		{ItemID: "item", KnowledgeTag: "tag", Source: SourcePhoto, SourceRecordID: ""},
 		{ItemID: "item", KnowledgeTag: "tag", Source: Source("BAD"), SourceRecordID: "rec", Priority: 3},
 		{ItemID: "item", KnowledgeTag: "tag", Source: SourcePhoto, SourceRecordID: "rec", Priority: 6},
@@ -123,6 +127,41 @@ func TestAddRejectsInvalidInput(t *testing.T) {
 		if _, err := service.Add(context.Background(), "user", input); !errors.Is(err, ErrInvalidInput) {
 			t.Fatalf("expected invalid input, got %v", err)
 		}
+	}
+}
+
+func TestAddManualDefaultsAndPersists(t *testing.T) {
+	repo := &fakeRepository{space: "space1"}
+	service, _ := NewService(repo)
+	created, err := service.AddManual(context.Background(), "user1", AddManualInput{
+		QuestionText:  "求 1+1",
+		WrongAnswer:   "3",
+		CorrectAnswer: "2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Source != SourceManual || created.KnowledgeTag != DefaultKnowledgeTag {
+		t.Fatalf("unexpected manual entry: %+v", created)
+	}
+	if created.Priority != 3 || !strings.HasPrefix(created.ItemID, "manual_") {
+		t.Fatalf("manual defaults not applied: %+v", created)
+	}
+	if created.SourceRecordID != created.ItemID {
+		t.Fatalf("manual source ID = %q, want item ID %q", created.SourceRecordID, created.ItemID)
+	}
+}
+
+func TestAddManualRequiresQuestionAndPropagatesSpaceError(t *testing.T) {
+	service, _ := NewService(&fakeRepository{space: "space1"})
+	if _, err := service.AddManual(context.Background(), "user1", AddManualInput{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid input, got %v", err)
+	}
+
+	service, _ = NewService(&fakeRepository{space: "space1", err: ErrNoActiveSpace})
+	_, err := service.AddManual(context.Background(), "user1", AddManualInput{QuestionText: "题目"})
+	if !errors.Is(err, ErrNoActiveSpace) {
+		t.Fatalf("expected no active space, got %v", err)
 	}
 }
 
@@ -137,12 +176,22 @@ func TestMissingActor(t *testing.T) {
 }
 
 func TestDeleteScopedEntry(t *testing.T) {
-	repo := &fakeRepository{space: "space", items: map[string]Entry{"item": {PublicID: "public", ItemID: "item"}}}
+	repo := &fakeRepository{space: "space", items: map[string]Entry{"item": {PublicID: "0001_0001", ItemID: "item"}}}
 	service, _ := NewService(repo)
-	if err := service.Delete(context.Background(), "user", "public"); err != nil {
+	if err := service.Delete(context.Background(), "user", "0001_0001"); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Delete(context.Background(), "user", "public"); !errors.Is(err, ErrNotFound) {
+	if err := service.Delete(context.Background(), "user", "0001_0001"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected not found, got %v", err)
+	}
+}
+
+func TestUpdateAndDeleteRejectMalformedPublicID(t *testing.T) {
+	service, _ := NewService(&fakeRepository{space: "space"})
+	if _, err := service.Update(context.Background(), "user", "13", UpdateInput{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("update malformed public ID error = %v", err)
+	}
+	if err := service.Delete(context.Background(), "user", "abc"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("delete malformed public ID error = %v", err)
 	}
 }

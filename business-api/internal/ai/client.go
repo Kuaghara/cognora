@@ -70,17 +70,28 @@ func (c *Client) ConfigureInternalAuth(secret []byte, ttl time.Duration) error {
 	return nil
 }
 
-// NewMTLSDialOption loads a client certificate and verifies the peer against
-// the private CA for one internal service connection.
+// NewMTLSDialOption loads a client certificate, validates its configured
+// identity, verifies the peer certificate against the private CA and requires
+// the peer leaf identity to match the configured service name.
 func NewMTLSDialOption(
 	certPath string,
 	keyPath string,
 	caPath string,
 	serverName string,
+	ownIdentity string,
+	peerIdentity string,
 ) (grpc.DialOption, error) {
-	certificate, err := tls.LoadX509KeyPair(certPath, keyPath)
+	certificate, err := security.LoadTLSCertificateWithIdentity(
+		certPath,
+		keyPath,
+		ownIdentity,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("load client certificate: %w", err)
+	}
+	serverName = strings.TrimSpace(serverName)
+	if serverName == "" {
+		return nil, fmt.Errorf("peer server name is required")
 	}
 	caBytes, err := os.ReadFile(caPath)
 	if err != nil {
@@ -94,7 +105,10 @@ func NewMTLSDialOption(
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{certificate},
 		RootCAs:      roots,
-		ServerName:   strings.TrimSpace(serverName),
+		ServerName:   serverName,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			return security.VerifyVerifiedPeerIdentity(state.VerifiedChains, peerIdentity)
+		},
 	}
 	return grpc.WithTransportCredentials(credentials.NewTLS(config)), nil
 }

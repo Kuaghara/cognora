@@ -2,6 +2,7 @@ package httptransport
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -692,7 +693,12 @@ func (a *API) handleReciteResultStream(w http.ResponseWriter, r *http.Request) {
 		apiWritePhotoReciteError(w, r, err)
 		return
 	}
-	if err := stream.Write(apiSSEEvent{Event: "start", Stage: "recite_result"}); err != nil {
+	if err := stream.Write(apiSSEEvent{
+		Event:      "meta",
+		ResourceID: sessionID,
+		Module:     "recite",
+		Stage:      "recite_result",
+	}); err != nil {
 		return
 	}
 	type outcome struct {
@@ -748,6 +754,11 @@ func (a *API) handleReciteResultStream(w http.ResponseWriter, r *http.Request) {
 			}
 		case outcome := <-finished:
 			if outcome.err != nil {
+				if errors.Is(outcome.err, recite.ErrCheckCancelled) ||
+					errors.Is(outcome.err, context.Canceled) {
+					_ = stream.Write(apiSSEEvent{Event: "cancelled"})
+					return
+				}
 				problem, ok := apiClassifyPhotoReciteError(outcome.err)
 				if !ok {
 					problem = apiClassifyError(outcome.err)
@@ -1030,6 +1041,8 @@ func apiClassifyPhotoReciteError(err error) (apiProblem, bool) {
 		errors.Is(err, photo.ErrJudgeSessionBusy),
 		errors.Is(err, recite.ErrSessionBusy):
 		return apiProblem{status: http.StatusConflict, code: apiCodeOperationRunning, message: "the same operation is still in progress"}, true
+	case errors.Is(err, photo.ErrReferenceExpired):
+		return apiProblem{status: http.StatusConflict, code: apiCodeJudgeSessionExpired, message: "temporary reference expired; solve the question again"}, true
 	case errors.Is(err, photo.ErrJudgeSessionNotFound),
 		errors.Is(err, photo.ErrJudgeSessionExpired),
 		errors.Is(err, photo.ErrJudgeSessionUnavailable),

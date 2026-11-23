@@ -1,4 +1,4 @@
-﻿package org.example.front.pages.assistant
+package org.example.front.pages.assistant
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +20,7 @@ import org.example.front.model.AssistantAction
 import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantConversationSummary
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.AssistantHistoryPage
 import org.example.front.model.SseStreamEvent
 import org.example.front.network.EduApiClient
 import org.example.front.pages.common.stream.StreamSession
@@ -45,6 +46,8 @@ class AssistantViewModel(
     private var stageIdSeed: Long = 0L
     private var historyLoaded: Boolean = false
     private var historyLoading: Boolean = false
+    private var historyNextCursor: String? = null
+    private var conversationNextCursor: String? = null
     private var streamSessionId: Long = 0L
     private var sendStartedAtMs: Long = 0L
     private var lastStageKey: String? = null
@@ -105,6 +108,8 @@ class AssistantViewModel(
             }
 
             AssistantUiIntent.LoadConversations -> launchIntent { loadConversationBrowser() }
+            AssistantUiIntent.LoadMoreConversations -> launchIntent { loadMoreConversations() }
+            AssistantUiIntent.LoadOlderMessages -> launchIntent { loadOlderMessages() }
             AssistantUiIntent.CreateConversation -> launchIntent { createNewConversation() }
             is AssistantUiIntent.SwitchConversation -> launchIntent {
                 switchConversation(intent.conversationId)
@@ -184,50 +189,105 @@ class AssistantViewModel(
         _effects.emit(AssistantUiEffect.RefreshAfterToolMutation)
     }
 
-    /** 按需加载历史消息记录（已加载或正在加载时跳过）。 */
+    /** 按需加载当前会话最近一页历史，并保留服务端游标。 */
     private suspend fun loadHistoryIfNeeded() {
         if (historyLoaded || historyLoading) return
         historyLoading = true
-
+        uiState = uiState.copy(historyLoading = true)
         try {
-            val result = chatUseCases.loadHistory(userId)
-            result.onSuccess { items ->
-                applyHistory(items)
-                historyLoaded = true
-            }.onFailure {
-                uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+            var conversationId = uiState.activeConversationId?.takeIf { it.isNotBlank() }
+            if (conversationId == null) {
+                conversationUseCases.loadConversationPage(
+                    userId = userId,
+                    cursor = null,
+                    limit = 20
+                ).onSuccess { page ->
+                    conversationNextCursor = page.nextCursor
+                    conversationId = page.items.firstOrNull()?.id
+                    uiState = uiState.copy(
+                        conversations = page.items,
+                        activeConversationId = conversationId,
+                        conversationsHasNext = page.hasNext && !page.nextCursor.isNullOrBlank()
+                    )
+                }
+            }
+            if (conversationId.isNullOrBlank()) {
+                chatUseCases.loadHistory(userId)
+                    .onSuccess { items ->
+                        applyHistoryPage(AssistantHistoryPage(items = items))
+                        historyLoaded = true
+                    }
+                    .onFailure {
+                        uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+                    }
+            } else {
+                conversationUseCases.loadHistoryPage(
+                    userId = userId,
+                    conversationId = conversationId.orEmpty(),
+                    before = null,
+                    limit = 20
+                ).onSuccess { page ->
+                    applyHistoryPage(page)
+                    historyLoaded = true
+                }.onFailure {
+                    uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
+                }
             }
         } finally {
-            // 协程被取消（如切换学习空间触发 LaunchedEffect 重启）时，
-            // 挂起点抛出会跳过上面的 onSuccess/onFailure，必须在 finally 复位，
-            // 否则 historyLoading 永久为 true，后续 loadHistoryIfNeeded 直接 return，历史再也加载不出。
             historyLoading = false
+            uiState = uiState.copy(historyLoading = false)
         }
     }
-
-    /** 加载当前用户和空间的会话列表。 */
+    /** 加载当前用户和空间的第一页会话列表。 */
     private suspend fun loadConversationBrowser() {
         if (uiState.conversationsLoading) return
         uiState = uiState.copy(conversationsLoading = true)
-        conversationUseCases.loadConversations(userId)
-            .onSuccess { items ->
+        conversationUseCases.loadConversationPage(userId = userId, cursor = null, limit = 20)
+            .onSuccess { page ->
                 val active = uiState.activeConversationId
-                    ?: items.firstOrNull()?.id
+                    ?: page.items.firstOrNull()?.id
+                conversationNextCursor = page.nextCursor
                 uiState = uiState.copy(
-                    conversations = items,
+                    conversations = page.items,
                     activeConversationId = active,
-                    conversationsLoading = false
+                    conversationsLoading = false,
+                    conversationsHasNext = page.hasNext && !page.nextCursor.isNullOrBlank(),
+                    conversationsLoadingMore = false
                 )
             }
             .onFailure { error ->
                 uiState = uiState.copy(
                     conversationsLoading = false,
+                    conversationsLoadingMore = false,
                     statusMessage = error.message ?: "会话列表加载失败"
                 )
             }
     }
 
-    /** 切换到指定会话并加载最近消息。 */
+    /** 用服务端游标追加下一页会话，不覆盖已加载项。 */
+    private suspend fun loadMoreConversations() {
+        val cursor = conversationNextCursor?.takeIf { it.isNotBlank() } ?: return
+        if (uiState.conversationsLoading || uiState.conversationsLoadingMore) return
+        uiState = uiState.copy(conversationsLoadingMore = true)
+        conversationUseCases.loadConversationPage(userId = userId, cursor = cursor, limit = 20)
+            .onSuccess { page ->
+                conversationNextCursor = page.nextCursor
+                val merged = (uiState.conversations + page.items).distinctBy { it.id }
+                uiState = uiState.copy(
+                    conversations = merged,
+                    conversationsLoadingMore = false,
+                    conversationsHasNext = page.hasNext && !page.nextCursor.isNullOrBlank()
+                )
+            }
+            .onFailure { error ->
+                uiState = uiState.copy(
+                    conversationsLoadingMore = false,
+                    statusMessage = error.message ?: "更多会话加载失败"
+                )
+            }
+    }
+
+    /** 切换到指定会话并加载最近一页消息。 */
     private suspend fun switchConversation(conversationId: String) {
         if (conversationId.isBlank() || conversationId == uiState.activeConversationId) return
         cancelStreaming()
@@ -236,9 +296,14 @@ class AssistantViewModel(
             isSending = false,
             statusMessage = "正在切换会话..."
         )
-        conversationUseCases.loadHistory(userId, conversationId)
-            .onSuccess { items ->
-                resetMessagesForConversation(items)
+        conversationUseCases.loadHistoryPage(
+            userId = userId,
+            conversationId = conversationId,
+            before = null,
+            limit = 20
+        )
+            .onSuccess { page ->
+                resetMessagesForConversation(page)
                 historyLoaded = true
                 uiState = uiState.copy(statusMessage = null)
             }
@@ -247,6 +312,31 @@ class AssistantViewModel(
             }
     }
 
+    /** 加载更早的一页消息，并保持滚动物理顺序。 */
+    private suspend fun loadOlderMessages() {
+        val conversationId = uiState.activeConversationId?.takeIf { it.isNotBlank() } ?: return
+        val cursor = historyNextCursor?.takeIf { it.isNotBlank() } ?: return
+        if (uiState.historyLoading || uiState.isSending) return
+        uiState = uiState.copy(historyLoading = true)
+        conversationUseCases.loadHistoryPage(
+            userId = userId,
+            conversationId = conversationId,
+            before = cursor,
+            limit = 20
+        ).onSuccess { page ->
+            prependHistoryPage(page)
+            historyNextCursor = page.nextCursor
+            uiState = uiState.copy(
+                historyLoading = false,
+                historyHasNext = page.hasNext && !page.nextCursor.isNullOrBlank()
+            )
+        }.onFailure { error ->
+            uiState = uiState.copy(
+                historyLoading = false,
+                statusMessage = error.message ?: "更早消息加载失败"
+            )
+        }
+    }
     /** 新建会话并切换过去。 */
     private suspend fun createNewConversation() {
         val title = "新对话"
@@ -265,8 +355,11 @@ class AssistantViewModel(
                         )
                     ),
                     inputText = "",
-                    statusMessage = null
+                    statusMessage = null,
+                    historyHasNext = false,
+                    historyLoading = false
                 )
+                historyNextCursor = null
                 historyLoaded = true
                 messageIdSeed = 1L
                 notifiedToolMutationMessageId = null
@@ -378,6 +471,8 @@ class AssistantViewModel(
         streamSessionId += 1L
         historyLoaded = false
         historyLoading = false
+        historyNextCursor = null
+        conversationNextCursor = null
         messageIdSeed = 1L
         stageIdSeed = 0L
         lastStageKey = null
@@ -396,6 +491,10 @@ class AssistantViewModel(
             flowState = AssistantFlowState.Idle,
             agentDialogLines = emptyList(),
             streamState = null,
+            historyHasNext = false,
+            historyLoading = false,
+            conversationsHasNext = false,
+            conversationsLoadingMore = false,
             statusMessage = "已切换学习空间，会话已刷新"
         )
     }
@@ -1043,25 +1142,13 @@ class AssistantViewModel(
         return uiState.messages.firstOrNull { it.id == messageId }?.content.orEmpty()
     }
 
-    private fun applyHistory(items: List<AssistantHistoryItem>) {
-        if (items.isEmpty()) return
-
-        val loadedMessages = items
-            .takeLast(10)
-            .mapIndexed { index, item ->
-                AssistantUiMessage(
-                    id = (index + 1).toLong(),
-                    role = if (item.role.equals("assistant", ignoreCase = true)) {
-                        AssistantRole.Assistant
-                    } else {
-                        AssistantRole.User
-                    },
-                    content = item.content
-                )
-            }
+    private fun applyHistoryPage(page: AssistantHistoryPage) {
+        historyNextCursor = page.nextCursor
+        val loadedMessages = toUiMessages(page.items)
         if (loadedMessages.isNotEmpty()) {
             uiState = uiState.copy(
                 messages = loadedMessages,
+                historyHasNext = page.hasNext && !page.nextCursor.isNullOrBlank(),
                 flowState = AssistantFlowState.Idle,
                 stageTimeline = emptyList(),
                 agentDialogLines = emptyList(),
@@ -1069,21 +1156,34 @@ class AssistantViewModel(
                 statusMessage = null
             )
             messageIdSeed = loadedMessages.last().id
+        } else {
+            uiState = uiState.copy(
+                historyHasNext = false,
+                statusMessage = null
+            )
         }
     }
 
-    private fun resetMessagesForConversation(items: List<AssistantHistoryItem>) {
-        val loadedMessages = items.takeLast(50).mapIndexed { index, item ->
-            AssistantUiMessage(
-                id = (index + 1).toLong(),
-                role = if (item.role.equals("assistant", ignoreCase = true)) {
-                    AssistantRole.Assistant
-                } else {
-                    AssistantRole.User
-                },
-                content = item.content
-            )
-        }
+    private fun prependHistoryPage(page: AssistantHistoryPage) {
+        val existing = uiState.messages
+        val minExistingId = existing.minOfOrNull { it.id } ?: 1L
+        val older = toUiMessages(
+            items = page.items,
+            startId = minExistingId - page.items.size - 1L
+        )
+        if (older.isEmpty()) return
+        val merged = older + existing
+        uiState = uiState.copy(
+            messages = merged,
+            flowState = AssistantFlowState.Idle,
+            statusMessage = null
+        )
+        messageIdSeed = maxOf(messageIdSeed, merged.maxOf { it.id })
+    }
+
+    private fun resetMessagesForConversation(page: AssistantHistoryPage) {
+        historyNextCursor = page.nextCursor
+        val loadedMessages = toUiMessages(page.items)
         val messages = loadedMessages.ifEmpty {
             listOf(
                 AssistantUiMessage(
@@ -1095,6 +1195,8 @@ class AssistantViewModel(
         }
         uiState = uiState.copy(
             messages = messages,
+            historyHasNext = page.hasNext && !page.nextCursor.isNullOrBlank(),
+            historyLoading = false,
             flowState = AssistantFlowState.Idle,
             stageTimeline = emptyList(),
             agentDialogLines = emptyList(),
@@ -1108,6 +1210,20 @@ class AssistantViewModel(
         notifiedToolMutationMessageId = null
     }
 
+    private fun toUiMessages(
+        items: List<AssistantHistoryItem>,
+        startId: Long = 1L
+    ): List<AssistantUiMessage> = items.mapIndexed { index, item ->
+        AssistantUiMessage(
+            id = startId + index,
+            role = if (item.role.equals("assistant", ignoreCase = true)) {
+                AssistantRole.Assistant
+            } else {
+                AssistantRole.User
+            },
+            content = item.content
+        )
+    }
     private fun nextId(): Long {
         messageIdSeed += 1L
         return messageIdSeed
