@@ -1,11 +1,18 @@
 package org.example.front.pages.recite
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.example.front.model.ReciteAnalyzeRequest
+import org.example.front.model.ReciteAnalyzeResult
+import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.SseStreamEvent
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.pages.common.stream.StreamSessionState
 
 class ReciteViewModelTest {
@@ -54,14 +61,132 @@ class ReciteViewModelTest {
         assertEquals("已取消当前流式评测", state.statusMessage)
     }
 
+    @Test
+    fun `candidate actions require a confirmed low accuracy result`() {
+        val repository = FakeReciteRepository()
+        val viewModel = createViewModel(repository = repository)
+
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        viewModel.dispatch(ReciteUiIntent.GenerateRecommendation)
+
+        assertEquals(0, repository.addWrongBookCalls)
+        assertEquals(0, repository.generateRecommendationCalls)
+    }
+
+    @Test
+    fun `confirmed low accuracy result runs candidate actions once with stable keys`() = runBlocking(Dispatchers.Default) {
+        val repository = FakeReciteRepository()
+        val result = ReciteAnalyzeResult(
+            sessionId = "recite-session-1",
+            articleTitle = "岳阳楼记",
+            targetText = "先天下之忧而忧，后天下之乐而乐。",
+            recognizedText = "先天下之忧而忧",
+            accuracy = 72.0,
+            lowAccuracy = true,
+        )
+        val viewModel = createViewModel(
+            repository = repository,
+            initialState = ReciteUiState(
+                step = ReciteStep.Result,
+                result = result,
+                isConfirmed = true,
+            ),
+        )
+
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        withTimeout(5_000) {
+            viewModel.state.first { it.wrongBookActionDone }
+        }
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        viewModel.dispatch(ReciteUiIntent.GenerateRecommendation)
+        withTimeout(5_000) {
+            viewModel.state.first { it.recommendationActionDone }
+        }
+        viewModel.dispatch(ReciteUiIntent.GenerateRecommendation)
+
+        assertEquals(1, repository.addWrongBookCalls)
+        assertEquals(1, repository.generateRecommendationCalls)
+        assertEquals(
+            stableReciteActionKey(result.sessionId, "wrongbook"),
+            repository.addWrongBookKeys.single(),
+        )
+        assertEquals(
+            stableReciteActionKey(result.sessionId, "recommendation"),
+            repository.generateRecommendationKeys.single(),
+        )
+    }
+
+    @Test
+    fun `candidate actions stay hidden until result is confirmed`() {
+        val repository = FakeReciteRepository()
+        val result = ReciteAnalyzeResult(
+            sessionId = "recite-session-2",
+            articleTitle = "岳阳楼记",
+            targetText = "先天下之忧而忧",
+            accuracy = 60.0,
+            lowAccuracy = true,
+        )
+        val viewModel = createViewModel(
+            repository = repository,
+            initialState = ReciteUiState(
+                step = ReciteStep.Result,
+                result = result,
+                isConfirmed = false,
+            ),
+        )
+
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        viewModel.dispatch(ReciteUiIntent.GenerateRecommendation)
+
+        assertEquals(0, repository.addWrongBookCalls)
+        assertEquals(0, repository.generateRecommendationCalls)
+    }
+
+    @Test
+    fun `failed candidate action remains retryable with the same idempotency key`() = runBlocking(Dispatchers.Default) {
+        val repository = FakeReciteRepository().apply {
+            addWrongBookResult = Result.failure(IllegalStateException("offline"))
+        }
+        val result = ReciteAnalyzeResult(
+            sessionId = "recite-session-3",
+            articleTitle = "岳阳楼记",
+            targetText = "先天下之忧而忧",
+            accuracy = 60.0,
+            lowAccuracy = true,
+        )
+        val viewModel = createViewModel(
+            repository = repository,
+            initialState = ReciteUiState(
+                step = ReciteStep.Result,
+                result = result,
+                isConfirmed = true,
+            ),
+        )
+
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        withTimeout(5_000) {
+            viewModel.state.first { it.candidateActionMessage?.contains("失败") == true }
+        }
+        repository.addWrongBookResult = Result.success(Unit)
+        viewModel.dispatch(ReciteUiIntent.AddToWrongBook)
+        withTimeout(5_000) {
+            viewModel.state.first { it.wrongBookActionDone }
+        }
+
+        assertEquals(2, repository.addWrongBookCalls)
+        assertEquals(1, repository.addWrongBookKeys.distinct().size)
+    }
+
     private fun createViewModel(
+        repository: FakeReciteRepository = FakeReciteRepository(),
         initialState: ReciteUiState = ReciteUiState()
     ): ReciteViewModel {
         return ReciteViewModel(
             userId = 7L,
-            repository = FakeReciteRepository(),
+            repository = repository,
             voiceEngine = FakeReciteVoiceEngine(),
-            initialUiState = initialState
+            initialUiState = initialState,
+            dispatcher = Dispatchers.Default
         )
     }
 }
@@ -69,6 +194,11 @@ class ReciteViewModelTest {
 private class FakeReciteRepository : ReciteRepository {
     var confirmCalls = 0
     var cancelCalls = 0
+    var addWrongBookCalls = 0
+    var generateRecommendationCalls = 0
+    var addWrongBookResult: Result<Unit> = Result.success(Unit)
+    val addWrongBookKeys = mutableListOf<String>()
+    val generateRecommendationKeys = mutableListOf<String>()
 
     override suspend fun loadArticles(userId: Long): Result<ReciteArticleLoadResult> {
         return Result.success(
@@ -113,6 +243,24 @@ private class FakeReciteRepository : ReciteRepository {
     override suspend fun cancelResult(sessionId: String): Result<Unit> {
         cancelCalls += 1
         return Result.success(Unit)
+    }
+
+    override suspend fun addWrongBook(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<Unit> {
+        addWrongBookCalls += 1
+        addWrongBookKeys += idempotencyKey
+        return addWrongBookResult
+    }
+
+    override suspend fun generateRecommendations(
+        request: RecommendationGenerateRequest,
+        idempotencyKey: String
+    ): Result<Int> {
+        generateRecommendationCalls += 1
+        generateRecommendationKeys += idempotencyKey
+        return Result.success(3)
     }
 }
 

@@ -1,9 +1,10 @@
 package org.example.front.pages.recite
 
 import org.example.front.model.ReciteAnalyzeRequest
+import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.SseStreamEvent
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.network.EduApiClient
-import org.example.front.platform.ReciteArticleStore
 import org.example.front.platform.ReciteAudioChunk
 import org.example.front.platform.VoskReciteEngine
 
@@ -26,6 +27,14 @@ internal interface ReciteRepository {
     ): Result<Unit>
     suspend fun confirmResult(sessionId: String): Result<Unit>
     suspend fun cancelResult(sessionId: String): Result<Unit>
+    suspend fun addWrongBook(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<Unit>
+    suspend fun generateRecommendations(
+        request: RecommendationGenerateRequest,
+        idempotencyKey: String
+    ): Result<Int>
 }
 
 internal class DefaultReciteRepository(
@@ -34,55 +43,24 @@ internal class DefaultReciteRepository(
     private val defaultArticles = buildDefaultArticles()
 
     override suspend fun loadArticles(userId: Long): Result<ReciteArticleLoadResult> {
-        val localArticles = runCatching { loadLocalCustomArticles(userId) }
-            .getOrDefault(emptyList())
-        val remoteResult = apiClient.getReciteArticles(userId)
-
-        return remoteResult.fold(
+        return apiClient.getReciteArticles(userId).fold(
             onSuccess = { remoteItems ->
-                var remoteCustoms = remoteItems.map { it.toUiCustomArticle() }
-                val migration = migrateLocalArticlesIfNeeded(
-                    userId = userId,
-                    apiClient = apiClient,
-                    locals = localArticles,
-                    remoteCustoms = remoteCustoms
-                )
-
-                if (migration.syncedCount > 0) {
-                    remoteCustoms = apiClient.getReciteArticles(userId)
-                        .getOrNull()
-                        ?.map { it.toUiCustomArticle() }
-                        ?: remoteCustoms
-                }
-
+                val remoteCustoms = remoteItems.map { it.toUiCustomArticle() }
                 Result.success(
                     ReciteArticleLoadResult(
                         articles = mergeArticles(defaultArticles, remoteCustoms),
                         customArticles = remoteCustoms,
-                        statusMessage = when {
-                            migration.syncedCount > 0 && migration.failedCount > 0 ->
-                                "已同步 ${migration.syncedCount} 篇本地文章，另有 ${migration.failedCount} 篇待稍后重试"
-
-                            migration.syncedCount > 0 ->
-                                "已同步本地文章 ${migration.syncedCount} 篇"
-
-                            else -> null
-                        },
+                        statusMessage = null,
                         loadedFromRemote = true
                     )
                 )
             },
             onFailure = { error ->
-                val localCustoms = localArticles.map { it.toUiLocalCustomArticle() }
                 Result.success(
                     ReciteArticleLoadResult(
-                        articles = mergeArticles(defaultArticles, localCustoms),
-                        customArticles = localCustoms,
-                        statusMessage = if (localCustoms.isNotEmpty()) {
-                            "文章服务暂不可用：${error.message.orEmpty()}，已显示本地文章"
-                        } else {
-                            "文章服务暂不可用：${error.message.orEmpty()}"
-                        },
+                        articles = defaultArticles,
+                        customArticles = emptyList(),
+                        statusMessage = "文章服务暂不可用：${error.message.orEmpty()}",
                         loadedFromRemote = false
                     )
                 )
@@ -107,15 +85,8 @@ internal class DefaultReciteRepository(
         article: ReciteArticle
     ): Result<Unit> {
         val remoteId = article.remoteId
-        if (remoteId != null) {
-            return apiClient.deleteReciteArticle(userId = userId, articleId = remoteId)
-        }
-
-        return runCatching {
-            val remaining = ReciteArticleStore.load(userId)
-                .filterNot { it.id == article.id }
-            ReciteArticleStore.save(userId, remaining)
-        }
+            ?: return Result.failure(IllegalStateException("该文章未同步到服务端，无法删除"))
+        return apiClient.deleteReciteArticle(userId = userId, articleId = remoteId)
     }
 
     override suspend fun streamAnalyze(
@@ -142,6 +113,29 @@ internal class DefaultReciteRepository(
 
     override suspend fun cancelResult(sessionId: String): Result<Unit> {
         return apiClient.cancelReciteCheck(sessionId)
+    }
+
+    override suspend fun addWrongBook(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<Unit> {
+        return apiClient.addWrongBookManual(
+            request = request,
+            idempotencyKey = idempotencyKey,
+        ).fold(
+            onSuccess = { Result.success(Unit) },
+            onFailure = { Result.failure(it) },
+        )
+    }
+
+    override suspend fun generateRecommendations(
+        request: RecommendationGenerateRequest,
+        idempotencyKey: String
+    ): Result<Int> {
+        return apiClient.generateRecommendations(
+            request = request,
+            idempotencyKey = idempotencyKey,
+        ).map { it.size }
     }
 }
 

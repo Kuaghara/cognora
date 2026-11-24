@@ -309,6 +309,9 @@ data class PhotoAnalyzeResult(
 @Serializable
 data class ReciteAnalyzeResult(
     val sessionId: String = "",
+    val articleTitle: String = "",
+    val targetText: String = "",
+    val recognizedText: String = "",
     val accuracy: Double,
     val missingWords: List<String> = emptyList(),
     val wrongWords: List<String> = emptyList(),

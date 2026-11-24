@@ -55,7 +55,7 @@ class SseClient(
     ): Flow<SseEvent> = flow {
         var terminalSeen = false
         try {
-            withTimeout(timeoutMillis) {
+            withTimeout(requestTimeoutMillis) {
                 httpClient.prepareRequest {
                     method = HttpMethod.Get
                     url(urls.api(path))

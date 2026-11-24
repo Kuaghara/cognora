@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.plan
 
 import androidx.compose.foundation.background
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -70,14 +73,6 @@ import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-
-/** 登出时统一清理学习空间的进程级本地缓存，避免跨账号污染。 */
-internal object LearningSpaceLocalStores {
-    fun clearAll() {
-        SummaryCacheStore.clear()
-        LearningSpaceMiniFeatureStore.clear()
-    }
-}
 
 @Composable
 fun ReadingRoute(
@@ -137,6 +132,17 @@ fun ReadingRoute(
         }
     }
 
+    BackHandler {
+        when (resolveReadingSystemBackIntent(uiState)) {
+            ReadingSystemBackIntent.DismissQuickAi ->
+                viewModel.dispatch(LearningSpaceUiIntent.DismissQuickAi)
+            ReadingSystemBackIntent.ClearSelection ->
+                viewModel.dispatch(LearningSpaceUiIntent.ClearReaderSelection)
+            ReadingSystemBackIntent.BackToLibrary ->
+                viewModel.dispatch(LearningSpaceUiIntent.NavigateBack)
+            ReadingSystemBackIntent.ExitReading -> onExit()
+        }
+    }
     DisposableEffect(viewModel) {
         onDispose {
             viewModel.dispatch(LearningSpaceUiIntent.CancelQuickAi)
@@ -530,8 +536,15 @@ private fun CuratedReaderPage(
                         .background(UiTokens.Colors.background)
                         .padding(horizontal = UiTokens.Spacing.space8),
                 ) {
-                    ReaderFooterAction("目录", false, {})
-                    ReaderFooterAction("笔记", false, {})
+                    ReaderFooterAction(
+                        label = if (state.isSavingProgress) "保存中…" else "保存进度",
+                        active = false,
+                        onClick = {
+                            if (item != null && !state.isSavingProgress) {
+                                onIntent(LearningSpaceUiIntent.SaveReadingProgress)
+                            }
+                        },
+                    )
                     ReaderFooterAction(
                         label = "快捷 AI",
                         active = state.showQuickAi,
@@ -541,7 +554,6 @@ private fun CuratedReaderPage(
                             }
                         },
                     )
-                    ReaderFooterAction("进度", false, {})
                 }
             }
 

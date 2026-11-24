@@ -1,4 +1,4 @@
-﻿package org.example.front.pages.photo
+package org.example.front.pages.photo
 
 import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.pages.common.stream.StreamSessionState
@@ -11,6 +11,18 @@ enum class PhotoJudgeStep {
     ConfirmAnswer,
     Result
 }
+
+internal enum class PhotoSystemBackAction {
+    CancelActiveWork,
+    NavigateBack
+}
+
+internal fun resolvePhotoSystemBackAction(state: PhotoJudgeUiState): PhotoSystemBackAction =
+    if (state.isBusy || state.isStreaming || state.isSavingWrongBook) {
+        PhotoSystemBackAction.CancelActiveWork
+    } else {
+        PhotoSystemBackAction.NavigateBack
+    }
 
 data class CropBox(
     val left: Float = 0.1f,

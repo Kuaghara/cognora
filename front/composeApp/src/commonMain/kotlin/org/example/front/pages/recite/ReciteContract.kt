@@ -40,6 +40,11 @@ data class ReciteUiState(
     val liveTranscript: String = "",
     val isConfirming: Boolean = false,
     val isConfirmed: Boolean = false,
+    val isAddingWrongBook: Boolean = false,
+    val isGeneratingRecommendation: Boolean = false,
+    val wrongBookActionDone: Boolean = false,
+    val recommendationActionDone: Boolean = false,
+    val candidateActionMessage: String? = null,
     val statusMessage: String? = null,
     val showAddArticleDialog: Boolean = false,
     val draftArticleTitle: String = "",
@@ -65,6 +70,8 @@ sealed interface ReciteUiIntent {
     data object StopRecording : ReciteUiIntent
     data object ConfirmResult : ReciteUiIntent
     data object CancelResult : ReciteUiIntent
+    data object AddToWrongBook : ReciteUiIntent
+    data object GenerateRecommendation : ReciteUiIntent
     data object CancelAnalysis : ReciteUiIntent
     data object RestartRecording : ReciteUiIntent
     data object ToggleHint : ReciteUiIntent
@@ -106,6 +113,11 @@ internal fun reduceReciteState(
                 liveTranscript = "",
                 isConfirming = false,
                 isConfirmed = false,
+                isAddingWrongBook = false,
+                isGeneratingRecommendation = false,
+                wrongBookActionDone = false,
+                recommendationActionDone = false,
+                candidateActionMessage = null,
                 statusMessage = null
             )
         }
@@ -163,6 +175,11 @@ internal fun reduceReciteState(
                 liveTranscript = "",
                 isConfirming = false,
                 isConfirmed = false,
+                isAddingWrongBook = false,
+                isGeneratingRecommendation = false,
+                wrongBookActionDone = false,
+                recommendationActionDone = false,
+                candidateActionMessage = null,
                 statusMessage = null
             )
         }
@@ -185,6 +202,11 @@ internal fun reduceReciteState(
             liveTranscript = "",
             isConfirming = false,
             isConfirmed = false,
+            isAddingWrongBook = false,
+            isGeneratingRecommendation = false,
+            wrongBookActionDone = false,
+            recommendationActionDone = false,
+            candidateActionMessage = null,
             statusMessage = null
         )
 
@@ -206,6 +228,8 @@ internal fun reduceReciteState(
         ReciteUiIntent.StopRecording,
         ReciteUiIntent.ConfirmResult,
         ReciteUiIntent.CancelResult,
+        ReciteUiIntent.AddToWrongBook,
+        ReciteUiIntent.GenerateRecommendation,
         ReciteUiIntent.RestartRecording -> state
     }
 }

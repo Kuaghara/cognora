@@ -195,11 +195,6 @@ class DefaultWrongBookUseCase(
         val failures = mutableListOf<String>()
 
         items.forEach { item ->
-            if (item.id <= 0L) {
-                removedIds += item.id
-                return@forEach
-            }
-
             val result = repository.deleteRecommendation(userId = userId, itemId = item.id)
             if (result.isSuccess) {
                 removedIds += item.id
@@ -252,52 +247,11 @@ class DefaultWrongBookUseCase(
             )
         }
 
-        val localItems = buildLocalGeneratedRecommendations(
-            records = records,
-            selectedTags = selectedKnowledgeTags
-        )
-        if (localItems.isNotEmpty()) {
-            return RecommendationGenerationOutcome.Success(
-                items = localItems,
-                notice = "已生成 ${localItems.size} 道推荐练习题"
-            )
-        }
-
         return if (remoteResult.isSuccess) {
             RecommendationGenerationOutcome.Empty("该知识点暂时没有可生成题目，请更换后再试")
         } else {
-            RecommendationGenerationOutcome.Failure("AI 推荐暂时不可用，请稍后重试")
+            val detail = remoteResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+            RecommendationGenerationOutcome.Failure(detail ?: "AI 推荐暂时不可用，请稍后重试")
         }
     }
-}
-
-private fun buildLocalGeneratedRecommendations(
-    records: List<WrongBookItem>,
-    selectedTags: List<String>
-): List<RecommendationItem> {
-    if (records.isEmpty()) return emptyList()
-
-    val selectedSet = selectedTags.toSet()
-    val matched = records.filter { record ->
-        parseKnowledgeTags(record.knowledgeTag).any { it in selectedSet }
-    }
-
-    return matched
-        .sortedWith(compareByDescending<WrongBookItem> { it.priority }.thenByDescending { it.updatedAt })
-        .take(5)
-        .mapIndexed { index, record ->
-            val pickedTag = parseKnowledgeTags(record.knowledgeTag).firstOrNull { it in selectedSet }
-                ?: selectedTags.firstOrNull()
-                ?: "综合"
-
-            RecommendationItem(
-                id = -((record.id + 1) * 10 + index),
-                questionText = "请围绕【$pickedTag】完成一道同类练习：\n${record.questionText.take(80)}",
-                knowledgeTag = pickedTag,
-                reason = "根据你选择的知识点与历史错题自动生成",
-                answerText = record.correctAnswer,
-                priority = record.priority.coerceIn(WrongBookPriorityRange),
-                createdAt = record.updatedAt
-            )
-        }
 }

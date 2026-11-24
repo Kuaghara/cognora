@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.assistant
 
 import androidx.compose.animation.AnimatedVisibility
@@ -39,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +70,7 @@ internal fun shouldAutoScrollAssistant(
 @Composable
 fun AssistantPage(
     uiState: AssistantPageUiState,
+    onBack: () -> Unit,
     assistantPersona: SpaceAssistantPersona? = null,
     onOpenSpaceSwitcher: () -> Unit = {},
     quickPrompts: List<QuickPrompt>,
@@ -94,6 +98,20 @@ fun AssistantPage(
     var renameConversationId by remember { mutableStateOf<String?>(null) }
     var renameTitle by remember { mutableStateOf("") }
     var deleteConversationId by remember { mutableStateOf<String?>(null) }
+    BackHandler {
+        when (
+            resolveAssistantSystemBackAction(
+                isRenaming = renameConversationId != null,
+                isDeleting = deleteConversationId != null,
+                isConversationBrowserOpen = showConversations,
+            )
+        ) {
+            AssistantSystemBackAction.DismissRenameDialog -> renameConversationId = null
+            AssistantSystemBackAction.DismissDeleteDialog -> deleteConversationId = null
+            AssistantSystemBackAction.CloseConversationBrowser -> showConversations = false
+            AssistantSystemBackAction.NavigateBack -> onBack()
+        }
+    }
 
     var hasPositionedInitialHistory by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.activeConversationId) {

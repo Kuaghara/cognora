@@ -12,6 +12,7 @@ import org.example.front.model.SpaceAssistantPersona
 @Composable
 fun AssistantRoute(
     stateHolder: AssistantViewModel,
+    onBack: () -> Unit = {},
     refreshToken: Long = 0L,
     currentPersona: SpaceAssistantPersona? = null,
     onOpenSpaceSwitcher: () -> Unit = {},
@@ -63,6 +64,7 @@ fun AssistantRoute(
 
     AssistantPage(
         uiState = uiState,
+        onBack = onBack,
         assistantPersona = currentPersona,
         onOpenSpaceSwitcher = latestOnOpenSpaceSwitcher,
         quickPrompts = stateHolder.quickPrompts,

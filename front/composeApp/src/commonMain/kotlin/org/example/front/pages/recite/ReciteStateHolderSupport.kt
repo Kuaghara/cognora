@@ -1,10 +1,7 @@
 package org.example.front.pages.recite
 
 import org.example.front.model.ReciteArticleItem
-import org.example.front.network.EduApiClient
-import org.example.front.platform.CustomReciteArticleData
 import org.example.front.platform.ReciteAudioChunk
-import org.example.front.platform.ReciteArticleStore
 
 internal fun buildWavFromChunks(chunks: List<ReciteAudioChunk>): ByteArray? {
     val usable = chunks.filter { it.pcm16.isNotEmpty() }
@@ -91,73 +88,6 @@ internal fun mergeArticles(
     return defaults + customs.sortedByDescending { articleSortSeed(it) }
 }
 
-internal fun loadLocalCustomArticles(userId: Long): List<CustomReciteArticleData> {
-    return ReciteArticleStore.load(userId)
-        .sortedByDescending { it.createdAt }
-}
-
-internal data class LocalMigrationResult(
-    val syncedCount: Int,
-    val failedCount: Int
-)
-
-internal suspend fun migrateLocalArticlesIfNeeded(
-    userId: Long,
-    apiClient: EduApiClient,
-    locals: List<CustomReciteArticleData>,
-    remoteCustoms: List<ReciteArticle>
-): LocalMigrationResult {
-    if (locals.isEmpty()) return LocalMigrationResult(syncedCount = 0, failedCount = 0)
-
-    val remoteKeys = remoteCustoms
-        .map { articleKey(it.title, it.content) }
-        .toHashSet()
-
-    val needSync = locals.filter { articleKey(it.title, it.content) !in remoteKeys }
-    if (needSync.isEmpty()) {
-        ReciteArticleStore.clear(userId)
-        return LocalMigrationResult(syncedCount = 0, failedCount = 0)
-    }
-
-    var syncedCount = 0
-    val failed = mutableListOf<CustomReciteArticleData>()
-
-    needSync.forEach { local ->
-        val result = apiClient.createReciteArticle(
-            userId = userId,
-            title = local.title,
-            content = local.content
-        )
-        if (result.isSuccess) {
-            syncedCount += 1
-        } else {
-            failed += local
-        }
-    }
-
-    if (failed.isEmpty()) {
-        ReciteArticleStore.clear(userId)
-    } else {
-        ReciteArticleStore.save(userId, failed)
-    }
-
-    return LocalMigrationResult(
-        syncedCount = syncedCount,
-        failedCount = failed.size
-    )
-}
-
-internal fun CustomReciteArticleData.toUiLocalCustomArticle(): ReciteArticle {
-    return ReciteArticle(
-        id = id,
-        title = title,
-        sourceLabel = "自定义",
-        content = content,
-        remoteId = null,
-        isCustom = true
-    )
-}
-
 internal fun ReciteArticleItem.toUiCustomArticle(): ReciteArticle {
     return ReciteArticle(
         id = "remote_$id",
@@ -174,6 +104,11 @@ private fun articleSortSeed(article: ReciteArticle): Long {
     return article.id.substringAfter("custom_").toLongOrNull() ?: Long.MIN_VALUE
 }
 
-private fun articleKey(title: String, content: String): String {
-    return "${title.trim()}|${content.trim()}"
+internal fun stableReciteActionKey(sessionId: String, action: String): String {
+    val input = "recite|$action|$sessionId".encodeToByteArray()
+    var hash = 0xcbf29ce484222325uL
+    input.forEach { byte ->
+        hash = (hash xor byte.toUByte().toULong()) * 0x100000001b3uL
+    }
+    return "recite-$action-${hash.toString(16)}"
 }

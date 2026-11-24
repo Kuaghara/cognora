@@ -209,14 +209,15 @@ private fun AppRootContent(
     val currentSpaceGoal = currentSpace?.goalText()
     val currentSpaceTargetDate = currentSpace?.targetExamDateText()
 
-    val activeUser = currentUser ?: return
-    val photoViewModel: PhotoJudgeViewModel = koinViewModel(
-        key = "photo-judge-${activeUser.userId}"
-    ) {
-        parametersOf(activeUser.userId, appSettings.enableLocalFallback)
+    val photoViewModel: PhotoJudgeViewModel? = currentUser?.let { activeUser ->
+        koinViewModel(
+            key = "photo-judge-${activeUser.userId}"
+        ) {
+            parametersOf(activeUser.userId, appSettings.enableLocalFallback)
+        }
     }
     LaunchedEffect(photoViewModel, appSettings.enableLocalFallback) {
-        photoViewModel.setEdgeModelFallbackAllowed(appSettings.enableLocalFallback)
+        photoViewModel?.setEdgeModelFallbackAllowed(appSettings.enableLocalFallback)
     }
 
     Box(
@@ -346,11 +347,16 @@ private fun AppRootContent(
                 }
 
                 composable(AppDestination.Report.route) {
-                    WeeklyReportRoute(
-                        userId = currentUser.userId,
-                        currentSpaceName = currentSpaceName,
-                        onBack = { viewModel.dispatch(AppRootIntent.Back) },
-                    )
+                    val user = currentUser
+                    if (user == null) {
+                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+                    } else {
+                        WeeklyReportRoute(
+                            userId = user.userId,
+                            currentSpaceName = currentSpaceName,
+                            onBack = { viewModel.dispatch(AppRootIntent.Back) },
+                        )
+                    }
                 }
                 composable(AppDestination.Assistant.route) {
                     AssistantDestination(
@@ -494,11 +500,11 @@ private fun TodayDestination(
 @Composable
 private fun PhotoDestination(
     viewModel: AppRootViewModel,
-    photoViewModel: PhotoJudgeViewModel,
+    photoViewModel: PhotoJudgeViewModel?,
     currentUser: org.example.front.model.UserProfile?,
 ) {
     val user = currentUser
-    if (user == null) {
+    if (user == null || photoViewModel == null) {
         RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
         return
     }
@@ -572,6 +578,7 @@ private fun PlanDestination(
         externalRefreshToken = spaceChangedToken,
         openTargetDateEditorSignal = openTargetDateEditorSignal,
         onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
+        onBack = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
     )
 }
 
@@ -635,6 +642,7 @@ private fun AssistantDestination(
         ?.let { spaceUiState.assistantPersonaBySpace[it] }
     AssistantRoute(
         stateHolder = assistantViewModel,
+        onBack = { rootViewModel.dispatch(AppRootIntent.Back) },
         refreshToken = spaceChangedToken,
         currentPersona = persona,
         onOpenSpaceSwitcher = {

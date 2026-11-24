@@ -5,6 +5,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
+enum class PlanType(val label: String) {
+    Recite("背诵"),
+    Photo("拍题"),
+    Review("复习")
+}
+
 internal const val PLAN_COUNTDOWN_SWIPE_KEY = "__plan_countdown__"
 
 internal fun planTaskSwipeKey(taskId: Long): String = "task:$taskId"

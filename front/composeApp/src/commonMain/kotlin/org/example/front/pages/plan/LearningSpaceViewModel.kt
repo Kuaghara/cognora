@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.example.front.model.SpaceCuratedContentItem
@@ -35,17 +34,12 @@ internal class LearningSpaceViewModel(
     private val _effects = MutableSharedFlow<LearningSpaceUiEffect>(extraBufferCapacity = 16)
     val effects: SharedFlow<LearningSpaceUiEffect> = _effects.asSharedFlow()
 
-    private var lastRefreshToken: Long? = null
     private var lastTargetEditorSignal: Long = 0L
-    private var refreshJob: Job? = null
-    private var miniFeatureJob: Job? = null
-    private var summaryJob: Job? = null
     private var quickAiJob: Job? = null
 
     fun dispatch(intent: LearningSpaceUiIntent) {
         when (intent) {
             is LearningSpaceUiIntent.Initialize -> initialize(intent)
-            LearningSpaceUiIntent.Refresh -> refresh()
             LearningSpaceUiIntent.NavigateBack -> navigateBack()
             LearningSpaceUiIntent.OpenCuratedLibrary -> openCuratedLibrary()
             LearningSpaceUiIntent.RefreshCurated -> loadCurated()
@@ -81,8 +75,6 @@ internal class LearningSpaceViewModel(
                 }
             }
             LearningSpaceUiIntent.SaveFeatureConfig -> saveFeatureConfig()
-            LearningSpaceUiIntent.OpenSummary -> openSummary()
-            LearningSpaceUiIntent.RefreshSummary -> loadSummary(forceRefresh = true)
             LearningSpaceUiIntent.ShowTargetEditor -> showTargetEditor()
             LearningSpaceUiIntent.DismissTargetEditor -> {
                 _state.update { if (it.isSavingTarget) it else it.copy(showTargetEditor = false) }
@@ -94,15 +86,6 @@ internal class LearningSpaceViewModel(
                 _state.update { it.copy(targetDateDraft = intent.value) }
             }
             LearningSpaceUiIntent.SaveTargetPlan -> saveTargetPlan()
-            is LearningSpaceUiIntent.OpenSecondaryFeature -> openSecondaryFeature(intent.code)
-            LearningSpaceUiIntent.OpenPhoto -> emit(LearningSpaceUiEffect.OpenPhoto)
-            LearningSpaceUiIntent.OpenRecite -> emit(LearningSpaceUiEffect.OpenRecite)
-            LearningSpaceUiIntent.OpenWrongBook -> emit(LearningSpaceUiEffect.OpenWrongBook)
-            LearningSpaceUiIntent.OpenWrongBookRecommendations ->
-                emit(LearningSpaceUiEffect.OpenWrongBookRecommendations)
-            LearningSpaceUiIntent.OpenPlan -> emit(LearningSpaceUiEffect.OpenPlan)
-            LearningSpaceUiIntent.OpenSpaceManage -> emit(LearningSpaceUiEffect.OpenSpaceManage)
-            LearningSpaceUiIntent.OpenAiSettings -> emit(LearningSpaceUiEffect.OpenAiSettings)
             LearningSpaceUiIntent.ShowQuickAi -> showQuickAi()
             is LearningSpaceUiIntent.UpdateReaderSelection -> updateReaderSelection(intent)
             LearningSpaceUiIntent.ClearReaderSelection -> clearReaderSelection()
@@ -113,104 +96,6 @@ internal class LearningSpaceViewModel(
             LearningSpaceUiIntent.CancelQuickAi -> cancelQuickAi(closeDialog = false)
             LearningSpaceUiIntent.DismissQuickAi -> cancelQuickAi(closeDialog = true)
             LearningSpaceUiIntent.SaveQuickAiConversation -> saveQuickAiConversation()
-            LearningSpaceUiIntent.OpenResourceDialog -> {
-                _state.update {
-                    it.copy(
-                        showResourceDialog = true,
-                        resourceDraft = LearningSpaceResourceDraft()
-                    )
-                }
-            }
-            LearningSpaceUiIntent.DismissResourceDialog -> {
-                _state.update { it.copy(showResourceDialog = false) }
-            }
-            is LearningSpaceUiIntent.UpdateResourceDraft -> {
-                _state.update { it.copy(resourceDraft = intent.draft) }
-            }
-            LearningSpaceUiIntent.AddResourceFromDraft -> addResourceFromDraft()
-            is LearningSpaceUiIntent.ToggleResourceReviewed -> updateResources { items ->
-                items.map { item ->
-                    if (item.id == intent.id) item.copy(reviewed = !item.reviewed) else item
-                }
-            }
-            is LearningSpaceUiIntent.DeleteResource -> updateResources { items ->
-                items.filterNot { it.id == intent.id }
-            }
-            is LearningSpaceUiIntent.ToggleWritingTemplateFavorite -> updateWritingTemplates { items ->
-                items.map { item ->
-                    if (item.id == intent.id) item.copy(favorite = !item.favorite) else item
-                }
-            }
-            is LearningSpaceUiIntent.ToggleWritingTemplatePracticed -> updateWritingTemplates { items ->
-                items.map { item ->
-                    if (item.id == intent.id) item.copy(practiced = !item.practiced) else item
-                }
-            }
-            is LearningSpaceUiIntent.UpdateSchoolCardDraft -> {
-                _state.update {
-                    it.copy(miniFeatures = it.miniFeatures.copy(schoolCardDraft = intent.draft))
-                }
-            }
-            is LearningSpaceUiIntent.SaveSchoolCard -> saveSchoolCard(intent.card)
-            is LearningSpaceUiIntent.TogglePastExamCompleted -> updatePastExam { items ->
-                items.map { item ->
-                    if (item.year == intent.year) item.copy(completed = !item.completed) else item
-                }
-            }
-            is LearningSpaceUiIntent.IncreasePastExamSets -> updatePastExam { items ->
-                items.map { item ->
-                    if (item.year == intent.year) item.copy(totalSets = item.totalSets + 1) else item
-                }
-            }
-            is LearningSpaceUiIntent.DecreasePastExamSets -> updatePastExam { items ->
-                items.map { item ->
-                    if (item.year == intent.year) {
-                        item.copy(totalSets = (item.totalSets - 1).coerceAtLeast(0))
-                    } else {
-                        item
-                    }
-                }
-            }
-            is LearningSpaceUiIntent.TogglePastExamSecondRound -> updatePastExam { items ->
-                items.map { item ->
-                    if (item.year == intent.year) {
-                        item.copy(secondRoundDone = !item.secondRoundDone)
-                    } else {
-                        item
-                    }
-                }
-            }
-            is LearningSpaceUiIntent.TogglePastExamWrongReview -> updatePastExam { items ->
-                items.map { item ->
-                    if (item.year == intent.year) {
-                        item.copy(wrongReviewDone = !item.wrongReviewDone)
-                    } else {
-                        item
-                    }
-                }
-            }
-            LearningSpaceUiIntent.CompleteRecentThreeExamYears -> updatePastExam { items ->
-                val latestYears = items.map { it.year }.sortedDescending().take(3).toSet()
-                items.map { item ->
-                    if (latestYears.contains(item.year)) item.copy(completed = true) else item
-                }
-            }
-            LearningSpaceUiIntent.BoostAllPastExamSets -> updatePastExam { items ->
-                items.map { item -> item.copy(totalSets = item.totalSets + 1) }
-            }
-            is LearningSpaceUiIntent.TogglePoliticsDone -> updatePolitics { items ->
-                items.map { item ->
-                    if (item.id == intent.id) item.copy(completed = !item.completed) else item
-                }
-            }
-            is LearningSpaceUiIntent.OpenPoliticsTopic -> {
-                _state.update {
-                    it.copy(
-                        miniFeatures = it.miniFeatures.copy(selectedPoliticsTopicId = intent.id),
-                        subPage = LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail
-                    )
-                }
-            }
             LearningSpaceUiIntent.ClearError -> {
                 _state.update { it.copy(errorMessage = null) }
             }
@@ -228,14 +113,8 @@ internal class LearningSpaceViewModel(
                 ?: defaultVisibleSecondaryFeatureCodes(preset),
             preset = preset
         )
-        val dayKey = Clock.System.now().toLocalDateTime(
-            kotlinx.datetime.TimeZone.currentSystemDefault()
-        ).date.toString()
-        val cacheKey = buildSummaryCacheKey(dayKey, preset, intent.currentPersona)
-        val summaryPreview = intent.currentSpaceId?.let { SummaryCacheStore.read(it, cacheKey) }
         val targetSignalChanged = intent.openTargetDateEditorSignal > 0L &&
             intent.openTargetDateEditorSignal != lastTargetEditorSignal
-        val refreshNeeded = !sameIdentity || lastRefreshToken != intent.externalRefreshToken
 
         _state.value = if (sameIdentity) {
             current.copy(
@@ -251,7 +130,6 @@ internal class LearningSpaceViewModel(
                 preset = preset,
                 curatedTitle = curatedLibraryTitle(preset),
                 secondaryCodes = normalizeSecondaryFeatureCodes(secondaryFromConfig, preset),
-                summaryPreview = summaryPreview,
                 showTargetEditor = if (targetSignalChanged) true else current.showTargetEditor,
                 targetGoalDraft = if (targetSignalChanged) {
                     intent.currentSpaceGoal.orEmpty()
@@ -278,117 +156,18 @@ internal class LearningSpaceViewModel(
                 preset = preset,
                 curatedTitle = curatedLibraryTitle(preset),
                 secondaryCodes = normalizeSecondaryFeatureCodes(secondaryFromConfig, preset),
-                summaryPreview = summaryPreview,
                 targetGoalDraft = intent.currentSpaceGoal.orEmpty(),
                 targetDateDraft = intent.currentSpaceTargetDate.orEmpty(),
                 showTargetEditor = targetSignalChanged
             )
         }
         lastTargetEditorSignal = intent.openTargetDateEditorSignal
-
-        if (refreshNeeded) {
-            lastRefreshToken = intent.externalRefreshToken
-            refresh()
-        }
-    }
-
-    private fun refresh() {
-        val snapshot = _state.value
-        if (!snapshot.initialized) return
-        loadOutcomes()
-        loadMiniFeatures()
-    }
-
-    private fun loadOutcomes() {
-        val userId = _state.value.userId
-        refreshJob?.cancel()
-        _state.update { it.copy(outcomes = it.outcomes.copy(isLoading = true)) }
-        refreshJob = viewModelScope.launch(dispatcher) {
-            val result = useCases.loadOutcomes(userId)
-            _state.update { it.copy(outcomes = result) }
-        }
-    }
-
-    private fun loadMiniFeatures() {
-        val spaceId = _state.value.currentSpaceId ?: return
-        val userId = _state.value.userId
-        val preset = _state.value.preset
-        val spaceKey = miniFeatureSpaceKey(spaceId)
-        val fallback = LearningSpaceMiniFeatureUiState(
-            resources = LearningSpaceMiniFeatureStore.loadResources(spaceKey, preset),
-            writingTemplates = LearningSpaceMiniFeatureStore.loadWritingTemplates(spaceKey),
-            schoolCard = LearningSpaceMiniFeatureStore.loadSchoolCard(spaceKey),
-            schoolCardDraft = LearningSpaceMiniFeatureStore.loadSchoolCard(spaceKey),
-            pastExamCheckins = LearningSpaceMiniFeatureStore.loadPastExamCheckins(spaceKey),
-            politicsChecklist = LearningSpaceMiniFeatureStore.loadPoliticsChecklist(spaceKey)
-        )
-        _state.update { it.copy(miniFeatures = fallback) }
-
-        miniFeatureJob?.cancel()
-        miniFeatureJob = viewModelScope.launch(dispatcher) {
-            val payloads = useCases.loadMiniFeaturePayloads(spaceId = spaceId, userId = userId)
-            if (_state.value.currentSpaceId != spaceId) return@launch
-
-            payloads.resources?.let { payload ->
-                val items = decodeLearningSpacePayload(payload, fallback.resources)
-                LearningSpaceMiniFeatureStore.saveResources(spaceKey, items)
-                _state.update { it.copy(miniFeatures = it.miniFeatures.copy(resources = items)) }
-            }
-            payloads.writingTemplates?.let { payload ->
-                val items = decodeLearningSpacePayload(payload, fallback.writingTemplates)
-                LearningSpaceMiniFeatureStore.saveWritingTemplates(spaceKey, items)
-                _state.update {
-                    it.copy(miniFeatures = it.miniFeatures.copy(writingTemplates = items))
-                }
-            }
-            payloads.schoolCard?.let { payload ->
-                val card = decodeLearningSpacePayload(payload, fallback.schoolCard)
-                LearningSpaceMiniFeatureStore.saveSchoolCard(spaceKey, card)
-                _state.update {
-                    it.copy(
-                        miniFeatures = it.miniFeatures.copy(
-                            schoolCard = card,
-                            schoolCardDraft = card
-                        )
-                    )
-                }
-            }
-            payloads.pastExamCheckins?.let { payload ->
-                val items = decodeLearningSpacePayload(payload, fallback.pastExamCheckins)
-                LearningSpaceMiniFeatureStore.savePastExamCheckins(spaceKey, items)
-                _state.update {
-                    it.copy(miniFeatures = it.miniFeatures.copy(pastExamCheckins = items))
-                }
-            }
-            payloads.politicsChecklist?.let { payload ->
-                val items = decodeLearningSpacePayload(payload, fallback.politicsChecklist)
-                LearningSpaceMiniFeatureStore.savePoliticsChecklist(spaceKey, items)
-                _state.update {
-                    val selected = it.miniFeatures.selectedPoliticsTopicId
-                    it.copy(
-                        miniFeatures = it.miniFeatures.copy(politicsChecklist = items),
-                        subPage = if (
-                            it.subPage == LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail &&
-                            selected != null &&
-                            items.none { item -> item.id == selected }
-                        ) {
-                            LearningSpaceSubPage.PostgradPoliticsChecklist
-                        } else {
-                            it.subPage
-                        }
-                    )
-                }
-            }
-        }
     }
 
     private fun navigateBack() {
         _state.update {
             val destination = when (it.subPage) {
                 LearningSpaceSubPage.CuratedReader -> LearningSpaceSubPage.CuratedLibrary
-                LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail ->
-                    LearningSpaceSubPage.PostgradPoliticsChecklist
-                LearningSpaceSubPage.Home -> LearningSpaceSubPage.Home
                 else -> LearningSpaceSubPage.Home
             }
             it.copy(subPage = destination)
@@ -459,6 +238,7 @@ internal class LearningSpaceViewModel(
             }
         }
     }
+
     private fun openReader(item: SpaceCuratedContentItem) {
         _state.update {
             it.copy(
@@ -535,47 +315,6 @@ internal class LearningSpaceViewModel(
         }
     }
 
-    private fun openSummary() {
-        _state.update { it.copy(subPage = LearningSpaceSubPage.RecentSummary) }
-        loadSummary(forceRefresh = false)
-    }
-
-    private fun loadSummary(forceRefresh: Boolean) {
-        val snapshot = _state.value
-        val spaceId = snapshot.currentSpaceId ?: run {
-            emit(LearningSpaceUiEffect.ShowMessage("当前没有激活学习空间"))
-            return
-        }
-        val dayKey = Clock.System.now().toLocalDateTime(
-            kotlinx.datetime.TimeZone.currentSystemDefault()
-        ).date.toString()
-        val cacheKey = buildSummaryCacheKey(dayKey, snapshot.preset, snapshot.currentPersona)
-        if (!forceRefresh) {
-            val cached = SummaryCacheStore.read(spaceId, cacheKey)
-            if (cached != null) {
-                _state.update {
-                    it.copy(summary = Result.success(cached), summaryPreview = cached)
-                }
-                return
-            }
-        }
-
-        summaryJob?.cancel()
-        _state.update { it.copy(summary = null) }
-        summaryJob = viewModelScope.launch(dispatcher) {
-            val result = useCases.loadSummary(
-                userId = snapshot.userId,
-                preset = snapshot.preset,
-                persona = snapshot.currentPersona
-            )
-            if (_state.value.currentSpaceId != spaceId) return@launch
-            result.getOrNull()?.let { SummaryCacheStore.write(spaceId, it) }
-            _state.update {
-                it.copy(summary = result, summaryPreview = result.getOrNull())
-            }
-        }
-    }
-
     private fun showTargetEditor() {
         _state.update {
             it.copy(
@@ -622,27 +361,6 @@ internal class LearningSpaceViewModel(
                 _state.update { it.copy(isSavingTarget = false, errorMessage = message) }
                 emit(LearningSpaceUiEffect.ShowMessage(message))
             }
-        }
-    }
-
-    private fun openSecondaryFeature(code: String) {
-        when (code) {
-            SecondaryFeatureArrangePlaceholder ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.FeatureArrange) }
-            SecondaryFeaturePhotoSolve -> emit(LearningSpaceUiEffect.OpenPhoto)
-            SecondaryFeatureReciteImageCheck -> emit(LearningSpaceUiEffect.OpenRecite)
-            SecondaryFeatureWrongbookQuick -> emit(LearningSpaceUiEffect.OpenWrongBookRecommendations)
-            SecondaryFeatureCommonResourceList ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.ResourceList) }
-            SecondaryFeatureCetWritingTemplates ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.CetWritingTemplates) }
-            SecondaryFeaturePostgradSchoolCard ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.PostgradSchoolCard) }
-            SecondaryFeaturePostgradPastExamCheckin ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.PostgradPastExamCheckin) }
-            SecondaryFeaturePostgradPoliticsChecklist ->
-                _state.update { it.copy(subPage = LearningSpaceSubPage.PostgradPoliticsChecklist) }
-            else -> emit(LearningSpaceUiEffect.ShowMessage("该功能即将开放，先体验其他功能"))
         }
     }
 
@@ -709,6 +427,7 @@ internal class LearningSpaceViewModel(
         }
         return ranges
     }
+
     private fun showQuickAi() {
         _state.update {
             if (it.reader.item == null) {
@@ -835,11 +554,10 @@ internal class LearningSpaceViewModel(
                     ?.takeIf { event.isError && it.isNotBlank() }
                     ?: current.reader.error
             )
-            val finalContent = event.payload
-                ?.let { it as? JsonObject }
-                ?.get("content")
-                ?.let { it as? JsonPrimitive }
-                ?.content
+            val payloadObj = event.payload as? JsonObject
+            val resultObj = (payloadObj?.get("result") as? JsonObject) ?: payloadObj
+            val finalContent = (resultObj?.get("content") as? JsonPrimitive)?.content
+                ?: (resultObj?.get("text") as? JsonPrimitive)?.content
             current.copy(
                 reader = if (!finalContent.isNullOrBlank()) {
                     reader.copy(answer = finalContent)
@@ -910,138 +628,12 @@ internal class LearningSpaceViewModel(
         }
     }
 
-    private fun addResourceFromDraft() {
-        val draft = _state.value.resourceDraft
-        val title = draft.title.trim()
-        if (title.isBlank()) return
-        val item = LearningResourceItem(
-            id = Clock.System.now().toEpochMilliseconds(),
-            title = title,
-            category = draft.category.trim().ifBlank { "未分类" },
-            source = draft.source.trim().ifBlank { "手动添加" },
-            link = draft.link.trim(),
-            note = draft.note.trim()
-        )
-        _state.update { it.copy(showResourceDialog = false) }
-        updateResources { items -> items + item }
-    }
-
-    private fun updateResources(transform: (List<LearningResourceItem>) -> List<LearningResourceItem>) {
-        val items = transform(_state.value.miniFeatures.resources)
-        val spaceKey = miniFeatureSpaceKey(_state.value.currentSpaceId)
-        LearningSpaceMiniFeatureStore.saveResources(spaceKey, items)
-        _state.update { it.copy(miniFeatures = it.miniFeatures.copy(resources = items)) }
-        persistMiniFeatureData(
-            featureCode = SecondaryFeatureCommonResourceList,
-            payload = encodeLearningSpacePayload(items)
-        )
-    }
-
-    private fun updateWritingTemplates(
-        transform: (List<WritingTemplateItem>) -> List<WritingTemplateItem>
-    ) {
-        val items = transform(_state.value.miniFeatures.writingTemplates)
-        val spaceKey = miniFeatureSpaceKey(_state.value.currentSpaceId)
-        LearningSpaceMiniFeatureStore.saveWritingTemplates(spaceKey, items)
-        _state.update { it.copy(miniFeatures = it.miniFeatures.copy(writingTemplates = items)) }
-        persistMiniFeatureData(
-            featureCode = SecondaryFeatureCetWritingTemplates,
-            payload = encodeLearningSpacePayload(items)
-        )
-    }
-
-    private fun saveSchoolCard(card: PostgradSchoolCardData) {
-        val spaceKey = miniFeatureSpaceKey(_state.value.currentSpaceId)
-        LearningSpaceMiniFeatureStore.saveSchoolCard(spaceKey, card)
-        _state.update {
-            it.copy(
-                miniFeatures = it.miniFeatures.copy(
-                    schoolCard = card,
-                    schoolCardDraft = card
-                )
-            )
-        }
-        persistMiniFeatureData(
-            featureCode = SecondaryFeaturePostgradSchoolCard,
-            payload = encodeLearningSpacePayload(card),
-            successMessage = "院校信息卡已保存"
-        )
-    }
-
-    private fun updatePastExam(transform: (List<YearCheckItem>) -> List<YearCheckItem>) {
-        val items = transform(_state.value.miniFeatures.pastExamCheckins)
-        val spaceKey = miniFeatureSpaceKey(_state.value.currentSpaceId)
-        LearningSpaceMiniFeatureStore.savePastExamCheckins(spaceKey, items)
-        _state.update { it.copy(miniFeatures = it.miniFeatures.copy(pastExamCheckins = items)) }
-        persistMiniFeatureData(
-            featureCode = SecondaryFeaturePostgradPastExamCheckin,
-            payload = encodeLearningSpacePayload(items)
-        )
-    }
-
-    private fun updatePolitics(transform: (List<PoliticsChecklistItem>) -> List<PoliticsChecklistItem>) {
-        val items = transform(_state.value.miniFeatures.politicsChecklist)
-        val spaceKey = miniFeatureSpaceKey(_state.value.currentSpaceId)
-        LearningSpaceMiniFeatureStore.savePoliticsChecklist(spaceKey, items)
-        _state.update { current ->
-            val selectedId = current.miniFeatures.selectedPoliticsTopicId
-            current.copy(
-                miniFeatures = current.miniFeatures.copy(politicsChecklist = items),
-                subPage = if (
-                    current.subPage == LearningSpaceSubPage.PostgradPoliticsKnowledgeDetail &&
-                    selectedId != null &&
-                    items.none { it.id == selectedId }
-                ) {
-                    LearningSpaceSubPage.PostgradPoliticsChecklist
-                } else {
-                    current.subPage
-                }
-            )
-        }
-        persistMiniFeatureData(
-            featureCode = SecondaryFeaturePostgradPoliticsChecklist,
-            payload = encodeLearningSpacePayload(items)
-        )
-    }
-
-    private fun persistMiniFeatureData(
-        featureCode: String,
-        payload: kotlinx.serialization.json.JsonElement,
-        successMessage: String? = null
-    ) {
-        val snapshot = _state.value
-        val spaceId = snapshot.currentSpaceId ?: return
-        viewModelScope.launch(dispatcher) {
-            val result = useCases.updateFeatureData(
-                spaceId = spaceId,
-                userId = snapshot.userId,
-                featureCode = featureCode,
-                payload = payload
-            )
-            if (result.isFailure) {
-                emit(
-                    LearningSpaceUiEffect.ShowMessage(
-                        result.exceptionOrNull()?.message ?: "小功能数据保存失败"
-                    )
-                )
-            } else if (successMessage != null) {
-                emit(LearningSpaceUiEffect.ShowMessage(successMessage))
-            }
-        }
-    }
-
     private fun emit(effect: LearningSpaceUiEffect) {
         _effects.tryEmit(effect)
     }
 
     override fun onCleared() {
-        refreshJob?.cancel()
-        miniFeatureJob?.cancel()
-        summaryJob?.cancel()
         quickAiJob?.cancel()
-        refreshJob = null
-        miniFeatureJob = null
-        summaryJob = null
         quickAiJob = null
         super.onCleared()
     }

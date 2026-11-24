@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.photo
 
 import androidx.compose.runtime.Composable
@@ -9,6 +11,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -29,6 +32,14 @@ fun PhotoJudgeRoute(
     val latestOnBack by rememberUpdatedState(onBack)
     val latestOnOpenWrongBook by rememberUpdatedState(onOpenWrongBook)
     val latestOnOpenSimilarPractice by rememberUpdatedState(onOpenSimilarPractice)
+    BackHandler {
+        stateHolder.dispatch(
+            when (resolvePhotoSystemBackAction(uiState)) {
+                PhotoSystemBackAction.CancelActiveWork -> PhotoJudgeIntent.Cancel
+                PhotoSystemBackAction.NavigateBack -> PhotoJudgeIntent.Back
+            }
+        )
+    }
 
     LaunchedEffect(stateHolder) {
         stateHolder.effects.collect { effect ->

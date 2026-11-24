@@ -760,15 +760,9 @@ private fun ResultContent(
             NoticeCard(state.streamSuggestion)
         }
         if (state.isConfirmed) {
-            val followUps = state.result?.suggestedActions
-                ?.joinToString("、") { it.label }
-                .orEmpty()
-            NoticeCard(
-                if (followUps.isBlank()) {
-                    "本次结果已保存，可选择重新背诵或换一篇。"
-                } else {
-                    "本次结果已保存。后续可选择：$followUps。"
-                }
+            CandidateActionsCard(
+                state = state,
+                onIntent = onIntent,
             )
         }
         Box(modifier = Modifier.weight(1f))
@@ -809,6 +803,68 @@ private fun ResultContent(
                 modifier = Modifier.weight(1f),
                 enabled = !state.isConfirming,
             )
+        }
+    }
+}
+
+@Composable
+private fun CandidateActionsCard(
+    state: ReciteUiState,
+    onIntent: (ReciteUiIntent) -> Unit,
+) {
+    val result = state.result ?: return
+    if (!result.lowAccuracy) return
+    val busy = state.isAddingWrongBook || state.isGeneratingRecommendation
+    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Text(
+                text = "继续巩固",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+            )
+            Text(
+                text = "本次准确率低于 90%，可把这条结果加入错题本，或按当前知识点生成练习。",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.textSecondary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            ) {
+                V10PrimaryButton(
+                    text = when {
+                        state.wrongBookActionDone -> "已加入错题本"
+                        state.isAddingWrongBook -> "正在加入..."
+                        else -> "加入错题本"
+                    },
+                    onClick = { onIntent(ReciteUiIntent.AddToWrongBook) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy && !state.wrongBookActionDone,
+                    variant = AppButtonVariant.SOFT,
+                )
+                V10PrimaryButton(
+                    text = when {
+                        state.recommendationActionDone -> "已生成推荐"
+                        state.isGeneratingRecommendation -> "正在生成..."
+                        else -> "生成推荐"
+                    },
+                    onClick = { onIntent(ReciteUiIntent.GenerateRecommendation) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy && !state.recommendationActionDone,
+                )
+            }
+            state.candidateActionMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (message.contains("失败") || message.contains("缺少")) {
+                        UiTokens.Colors.error
+                    } else {
+                        UiTokens.Colors.success
+                    },
+                )
+            }
         }
     }
 }

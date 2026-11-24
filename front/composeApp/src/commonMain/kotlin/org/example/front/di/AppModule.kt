@@ -17,14 +17,10 @@ import org.example.front.pages.photo.PhotoJudgePlatform
 import org.example.front.pages.photo.PhotoJudgeRepository
 import org.example.front.pages.photo.PhotoJudgeUseCase
 import org.example.front.pages.photo.PhotoJudgeViewModel
-import org.example.front.pages.plan.DefaultLearningSpaceAiWorkbenchRepository
 import org.example.front.pages.plan.DefaultLearningSpaceMutationUseCase
 import org.example.front.pages.plan.DefaultLearningSpaceRepository
 import org.example.front.pages.plan.DefaultPlanUseCase
 import org.example.front.pages.plan.LearningSpaceAiSettingsViewModel
-import org.example.front.pages.plan.LearningSpaceAiWorkbenchRepository
-import org.example.front.pages.plan.LearningSpaceAiWorkbenchUseCase
-import org.example.front.pages.plan.LearningSpaceAiWorkbenchViewModel
 import org.example.front.pages.plan.LearningSpaceMutationUseCase
 import org.example.front.pages.plan.LearningSpaceRefreshEvents
 import org.example.front.pages.plan.LearningSpaceRepository
@@ -90,7 +86,8 @@ val appModule = module {
     single<AppRootSessionGateway> {
         DefaultAppRootSessionGateway(
             tokenStorage = get(),
-            authService = get()
+            authService = get(),
+            apiClient = get()
         )
     }
     viewModel { AppRootViewModel(get()) }
@@ -155,16 +152,6 @@ val appModule = module {
         LearningSpaceViewModel(
             userId = parameters.get(),
             useCases = get()
-        )
-    }
-    single<LearningSpaceAiWorkbenchRepository> {
-        DefaultLearningSpaceAiWorkbenchRepository(get())
-    }
-    single { LearningSpaceAiWorkbenchUseCase(get(), get()) }
-    viewModel { parameters ->
-        LearningSpaceAiWorkbenchViewModel(
-            userId = parameters.get(),
-            useCase = get()
         )
     }
     viewModel { LearningSpaceAiSettingsViewModel() }

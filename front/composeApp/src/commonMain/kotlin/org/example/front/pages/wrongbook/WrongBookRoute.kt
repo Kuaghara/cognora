@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.wrongbook
 
 import androidx.compose.runtime.Composable
@@ -9,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.backhandler.BackHandler
 import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -33,6 +36,9 @@ fun WrongBookRoute(
 
     val latestOnBack by rememberUpdatedState(onBack)
     val latestOnOpenPhoto by rememberUpdatedState(onOpenPhoto)
+    BackHandler {
+        wrongBookViewModel.dispatch(resolveWrongBookSystemBackIntent(uiState))
+    }
 
     LaunchedEffect(wrongBookViewModel) {
         wrongBookViewModel.effects.collect { effect ->

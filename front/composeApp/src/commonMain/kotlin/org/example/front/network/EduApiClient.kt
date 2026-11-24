@@ -1,47 +1,29 @@
 package org.example.front.network
 
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.network.sockets.SocketTimeoutException as KtorSocketTimeoutException
-import io.ktor.client.plugins.ClientRequestException
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.ResponseException
-import io.ktor.client.plugins.ServerResponseException
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logger
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
-import io.ktor.client.request.preparePost
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readLine
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -50,12 +32,10 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.random.Random
 import org.example.front.core.auth.AuthenticatedApiClient
-import org.example.front.core.network.ApiUrls
 import org.example.front.core.network.AuthRequestOptions
 import org.example.front.core.network.WebSocketPurpose
 import org.example.front.core.network.SseEvent
 import org.example.front.core.network.requireApiData
-import org.example.front.model.ApiEnvelope
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantConversationPage
@@ -65,7 +45,6 @@ import org.example.front.model.AssistantHistoryPage
 import org.example.front.model.DeletePlanResponse
 import org.example.front.model.DailyStat
 import org.example.front.model.KnowledgeTagStat
-import org.example.front.model.LoginRequest
 import org.example.front.model.PlanCreateRequest
 import org.example.front.model.PlanPatchRequest
 import org.example.front.model.PhotoAnalyzeRequest
@@ -80,14 +59,10 @@ import org.example.front.model.ReciteArticleUpdateRequest
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.ReciteSuggestedAction
-import org.example.front.model.RegisterRequest
-import org.example.front.model.SpaceActivateRequest
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCuratedContentPage
-import org.example.front.model.SpaceFeatureData
-import org.example.front.model.SpaceFeatureDataUpdateRequest
 import org.example.front.model.SpaceCreateRequest
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
@@ -113,15 +88,9 @@ import org.example.front.model.WrongBookUpdateRequest
  * - 统一处理后端 ApiEnvelope 包装解包及错误映射
  * - 支持 SSE 流式接口的消费
  */
-class EduApiClient private constructor(
-    private val baseUrl: String,
-    private val authenticated: AuthenticatedApiClient?
+class EduApiClient(
+    private val authenticated: AuthenticatedApiClient
 ) {
-    constructor(baseUrl: String) : this(baseUrl, null)
-    constructor(authenticated: AuthenticatedApiClient) : this(
-        authenticated.urls.backendBaseUrl,
-        authenticated
-    )
 
     private companion object {
         private const val PHOTO_ANALYZE_TIMEOUT_MILLIS = 70_000L
@@ -134,8 +103,8 @@ class EduApiClient private constructor(
     }
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val backendUrls = authenticated?.urls ?: ApiUrls(baseUrl)
-    private val backendHttp get() = authenticated?.httpClient
+    private val backendUrls = authenticated.urls
+    private val backendHttp get() = authenticated.httpClient
     private val idMaps = mutableMapOf<String, MutableMap<Long, String>>()
     private val assistantConversationIds = mutableMapOf<AssistantConversationKey, String>()
     private val planTasksByPlanId = mutableMapOf<String, List<BackendPlanTaskDTO>>()
@@ -143,32 +112,20 @@ class EduApiClient private constructor(
     private val taskPublicIdByLegacy = mutableMapOf<Long, String>()
     private val curatedContentPublicIds = mutableMapOf<Long, String>()
 
-    private val client = HttpClient {
-        install(ContentNegotiation) {
-            json(json)
-        }
-        install(HttpTimeout) {
-            requestTimeoutMillis = 35_000
-            connectTimeoutMillis = 10_000
-            socketTimeoutMillis = 35_000
-        }
-        install(Logging) {
-            level = LogLevel.INFO
-            logger = object : Logger {
-                override fun log(message: String) {
-                    println("[Ktor] $message")
-                }
-            }
-        }
-        defaultRequest {
-            url(baseUrl)
-        }
+    /** 登出或切换账号时清空进程内 publicId / 会话 / 计划映射缓存。 */
+    fun clearCaches() {
+        idMaps.clear()
+        assistantConversationIds.clear()
+        planTasksByPlanId.clear()
+        planIdByTaskLegacy.clear()
+        taskPublicIdByLegacy.clear()
+        curatedContentPublicIds.clear()
     }
 
     /** 发送照片判题请求（非流式），返回结构化判题结果。 */
     suspend fun analyzePhoto(request: PhotoAnalyzeRequest): Result<PhotoAnalyzeResult> =
         backendRequest {
-            val response = backendHttp!!.post(backendUrls.api("analyze/photo/question")) {
+            val response = backendHttp.post(backendUrls.api("analyze/photo/question")) {
                 contentType(ContentType.Application.Json)
                 headers.append("Idempotency-Key", nextIdempotencyKey())
                 setBody(
@@ -194,18 +151,12 @@ class EduApiClient private constructor(
                 judgeSessionId = response.judgeSessionId,
                 resultSource = response.resultSource
             )
-        }.fallbackIfLegacy {
-            post(
-                path = "/api/analyze/photo",
-                request = request,
-                requestTimeoutMillis = PHOTO_ANALYZE_TIMEOUT_MILLIS
-            )
         }
 
     /** 提交手写答案并返回结构化判题结果。 */
     suspend fun analyzePhotoAnswer(request: PhotoJudgeRequest): Result<PhotoAnalyzeResult> =
         backendRequest {
-            val response = backendHttp!!.post(backendUrls.api("analyze/photo/answer")) {
+            val response = backendHttp.post(backendUrls.api("analyze/photo/answer")) {
                 contentType(ContentType.Application.Json)
                 headers.append("Idempotency-Key", nextIdempotencyKey())
                 setBody(
@@ -231,16 +182,12 @@ class EduApiClient private constructor(
                 judgeSessionId = response.judgeSessionId,
                 resultSource = response.resultSource
             )
-        }.fallbackIfLegacy {
-            Result.failure(
-                UnsupportedOperationException("legacy backend does not support answer judging")
-            )
         }
 
     /** 发送背诵评测请求（非流式），返回结构化评测结果。 */
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
         backendRequest {
-            val result = backendHttp!!.post(backendUrls.api("recite/review")) {
+            val result = backendHttp.post(backendUrls.api("recite/review")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendReciteReviewRequest(
@@ -251,21 +198,13 @@ class EduApiClient private constructor(
                 )
             }.requireApiData<BackendReciteCheckResultDTO>()
             toReciteAnalyzeResult(result)
-        }.fallbackIfLegacy { post("/api/analyze/recite", request) }
+        }
 
     /** SSE 流式调用 AI 助学团聊，逐事件回调 onEvent。 */
     suspend fun streamAssistantChat(
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return streamPostEvents(
-                path = "/api/assistant/chat/stream",
-                request = request,
-                requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS,
-                onEvent = onEvent
-            )
-        }
         return try {
             val conversationId = ensureAssistantConversation(request.userId)
             val clientMessageId = nextIdempotencyKey()
@@ -298,9 +237,6 @@ class EduApiClient private constructor(
         approved: Boolean,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return Result.failure(IllegalStateException("approval requires authenticated backend"))
-        }
         return try {
             val conversationId = ensureAssistantConversation(userId)
             val idempotencyKey = nextIdempotencyKey()
@@ -333,11 +269,6 @@ class EduApiClient private constructor(
         prompt: String,
         context: String
     ): Result<String> {
-        if (authenticated == null) {
-            return Result.failure(
-                UnsupportedOperationException("ephemeral AI text requires authenticated backend")
-            )
-        }
         return try {
             var streamed = ""
             var finalText = ""
@@ -388,14 +319,6 @@ class EduApiClient private constructor(
         request: PhotoAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return streamPostEvents(
-                path = "/api/analyze/photo/stream",
-                request = request,
-                requestTimeoutMillis = PHOTO_STREAM_TIMEOUT_MILLIS,
-                onEvent = onEvent
-            )
-        }
         return try {
             authenticated.sseClient.stream("analyze/photo/question/stream") {
                 method = HttpMethod.Post
@@ -454,18 +377,6 @@ class EduApiClient private constructor(
         request: PhotoJudgeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return analyzePhotoAnswer(request).map { result ->
-                onEvent(
-                    SseStreamEvent(
-                        event = "final",
-                        payload = json.encodeToJsonElement(result),
-                        done = true,
-                        rawData = json.encodeToString(result)
-                    )
-                )
-            }
-        }
         return try {
             authenticated.sseClient.stream("analyze/photo/answer/stream") {
                 method = HttpMethod.Post
@@ -524,14 +435,6 @@ class EduApiClient private constructor(
         request: ReciteAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return streamPostEvents(
-                path = "/api/analyze/recite/stream",
-                request = request,
-                requestTimeoutMillis = RECITE_STREAM_TIMEOUT_MILLIS,
-                onEvent = onEvent
-            )
-        }
         val articleId = request.articleId
             ?: return analyzeRecite(request).map { result ->
                 onEvent(
@@ -546,11 +449,11 @@ class EduApiClient private constructor(
         var sessionId = ""
         return try {
             val articlePublicId = requirePublicId("recite", articleId)
-            val session = backendHttp!!.post(
+            val session = backendHttp.post(
                 backendUrls.api("recite/articles/$articlePublicId/checks")
             ).requireApiData<BackendReciteCheckSessionDTO>()
             sessionId = session.sessionId
-            backendHttp!!.post(
+            backendHttp.post(
                 backendUrls.api("recite/checks/${session.sessionId}/transcript")
             ) {
                 contentType(ContentType.Application.Json)
@@ -586,7 +489,6 @@ class EduApiClient private constructor(
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val auth = authenticated
-            ?: return Result.failure(UnsupportedOperationException("authenticated recite WebSocket is unavailable"))
         val articleId = request.articleId
             ?: return Result.failure(IllegalArgumentException("recite article id is required"))
         if (wavAudio.isEmpty()) {
@@ -597,7 +499,7 @@ class EduApiClient private constructor(
         var sessionId = ""
         return try {
             val articlePublicId = requirePublicId("recite", articleId)
-            val session = backendHttp!!.post(
+            val session = backendHttp.post(
                 backendUrls.api("recite/articles/$articlePublicId/checks")
             ).requireApiData<BackendReciteCheckSessionDTO>()
             sessionId = session.sessionId
@@ -678,7 +580,7 @@ class EduApiClient private constructor(
     }
 
     suspend fun confirmReciteCheck(sessionId: String): Result<Unit> = backendRequest {
-        backendHttp!!.post(
+        backendHttp.post(
             backendUrls.api("recite/checks/${sessionId.trim()}/confirm")
         ) {
             headers.append("Idempotency-Key", nextIdempotencyKey())
@@ -686,7 +588,7 @@ class EduApiClient private constructor(
     }
 
     suspend fun cancelReciteCheck(sessionId: String): Result<Unit> = backendRequest {
-        backendHttp!!.post(
+        backendHttp.post(
             backendUrls.api("recite/checks/${sessionId.trim()}/cancel")
         ).requireApiData<JsonElement>().let { }
     }
@@ -696,7 +598,7 @@ class EduApiClient private constructor(
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         return try {
-            authenticated!!.sseClient.stream(
+            authenticated.sseClient.stream(
                 "analyze/recite/$sessionId/result/stream",
                 requestTimeoutMillis = RECITE_STREAM_TIMEOUT_MILLIS
             ) {
@@ -748,6 +650,9 @@ class EduApiClient private constructor(
     private fun toReciteAnalyzeResult(dto: BackendReciteCheckResultDTO): ReciteAnalyzeResult {
         return ReciteAnalyzeResult(
             sessionId = dto.sessionId,
+            articleTitle = dto.articleTitle,
+            targetText = dto.targetText,
+            recognizedText = dto.asrText,
             accuracy = dto.accuracy,
             missingWords = dto.missingWords,
             wrongWords = dto.wrongWords,
@@ -765,10 +670,10 @@ class EduApiClient private constructor(
     /** 获取用户的背诵文章列表。 */
     suspend fun getReciteArticles(userId: Long): Result<List<ReciteArticleItem>> =
         backendRequest {
-            val page = backendHttp!!.get(backendUrls.api("recite/articles"))
+            val page = backendHttp.get(backendUrls.api("recite/articles"))
                 .requireApiData<BackendReciteArticlePageDTO>()
             page.items.map(::toReciteArticleItem)
-        }.fallbackIfLegacy { get("/api/recite/articles?userId=$userId") }
+        }
 
     /** 创建背诵文章（参数形式）。 */
     suspend fun createReciteArticle(userId: Long, title: String, content: String): Result<ReciteArticleItem> =
@@ -784,7 +689,7 @@ class EduApiClient private constructor(
     suspend fun createReciteArticle(request: ReciteArticleCreateRequest): Result<ReciteArticleItem> =
         backendRequest {
             toReciteArticleItem(
-                backendHttp!!.post(backendUrls.api("recite/articles")) {
+                backendHttp.post(backendUrls.api("recite/articles")) {
                     contentType(ContentType.Application.Json)
                     setBody(
                         BackendReciteArticleCreateRequest(
@@ -794,7 +699,7 @@ class EduApiClient private constructor(
                     )
                 }.requireApiData<BackendReciteArticleDTO>()
             )
-        }.fallbackIfLegacy { post("/api/recite/articles", request) }
+        }
 
     /** 更新背诵文章（参数形式）。 */
     suspend fun updateReciteArticle(
@@ -817,7 +722,7 @@ class EduApiClient private constructor(
         request: ReciteArticleUpdateRequest
     ): Result<ReciteArticleItem> = backendRequest {
         toReciteArticleItem(
-            backendHttp!!.put(
+            backendHttp.put(
                 backendUrls.api("recite/articles/${requirePublicId("recite", articleId)}")
             ) {
                 contentType(ContentType.Application.Json)
@@ -829,32 +734,20 @@ class EduApiClient private constructor(
                 )
             }.requireApiData<BackendReciteArticleDTO>()
         )
-    }.fallbackIfLegacy {
-        put("/api/recite/articles/$articleId", request)
     }
 
     /** 删除背诵文章。 */
     suspend fun deleteReciteArticle(articleId: Long, userId: Long): Result<Unit> =
         backendUnit {
-            backendHttp!!.delete(
+            backendHttp.delete(
                 backendUrls.api("recite/articles/${requirePublicId("recite", articleId)}")
             ).requireApiData<JsonElement>()
-        }.fallbackIfLegacy {
-            delete("/api/recite/articles/$articleId?userId=$userId")
         }
-
-    /** 用户注册。 */
-    suspend fun register(request: RegisterRequest): Result<UserProfile> =
-        post("/api/auth/register", request)
-
-    /** 用户登录。 */
-    suspend fun login(request: LoginRequest): Result<UserProfile> =
-        post("/api/auth/login", request)
 
     /** 更新用户资料。 */
     suspend fun updateProfile(request: ProfileUpdateRequest): Result<UserProfile> =
         backendRequest {
-            val dto = backendHttp!!.patch(backendUrls.api("auth/profile")) {
+            val dto = backendHttp.patch(backendUrls.api("auth/profile")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendProfileUpdateRequest(
@@ -874,28 +767,26 @@ class EduApiClient private constructor(
                 avatarKey = dto.avatarKey,
                 grade = dto.grade
             )
-        }.fallbackIfLegacy {
-            patch(path = "/api/auth/profile", request = request)
         }
 
     /** 获取用户的所有学习空间列表。 */
     suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> = backendRequest {
-        val items = backendHttp!!.get(backendUrls.api("spaces"))
+        val items = backendHttp.get(backendUrls.api("spaces"))
             .requireApiData<List<BackendSpaceDTO>>()
         items.map(::toSpaceItem)
-    }.fallbackIfLegacy { get("/api/spaces?userId=$userId") }
+    }
 
     /** 获取用户当前激活的学习空间。 */
     suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> = backendRequest {
         toSpaceItem(
-            backendHttp!!.get(backendUrls.api("spaces/current"))
+            backendHttp.get(backendUrls.api("spaces/current"))
                 .requireApiData<BackendSpaceDTO>()
         )
-    }.fallbackIfLegacy { get("/api/spaces/current?userId=$userId") }
+    }
 
     /** 获取学习空间模板列表。 */
     suspend fun getSpaceTemplates(userId: Long): Result<List<SpaceTemplateOption>> = backendRequest {
-        backendHttp!!.get(backendUrls.api("spaces/templates"))
+        backendHttp.get(backendUrls.api("spaces/templates"))
             .requireApiData<List<BackendSpaceTemplateDTO>>()
             .map { item ->
                 SpaceTemplateOption(
@@ -906,12 +797,12 @@ class EduApiClient private constructor(
                     isPreset = true
                 )
             }
-    }.fallbackIfLegacy { get("/api/spaces/templates?userId=$userId") }
+    }
 
     /** 获取指定空间的助教人设信息。 */
     suspend fun getSpaceAssistantPersona(spaceId: Long, userId: Long): Result<SpaceAssistantPersona> =
         backendRequest {
-            val dto = backendHttp!!.get(
+            val dto = backendHttp.get(
                 backendUrls.api("spaces/${requirePublicId("space", spaceId)}/assistant-persona")
             ).requireApiData<BackendAssistantPersonaDTO>()
             SpaceAssistantPersona(
@@ -922,8 +813,6 @@ class EduApiClient private constructor(
                 assistantBio = dto.bio,
                 updatedAt = dto.updatedAt
             )
-        }.fallbackIfLegacy {
-            get("/api/spaces/$spaceId/assistant-persona?userId=$userId")
         }
 
     /** 更新指定空间的助教人设信息。 */
@@ -931,7 +820,7 @@ class EduApiClient private constructor(
         spaceId: Long,
         request: SpaceAssistantPersonaUpdateRequest
     ): Result<SpaceAssistantPersona> = backendRequest {
-        val dto = backendHttp!!.put(
+        val dto = backendHttp.put(
             backendUrls.api("spaces/${requirePublicId("space", spaceId)}/assistant-persona")
         ) {
             contentType(ContentType.Application.Json)
@@ -951,8 +840,6 @@ class EduApiClient private constructor(
             assistantBio = dto.bio,
             updatedAt = dto.updatedAt
         )
-    }.fallbackIfLegacy {
-        put(path = "/api/spaces/$spaceId/assistant-persona", request = request)
     }
 
     /** 获取指定空间的精选资料列表。 */
@@ -962,7 +849,7 @@ class EduApiClient private constructor(
         page: Int = 1,
         size: Int = 20,
     ): Result<SpaceCuratedContentPage> = backendRequest {
-        val http = backendHttp!!
+        val http = backendHttp
         val normalizedPage = page.coerceAtLeast(1)
         val normalizedSize = size.coerceIn(1, 100)
         val materialPage = http.get(
@@ -970,26 +857,31 @@ class EduApiClient private constructor(
                 "reading/materials?page=$normalizedPage&size=$normalizedSize"
             )
         ).requireApiData<BackendReadingMaterialPageDTO>()
-        val result = mutableListOf<SpaceCuratedContentItem>()
-        materialPage.items.forEachIndexed { index, item ->
-            val content = http.get(
-                backendUrls.api("reading/materials/${item.id}/content?sectionIndex=0")
-            ).requireApiData<BackendReadingContentDTO>()
-            val legacyId = stablePublicId(item.id)
-            curatedContentPublicIds[legacyId] = item.id
-            result += SpaceCuratedContentItem(
-                id = legacyId,
-                spaceId = spaceId,
-                category = "官方资料",
-                title = item.title,
-                summary = item.summary,
-                content = content.current.text,
-                sortOrder = (normalizedPage - 1) * normalizedSize + index,
-                updatedAt = item.updatedAt,
-                anchor = content.current.anchor,
-                sectionIndex = content.current.index,
-                progressPercent = content.progress
-            )
+        val result = coroutineScope {
+            materialPage.items.mapIndexed { index, item ->
+                async {
+                    val content = http.get(
+                        backendUrls.api("reading/materials/${item.id}/content?sectionIndex=0")
+                    ).requireApiData<BackendReadingContentDTO>()
+                    val legacyId = stablePublicId(item.id)
+                    Triple(legacyId, item.id, SpaceCuratedContentItem(
+                        id = legacyId,
+                        spaceId = spaceId,
+                        category = "官方资料",
+                        title = item.title,
+                        summary = item.summary,
+                        content = content.current.text,
+                        sortOrder = (normalizedPage - 1) * normalizedSize + index,
+                        updatedAt = item.updatedAt,
+                        anchor = content.current.anchor,
+                        sectionIndex = content.current.index,
+                        progressPercent = content.progress
+                    ))
+                }
+            }.awaitAll()
+        }.map { (legacyId, publicId, curatedItem) ->
+            curatedContentPublicIds[legacyId] = publicId
+            curatedItem
         }
         SpaceCuratedContentPage(
             items = result,
@@ -998,18 +890,6 @@ class EduApiClient private constructor(
             total = materialPage.total,
             hasNext = materialPage.hasNext
         )
-    }.fallbackIfLegacy {
-        get<List<SpaceCuratedContentItem>>(
-            "/api/spaces/$spaceId/curated-content?userId=$userId"
-        ).map { items ->
-            SpaceCuratedContentPage(
-                items = items,
-                page = 1,
-                size = items.size.coerceAtLeast(1),
-                total = items.size,
-                hasNext = false
-            )
-        }
     }
     suspend fun saveReadingProgress(
         materialId: Long,
@@ -1018,7 +898,7 @@ class EduApiClient private constructor(
     ): Result<Unit> = backendRequest {
         val backendMaterialId = curatedContentPublicIds[materialId]
             ?: error("阅读资料尚未加载")
-        backendHttp!!.put(
+        backendHttp.put(
             backendUrls.api("reading/materials/$backendMaterialId/progress")
         ) {
             contentType(ContentType.Application.Json)
@@ -1030,8 +910,6 @@ class EduApiClient private constructor(
             )
         }.requireApiData<BackendReadingMaterialDTO>()
         Unit
-    }.fallbackIfLegacy {
-        Result.success(Unit)
     }
 
     /**
@@ -1050,11 +928,6 @@ class EduApiClient private constructor(
     ): Result<Unit> {
         val backendMaterialId = curatedContentPublicIds[materialId]
             ?: return Result.failure(IllegalStateException("阅读资料尚未加载"))
-        if (authenticated == null) {
-            return Result.failure(
-                UnsupportedOperationException("quick reader requires authenticated backend")
-            )
-        }
         return try {
             authenticated.sseClient.stream(
                 "reading/materials/$backendMaterialId/quick-ai/stream",
@@ -1086,7 +959,7 @@ class EduApiClient private constructor(
         quickSessionId: String,
         title: String? = null
     ): Result<String> = backendRequest {
-        backendHttp!!.post(
+        backendHttp.post(
             backendUrls.api("reading/quick-ai/$quickSessionId/save-to-assistant")
         ) {
             contentType(ContentType.Application.Json)
@@ -1097,15 +970,13 @@ class EduApiClient private constructor(
     /** 获取指定空间的工作区配置。 */
     suspend fun getSpaceWorkspaceConfig(spaceId: Long, userId: Long): Result<SpaceWorkspaceConfig> =
         backendRequest {
-            val dto = backendHttp!!.get(
+            val dto = backendHttp.get(
                 backendUrls.api("spaces/${requirePublicId("space", spaceId)}/workspace-config")
             ).requireApiData<BackendWorkspaceConfigDTO>()
             SpaceWorkspaceConfig(
                 spaceId = spaceId,
                 secondaryFeatures = dto.secondaryFeatures
             )
-        }.fallbackIfLegacy {
-            get("/api/spaces/$spaceId/workspace-config?userId=$userId")
         }
 
     /** 更新指定空间的工作区配置。 */
@@ -1113,7 +984,7 @@ class EduApiClient private constructor(
         spaceId: Long,
         request: SpaceWorkspaceConfigUpdateRequest
     ): Result<SpaceWorkspaceConfig> = backendRequest {
-        val dto = backendHttp!!.put(
+        val dto = backendHttp.put(
             backendUrls.api("spaces/${requirePublicId("space", spaceId)}/workspace-config")
         ) {
             contentType(ContentType.Application.Json)
@@ -1123,53 +994,6 @@ class EduApiClient private constructor(
             spaceId = spaceId,
             secondaryFeatures = dto.secondaryFeatures
         )
-    }.fallbackIfLegacy {
-        put(path = "/api/spaces/$spaceId/workspace-config", request = request)
-    }
-
-    /** 获取指定空间的功能特性数据。 */
-    suspend fun getSpaceFeatureData(
-        spaceId: Long,
-        userId: Long,
-        featureCode: String
-    ): Result<SpaceFeatureData> = backendRequest {
-        val dto = backendHttp!!.get(
-            backendUrls.api(
-                "spaces/${requirePublicId("space", spaceId)}/feature-data/$featureCode"
-            )
-        ).requireApiData<BackendFeatureDataDTO>()
-        SpaceFeatureData(
-            spaceId = spaceId,
-            featureCode = dto.featureCode,
-            payload = dto.payload,
-            updatedAt = dto.updatedAt
-        )
-    }.fallbackIfLegacy {
-        get("/api/spaces/$spaceId/feature-data/$featureCode?userId=$userId")
-    }
-
-    /** 更新指定空间的功能特性数据。 */
-    suspend fun updateSpaceFeatureData(
-        spaceId: Long,
-        featureCode: String,
-        request: SpaceFeatureDataUpdateRequest
-    ): Result<SpaceFeatureData> = backendRequest {
-        val dto = backendHttp!!.put(
-            backendUrls.api(
-                "spaces/${requirePublicId("space", spaceId)}/feature-data/$featureCode"
-            )
-        ) {
-            contentType(ContentType.Application.Json)
-            setBody(request.payload ?: JsonNull)
-        }.requireApiData<BackendFeatureDataDTO>()
-        SpaceFeatureData(
-            spaceId = spaceId,
-            featureCode = dto.featureCode,
-            payload = dto.payload,
-            updatedAt = dto.updatedAt
-        )
-    }.fallbackIfLegacy {
-        put(path = "/api/spaces/$spaceId/feature-data/$featureCode", request = request)
     }
 
     /** 创建学习空间（参数形式）。 */
@@ -1193,7 +1017,7 @@ class EduApiClient private constructor(
     suspend fun createSpace(request: SpaceCreateRequest): Result<SpaceItem> =
         backendRequest {
             val created = toSpaceItem(
-                backendHttp!!.post(backendUrls.api("spaces")) {
+                backendHttp.post(backendUrls.api("spaces")) {
                     contentType(ContentType.Application.Json)
                     setBody(
                         BackendCreateSpaceRequest(
@@ -1208,7 +1032,7 @@ class EduApiClient private constructor(
             )
             assistantConversationIds.clear()
             created
-        }.fallbackIfLegacy { post("/api/spaces", request) }
+        }
 
     /** 更新学习空间（参数形式）。 */
     suspend fun updateSpace(
@@ -1231,7 +1055,7 @@ class EduApiClient private constructor(
     suspend fun updateSpace(id: Long, request: SpaceUpdateRequest): Result<SpaceItem> =
         backendRequest {
             toSpaceItem(
-                backendHttp!!.put(
+                backendHttp.put(
                     backendUrls.api("spaces/${requirePublicId("space", id)}")
                 ) {
                     contentType(ContentType.Application.Json)
@@ -1247,47 +1071,34 @@ class EduApiClient private constructor(
                     )
                 }.requireApiData<BackendSpaceDTO>()
             )
-        }.fallbackIfLegacy { put("/api/spaces/$id", request) }
+        }
 
     /** 删除学习空间。 */
     suspend fun deleteSpace(id: Long, userId: Long): Result<Unit> =
         backendUnit {
-            backendHttp!!.delete(
+            backendHttp.delete(
                 backendUrls.api("spaces/${requirePublicId("space", id)}")
             ).requireApiData<JsonElement>()
-        }.fallbackIfLegacy { delete("/api/spaces/$id?userId=$userId") }
+        }
 
     /** 清除学习空间倒计时。 */
     suspend fun clearSpaceCountdown(id: Long, userId: Long): Result<SpaceItem> =
-        updateSpace(id = id, userId = userId).fallbackIfLegacy {
-            deleteWithData("/api/spaces/$id/countdown?userId=$userId")
-        }
+        updateSpace(id = id, userId = userId)
 
     /** 激活指定学习空间（切换当前空间）。 */
     suspend fun activateSpace(id: Long, userId: Long): Result<Unit> =
         backendRequest {
             toSpaceItem(
-                backendHttp!!.post(
+                backendHttp.post(
                     backendUrls.api("spaces/${requirePublicId("space", id)}/activate")
                 ).requireApiData<BackendSpaceDTO>()
             )
             assistantConversationIds.clear()
             Unit
-        }.fallbackIfLegacy {
-            post<SpaceActivateRequest, SpaceItem>(
-                path = "/api/spaces/$id/activate",
-                request = SpaceActivateRequest(userId = userId)
-            ).fold(
-                onSuccess = { Result.success(Unit) },
-                onFailure = { error -> Result.failure(error) }
-            )
         }
 
     /** 发送 AI 助学团聊请求（非流式）。 */
     suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> {
-        if (authenticated == null) {
-            return post("/api/assistant/chat", request)
-        }
         val text = StringBuilder()
         val result = streamAssistantChat(request) { event ->
             event.delta?.let(text::append)
@@ -1307,19 +1118,16 @@ class EduApiClient private constructor(
 
     /** 获取用户 AI 助学团聊天历史。 */
     suspend fun getAssistantHistory(userId: Long): Result<List<AssistantHistoryItem>> {
-        if (authenticated == null) {
-            return get("/api/assistant/history?userId=$userId")
-        }
         return backendRequest {
             val cacheKey = currentAssistantConversationKey(userId)
             val conversationId = assistantConversationIdFor(cacheKey) ?: run {
-                val page = backendHttp!!.get(
+                val page = backendHttp.get(
                     backendUrls.api("assistant/conversations?limit=1")
                 ).requireApiData<BackendConversationPageDTO>()
                 page.items.firstOrNull()?.id ?: return@backendRequest emptyList()
             }
             assistantConversationIds[cacheKey] = conversationId
-            backendHttp!!.get(
+            backendHttp.get(
                 backendUrls.api("assistant/conversations/$conversationId/messages?limit=50")
             ).requireApiData<BackendMessagePageDTO>()
                 .items
@@ -1333,9 +1141,6 @@ class EduApiClient private constructor(
         cursor: String? = null,
         limit: Int = 20
     ): Result<AssistantConversationPage> {
-        if (authenticated == null) {
-            return Result.success(AssistantConversationPage(emptyList()))
-        }
         return backendRequest {
             val query = buildString {
                 append("assistant/conversations?limit=${limit.coerceIn(1, 50)}")
@@ -1344,7 +1149,7 @@ class EduApiClient private constructor(
                     append(it)
                 }
             }
-            val page = backendHttp!!.get(backendUrls.api(query))
+            val page = backendHttp.get(backendUrls.api(query))
                 .requireApiData<BackendConversationPageDTO>()
             AssistantConversationPage(
                 items = page.items.map {
@@ -1368,11 +1173,6 @@ class EduApiClient private constructor(
         before: String? = null,
         limit: Int = 20
     ): Result<AssistantHistoryPage> {
-        if (authenticated == null) {
-            return getAssistantHistory(userId).map { items ->
-                AssistantHistoryPage(items = items)
-            }
-        }
         return backendRequest {
             val cacheKey = currentAssistantConversationKey(userId)
             assistantConversationIds[cacheKey] = conversationId
@@ -1386,7 +1186,7 @@ class EduApiClient private constructor(
                     append(it.encodeURLParameter())
                 }
             }
-            val page = backendHttp!!.get(backendUrls.api(query))
+            val page = backendHttp.get(backendUrls.api(query))
                 .requireApiData<BackendMessagePageDTO>()
             AssistantHistoryPage(
                 items = page.items
@@ -1402,12 +1202,9 @@ class EduApiClient private constructor(
         userId: Long,
         title: String
     ): Result<AssistantConversationSummary> {
-        if (authenticated == null) {
-            return Result.failure(UnsupportedOperationException("assistant requires authenticated backend"))
-        }
         return backendRequest {
             val cacheKey = currentAssistantConversationKey(userId)
-            val dto = backendHttp!!.post(backendUrls.api("assistant/conversations")) {
+            val dto = backendHttp.post(backendUrls.api("assistant/conversations")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendCreateConversationRequest(
@@ -1431,37 +1228,37 @@ class EduApiClient private constructor(
         conversationId: String,
         title: String
     ): Result<Unit> = backendUnit {
-        backendHttp!!.patch(backendUrls.api("assistant/conversations/$conversationId")) {
+        backendHttp.patch(backendUrls.api("assistant/conversations/$conversationId")) {
             contentType(ContentType.Application.Json)
             setBody(BackendRenameConversationRequest(title = title.trim()))
         }.requireApiData<BackendConversationDTO>()
     }
 
     suspend fun deleteAssistantConversation(conversationId: String): Result<Unit> = backendUnit {
-        backendHttp!!.delete(backendUrls.api("assistant/conversations/$conversationId"))
+        backendHttp.delete(backendUrls.api("assistant/conversations/$conversationId"))
             .requireApiData<JsonObject>()
     }
 
     /** 获取用户错题本列表。 */
     suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> = backendRequest {
-        val page = backendHttp!!.get(backendUrls.api("wrongbook"))
+        val page = backendHttp.get(backendUrls.api("wrongbook"))
             .requireApiData<BackendWrongBookPageDTO>()
         page.items.map(::toWrongBookItem)
-    }.fallbackIfLegacy { get("/api/wrongbook?userId=$userId") }
+    }
 
     /** 获取用户知识点标签列表。 */
     suspend fun getKnowledgeTags(userId: Long): Result<List<String>> = backendRequest {
-        backendHttp!!.get(backendUrls.api("knowledge-tags"))
+        backendHttp.get(backendUrls.api("knowledge-tags"))
             .requireApiData<BackendKnowledgeTagPageDTO>()
             .items
             .map { it.knowledgeTag }
-    }.fallbackIfLegacy { get("/api/knowledge-tags?userId=$userId") }
+    }
 
     /** 从照片判题结果中添加错题本条目。 */
     suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
         backendRequest {
             toWrongBookItem(
-                backendHttp!!.post(backendUrls.api("wrongbook/photo/add")) {
+                backendHttp.post(backendUrls.api("wrongbook/photo/add")) {
                     contentType(ContentType.Application.Json)
                     setBody(
                         BackendWrongBookAddRequest(
@@ -1478,12 +1275,6 @@ class EduApiClient private constructor(
                     )
                 }.requireApiData<BackendWrongBookItemDTO>()
             )
-        }.fallbackIfLegacy {
-            post(
-                path = "/api/wrongbook/photo/add",
-                request = request,
-                requestTimeoutMillis = WRONG_BOOK_ADD_TIMEOUT_MILLIS
-            )
         }
 
     /** 手工新增错题；同一逻辑提交必须复用同一个 Idempotency-Key。 */
@@ -1494,7 +1285,7 @@ class EduApiClient private constructor(
         val normalizedKey = idempotencyKey.trim()
         require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
         toWrongBookItem(
-            backendHttp!!.post(backendUrls.api("wrongbook")) {
+            backendHttp.post(backendUrls.api("wrongbook")) {
                 contentType(ContentType.Application.Json)
                 headers.append("Idempotency-Key", normalizedKey)
                 setBody(
@@ -1509,10 +1300,6 @@ class EduApiClient private constructor(
                 applyTimeout(WRONG_BOOK_ADD_TIMEOUT_MILLIS)
             }.requireApiData<BackendWrongBookItemDTO>()
         )
-    }.fallbackIfLegacy {
-        Result.failure(
-            UnsupportedOperationException("legacy backend does not support manual wrong book")
-        )
     }
 
     /** 更新错题本条目。 */
@@ -1521,7 +1308,7 @@ class EduApiClient private constructor(
         request: WrongBookUpdateRequest
     ): Result<WrongBookItem> = backendRequest {
         toWrongBookItem(
-            backendHttp!!.patch(
+            backendHttp.patch(
                 backendUrls.api("wrongbook/${requirePublicId("wrongbook", itemId)}")
             ) {
                 contentType(ContentType.Application.Json)
@@ -1534,18 +1321,14 @@ class EduApiClient private constructor(
                 )
             }.requireApiData<BackendWrongBookItemDTO>()
         )
-    }.fallbackIfLegacy {
-        patch(path = "/api/wrongbook/$itemId", request = request)
     }
 
     /** 删除错题本条目。 */
     suspend fun deleteWrongBookItem(userId: Long, itemId: Long): Result<Unit> =
         backendUnit {
-            backendHttp!!.delete(
+            backendHttp.delete(
                 backendUrls.api("wrongbook/${requirePublicId("wrongbook", itemId)}")
             ).requireApiData<JsonElement>()
-        }.fallbackIfLegacy {
-            delete(path = "/api/wrongbook/$itemId?userId=$userId")
         }
 
     suspend fun cleanupWrongBookText(
@@ -1553,7 +1336,7 @@ class EduApiClient private constructor(
         sourceRecordId: String,
         textKind: String = "QUESTION"
     ): Result<String> = backendRequest {
-        val response = backendHttp!!.post(backendUrls.api("wrongbook/cleanup")) {
+        val response = backendHttp.post(backendUrls.api("wrongbook/cleanup")) {
             contentType(ContentType.Application.Json)
             setBody(
                 BackendWrongBookCleanupRequest(
@@ -1572,19 +1355,22 @@ class EduApiClient private constructor(
 
     /** 获取用户的推荐练习题列表。 */
     suspend fun getRecommendations(userId: Long): Result<List<RecommendationItem>> = backendRequest {
-        backendHttp!!.get(backendUrls.api("recommendations"))
+        backendHttp.get(backendUrls.api("recommendations"))
             .requireApiData<BackendRecommendationPageDTO>()
             .items
             .map(::toRecommendationItem)
-    }.fallbackIfLegacy { get("/api/recommendations?userId=$userId") }
+    }
 
-    /** 根据知识点标签生成推荐练习题。 */
+    /** 根据知识点标签生成推荐练习题；同一逻辑操作必须复用同一个 Idempotency-Key。 */
     suspend fun generateRecommendations(
-        request: RecommendationGenerateRequest
+        request: RecommendationGenerateRequest,
+        idempotencyKey: String = nextIdempotencyKey()
     ): Result<List<RecommendationItem>> = backendRequest {
-        val response = backendHttp!!.post(backendUrls.api("recommendations/generate")) {
+        val normalizedKey = idempotencyKey.trim()
+        require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
+        val response = backendHttp.post(backendUrls.api("recommendations/generate")) {
             contentType(ContentType.Application.Json)
-            headers.append("Idempotency-Key", nextIdempotencyKey())
+            headers.append("Idempotency-Key", normalizedKey)
             setBody(
                 BackendRecommendationGenerateRequest(
                     knowledgeTags = request.knowledgeTags,
@@ -1595,28 +1381,20 @@ class EduApiClient private constructor(
             applyTimeout(RECOMMENDATION_GENERATE_TIMEOUT_MILLIS)
         }.requireApiData<BackendRecommendationGenerateDTO>()
         response.items.map(::toRecommendationItem)
-    }.fallbackIfLegacy {
-        post(
-            path = "/api/recommendations/generate",
-            request = request,
-            requestTimeoutMillis = RECOMMENDATION_GENERATE_TIMEOUT_MILLIS
-        )
     }
 
     /** 删除推荐练习题。 */
     suspend fun deleteRecommendationItem(userId: Long, itemId: Long): Result<Unit> =
         backendUnit {
-            backendHttp!!.delete(
+            backendHttp.delete(
                 backendUrls.api("recommendations/${requirePublicId("recommendation", itemId)}")
             ).requireApiData<JsonElement>()
-        }.fallbackIfLegacy {
-            delete(path = "/api/recommendations/$itemId?userId=$userId")
         }
 
     /** 获取用户指定周的周计划。 */
     suspend fun getWeekPlans(userId: Long, weekStart: String): Result<WeekPlansResponse> =
         backendRequest {
-            val dto = backendHttp!!.get(
+            val dto = backendHttp.get(
                 backendUrls.api("plans/week?weekStart=$weekStart")
             ).requireApiData<BackendWeekPlansDTO>()
             dto.tasks.map { task ->
@@ -1631,12 +1409,12 @@ class EduApiClient private constructor(
                     tasks = tasks
                 )
             }
-        }.fallbackIfLegacy { get("/api/plans/week?userId=$userId&weekStart=$weekStart") }
+        }
 
     /** 创建学习计划项。 */
     suspend fun createPlan(request: PlanCreateRequest): Result<StudyPlanItem> =
         backendRequest {
-            val dto = backendHttp!!.post(backendUrls.api("plans")) {
+            val dto = backendHttp.post(backendUrls.api("plans")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendPlanCreateRequest(
@@ -1676,7 +1454,7 @@ class EduApiClient private constructor(
             planTasksByPlanId[dto.publicId] = tasks
             tasks.firstOrNull()?.let(::toStudyPlanItem)
                 ?: error("created plan returned no task")
-        }.fallbackIfLegacy { post(path = "/api/plans", request = request) }
+        }
 
     /** 更新学习计划项。 */
     suspend fun patchPlan(planId: Long, request: PlanPatchRequest): Result<StudyPlanItem> =
@@ -1687,7 +1465,7 @@ class EduApiClient private constructor(
                 ?: error("No backend task mapping for task=$planId")
             if (request.status != null && request.title == null && request.endDate == null) {
                 val completed = request.status.equals("COMPLETED", ignoreCase = true)
-                val task = backendHttp!!.patch(
+                val task = backendHttp.patch(
                     backendUrls.api("plans/tasks/$backendTaskId")
                 ) {
                     contentType(ContentType.Application.Json)
@@ -1738,7 +1516,7 @@ class EduApiClient private constructor(
                     task
                 }
             }
-            val dto = backendHttp!!.put(backendUrls.api("plans/$backendPlanId")) {
+            val dto = backendHttp.put(backendUrls.api("plans/$backendPlanId")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendPlanUpdateRequest(
@@ -1778,19 +1556,17 @@ class EduApiClient private constructor(
             refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
                 ?.let(::toStudyPlanItem)
                 ?: error("updated plan did not return the task")
-        }.fallbackIfLegacy { patch(path = "/api/plans/$planId", request = request) }
+        }
 
     /** 删除学习计划项。 */
     suspend fun deletePlan(userId: Long, planId: Long): Result<DeletePlanResponse> =
         backendRequest {
             val backendPlanId = planIdByTaskLegacy[planId]
                 ?: error("No backend plan mapping for task=$planId")
-            backendHttp!!.delete(backendUrls.api("plans/$backendPlanId"))
+            backendHttp.delete(backendUrls.api("plans/$backendPlanId"))
                 .requireApiData<JsonElement>()
             planTasksByPlanId.remove(backendPlanId)
             DeletePlanResponse(deleted = true, id = planId)
-        }.fallbackIfLegacy {
-            deleteWithData(path = "/api/plans/$planId?userId=$userId")
         }
 
     /** 删除单个计划任务，不影响该任务所属计划的其他任务。 */
@@ -1800,7 +1576,7 @@ class EduApiClient private constructor(
                 ?: error("No backend plan mapping for task=$taskId")
             val backendTaskId = taskPublicIdByLegacy[taskId]
                 ?: error("No backend task mapping for task=$taskId")
-            backendHttp!!.delete(
+            backendHttp.delete(
                 backendUrls.api("plans/$backendPlanId/tasks/$backendTaskId")
             ).requireApiData<JsonElement>()
             planTasksByPlanId[backendPlanId] = planTasksByPlanId[backendPlanId]
@@ -1809,15 +1585,11 @@ class EduApiClient private constructor(
             planIdByTaskLegacy.remove(taskId)
             taskPublicIdByLegacy.remove(taskId)
             DeletePlanResponse(deleted = true, id = taskId)
-        }.fallbackIfLegacy {
-            // Legacy backend has no task-level endpoint; keep compatibility until
-            // the migration baseline is removed.
-            deleteWithData(path = "/api/plans/$taskId?userId=$userId")
         }
 
     /** 获取用户周报。 */
     suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> = backendRequest {
-        val report = backendHttp!!.get(backendUrls.api("reports/weekly"))
+        val report = backendHttp.get(backendUrls.api("reports/weekly"))
             .requireApiData<BackendWeeklyReportDTO>()
         WeeklyReport(
             weekStart = report.weekStart,
@@ -1843,18 +1615,13 @@ class EduApiClient private constructor(
                 )
             }
         )
-    }.fallbackIfLegacy { get("/api/reports/weekly?userId=$userId") }
+    }
 
     /** 周报 AI 解读 SSE；统计由 business-api 计算，客户端只消费解读流。 */
     suspend fun streamWeeklyReportInterpretation(
         weekStart: String,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
-        if (authenticated == null) {
-            return Result.failure(
-                UnsupportedOperationException("weekly report interpretation requires authenticated backend")
-            )
-        }
         return try {
             authenticated.sseClient.stream(
                 "reports/weekly/interpret/stream",
@@ -1873,207 +1640,11 @@ class EduApiClient private constructor(
         }
     }
 
-    private suspend inline fun <reified Req : Any, reified Res : Any> post(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.post(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Req : Any, reified Res : Any> patch(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.patch(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Req : Any, reified Res : Any> put(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.put(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend fun delete(path: String, requestTimeoutMillis: Long? = null): Result<Unit> {
-        return try {
-            val envelope = client.delete(path) {
-                applyTimeout(requestTimeoutMillis)
-            }.body<ApiEnvelope<JsonElement>>()
-
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
-            }
-            Result.success(Unit)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private suspend inline fun <reified Res : Any> deleteWithData(
-        path: String,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.delete(path) {
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Res : Any> get(path: String): Result<Res> {
-        return requestWithData {
-            client.get(path).body<ApiEnvelope<Res>>()
-        }
-    }
-
-    private suspend fun streamPostEvents(
-        path: String,
-        request: Any,
-        requestTimeoutMillis: Long? = null,
-        onEvent: suspend (SseStreamEvent) -> Unit
-    ): Result<Unit> {
-        return try {
-            var hasFrame = false
-            client.preparePost(path) {
-                contentType(ContentType.Application.Json)
-                headers.append(HttpHeaders.Accept, "text/event-stream")
-                setBody(request)
-                applyTimeout(requestTimeoutMillis)
-            }.execute { response ->
-                if (!response.status.isSuccess()) {
-                    throw IllegalStateException("流式接口返回异常（${response.status.value}）")
-                }
-
-                val channel = response.bodyAsChannel()
-                var eventName: String? = null
-                val dataLines = mutableListOf<String>()
-
-                suspend fun emitFrame() {
-                    if (dataLines.isEmpty() && eventName.isNullOrBlank()) return
-                    val rawData = dataLines.joinToString("\n")
-                    val event = SseEventParser.parse(
-                        json = json,
-                        eventName = eventName,
-                        rawData = rawData
-                    )
-                    hasFrame = true
-                    onEvent(event)
-                    dataLines.clear()
-                    eventName = null
-                }
-
-                while (!channel.isClosedForRead) {
-                    val line = channel.readLine() ?: break
-                    if (line.isBlank()) {
-                        emitFrame()
-                        continue
-                    }
-                    if (line.startsWith(":")) continue
-
-                    when {
-                        line.startsWith("event:") -> {
-                            eventName = line.substringAfter("event:").trim()
-                        }
-
-                        line.startsWith("data:") -> {
-                            dataLines += line.substringAfter("data:").trimStart()
-                        }
-                    }
-                }
-                emitFrame()
-            }
-
-            if (!hasFrame) {
-                throw IllegalStateException("流式响应为空或格式不正确")
-            }
-
-            Result.success(Unit)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private suspend fun postWithoutData(
-        path: String,
-        requestTimeoutMillis: Long? = null
-    ): Result<Unit> {
-        return try {
-            val envelope = client.post(path) {
-                applyTimeout(requestTimeoutMillis)
-            }.body<ApiEnvelope<JsonElement>>()
-
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
-            }
-            Result.success(Unit)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private suspend inline fun <reified Res : Any> requestWithData(
-        block: suspend () -> ApiEnvelope<Res>
-    ): Result<Res> {
-        return try {
-            val envelope = block()
-            val data = envelope.data
-                ?: throw envelopeError(envelope)
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
-            }
-            Result.success(data)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private fun envelopeError(envelope: ApiEnvelope<*>): IllegalStateException {
-        return IllegalStateException(
-            "${envelope.message} (code=${envelope.code}, requestId=${envelope.requestId})"
-        )
-    }
-
     private fun io.ktor.client.request.HttpRequestBuilder.applyTimeout(requestTimeoutMillis: Long?) {
         if (requestTimeoutMillis == null) return
         timeout {
             this.requestTimeoutMillis = requestTimeoutMillis
             this.socketTimeoutMillis = requestTimeoutMillis
-        }
-    }
-
-    private fun mapErrorMessage(error: Throwable): String {
-        return when (error) {
-            is HttpRequestTimeoutException, is KtorSocketTimeoutException ->
-                "请求超时，请稍后重试"
-
-            is ClientRequestException ->
-                "请求参数错误（${error.response.status.value}）"
-
-            is ServerResponseException ->
-                "服务暂时不可用（${error.response.status.value}）"
-
-            is ResponseException ->
-                "网络请求失败（${error.response.status.value}）"
-
-            else -> error.message?.takeIf { it.isNotBlank() }
-                ?: "网络请求失败，请检查网络或后端服务"
         }
     }
 
@@ -2091,9 +1662,6 @@ class EduApiClient private constructor(
     }
 
     private suspend fun <T> backendRequest(block: suspend () -> T): Result<T> {
-        if (authenticated == null) {
-            return Result.failure(IllegalStateException("authenticated backend is not configured"))
-        }
         return try {
             Result.success(block())
         } catch (error: Throwable) {
@@ -2101,10 +1669,6 @@ class EduApiClient private constructor(
             Result.failure(error)
         }
     }
-
-    private suspend fun <T> Result<T>.fallbackIfLegacy(
-        block: suspend () -> Result<T>
-    ): Result<T> = if (authenticated == null) block() else this
 
     private suspend fun backendUnit(block: suspend () -> Unit): Result<Unit> =
         backendRequest {
@@ -2200,11 +1764,11 @@ class EduApiClient private constructor(
     private suspend fun ensureAssistantConversation(userId: Long): String {
         val cacheKey = currentAssistantConversationKey(userId)
         assistantConversationIdFor(cacheKey)?.let { return it }
-        val page = backendHttp!!.get(
+        val page = backendHttp.get(
             backendUrls.api("assistant/conversations?limit=1")
         ).requireApiData<BackendConversationPageDTO>()
         val existing = page.items.firstOrNull()?.id
-        val conversationId = existing ?: backendHttp!!.post(
+        val conversationId = existing ?: backendHttp.post(
             backendUrls.api("assistant/conversations")
         ) {
             contentType(ContentType.Application.Json)
@@ -2221,7 +1785,7 @@ class EduApiClient private constructor(
 
     private suspend fun currentAssistantConversationKey(userId: Long): AssistantConversationKey {
         val currentSpace = toSpaceItem(
-            backendHttp!!.get(backendUrls.api("spaces/current"))
+            backendHttp.get(backendUrls.api("spaces/current"))
                 .requireApiData<BackendSpaceDTO>()
         )
         return AssistantConversationKey(
@@ -2341,26 +1905,6 @@ private data class BackendWorkspaceConfigDTO(
 @Serializable
 private data class BackendWorkspaceConfigUpdateRequest(
     val secondaryFeatures: List<String>
-)
-
-@Serializable
-private data class BackendFeatureDataDTO(
-    val featureCode: String,
-    val payload: JsonElement? = null,
-    val updatedAt: String? = null
-)
-
-@Serializable
-private data class BackendCuratedContentDTO(
-    val id: String,
-    val spaceId: String = "",
-    val category: String = "",
-    val title: String = "",
-    val summary: String? = null,
-    val content: String = "",
-    val tags: List<String> = emptyList(),
-    val sortOrder: Int = 0,
-    val updatedAt: String = ""
 )
 
 @Serializable

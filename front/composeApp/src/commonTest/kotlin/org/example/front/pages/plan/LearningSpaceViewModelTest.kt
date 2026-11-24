@@ -7,17 +7,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonElement
-import org.example.front.model.SseStreamEvent
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceWorkspaceConfig
+import org.example.front.model.SseStreamEvent
 import org.example.front.pages.common.stream.StreamSessionState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 class LearningSpaceViewModelTest {
 
@@ -159,21 +157,6 @@ class LearningSpaceViewModelTest {
         assertFalse(state.secondaryCodes.contains(SecondaryFeaturePhotoSolve))
     }
 
-    @Test
-    fun `same external refresh token does not reload learning overview`() = runBlocking {
-        val repository = FakeLearningSpaceRepository()
-        val viewModel = createViewModel(repository)
-        viewModel.initialize(refreshToken = 9L)
-        viewModel.awaitState { !it.outcomes.isLoading }
-        val initialCalls = repository.outcomeCalls
-
-        viewModel.initialize(refreshToken = 9L)
-        viewModel.initialize(refreshToken = 9L)
-        delay(50)
-
-        assertEquals(initialCalls, repository.outcomeCalls)
-    }
-
     private suspend fun openReader(viewModel: LearningSpaceViewModel) {
         viewModel.initialize()
         viewModel.dispatch(LearningSpaceUiIntent.OpenCuratedLibrary)
@@ -248,7 +231,6 @@ private class FakeLearningSpaceRepository(
         suspend (SseStreamEvent) -> Unit
     ) -> Result<Unit> = { _, _ -> Result.success(Unit) }
 ) : LearningSpaceRepository {
-    var outcomeCalls: Int = 0
     val progressCalls = mutableListOf<ProgressCall>()
     val quickStreamCalls = mutableListOf<QuickStreamCall>()
     val curatedItems = listOf(
@@ -264,15 +246,6 @@ private class FakeLearningSpaceRepository(
             progressPercent = 12.5
         )
     )
-
-    override suspend fun loadOutcomes(userId: Long): LearningOutcomesUiState {
-        outcomeCalls += 1
-        return LearningOutcomesUiState(
-            isLoading = false,
-            planCompletionRate = "80%",
-            notice = "数据口径：近7天"
-        )
-    }
 
     override suspend fun loadCuratedContent(
         spaceId: Long,
@@ -325,25 +298,6 @@ private class FakeLearningSpaceRepository(
         quickSessionId: String,
         title: String?
     ): Result<String> = Result.success("conversation-1")
-
-    override suspend fun loadSummary(
-        userId: Long,
-        preset: LearningSpacePreset,
-        persona: org.example.front.model.SpaceAssistantPersona?
-    ): Result<RecentSummaryUi> =
-        Result.failure(IllegalStateException("not used"))
-
-    override suspend fun loadMiniFeaturePayloads(
-        spaceId: Long,
-        userId: Long
-    ): LearningSpaceMiniFeaturePayloads = LearningSpaceMiniFeaturePayloads()
-
-    override suspend fun updateFeatureData(
-        spaceId: Long,
-        userId: Long,
-        featureCode: String,
-        payload: JsonElement
-    ): Result<Unit> = Result.success(Unit)
 }
 
 private class FakeLearningSpaceMutationUseCase(

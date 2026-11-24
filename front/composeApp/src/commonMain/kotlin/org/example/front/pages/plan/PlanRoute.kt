@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.plan
 
 import androidx.compose.foundation.background
@@ -31,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -126,6 +129,23 @@ private fun PlanRouteScreen(
 ) {
     var addMenuExpanded by remember { mutableStateOf(false) }
     val selectedTasks = uiState.selectedTasks
+    BackHandler(enabled = onBack != null) {
+        when (
+            resolvePlanSystemBackAction(
+                uiState = uiState,
+                isAddMenuExpanded = addMenuExpanded,
+            )
+        ) {
+            PlanSystemBackAction.DismissAddMenu -> addMenuExpanded = false
+            PlanSystemBackAction.DismissPlanEditor -> onIntent(PlanUiIntent.DismissPlanEditor)
+            PlanSystemBackAction.DismissCountdownEditor ->
+                onIntent(PlanUiIntent.DismissCountdownEditor)
+            PlanSystemBackAction.CollapseSwipe -> onIntent(PlanUiIntent.CollapseSwipe)
+            PlanSystemBackAction.NavigateBack -> onBack?.invoke()
+            PlanSystemBackAction.None -> Unit
+        }
+    }
+
     val completedCount = selectedTasks.count { isCompletedPlanStatus(it.status) }
 
     Box(modifier = Modifier.fillMaxSize()) {

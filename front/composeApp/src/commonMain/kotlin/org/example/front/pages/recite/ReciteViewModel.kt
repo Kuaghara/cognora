@@ -3,6 +3,7 @@ package org.example.front.pages.recite
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,6 +23,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
+import org.example.front.model.RecommendationGenerateRequest
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.pages.common.stream.StreamSession
 import org.example.front.pages.common.stream.StreamSessionState
 import org.example.front.pages.common.stream.logStreamMetric
@@ -31,7 +34,8 @@ internal class ReciteViewModel(
     private val userId: Long,
     private val repository: ReciteRepository,
     private val voiceEngine: ReciteVoiceEngine,
-    initialUiState: ReciteUiState = ReciteUiState()
+    initialUiState: ReciteUiState = ReciteUiState(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate
 ) : ViewModel() {
     private val _state = MutableStateFlow(initialUiState)
     val state: StateFlow<ReciteUiState> = _state.asStateFlow()
@@ -62,6 +66,8 @@ internal class ReciteViewModel(
             ReciteUiIntent.StopRecording -> stopRecordingAndAnalyze()
             ReciteUiIntent.ConfirmResult -> confirmResult()
             ReciteUiIntent.CancelResult -> cancelResult()
+            ReciteUiIntent.AddToWrongBook -> addConfirmedResultToWrongBook()
+            ReciteUiIntent.GenerateRecommendation -> generateConfirmedResultRecommendation()
             ReciteUiIntent.CancelAnalysis -> cancelAnalysis(showEffect = true)
             ReciteUiIntent.RestartRecording -> restartRecording()
             ReciteUiIntent.Retry -> retryCurrentArticle()
@@ -450,6 +456,11 @@ internal class ReciteViewModel(
                                 liveTranscript = "",
                                 isConfirming = false,
                                 isConfirmed = false,
+                                isAddingWrongBook = false,
+                                isGeneratingRecommendation = false,
+                                wrongBookActionDone = false,
+                                recommendationActionDone = false,
+                                candidateActionMessage = null,
                                 statusMessage = "分析完成，请确认是否保存本次结果。"
                             )
                         }
@@ -549,6 +560,11 @@ internal class ReciteViewModel(
                     result = null,
                     isConfirming = false,
                     isConfirmed = false,
+                    isAddingWrongBook = false,
+                    isGeneratingRecommendation = false,
+                    wrongBookActionDone = false,
+                    recommendationActionDone = false,
+                    candidateActionMessage = null,
                     streamState = null,
                     streamProgress = null,
                     streamSuggestion = "",
@@ -568,6 +584,11 @@ internal class ReciteViewModel(
                             result = null,
                             isConfirming = false,
                             isConfirmed = false,
+                            isAddingWrongBook = false,
+                            isGeneratingRecommendation = false,
+                            wrongBookActionDone = false,
+                            recommendationActionDone = false,
+                            candidateActionMessage = null,
                             streamState = null,
                             streamProgress = null,
                             streamSuggestion = "",
@@ -588,6 +609,86 @@ internal class ReciteViewModel(
         }
     }
 
+    private fun addConfirmedResultToWrongBook() {
+        val snapshot = _state.value
+        val result = snapshot.result ?: return
+        if (!snapshot.isConfirmed || !result.lowAccuracy) return
+        if (snapshot.isAddingWrongBook || snapshot.wrongBookActionDone) return
+        val sourceText = result.targetText.ifBlank {
+            snapshot.selectedArticle?.content.orEmpty()
+        }.trim()
+        if (sourceText.isBlank()) {
+            _state.update { it.copy(candidateActionMessage = "缺少可保存的背诵原文。") }
+            return
+        }
+        val key = stableReciteActionKey(result.sessionId, "wrongbook")
+        _state.update { it.copy(isAddingWrongBook = true, candidateActionMessage = null) }
+        viewModelScope.launch(dispatcher) {
+            repository.addWrongBook(
+                request = WrongBookManualAddRequest(
+                    questionText = sourceText,
+                    wrongAnswer = result.recognizedText.trim(),
+                    correctAnswer = sourceText,
+                    knowledgeTag = result.articleTitle.ifBlank { "背诵" },
+                    priority = 3,
+                ),
+                idempotencyKey = key,
+            ).onSuccess {
+                _state.update {
+                    it.copy(
+                        isAddingWrongBook = false,
+                        wrongBookActionDone = true,
+                        candidateActionMessage = "已加入错题本。",
+                    )
+                }
+                showMessage("已加入错题本。")
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        isAddingWrongBook = false,
+                        candidateActionMessage = "加入错题本失败：${error.message.orEmpty()}",
+                    )
+                }
+                showMessage("加入错题本失败，请重试。")
+            }
+        }
+    }
+
+    private fun generateConfirmedResultRecommendation() {
+        val snapshot = _state.value
+        val result = snapshot.result ?: return
+        if (!snapshot.isConfirmed || !result.lowAccuracy) return
+        if (snapshot.isGeneratingRecommendation || snapshot.recommendationActionDone) return
+        val key = stableReciteActionKey(result.sessionId, "recommendation")
+        _state.update { it.copy(isGeneratingRecommendation = true, candidateActionMessage = null) }
+        viewModelScope.launch(dispatcher) {
+            repository.generateRecommendations(
+                request = RecommendationGenerateRequest(
+                    userId = userId,
+                    knowledgeTags = listOf(result.articleTitle.trim().ifBlank { "背诵" }),
+                    count = 3,
+                ),
+                idempotencyKey = key,
+            ).onSuccess { count ->
+                _state.update {
+                    it.copy(
+                        isGeneratingRecommendation = false,
+                        recommendationActionDone = true,
+                        candidateActionMessage = "已生成 $count 道推荐练习。",
+                    )
+                }
+                showMessage("推荐练习已生成。")
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        isGeneratingRecommendation = false,
+                        candidateActionMessage = "生成推荐失败：${error.message.orEmpty()}",
+                    )
+                }
+                showMessage("生成推荐练习失败，请重试。")
+            }
+        }
+    }
     private fun cancelPendingReciteSession() {
         val snapshot = _state.value
         val sessionId = snapshot.result?.sessionId.orEmpty()
@@ -755,6 +856,11 @@ internal class ReciteViewModel(
                         liveTranscript = "",
                         isConfirming = false,
                         isConfirmed = false,
+                        isAddingWrongBook = false,
+                        isGeneratingRecommendation = false,
+                        wrongBookActionDone = false,
+                        recommendationActionDone = false,
+                        candidateActionMessage = null,
                         statusMessage = null
                     )
                 }

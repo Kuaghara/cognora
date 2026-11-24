@@ -12,8 +12,6 @@ import org.example.front.core.auth.SecureTokenStorage
 import org.example.front.pages.photo.PhotoJudgeUseCase
 import org.example.front.pages.photo.PhotoJudgeViewModel
 import org.example.front.pages.plan.LearningSpaceAiSettingsViewModel
-import org.example.front.pages.plan.LearningSpaceAiWorkbenchUseCase
-import org.example.front.pages.plan.LearningSpaceAiWorkbenchViewModel
 import org.example.front.pages.plan.LearningSpaceMutationUseCase
 import org.example.front.pages.plan.LearningSpaceRefreshEvents
 import org.example.front.pages.plan.LearningSpaceRepository
@@ -67,11 +65,6 @@ class AppModuleTest {
                 userId,
                 koin.get<LearningSpaceViewModel> { parametersOf(userId) }.state.value.userId
             )
-            assertEquals(
-                userId,
-                koin.get<LearningSpaceAiWorkbenchViewModel> { parametersOf(userId) }
-                    .state.value.userId
-            )
         }
     }
 
@@ -81,7 +74,6 @@ class AppModuleTest {
             assertNotNull(koin.get<LearningSpaceRepository>())
             assertNotNull(koin.get<LearningSpaceMutationUseCase>())
             assertNotNull(koin.get<LearningSpaceRefreshEvents>())
-            assertNotNull(koin.get<LearningSpaceAiWorkbenchUseCase>())
             assertNotNull(koin.get<LearningSpaceAiSettingsViewModel>())
         }
     }

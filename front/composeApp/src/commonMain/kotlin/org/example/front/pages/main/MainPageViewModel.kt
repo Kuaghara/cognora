@@ -2,6 +2,7 @@ package org.example.front.pages.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -72,7 +73,7 @@ class MainPageViewModel(
 
     private fun loadInternal(userId: Long, displayName: String) {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        loadJob = viewModelScope.launch(Dispatchers.Default) {
             // Preserve already-rendered content while refreshing; only an empty
             // first render needs the blocking loading state.
             if (_state.value !is MainPageUiState.Success) {

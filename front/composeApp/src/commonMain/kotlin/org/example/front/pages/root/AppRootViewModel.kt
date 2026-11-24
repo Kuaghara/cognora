@@ -15,9 +15,8 @@ import kotlinx.coroutines.launch
 import org.example.front.core.auth.BackendAuthService
 import org.example.front.core.auth.PersistentSecureTokenStorage
 import org.example.front.model.UserProfile
+import org.example.front.network.EduApiClient
 import org.example.front.pages.auth.toUserProfile
-import org.example.front.pages.plan.LearningSpaceLocalStores
-import org.example.front.pages.plan.PlanStore
 import org.example.front.platform.AppSettingsData
 import org.example.front.platform.LoginSessionStore
 
@@ -172,7 +171,8 @@ interface AppRootSessionGateway {
 
 class DefaultAppRootSessionGateway(
     private val tokenStorage: PersistentSecureTokenStorage,
-    private val authService: BackendAuthService
+    private val authService: BackendAuthService,
+    private val apiClient: EduApiClient
 ) : AppRootSessionGateway {
     override suspend fun restoreUser(): UserProfile? =
         tokenStorage.readSession()?.toUserProfile()
@@ -186,8 +186,7 @@ class DefaultAppRootSessionGateway(
 
     override suspend fun clearLocalSession() {
         LoginSessionStore.clear()
-        PlanStore.clear()
-        LearningSpaceLocalStores.clearAll()
+        apiClient.clearCaches()
     }
 }
 
