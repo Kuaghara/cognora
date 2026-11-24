@@ -12,3 +12,5 @@ business-api/business-api.exe
 *.test
 coverage.out
 models/
+.cache/
+local.properties

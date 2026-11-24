@@ -35,19 +35,19 @@ ai-service (Python + LangChain/LangGraph)
 - LLM 默认使用 DeepSeek，协议层支持 OpenAI-compatible 与 Anthropic Messages API。
 - 端侧可选模型为 `MiniCPM-V-4.7-1B` INT4，仅 T2/T3 设备按需启用。
 - 后端所有端口、服务 URL、Redis、心跳、模型协议和运行参数统一从 `config/app.yaml` 读取；API Key 使用环境引用。
-- 前端目标使用 Kotlin Multiplatform、Compose、MVI、Koin 和 Navigation 2；当前共享页面与网络层已落地，MVI/Navigation 2 仍在迁移。
+- 前端使用 Kotlin Multiplatform、Compose、MVI、Koin 和 Navigation 2，已接入 `business-api` 并移除旧 `backen-ktor` 兼容层。
 - 后端使用 Docker；前端继续通过 Gradle 构建和安装。
 
 ## 当前仓库状态
 
-目标双服务骨架与主要 P0 链路已经落地：
+目标双服务与客户端重构骨架已落地：
 
-- `business-api/`：Go API/BFF、REST/SSE、认证、空间、计划、拍照、背诵、错题、推荐、周报、Assistant 与内部 gRPC。
-- `ai-service/`：Python + LangChain/LangGraph、Assistant Harness、工具循环、审批/补充信息暂停恢复、OCR/ASR 适配器、LLM Provider、ai_db/ai-redis 接入。
+- `business-api/`：Go API/BFF、REST/SSE/WebSocket、认证、空间、计划、拍照、背诵、错题、推荐、周报、Assistant 与内部 gRPC（Docker 宿主机默认映射端口 `18080`）。
+- `ai-service/`：Python + LangChain/LangGraph、Assistant Harness、工具循环、审批/补充信息暂停恢复、OCR/ASR 适配器、LLM Provider、`ai_db`/`ai-redis` 接入。
 - `api/proto/`：Assistant、Inference、BusinessTool 契约及 Go/Python 生成物。
-- `front/`：KMP Compose 客户端，已接入 Bearer JWT、登出清理、认证 API、SSE、拍照、背诵、计划、错题、推荐、周报、Assistant 与阅读器快捷 AI；MVI/Koin/Navigation 2 和完整会话管理仍为待完成项。
+- `front/`：KMP Compose 客户端（MVI + Koin + Navigation 2），已接入 Bearer JWT、登出缓存清理、认证 API、SSE、WebSocket 背诵、拍照、计划、错题、推荐、周报、Assistant 与阅读器快捷 AI。
 - `docs/spec/`：需求、功能、技术、接口、Harness、UI 与实施计划。
-- `backen-ktor/`、`inference/`：旧实现/POC，仅作迁移参考，不再扩展。
+- `backen-ktor/`、`inference/`：迁移前历史参考基线，已冻结，不再扩展。
 
 仍未完成的主要验收：真实 MySQL/Redis/API Key/OCR/ASR 模型集成、macOS 上的 iOS 真机权限与 Keychain 验证、真实模型质量评估、真机截图验收和发布构建签名。
 
@@ -106,7 +106,7 @@ buf lint api/proto
 docker compose up --build
 ```
 
-Android 模拟器访问宿主机 `business-api` 使用 `http://10.0.2.2:8080`。
+Android 模拟器访问 Docker Compose 中的宿主机 `business-api` 使用 `http://10.0.2.2:18080`；USB 真机可使用 `adb reverse tcp:18080 tcp:18080` 配合 `-PbackendBaseUrl=http://127.0.0.1:18080`。
 
 Android debug 允许本地 HTTP；release 必须通过
 `-PreleaseBackendBaseUrl=https://...` 注入 HTTPS 地址，否则 release 构建失败。
