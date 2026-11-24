@@ -16,6 +16,8 @@ import (
 	"github.com/Kuaghara/complection/business-api/internal/approval"
 	"github.com/Kuaghara/complection/business-api/internal/lease"
 	"github.com/Kuaghara/complection/business-api/internal/space"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // AssistantService is the ai-service AssistantHarnessService boundary used by
@@ -781,6 +783,7 @@ func (a *API) relayAssistantStream(
 	}
 	ticker := time.NewTicker(heartbeat)
 	defer ticker.Stop()
+	terminalSent := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -791,14 +794,29 @@ func (a *API) relayAssistantStream(
 			}
 		case item := <-received:
 			if errors.Is(item.err, io.EOF) {
+				if !terminalSent {
+					_ = writer.Write(apiSSEEvent{
+						Event:     "error",
+						ErrorCode: "STREAM_EOF",
+						Message:   "assistant stream ended without a terminal event",
+					})
+				}
 				return
 			}
 			if item.err != nil {
-				_ = writer.Write(apiSSEEvent{
-					Event:     "error",
-					ErrorCode: "ASSISTANT_STREAM_FAILED",
-					Message:   "assistant stream ended unexpectedly",
-				})
+				if status.Code(item.err) == codes.Canceled {
+					if !terminalSent {
+						_ = writer.Write(apiSSEEvent{Event: "cancelled"})
+					}
+					return
+				}
+				if !terminalSent {
+					_ = writer.Write(apiSSEEvent{
+						Event:     "error",
+						ErrorCode: "ASSISTANT_STREAM_FAILED",
+						Message:   "assistant stream ended unexpectedly",
+					})
+				}
 				return
 			}
 			event := item.event
@@ -820,7 +838,19 @@ func (a *API) relayAssistantStream(
 			}); err != nil {
 				return
 			}
+			if assistantTerminalEvent(event.GetEvent()) {
+				terminalSent = true
+			}
 		}
+	}
+}
+
+func assistantTerminalEvent(event string) bool {
+	switch event {
+	case "done", "error", "cancelled", "input_required":
+		return true
+	default:
+		return false
 	}
 }
 

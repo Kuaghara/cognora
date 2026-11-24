@@ -18,6 +18,7 @@ import (
 	"github.com/Kuaghara/complection/business-api/internal/database"
 	servicehealth "github.com/Kuaghara/complection/business-api/internal/health"
 	"github.com/Kuaghara/complection/business-api/internal/observability"
+	"github.com/Kuaghara/complection/business-api/internal/photo"
 	grpctransport "github.com/Kuaghara/complection/business-api/internal/transport/grpc"
 	httptransport "github.com/Kuaghara/complection/business-api/internal/transport/http"
 	"google.golang.org/grpc"
@@ -148,6 +149,32 @@ func run(logger *slog.Logger) error {
 		"migrations_skipped", len(migrationReport.Skipped),
 	)
 
+	photoRepository, err := photo.NewMySQLRepository(db)
+	if err != nil {
+		return fmt.Errorf("create photo historical migration repository: %w", err)
+	}
+	photoProcessor, err := aiclient.NewPhotoProcessor(aiClient, cfg.Shared.InternalAuth.RunLeaseTTL.AsDuration())
+	if err != nil {
+		return fmt.Errorf("create photo historical migration adapter: %w", err)
+	}
+	restorer, ok := photoProcessor.(photo.ReferenceRestorer)
+	if !ok {
+		return fmt.Errorf("photo processor does not support historical reference restoration")
+	}
+	historicalMigration, err := photo.NewHistoricalMigration(photoRepository, restorer)
+	if err != nil {
+		return fmt.Errorf("create photo historical migration: %w", err)
+	}
+	historicalReport, err := historicalMigration.Run(startupCtx)
+	if err != nil {
+		return fmt.Errorf("run photo historical migration: %w", err)
+	}
+	logger.Info("photo historical migration ready",
+		"snapshots_scanned", historicalReport.SnapshotsScanned,
+		"references_saved", historicalReport.ReferencesSaved,
+		"tombstones", historicalReport.Tombstones,
+		"problems_cleared", historicalReport.ProblemsCleared,
+	)
 	apiDependencies, err := composition.Build(db, cfg, []byte(os.Getenv("JWT_SIGNING_KEY")), aiClient)
 	if err != nil {
 		return fmt.Errorf("compose public API dependencies: %w", err)

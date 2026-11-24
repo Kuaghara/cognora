@@ -162,6 +162,15 @@ class PhotoReferenceInput(_FeatureRequest):
     judge_session_id: Annotated[str, Field(min_length=1, max_length=128)]
 
 
+class RestorePhotoReferenceInput(PhotoReferenceInput):
+    question_text: Annotated[str, Field(min_length=1)]
+    answer: Annotated[str, Field(min_length=1)]
+    analysis: str = ""
+    knowledge_tags: tuple[str, ...] = ()
+    result_source: str = "SERVER_AI"
+    expires_at_unix: int = Field(gt=0)
+
+
 class ReciteReviewInput(_FeatureRequest):
     recite_record_id: Annotated[str, Field(min_length=1, max_length=128)]
     target_text: Annotated[str, Field(min_length=1)]
@@ -564,6 +573,72 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
             result_source=_SERVER_AI,
         )
 
+    def RestorePhotoReference(self, request, context):  # noqa: N802
+        effective_request_id = _request_id(request.request_id, context)
+        try:
+            item = RestorePhotoReferenceInput(
+                request_id=effective_request_id,
+                problem_record_id=request.problem_record_id,
+                judge_session_id=request.judge_session_id,
+                question_text=request.question_text,
+                answer=request.answer,
+                analysis=request.analysis,
+                knowledge_tags=tuple(request.knowledge_tags),
+                result_source=request.result_source,
+                expires_at_unix=request.expires_at_unix,
+                lease=_lease_from_proto(request) if request.HasField("lease") else None,
+            )
+            _require_lease_scope(context, item)
+            if item.result_source not in {_SERVER_AI, "RULE"}:
+                raise ValueError("restored photo reference must be SERVER_AI or RULE")
+            if len(item.question_text.encode("utf-8")) > 64 * 1024:
+                raise ValueError("question_text is too large")
+            if len(item.answer.encode("utf-8")) > 64 * 1024:
+                raise ValueError("answer is too large")
+            if len(item.analysis.encode("utf-8")) > 64 * 1024:
+                raise ValueError("analysis is too large")
+            if len(item.knowledge_tags) > 8:
+                raise ValueError("too many knowledge tags")
+        except (ValidationError, ValueError) as exc:
+            _abort(
+                context,
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "photo reference restore request is invalid",
+                exc,
+            )
+
+        self._require_reference_store(context)
+        store = self._deps.reference_store
+        assert store is not None
+        scope = SessionScope(
+            user_id=item.lease.user_id,
+            space_id=item.lease.space_id,
+            session_id=item.judge_session_id,
+        )
+        expires_at = datetime.fromtimestamp(item.expires_at_unix, tz=UTC)
+        ttl = expires_at - _as_utc(self._deps.clock())
+        if ttl <= timedelta(0):
+            _abort(
+                context,
+                grpc.StatusCode.NOT_FOUND,
+                "photo reference restore target has expired",
+            )
+        reference = _StoredReference(
+            problem_record_id=item.problem_record_id,
+            question_text=item.question_text,
+            answer=item.answer,
+            analysis=item.analysis,
+            knowledge_tags=item.knowledge_tags,
+        )
+        try:
+            self._run_unary(store.save(scope, reference.model_dump(mode="json"), ttl=ttl), context)
+        except Exception as exc:
+            _abort_inference(context, exc)
+        return inference_pb2.RestorePhotoReferenceResponse(
+            request_id=item.request_id,
+            restored=True,
+        )
+
     def ReciteReview(self, request, context):  # noqa: N802
         effective_request_id = _request_id(request.request_id, context)
         try:
@@ -832,9 +907,7 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                         seq,
                         harness_event.event,
                         error_code=harness_event.error_code or "INFERENCE_FAILED",
-                        error_message=(
-                            harness_event.error_message or "feature workflow failed"
-                        ),
+                        error_message=(harness_event.error_message or "feature workflow failed"),
                     )
                     return
                 seq += 1
@@ -1090,6 +1163,7 @@ def _require_lease_scope(context: grpc.ServicerContext, item: _FeatureRequest) -
             actual = ""
         if actual != value:
             raise ValueError("run lease does not match delegated claims")
+
 
 def _abort(
     context: grpc.ServicerContext,

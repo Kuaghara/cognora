@@ -624,7 +624,7 @@ func TestReciteCheckLifecycleInjectionsAndDTOs(t *testing.T) {
 	if err := json.Unmarshal(finishEnvelope.Data, &resultDTO); err != nil {
 		t.Fatalf("decode check result: %v", err)
 	}
-	if resultDTO.Accuracy != 92.5 || len(resultDTO.SuggestedActions) != 2 || resultDTO.MissingWords == nil {
+	if resultDTO.Accuracy != 92.5 || len(resultDTO.SuggestedActions) != 0 || resultDTO.MissingWords == nil {
 		t.Fatalf("unexpected check result DTO: %+v", resultDTO)
 	}
 

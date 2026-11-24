@@ -3,7 +3,6 @@ package wrongbook
 import (
 	"crypto/rand"
 	"fmt"
-	"strconv"
 )
 
 const wrongBookPublicIDSegmentMax = 9999
@@ -12,11 +11,7 @@ func newPublicID(userID, itemID uint64) (string, error) {
 	if userID > wrongBookPublicIDSegmentMax || itemID > wrongBookPublicIDSegmentMax {
 		return "", ErrPublicIDRange
 	}
-	return fmt.Sprintf(
-		"%04s_%04s",
-		reverseDigits(strconv.FormatUint(userID, 10)),
-		reverseDigits(strconv.FormatUint(itemID, 10)),
-	), nil
+	return fmt.Sprintf("%04d_%04d", userID, itemID), nil
 }
 
 func newPublicIDPlaceholder() (string, error) {
@@ -43,12 +38,4 @@ func validPublicID(value string) bool {
 		}
 	}
 	return true
-}
-
-func reverseDigits(value string) string {
-	reversed := []byte(value)
-	for left, right := 0, len(reversed)-1; left < right; left, right = left+1, right-1 {
-		reversed[left], reversed[right] = reversed[right], reversed[left]
-	}
-	return string(reversed)
 }

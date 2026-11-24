@@ -193,7 +193,7 @@ func TestWrongBookListUsesBearerAndPagination(t *testing.T) {
 func TestWrongBookManualAddRequiresIdempotencyAndForwardsActor(t *testing.T) {
 	wrongBook := &fakeWrongBookService{
 		entry: wrongbook.Entry{
-			PublicID:      "0021_0031",
+			PublicID:      "0012_0013",
 			ItemID:        "manual_1",
 			KnowledgeTag:  "线性代数",
 			Source:        wrongbook.SourceManual,
@@ -240,7 +240,7 @@ func TestWrongBookManualAddRequiresIdempotencyAndForwardsActor(t *testing.T) {
 		wrongBook.lastAdd.KnowledgeTag != "线性代数" || wrongBook.lastAdd.Priority != 4 {
 		t.Fatalf("unexpected manual add call: actor=%s input=%+v", wrongBook.lastActor, wrongBook.lastAdd)
 	}
-	if !strings.Contains(recorder.Body.String(), `"publicId":"0021_0031"`) {
+	if !strings.Contains(recorder.Body.String(), `"publicId":"0012_0013"`) {
 		t.Fatalf("response missing derived public ID: %s", recorder.Body.String())
 	}
 }

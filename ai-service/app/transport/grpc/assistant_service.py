@@ -319,6 +319,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "a complete RunLease is required")
         _require_lease_claims(context, lease)
         paused = False
+        user_message_persisted = False
         try:
             existing_messages, _ = _run(
                 self._core.list_messages(
@@ -341,6 +342,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     run_id=lease.run_id,
                 )
             )
+            user_message_persisted = True
             events = features.chat(
                 request_id=request.request_id,
                 run_id=lease.run_id,
@@ -370,44 +372,64 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             source_terminal = None
             protocol_error = None
             last_seq = 0
-            for event in _consume_async_stream(
-                events,
-                should_stop=lambda: not context.is_active(),
-            ):
-                last_seq = event.seq
-                if event.event in _ASSISTANT_TERMINAL_EVENTS:
-                    if source_terminal is not None:
-                        protocol_error = _stream_terminal_error_event(
-                            request_id=request.request_id,
-                            run_id=lease.run_id,
-                            seq=last_seq + 1,
-                            state_version=max(1, request.expected_state_version),
-                            code="STREAM_PROTOCOL_ERROR",
-                            message="assistant stream emitted more than one terminal event",
-                        )
-                        break
-                    source_terminal = event.event
-                if event.event == "delta" and event.field == "content":
-                    assistant_text += event.delta
-                if event.event == "final" and event.result_json:
-                    assistant_text = _final_content(event.result_json, assistant_text)
-                if event.event == "input_required":
-                    paused = True
-                    paused_prompt = _input_required_prompt(event.result_json)
-                    input_required_event = event
-                if event.event in {"error", "cancelled"}:
-                    stream_failed = True
-                    error_event = event
-                if event.event == "final":
-                    final_event = event
-                    continue
-                if event.event == "done":
-                    done_event = event
-                    continue
-                if event.event == "input_required":
-                    continue
-                if event.event not in {"error", "cancelled"}:
-                    yield event
+            try:
+                for event in _consume_async_stream(
+                    events,
+                    should_stop=lambda: not context.is_active(),
+                ):
+                    last_seq = event.seq
+                    if event.event in _ASSISTANT_TERMINAL_EVENTS:
+                        if source_terminal is not None:
+                            protocol_error = _stream_terminal_error_event(
+                                request_id=request.request_id,
+                                run_id=lease.run_id,
+                                seq=last_seq + 1,
+                                state_version=max(1, request.expected_state_version),
+                                code="STREAM_PROTOCOL_ERROR",
+                                message="assistant stream emitted more than one terminal event",
+                            )
+                            break
+                        source_terminal = event.event
+                    if event.event == "delta" and event.field == "content":
+                        assistant_text += event.delta
+                    if event.event == "final" and event.result_json:
+                        assistant_text = _final_content(event.result_json, assistant_text)
+                    if event.event == "input_required":
+                        paused = True
+                        paused_prompt = _input_required_prompt(event.result_json)
+                        input_required_event = event
+                    if event.event in {"error", "cancelled"}:
+                        stream_failed = True
+                        error_event = event
+                    if event.event == "final":
+                        final_event = event
+                        continue
+                    if event.event == "done":
+                        done_event = event
+                        continue
+                    if event.event == "input_required":
+                        continue
+                    if event.event not in {"error", "cancelled"}:
+                        yield event
+            except AsyncStreamCancelledError:
+                _cancel_active_run(
+                    self._core,
+                    run_id=lease.run_id,
+                    conversation_id=request.conversation_id,
+                    user_id=lease.user_id,
+                    space_id=lease.space_id,
+                    expected_state_version=max(1, request.expected_state_version),
+                    expected_lease_generation=lease.lease_generation,
+                )
+                yield _to_proto_event(
+                    _stream_cancelled_event(
+                        request_id=request.request_id,
+                        run_id=lease.run_id,
+                        seq=last_seq + 1,
+                        state_version=max(1, request.expected_state_version),
+                    )
+                )
+                return
             if protocol_error is None and source_terminal is None:
                 protocol_error = _stream_terminal_error_event(
                     request_id=request.request_id,
@@ -533,19 +555,8 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 yield error_event
             elif done_event is not None:
                 yield done_event
-        except AsyncStreamCancelledError:
-            _cancel_active_run(
-                self._core,
-                run_id=lease.run_id,
-                conversation_id=request.conversation_id,
-                user_id=lease.user_id,
-                space_id=lease.space_id,
-                expected_state_version=max(1, request.expected_state_version),
-                expected_lease_generation=lease.lease_generation,
-            )
-            return
         except Exception as exc:
-            if not paused:
+            if user_message_persisted and not paused:
                 _fail_active_run(
                     self._core,
                     run_id=lease.run_id,
@@ -567,6 +578,14 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
         _require_lease_claims(context, lease)
         if request.run_id and request.run_id != lease.run_id:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "run_id does not match the lease")
+        prompt_continuation = _run(
+            self._core.continuation_prompt(
+                run_id=lease.run_id,
+                conversation_id=request.conversation_id,
+                user_id=lease.user_id,
+                space_id=lease.space_id,
+            )
+        )
         decision = _DECISIONS.get(request.decision, "")
         if request.decision not in _DECISIONS and not request.content.strip():
             context.abort(
@@ -624,23 +643,28 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             if checkpoint_history:
                 history = checkpoint_history
             checkpoint_objective = _checkpoint_text(checkpoint, "objective")
-            if request.content.strip():
+            current_input = request.content.strip()
+            if current_input:
                 _run(
                     self._core.append_message(
                         conversation_id=request.conversation_id,
                         user_id=lease.user_id,
                         space_id=lease.space_id,
                         role="user",
-                        content=request.content,
+                        content=current_input,
                         run_id=lease.run_id,
                     )
                 )
-            resume_content = request.content
-            if checkpoint_stage == "WAITING_INPUT" and checkpoint_objective:
-                resume_content = (
-                    f"原始任务：{checkpoint_objective}\n"
-                    f"用户补充：{request.content.strip()}"
-                )
+                user_message_persisted = True
+                history = _history_without_trailing_user_input(history, current_input)
+            resume_content = current_input
+            if checkpoint_stage == "WAITING_INPUT":
+                continuation_parts = [
+                    f"原始任务：{checkpoint_objective}" if checkpoint_objective else "",
+                    f"暂停时向用户提出的问题：{prompt_continuation}" if prompt_continuation else "",
+                    f"用户补充：{current_input}",
+                ]
+                resume_content = "\n".join(part for part in continuation_parts if part)
             resume_tools = tuple(lease.allowed_tools)
             if request.decision in {
                 assistant_harness_pb2.RESUME_DECISION_APPROVED,
@@ -714,6 +738,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 decision=decision,
                 allowed_tools=resume_tools,
                 history=history,
+                resume_input=current_input,
             )
             assistant_text = ""
             paused_prompt = ""
@@ -725,44 +750,64 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
             source_terminal = None
             protocol_error = None
             last_seq = 0
-            for event in _consume_async_stream(
-                events,
-                should_stop=lambda: not context.is_active(),
-            ):
-                last_seq = event.seq
-                if event.event in _ASSISTANT_TERMINAL_EVENTS:
-                    if source_terminal is not None:
-                        protocol_error = _stream_terminal_error_event(
-                            request_id=request.request_id,
-                            run_id=lease.run_id,
-                            seq=last_seq + 1,
-                            state_version=effective_state_version,
-                            code="STREAM_PROTOCOL_ERROR",
-                            message="assistant stream emitted more than one terminal event",
-                        )
-                        break
-                    source_terminal = event.event
-                if event.event == "delta" and event.field == "content":
-                    assistant_text += event.delta
-                if event.event == "final" and event.result_json:
-                    assistant_text = _final_content(event.result_json, assistant_text)
-                if event.event == "input_required":
-                    paused = True
-                    paused_prompt = _input_required_prompt(event.result_json)
-                    input_required_event = event
-                if event.event in {"error", "cancelled"}:
-                    stream_failed = True
-                    error_event = event
-                if event.event == "final":
-                    final_event = event
-                    continue
-                if event.event == "done":
-                    done_event = event
-                    continue
-                if event.event == "input_required":
-                    continue
-                if event.event not in {"error", "cancelled"}:
-                    yield event
+            try:
+                for event in _consume_async_stream(
+                    events,
+                    should_stop=lambda: not context.is_active(),
+                ):
+                    last_seq = event.seq
+                    if event.event in _ASSISTANT_TERMINAL_EVENTS:
+                        if source_terminal is not None:
+                            protocol_error = _stream_terminal_error_event(
+                                request_id=request.request_id,
+                                run_id=lease.run_id,
+                                seq=last_seq + 1,
+                                state_version=effective_state_version,
+                                code="STREAM_PROTOCOL_ERROR",
+                                message="assistant stream emitted more than one terminal event",
+                            )
+                            break
+                        source_terminal = event.event
+                    if event.event == "delta" and event.field == "content":
+                        assistant_text += event.delta
+                    if event.event == "final" and event.result_json:
+                        assistant_text = _final_content(event.result_json, assistant_text)
+                    if event.event == "input_required":
+                        paused = True
+                        paused_prompt = _input_required_prompt(event.result_json)
+                        input_required_event = event
+                    if event.event in {"error", "cancelled"}:
+                        stream_failed = True
+                        error_event = event
+                    if event.event == "final":
+                        final_event = event
+                        continue
+                    if event.event == "done":
+                        done_event = event
+                        continue
+                    if event.event == "input_required":
+                        continue
+                    if event.event not in {"error", "cancelled"}:
+                        yield event
+            except AsyncStreamCancelledError:
+                _cancel_active_run(
+                    self._core,
+                    run_id=lease.run_id,
+                    conversation_id=request.conversation_id,
+                    user_id=lease.user_id,
+                    space_id=lease.space_id,
+                    expected_state_version=effective_state_version,
+                    expected_lease_generation=lease.lease_generation,
+                )
+                yield _to_proto_event(
+                    _stream_cancelled_event(
+                        request_id=request.request_id,
+                        run_id=lease.run_id,
+                        seq=last_seq + 1,
+                        state_version=effective_state_version,
+                    )
+                )
+                return
             if protocol_error is None and source_terminal is None:
                 protocol_error = _stream_terminal_error_event(
                     request_id=request.request_id,
@@ -870,19 +915,8 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 yield error_event
             elif done_event is not None:
                 yield done_event
-        except AsyncStreamCancelledError:
-            _cancel_active_run(
-                self._core,
-                run_id=lease.run_id,
-                conversation_id=request.conversation_id,
-                user_id=lease.user_id,
-                space_id=lease.space_id,
-                expected_state_version=effective_state_version,
-                expected_lease_generation=lease.lease_generation,
-            )
-            return
         except Exception as exc:
-            if not paused:
+            if user_message_persisted and not paused:
                 _fail_active_run(
                     self._core,
                     run_id=lease.run_id,
@@ -1254,14 +1288,26 @@ def _consume_validated_async_stream(
 
     terminal: str | None = None
     last_seq = 0
-    for event in _consume_async_stream(events, should_stop=should_stop):
-        if terminal is not None:
-            raise RuntimeError("assistant stream emitted a second terminal event")
-        last_seq = max(last_seq, event.seq)
-        yield event
-        if event.event in _ASSISTANT_TERMINAL_EVENTS:
-            terminal = event.event
-            return
+    try:
+        for event in _consume_async_stream(events, should_stop=should_stop):
+            if terminal is not None:
+                raise RuntimeError("assistant stream emitted a second terminal event")
+            last_seq = max(last_seq, event.seq)
+            yield event
+            if event.event in _ASSISTANT_TERMINAL_EVENTS:
+                terminal = event.event
+                return
+    except AsyncStreamCancelledError:
+        if terminal is None:
+            yield _to_proto_event(
+                _stream_cancelled_event(
+                    request_id=request_id,
+                    run_id=run_id,
+                    seq=last_seq + 1,
+                    state_version=state_version,
+                )
+            )
+        return
     if terminal is None:
         yield _to_proto_event(
             _stream_terminal_error_event(
@@ -1350,6 +1396,45 @@ def _approval_checkpoint_matches(checkpoint: CheckpointEnvelope, pending) -> boo
         ).encode("utf-8")
     ).hexdigest()
     return calculated_hash == pending.args_hash
+
+
+def _stream_cancelled_event(
+    *,
+    request_id: str,
+    run_id: str,
+    seq: int,
+    state_version: int,
+) -> DomainHarnessEvent:
+    return DomainHarnessEvent(
+        event="cancelled",
+        request_id=request_id,
+        run_id=run_id,
+        seq=max(1, seq),
+        state_version=max(1, state_version),
+    )
+
+
+def _history_without_trailing_user_input(
+    history: tuple[tuple[str, str], ...],
+    content: str,
+) -> tuple[tuple[str, str], ...]:
+    """Keep the just-persisted resume input out of the model context.
+
+    The grpc adapter persists the new user message before invoking the resume
+    stream. The message is then supplied exactly once as ``resume_content``.
+    A summary/context loader may still return that freshly persisted tail from
+    the database, so strip only the matching trailing user message here.
+    """
+
+    expected = content.strip()
+    if not expected:
+        return history
+    items = list(history)
+    while items and not items[-1][1].strip():
+        items.pop()
+    if items and items[-1][0] == "user" and items[-1][1].strip() == expected:
+        items.pop()
+    return tuple(items)
 
 
 def _stream_terminal_error_event(

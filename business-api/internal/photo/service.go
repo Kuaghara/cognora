@@ -274,13 +274,14 @@ func (s *service) solve(
 		UpdatedAt:       completedAt,
 	}
 	snapshot, err := snapshotOf(solveReplaySnapshot{
-		Version:         2,
+		Version:         3,
 		Mode:            result.Mode,
 		ProblemRecordID: result.ProblemRecordID,
 		JudgeSessionID:  result.JudgeSessionID,
 		QuestionText:    result.QuestionText,
-		ExpiresAt:       result.ExpiresAt,
+		ExpiresAt:       &result.ExpiresAt,
 		ResultSource:    result.ResultSource,
+		Recovery:        replayRecoveryFor(result.ResultSource),
 	})
 	if err != nil {
 		return SolveResult{}, fmt.Errorf("encode redacted solve response snapshot: %w", err)
@@ -477,24 +478,39 @@ func (s *service) judge(
 var _ StreamingService = (*service)(nil)
 
 type solveReplaySnapshot struct {
-	Version         int          `json:"version,omitempty"`
-	Mode            Mode         `json:"mode"`
-	ProblemRecordID string       `json:"problemRecordId"`
-	JudgeSessionID  string       `json:"judgeSessionId"`
-	QuestionText    string       `json:"questionText"`
-	ExpiresAt       time.Time    `json:"expiresAt"`
-	ResultSource    ResultSource `json:"resultSource"`
+	Version         int                 `json:"version,omitempty"`
+	Mode            Mode                `json:"mode"`
+	ProblemRecordID string              `json:"problemRecordId"`
+	JudgeSessionID  string              `json:"judgeSessionId"`
+	QuestionText    string              `json:"questionText"`
+	ExpiresAt       *time.Time          `json:"expiresAt,omitempty"`
+	ResultSource    ResultSource        `json:"resultSource"`
+	Recovery        solveReplayRecovery `json:"recovery,omitempty"`
+	RecoveryReason  string              `json:"recoveryReason,omitempty"`
 }
+
+type solveReplayRecovery string
+
+const (
+	solveReplayReference solveReplayRecovery = "REFERENCE"
+	solveReplayRule      solveReplayRecovery = "RULE"
+	solveReplayTombstone solveReplayRecovery = "TOMBSTONE"
+	solveReplayArchive   solveReplayRecovery = "ARCHIVE"
+)
 
 func (s *service) restoreSolveReplay(
 	ctx context.Context,
 	actor, spaceID, requestID string,
 	snapshot solveReplaySnapshot,
 ) (SolveResult, error) {
+	if snapshot.Version >= 3 {
+		return s.restoreRedactedSolveReplay(ctx, actor, spaceID, requestID, snapshot)
+	}
 	if snapshot.Mode != ModeSolve ||
 		!validPublicID(snapshot.ProblemRecordID) ||
 		!validPublicID(snapshot.JudgeSessionID) ||
 		strings.TrimSpace(snapshot.QuestionText) == "" ||
+		snapshot.ExpiresAt == nil ||
 		snapshot.ExpiresAt.IsZero() {
 		return SolveResult{}, ErrIdempotencySnapshot
 	}
@@ -502,7 +518,7 @@ func (s *service) restoreSolveReplay(
 	if err != nil {
 		return SolveResult{}, ErrIdempotencySnapshot
 	}
-	if !s.now().UTC().Before(snapshot.ExpiresAt) {
+	if !s.now().UTC().Before(*snapshot.ExpiresAt) {
 		return SolveResult{}, ErrReferenceExpired
 	}
 
@@ -560,11 +576,104 @@ func (s *service) restoreSolveReplay(
 			Analysis:      normalized.Analysis,
 			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
 		},
-		ExpiresAt:    snapshot.ExpiresAt,
+		ExpiresAt:    *snapshot.ExpiresAt,
 		ResultSource: source,
 	}, nil
 }
 
+func (s *service) restoreRedactedSolveReplay(
+	ctx context.Context,
+	actor, spaceID, requestID string,
+	snapshot solveReplaySnapshot,
+) (SolveResult, error) {
+	if snapshot.Mode != ModeSolve ||
+		!validPublicID(snapshot.ProblemRecordID) ||
+		!validPublicID(snapshot.JudgeSessionID) ||
+		strings.TrimSpace(snapshot.QuestionText) == "" {
+		return SolveResult{}, ErrIdempotencySnapshot
+	}
+	source, err := normalizeResultSource(snapshot.ResultSource)
+	if err != nil {
+		return SolveResult{}, ErrIdempotencySnapshot
+	}
+	if snapshot.Recovery == solveReplayTombstone || snapshot.Recovery == solveReplayArchive {
+		return SolveResult{}, ErrReferenceExpired
+	}
+	if source != ResultSourceRule && snapshot.ExpiresAt == nil {
+		return SolveResult{}, ErrReferenceExpired
+	}
+	if snapshot.ExpiresAt != nil && !s.now().UTC().Before(*snapshot.ExpiresAt) {
+		return SolveResult{}, ErrReferenceExpired
+	}
+
+	var restored SolveAIResult
+	switch {
+	case source == ResultSourceRule && snapshot.Recovery == solveReplayRule:
+		var ok bool
+		restored, ok = deterministicRuleSolve(snapshot.QuestionText)
+		if !ok {
+			return SolveResult{}, ErrReferenceExpired
+		}
+	case source == ResultSourceServerAI && snapshot.Recovery == solveReplayReference:
+		loader, ok := s.processor.(ReferenceLoader)
+		if !ok {
+			return SolveResult{}, ErrAIUnavailable
+		}
+		reference, loadErr := loader.LoadReference(ctx, ReferenceRequest{
+			RequestID:       requestID,
+			ProblemRecordID: snapshot.ProblemRecordID,
+			JudgeSessionID:  snapshot.JudgeSessionID,
+			ActorUserID:     actor,
+			SpaceID:         spaceID,
+		})
+		if loadErr != nil {
+			return SolveResult{}, loadErr
+		}
+		if strings.TrimSpace(reference.QuestionText) != strings.TrimSpace(snapshot.QuestionText) {
+			return SolveResult{}, ErrReferenceExpired
+		}
+		restored = SolveAIResult{
+			RawQuestionText:  reference.QuestionText,
+			QuestionText:     reference.QuestionText,
+			Answer:           reference.Answer,
+			Analysis:         reference.Analysis,
+			KnowledgeTags:    append([]string(nil), reference.KnowledgeTags...),
+			JudgeSessionID:   snapshot.JudgeSessionID,
+			ResultSource:     source,
+			CorrectionSource: CorrectionSourceNone,
+		}
+	default:
+		return SolveResult{}, ErrReferenceExpired
+	}
+
+	normalized, err := normalizeSolveResult(restored, snapshot.JudgeSessionID)
+	if err != nil {
+		return SolveResult{}, ErrReferenceExpired
+	}
+	expiresAt := time.Time{}
+	if snapshot.ExpiresAt != nil {
+		expiresAt = *snapshot.ExpiresAt
+	}
+	return SolveResult{
+		Mode:            ModeSolve,
+		ProblemRecordID: snapshot.ProblemRecordID,
+		JudgeSessionID:  snapshot.JudgeSessionID,
+		QuestionText:    snapshot.QuestionText,
+		Solution: Solution{
+			Answer:        normalized.Answer,
+			Analysis:      normalized.Analysis,
+			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
+		},
+		ExpiresAt:    expiresAt,
+		ResultSource: source,
+	}, nil
+}
+func replayRecoveryFor(source ResultSource) solveReplayRecovery {
+	if source == ResultSourceRule {
+		return solveReplayRule
+	}
+	return solveReplayReference
+}
 func emitRuleFallbackProgress(emit StreamEmitter) error {
 	if emit == nil {
 		return nil

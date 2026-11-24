@@ -36,6 +36,7 @@ class InternalClaims:
     rid: str | None = None
     lid: str | None = None
     gen: int | None = None
+    allowed_tools: tuple[str, ...] | None = None
     iat: int = 0
     exp: int = 0
     jti: str = ""
@@ -47,6 +48,10 @@ def sign_internal_token(secret: bytes, claims: InternalClaims, ttl_seconds: int)
         raise ValueError("internal token TTL must be positive")
     now = int(time.time())
     payload = asdict(claims)
+    if payload.get("allowed_tools") is None:
+        payload.pop("allowed_tools", None)
+    else:
+        payload["allowed_tools"] = list(payload["allowed_tools"])
     payload["iat"] = payload["iat"] or now
     payload["exp"] = payload["exp"] or now + ttl_seconds
     header = _encode({"alg": "HS256", "typ": "JWT"})
@@ -62,8 +67,11 @@ def verify_internal_token(
     *,
     expected_issuer: str,
     expected_audience: str,
+    clock_skew_seconds: int = 60,
 ) -> InternalClaims:
     _validate_secret(secret)
+    if clock_skew_seconds < 0:
+        raise ValueError("internal token clock skew must not be negative")
     parts = raw.split(".")
     if len(parts) != 3:
         raise InternalTokenError("internal token has an invalid format")
@@ -77,13 +85,18 @@ def verify_internal_token(
         raise InternalTokenError("internal token signature is invalid")
     try:
         payload = json.loads(_decode(parts[1]))
+        raw_tools = payload.get("allowed_tools")
+        if raw_tools is not None:
+            if not isinstance(raw_tools, list) or not all(isinstance(t, str) for t in raw_tools):
+                raise ValueError("allowed_tools must be a list of strings")
+            payload["allowed_tools"] = tuple(raw_tools)
         claims = InternalClaims(**payload)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         raise InternalTokenError("internal token claims are malformed") from exc
     now = int(time.time())
-    if claims.exp <= now:
+    if claims.exp + clock_skew_seconds <= now:
         raise InternalTokenError("internal token has expired")
-    if claims.iat > now + 60:
+    if claims.iat > now + clock_skew_seconds:
         raise InternalTokenError("internal token was issued in the future")
     if claims.iss != expected_issuer or claims.aud != expected_audience:
         raise InternalTokenError("internal token issuer or audience is invalid")
@@ -108,11 +121,13 @@ class InternalTokenAuthInterceptor(grpc.ServerInterceptor):
         *,
         expected_issuer: str = "business-api",
         expected_audience: str = "ai-service",
+        clock_skew_seconds: int = 60,
     ) -> None:
         _validate_secret(secret)
         self._secret = secret
         self._expected_issuer = expected_issuer
         self._expected_audience = expected_audience
+        self._clock_skew_seconds = clock_skew_seconds
 
     def intercept_service(self, continuation, handler_call_details):
         method = handler_call_details.method
@@ -133,6 +148,7 @@ class InternalTokenAuthInterceptor(grpc.ServerInterceptor):
                 parts[1],
                 expected_issuer=self._expected_issuer,
                 expected_audience=self._expected_audience,
+                clock_skew_seconds=self._clock_skew_seconds,
             )
         except InternalTokenError as exc:
             return _abort_handler(grpc.StatusCode.UNAUTHENTICATED, str(exc), method)
@@ -182,8 +198,8 @@ _METHOD_SCOPES = {
     "/zhijian.v1.AssistantHarnessService/InterpretReport": "report:interpret",
     "/zhijian.v1.AssistantHarnessService/GenerateRecommendations": "recommendation:generate",
     "/zhijian.v1.AssistantHarnessService/QuickReaderChat": "reader:quick-chat",
-    "/zhijian.v1.AssistantHarnessService/SaveQuickReaderConversation": "reader:quick-save",
-    "/zhijian.v1.AssistantHarnessService/CorrectText": "inference:correct-text",
+    "/zhijian.v1.AssistantHarnessService/SaveQuickReaderConversation": "reader:save-conversation",
+    "/zhijian.v1.AssistantHarnessService/CorrectText": "assistant:correct-text",
     "/zhijian.v1.InferenceService/PingInference": "inference:ping",
     "/zhijian.v1.InferenceService/RecognizeOcr": "inference:ocr",
     "/zhijian.v1.InferenceService/TranscribeAsr": "inference:asr",
@@ -191,6 +207,7 @@ _METHOD_SCOPES = {
     "/zhijian.v1.InferenceService/PhotoSolve": "inference:photo-solve",
     "/zhijian.v1.InferenceService/PhotoJudge": "inference:photo-judge",
     "/zhijian.v1.InferenceService/GetPhotoReference": "inference:photo-reference",
+    "/zhijian.v1.InferenceService/RestorePhotoReference": "inference:photo-reference",
     "/zhijian.v1.InferenceService/ReciteReview": "inference:recite-review",
 }
 

@@ -370,3 +370,14 @@ func cloneIdempotency(item photo.IdempotencyRecord) photo.IdempotencyRecord {
 	item.ResponseSnapshot = append(json.RawMessage(nil), item.ResponseSnapshot...)
 	return item
 }
+func (r *Repository) SetIdempotencySnapshot(actorUserID, key string, snapshot json.RawMessage) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	idempotencyKey := idempotencyKey{userID: actorUserID, key: key}
+	existing, ok := r.idempotencies[idempotencyKey]
+	if !ok {
+		return
+	}
+	existing.ResponseSnapshot = append(json.RawMessage(nil), snapshot...)
+	r.idempotencies[idempotencyKey] = existing
+}

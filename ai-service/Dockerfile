@@ -1,12 +1,16 @@
 FROM python:3.12-slim
 
+ARG UV_INDEX_URL
+ENV UV_HTTP_TIMEOUT=180
+
 ENV APP_PROFILE=docker \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 RUN addgroup --system app && adduser --system --ingroup app app
 
-RUN apt-get update \
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s|http://security.debian.org|https://security.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 libgomp1 libsndfile1 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -16,7 +20,7 @@ WORKDIR /app
 
 COPY --chown=app:app ai-service/pyproject.toml ai-service/uv.lock ./
 COPY api/proto/gen/python /api/proto/gen/python
-RUN uv sync --no-dev --extra inference --no-install-project
+RUN UV_INDEX_URL="${UV_INDEX_URL}" uv sync --no-dev --extra inference --no-install-project
 
 COPY --chown=app:app ai-service/app ./app
 COPY --chown=app:app ai-service/migrations ./migrations

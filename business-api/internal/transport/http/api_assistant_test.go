@@ -12,6 +12,8 @@ import (
 	"github.com/Kuaghara/complection/business-api/internal/ai"
 	"github.com/Kuaghara/complection/business-api/internal/idempotency"
 	"github.com/Kuaghara/complection/business-api/internal/security"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type fakeAssistantService struct {
@@ -146,6 +148,167 @@ func (s *fakeHarnessStream) Recv() (*zhijianv1.HarnessEvent, error) {
 	event := s.events[s.index]
 	s.index++
 	return event, nil
+}
+
+func TestAssistantRelayMapsGRPCCancellationToCancelled(t *testing.T) {
+	stream := &fakeErrorHarnessStream{err: status.Error(codes.Canceled, "cancelled")}
+	assistant := &fakeAssistantService{
+		plan: &zhijianv1.ResolveTurnResponse{
+			Action:          zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
+			RunId:           "run-1",
+			StateVersion:    1,
+			LeaseGeneration: 1,
+			LeaseId:         "lease-1",
+		},
+		chatStream: stream,
+	}
+	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:        &fakeAuthService{},
+		Spaces:      &fakeSpaceService{current: apiTestSpace()},
+		Tickets:     &fakeWSTicketService{},
+		Plans:       &fakePlanService{},
+		Assistant:   assistant,
+		Idempotency: idempotencyService,
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
+		},
+	})
+	recorder := apiPerformRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/assistant/conversations/conv_1/messages/stream",
+		`{"content":"取消","clientMessageId":"client-cancel"}`,
+		"token",
+		"request-cancel",
+		map[string]string{"Idempotency-Key": "idem-assistant-cancel"},
+	)
+	body := recorder.Body.String()
+	if strings.Count(body, "event: cancelled") != 1 ||
+		strings.Contains(body, "event: error") ||
+		strings.Contains(body, "event: done") {
+		t.Fatalf("unexpected cancellation terminal SSE: %s", body)
+	}
+	if idempotencyService.completeCall != 0 || idempotencyService.releaseCall != 1 {
+		t.Fatalf(
+			"cancelled transcript should be released, complete=%d release=%d",
+			idempotencyService.completeCall,
+			idempotencyService.releaseCall,
+		)
+	}
+}
+
+type fakeErrorHarnessStream struct {
+	err error
+}
+
+func (s *fakeErrorHarnessStream) Recv() (*zhijianv1.HarnessEvent, error) {
+	return nil, s.err
+}
+
+func TestAssistantRelaySynthesizesEOFWhenStreamHasNoTerminal(t *testing.T) {
+	stream := &fakeHarnessStream{events: []*zhijianv1.HarnessEvent{
+		{Event: "start", RequestId: "request-1", RunId: "run-1", Seq: 1},
+		{Event: "delta", RequestId: "request-1", RunId: "run-1", Seq: 2, Field: "content", Delta: "半句"},
+	}}
+	assistant := &fakeAssistantService{
+		plan: &zhijianv1.ResolveTurnResponse{
+			Action:            zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
+			RunId:             "run-1",
+			StateVersion:      1,
+			LeaseGeneration:   1,
+			LeaseId:           "lease-1",
+			ConversationState: zhijianv1.ConversationState_CONVERSATION_STATE_RUNNING,
+			RunStatus:         zhijianv1.RunStatus_RUN_STATUS_RUNNING,
+		},
+		chatStream: stream,
+	}
+	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:        &fakeAuthService{},
+		Spaces:      &fakeSpaceService{current: apiTestSpace()},
+		Tickets:     &fakeWSTicketService{},
+		Plans:       &fakePlanService{},
+		Assistant:   assistant,
+		Idempotency: idempotencyService,
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
+		},
+	})
+	recorder := apiPerformRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/assistant/conversations/conv_1/messages/stream",
+		`{"content":"继续","clientMessageId":"client-eof"}`,
+		"token",
+		"request-eof",
+		map[string]string{"Idempotency-Key": "idem-assistant-eof"},
+	)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d; body=%s", recorder.Code, recorder.Body.String())
+	}
+	body := recorder.Body.String()
+	if !strings.Contains(body, `"errorCode":"STREAM_EOF"`) ||
+		strings.Count(body, "event: error") != 1 ||
+		strings.Contains(body, "event: done") {
+		t.Fatalf("unexpected EOF terminal SSE: %s", body)
+	}
+	if idempotencyService.completeCall != 0 || idempotencyService.releaseCall != 1 {
+		t.Fatalf(
+			"EOF transcript should be released, complete=%d release=%d",
+			idempotencyService.completeCall,
+			idempotencyService.releaseCall,
+		)
+	}
+}
+
+func TestAssistantRelayDoesNotAddTerminalAfterDone(t *testing.T) {
+	stream := &fakeHarnessStream{events: []*zhijianv1.HarnessEvent{
+		{Event: "final", RequestId: "request-1", RunId: "run-1", Seq: 1, ResultJson: `{"content":"完成"}`},
+		{Event: "done", RequestId: "request-1", RunId: "run-1", Seq: 2},
+	}}
+	assistant := &fakeAssistantService{
+		plan: &zhijianv1.ResolveTurnResponse{
+			Action:          zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
+			RunId:           "run-1",
+			StateVersion:    1,
+			LeaseGeneration: 1,
+			LeaseId:         "lease-1",
+		},
+		chatStream: stream,
+	}
+	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
+	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
+		Auth:        &fakeAuthService{},
+		Spaces:      &fakeSpaceService{current: apiTestSpace()},
+		Tickets:     &fakeWSTicketService{},
+		Plans:       &fakePlanService{},
+		Assistant:   assistant,
+		Idempotency: idempotencyService,
+		AccessTokenVerifier: &fakeAccessTokenVerifier{
+			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
+		},
+	})
+	recorder := apiPerformRequest(
+		t,
+		handler,
+		http.MethodPost,
+		"/api/assistant/conversations/conv_1/messages/stream",
+		`{"content":"完成","clientMessageId":"client-done"}`,
+		"token",
+		"request-done",
+		map[string]string{"Idempotency-Key": "idem-assistant-done"},
+	)
+	body := recorder.Body.String()
+	if strings.Count(body, "event: done") != 1 ||
+		strings.Count(body, "event: error") != 0 {
+		t.Fatalf("unexpected terminal SSE after done: %s", body)
+	}
+	if idempotencyService.completeCall != 1 {
+		t.Fatalf("completed transcript should be persisted, complete=%d", idempotencyService.completeCall)
+	}
 }
 
 func TestAssistantMessageStreamResolvesRunAndRelaysSSE(t *testing.T) {

@@ -125,9 +125,13 @@ def _wrap_handler_with_identity(handler, expected_identity: str):
 
 def _require_peer_identity(context: Any, expected_identity: str) -> None:
     auth_context = context.auth_context()
-    certificates = _auth_context_bytes(
-        auth_context.get("ssl_peer_cert_chain") or auth_context.get("ssl_peer_cert")
+    raw_certificates = (
+        auth_context.get("x509_pem_cert")
+        or auth_context.get("x509_pem_cert_chain")
+        or auth_context.get("ssl_peer_cert_chain")
+        or auth_context.get("ssl_peer_cert")
     )
+    certificates = _auth_context_bytes(raw_certificates)
     if not certificates:
         raise PeerIdentityError("mTLS client certificate is missing")
     actual_identity = certificate_identity(certificates[0])

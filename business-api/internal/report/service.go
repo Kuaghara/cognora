@@ -73,7 +73,13 @@ func (s *Service) InterpretAt(
 
 func ruleFallback(report WeeklyReport) string {
 	if report.ReciteCount == 0 && report.ProblemCount == 0 {
-		return "No study records in the last 7 days."
+		return "最近 7 天暂无学习记录，完成拍照解题或背诵检查后即可生成详细解读。"
 	}
-	return fmt.Sprintf("Last 7 days: %d problems, %d correct, %d recite checks.", report.ProblemCount, report.CorrectCount, report.ReciteCount)
+	return fmt.Sprintf(
+		"最近 7 天共完成 %d 道题（答对 %d 道），完成 %d 次背诵检查（平均准确度 %.1f%%）。AI 深度解读服务暂不可用，当前展示基础统计摘要。",
+		report.ProblemCount,
+		report.CorrectCount,
+		report.ReciteCount,
+		report.AverageAccuracy,
+	)
 }

@@ -44,15 +44,23 @@ def test_validate_local_certificate_identity_rejects_wrong_identity() -> None:
 
 
 class _Context:
-    def __init__(self, certificate_pem: bytes) -> None:
+    def __init__(self, certificate_pem: bytes, key: str = "ssl_peer_cert_chain") -> None:
         self._certificate_pem = certificate_pem
+        self._key = key
 
     def auth_context(self):
-        return {"ssl_peer_cert_chain": [self._certificate_pem]}
+        return {self._key: [self._certificate_pem]}
 
 
 def test_require_peer_identity_accepts_expected_certificate() -> None:
     _require_peer_identity(_Context(_certificate_pem("business-api")), "business-api")
+
+
+def test_require_peer_identity_accepts_x509_pem_cert_from_grpc() -> None:
+    _require_peer_identity(
+        _Context(_certificate_pem("business-api"), key="x509_pem_cert"),
+        "business-api",
+    )
 
 
 def test_require_peer_identity_rejects_unexpected_certificate() -> None:

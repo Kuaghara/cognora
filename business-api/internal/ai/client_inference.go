@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
 	"google.golang.org/grpc"
@@ -129,6 +130,27 @@ type PhotoReferenceRequest struct {
 // idempotent PhotoSolve replay after business_db snapshots were redacted.
 type PhotoReferenceInference interface {
 	GetPhotoReference(context.Context, PhotoReferenceRequest) (*zhijianv1.PhotoReferenceResult, error)
+}
+
+// RestorePhotoReferenceRequest seeds ai-redis from a previously exported
+// temporary solution while a business_db snapshot is being redacted.
+type RestorePhotoReferenceRequest struct {
+	RequestID       string
+	ProblemRecordID string
+	JudgeSessionID  string
+	QuestionText    string
+	Answer          string
+	Analysis        string
+	KnowledgeTags   []string
+	ResultSource    string
+	ExpiresAt       time.Time
+	Lease           *zhijianv1.RunLease
+}
+
+// PhotoReferenceRestorer is used only by the startup data migration. It does
+// not expose reference content to clients and remains scoped by RunLease.
+type PhotoReferenceRestorer interface {
+	RestorePhotoReference(context.Context, RestorePhotoReferenceRequest) error
 }
 
 // ReciteReviewRequest is the streaming semantic-review input.
@@ -392,6 +414,44 @@ func (c *Client) photoJudge(
 		return nil, err
 	}
 	return result, nil
+}
+
+// RestorePhotoReference writes one TTL-bound temporary solution into ai-redis.
+func (c *Client) RestorePhotoReference(
+	ctx context.Context,
+	request RestorePhotoReferenceRequest,
+) error {
+	ctx, err := c.withInternalAuth(
+		ctx,
+		request.Lease,
+		"inference:photo-reference",
+		request.RequestID,
+	)
+	if err != nil {
+		return err
+	}
+	if request.ExpiresAt.IsZero() {
+		return fmt.Errorf("restore photo reference: expiresAt is required")
+	}
+	response, err := c.inference.RestorePhotoReference(ctx, &zhijianv1.RestorePhotoReferenceRequest{
+		RequestId:       requestIDOrContext(ctx, request.RequestID),
+		ProblemRecordId: request.ProblemRecordID,
+		JudgeSessionId:  request.JudgeSessionID,
+		QuestionText:    request.QuestionText,
+		Answer:          request.Answer,
+		Analysis:        request.Analysis,
+		KnowledgeTags:   append([]string(nil), request.KnowledgeTags...),
+		ResultSource:    request.ResultSource,
+		ExpiresAtUnix:   request.ExpiresAt.UTC().Unix(),
+		Lease:           request.Lease,
+	})
+	if err != nil {
+		return fmt.Errorf("restore photo reference: %w", err)
+	}
+	if !response.GetRestored() {
+		return fmt.Errorf("restore photo reference: ai-service did not acknowledge restore")
+	}
+	return nil
 }
 
 // GetPhotoReference reads a temporary reference solution from ai-redis.

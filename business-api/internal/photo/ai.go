@@ -1,6 +1,9 @@
 package photo
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Processor is the injected ai-service boundary. It maps to PhotoSolve and
 // PhotoJudge. The adapter is responsible for RapidOCR and the multimodal model;
@@ -10,6 +13,27 @@ import "context"
 type Processor interface {
 	Solve(context.Context, SolveAIRequest) (SolveAIResult, error)
 	Judge(context.Context, JudgeAIRequest) (JudgeAIResult, error)
+}
+
+// ReferenceRestorer writes an exported temporary solution into ai-redis.
+// It is used only by the startup historical migration.
+type ReferenceRestorer interface {
+	RestoreReference(context.Context, ReferenceRestore) error
+}
+
+// ReferenceRestore is scoped by the original user, space, and judge session.
+type ReferenceRestore struct {
+	RequestID       string
+	ProblemRecordID string
+	JudgeSessionID  string
+	ActorUserID     string
+	SpaceID         string
+	QuestionText    string
+	Answer          string
+	Analysis        string
+	KnowledgeTags   []string
+	ResultSource    ResultSource
+	ExpiresAt       time.Time
 }
 
 // StreamEvent is a non-terminal progress or text event from ai-service.

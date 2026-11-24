@@ -50,4 +50,8 @@ var (
 	// ErrAIUnavailable is returned by the injected processor when ai-service is
 	// unavailable. Concrete adapters may wrap it with more detail.
 	ErrAIUnavailable = errors.New("photo ai service unavailable")
+
+	// ErrHistoricalMigrationRequired blocks startup when legacy temporary answers
+	// cannot be moved out of business_db.
+	ErrHistoricalMigrationRequired = errors.New("photo historical migration required")
 )

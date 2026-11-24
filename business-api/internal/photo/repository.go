@@ -5,6 +5,21 @@ import (
 	"time"
 )
 
+// HistoricalMigrationRepository performs the retry-safe, staged migration of
+// legacy PhotoSolve snapshots. It never silently skips an unreadable row.
+type HistoricalMigrationRepository interface {
+	PreflightHistoricalPhotoSolve(ctx context.Context) (HistoricalPhotoMigrationReport, error)
+	ReadHistoricalPhotoReferences(ctx context.Context) ([]HistoricalPhotoReference, error)
+	MarkHistoricalPhotoReferencesRestored(ctx context.Context, references []HistoricalPhotoReference) error
+	RedactHistoricalPhotoSolve(
+		ctx context.Context,
+		references []HistoricalPhotoReference,
+	) (HistoricalPhotoMigrationReport, error)
+	AssertHistoricalPhotoSolveClean(ctx context.Context) (HistoricalPhotoMigrationReport, error)
+	ClearHistoricalProblemAnswers(ctx context.Context) (int, error)
+	PurgeHistoricalPhotoReferences(ctx context.Context) (int, error)
+}
+
 // Repository persists photo business facts and idempotency reservations.
 //
 // Every method scopes by the authenticated user public id. Mutating methods also

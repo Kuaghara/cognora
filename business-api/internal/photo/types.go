@@ -3,6 +3,7 @@ package photo
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -136,6 +137,71 @@ type Solution struct {
 	Answer        string
 	Analysis      string
 	KnowledgeTags []string
+}
+
+// HistoricalPhotoReference is the temporary solution exported while redacting
+// one legacy PhotoSolve idempotency snapshot. It never leaves the migration
+// boundary except through ai-service RestorePhotoReference.
+type HistoricalPhotoReference struct {
+	Key             string
+	ProblemRecordID string
+	JudgeSessionID  string
+	QuestionText    string
+	Answer          string
+	Analysis        string
+	KnowledgeTags   []string
+	ResultSource    ResultSource
+	ExpiresAt       time.Time
+	ActorUserID     string
+	SpaceID         string
+	RecoveryMode    HistoricalPhotoRecoveryMode
+	SnapshotHash    string
+}
+
+// HistoricalPhotoRecoveryMode explains what a redacted snapshot can do on replay.
+type HistoricalPhotoRecoveryMode string
+
+const (
+	// HistoricalPhotoReplayReference can restore the answer from ai-redis.
+	HistoricalPhotoReplayReference HistoricalPhotoRecoveryMode = "REFERENCE"
+	// HistoricalPhotoReplayRule can deterministically recompute a RULE answer.
+	HistoricalPhotoReplayRule HistoricalPhotoRecoveryMode = "RULE"
+	// HistoricalPhotoReplayTombstone explicitly requires a new solve.
+	HistoricalPhotoReplayTombstone HistoricalPhotoRecoveryMode = "TOMBSTONE"
+)
+
+// HistoricalPhotoMigrationReport is returned after preflight, archival, and
+// final redaction of legacy PhotoSolve rows.
+type HistoricalPhotoMigrationReport struct {
+	SnapshotsScanned int
+	ReferencesSaved  int
+	Tombstones       int
+	ProblemsCleared  int
+}
+
+// HistoricalPhotoMigrationStage identifies a retry-safe migration phase.
+type HistoricalPhotoMigrationStage string
+
+const (
+	HistoricalPhotoStagePreflight HistoricalPhotoMigrationStage = "PREFLIGHT"
+	HistoricalPhotoStageStaged    HistoricalPhotoMigrationStage = "STAGED"
+	HistoricalPhotoStageVerified  HistoricalPhotoMigrationStage = "VERIFIED"
+	HistoricalPhotoStageRedacted  HistoricalPhotoMigrationStage = "REDACTED"
+	HistoricalPhotoStageAssert    HistoricalPhotoMigrationStage = "ASSERT"
+)
+
+// HistoricalPhotoMigrationError makes silent data skips impossible.
+type HistoricalPhotoMigrationError struct {
+	Stage   HistoricalPhotoMigrationStage
+	Message string
+	Count   int
+}
+
+func (e *HistoricalPhotoMigrationError) Error() string {
+	if e.Count > 0 {
+		return fmt.Sprintf("photo historical migration %s: %s (%d row(s))", e.Stage, e.Message, e.Count)
+	}
+	return fmt.Sprintf("photo historical migration %s: %s", e.Stage, e.Message)
 }
 
 // SolveResult is returned immediately after a successful solve. Its idempotency

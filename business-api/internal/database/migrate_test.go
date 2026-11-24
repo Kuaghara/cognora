@@ -202,6 +202,8 @@ func TestEmbeddedBusinessMigrations(t *testing.T) {
 		"0017_create_reading_schema.sql",
 		"0018_derive_wrongbook_public_id.sql",
 		"0019_redact_photo_solve_snapshots.sql",
+		"0020_normalize_wrongbook_public_id.sql",
+		"0021_create_photo_reference_migration_exports.sql",
 	}
 	if len(loaded) != len(wantVersions) {
 		t.Fatalf("embedded migration count = %d, want %d", len(loaded), len(wantVersions))
@@ -264,6 +266,11 @@ func TestEmbeddedBusinessMigrations(t *testing.T) {
 		"uk_reading_section_anchor",
 		"ENUM('PHOTO', 'RECITE', 'MANUAL')",
 		"chk_wrong_public_id",
+		"chk_wrong_public_id_canonical",
+		"DROP TEMPORARY TABLE IF EXISTS _migration_0020_assert",
+		"CREATE TABLE IF NOT EXISTS photo_reference_migration_exports",
+		"idx_photo_reference_migration_pending",
+		"INSERT INTO _migration_0020_assert",
 	}
 	for _, fragment := range required {
 		if !strings.Contains(sqlText, fragment) {

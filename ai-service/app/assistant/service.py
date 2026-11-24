@@ -419,6 +419,25 @@ class AssistantHarnessCore:
     async def latest_pending_action(self, run_id: str) -> PendingAction | None:
         return await self._repository.get_latest_pending_action(run_id)
 
+    async def continuation_prompt(
+        self,
+        *,
+        run_id: str,
+        conversation_id: str,
+        user_id: str,
+        space_id: str,
+    ) -> str:
+        run = await self.get_run(
+            run_id,
+            conversation_id=conversation_id,
+            user_id=user_id,
+            space_id=space_id,
+        )
+        if run is None:
+            return ""
+        checkpoint = await self._load_checkpoint(run)
+        return str(checkpoint.payload.get("prompt") or "").strip()
+
     async def get_run(
         self,
         run_id: str,
@@ -706,6 +725,15 @@ class AssistantHarnessCore:
             )
             checkpoint_payload = dict(payload or {})
             checkpoint_payload["prompt"] = prompt
+            checkpoint_payload.setdefault(
+                "nextStep",
+                {
+                    "event": "input_required",
+                    "stage": "input",
+                    "prompt": prompt,
+                    "reason": checkpoint_payload.get("reason"),
+                },
+            )
             checkpoint = self._new_checkpoint(
                 result.run, stage="WAITING_INPUT", payload=checkpoint_payload
             )
@@ -776,6 +804,11 @@ class AssistantHarnessCore:
                     "sequenceNo": pending.sequence_no,
                     "resumeStateVersion": run.state_version,
                     "resumeLeaseGeneration": run.lease_generation,
+                    "nextStep": {
+                        "event": "await_approval",
+                        "toolName": preparation.tool_name,
+                        "sequenceNo": pending.sequence_no,
+                    },
                 },
             )
             await self._repository.save_pending_action(pending)

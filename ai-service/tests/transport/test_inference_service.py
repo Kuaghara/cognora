@@ -4,6 +4,7 @@ import asyncio
 import json
 import threading
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 
 import grpc
 import pytest
@@ -227,6 +228,48 @@ class _ReferenceStore:
             raise self.error
         assert self.document is not None
         return self.document
+
+
+def test_restore_photo_reference_writes_ttl_document_for_rule_source() -> None:
+    store = _ReferenceStore()
+
+    def clock() -> datetime:
+        return datetime(2026, 11, 23, 0, 0, tzinfo=UTC)
+
+    servicer = InferenceServiceServicer(
+        InferenceServiceDependencies(
+            settings=_settings(),
+            reference_store=store,
+            clock=clock,
+        )
+    )
+    expires_at = int((clock() + timedelta(minutes=30)).timestamp())
+
+    response = servicer.RestorePhotoReference(
+        inference_pb2.RestorePhotoReferenceRequest(
+            request_id="restore-1",
+            problem_record_id="problem-1",
+            judge_session_id="judge-1",
+            question_text="1+1",
+            answer="2",
+            analysis="基础加法",
+            knowledge_tags=["算术"],
+            result_source="RULE",
+            expires_at_unix=expires_at,
+            lease=_lease(),
+        ),
+        _Context(claims=_claims()),
+    )
+
+    assert response.restored is True
+    assert store.document == {
+        "problem_record_id": "problem-1",
+        "question_text": "1+1",
+        "answer": "2",
+        "analysis": "基础加法",
+        "knowledge_tags": ["算术"],
+    }
+    assert store.scope == SessionScope(user_id="user-1", space_id="space-1", session_id="judge-1")
 
 
 def test_get_photo_reference_returns_ttl_document() -> None:

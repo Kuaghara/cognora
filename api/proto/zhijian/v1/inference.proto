@@ -171,6 +171,23 @@ message PhotoReferenceResult {
   string result_source = 7;
 }
 
+message RestorePhotoReferenceRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  string judge_session_id = 3;
+  string question_text = 4;
+  string answer = 5;
+  string analysis = 6;
+  repeated string knowledge_tags = 7;
+  string result_source = 8;
+  int64 expires_at_unix = 9;
+  RunLease lease = 10;
+}
+
+message RestorePhotoReferenceResponse {
+  string request_id = 1;
+  bool restored = 2;
+}
 message PhotoJudgeResult {
   bool is_correct = 1;
   double score = 2;
@@ -227,6 +244,10 @@ service InferenceService {
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc GetPhotoReference(GetPhotoReferenceRequest) returns (PhotoReferenceResult);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc RestorePhotoReference(RestorePhotoReferenceRequest)
+      returns (RestorePhotoReferenceResponse);
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc ReciteReview(ReciteReviewRequest) returns (stream FeatureEvent);

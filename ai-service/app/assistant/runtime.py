@@ -206,6 +206,7 @@ class AssistantFeatureRunner:
         decision: str,
         allowed_tools: tuple[str, ...] = (),
         history: tuple[tuple[str, str], ...] = (),
+        resume_input: str = "",
     ) -> AsyncIterator[HarnessEvent]:
         resume_text = content.strip()
         if decision:
@@ -223,6 +224,7 @@ class AssistantFeatureRunner:
             )
             history = context_view.messages
             summary = context_view.summary
+        history = _history_without_trailing_user_input(history, resume_input)
         context = self._context(
             request_id=request_id,
             run_id=run_id,
@@ -935,6 +937,12 @@ class AssistantToolWorkflow:
                 checkpoint_messages = [
                     {"role": message.role, "content": message.content} for message in history
                 ]
+            checkpoint_next_step = {
+                "event": "input_required",
+                "stage": "input",
+                "prompt": prompt,
+                "reason": arguments.get("reason"),
+            }
             paused = await self._core.pause_for_input(
                 run_id=context.execution.run_id,
                 conversation_id=context.execution.conversation_id,
@@ -947,6 +955,7 @@ class AssistantToolWorkflow:
                     "reason": arguments.get("reason"),
                     "objective": context.task.objective,
                     "history": checkpoint_messages,
+                    "nextStep": checkpoint_next_step,
                 },
             )
             events.set_state_version(paused.state_version)
@@ -1252,6 +1261,29 @@ class AssistantToolWorkflow:
             system_text="你是学习计划编排器。",
             prompt=prompt,
         )
+
+
+def _history_without_trailing_user_input(
+    history: tuple[tuple[str, str], ...],
+    content: str,
+) -> tuple[tuple[str, str], ...]:
+    """Drop the just-persisted user turn from model history.
+
+    The resume transport writes the current user message before starting the
+    stream so a crash cannot lose it. The same message is injected exactly once
+    through ``resume_text``. Summary/context loaders may re-read the freshly
+    persisted row, so this boundary strips only the matching trailing user turn.
+    """
+
+    expected = content.strip()
+    if not expected:
+        return history
+    items = list(history)
+    while items and not items[-1][1].strip():
+        items.pop()
+    if items and items[-1][0] == "user" and items[-1][1].strip() == expected:
+        items.pop()
+    return tuple(items)
 
 
 def _conversation_messages(

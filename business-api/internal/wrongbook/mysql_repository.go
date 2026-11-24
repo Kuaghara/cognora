@@ -34,8 +34,8 @@ func (r *MySQLRepository) ResolveActiveSpaceID(ctx context.Context, actor string
 }
 
 func (r *MySQLRepository) AddOrIncrement(ctx context.Context, actor, spaceID string, item Entry) (Entry, error) {
-	const maxAttempts = 3
-	for attempt := 0; attempt < maxAttempts; attempt++ {
+	const maxPlaceholderAttempts = 3
+	for attempt := 0; attempt < maxPlaceholderAttempts; attempt++ {
 		created, err := r.addOrIncrementOnce(ctx, actor, spaceID, item)
 		if err == nil {
 			return created, nil
@@ -63,6 +63,9 @@ func (r *MySQLRepository) addOrIncrementOnce(
 	var internalSpaceID uint64
 	if err := tx.QueryRowContext(ctx, `SELECT u.id,s.id FROM users u JOIN learning_spaces s ON s.user_id=u.id WHERE u.public_id=? AND s.public_id=? AND s.is_active=1 AND s.is_deleted=0 FOR UPDATE`, actor, spaceID).Scan(&userID, &internalSpaceID); err != nil {
 		return Entry{}, mapWrongNoRows(err)
+	}
+	if userID > wrongBookPublicIDSegmentMax {
+		return Entry{}, ErrPublicIDRange
 	}
 
 	var wrongID uint64
@@ -260,7 +263,7 @@ func (r *MySQLRepository) CorrectQuestionBySource(
 ) (bool, error) {
 	result, err := r.db.ExecContext(ctx, `UPDATE wrong_book w JOIN users u ON u.id=w.user_id JOIN learning_spaces s ON s.id=w.space_id
 SET w.question_text=?,w.updated_at=CURRENT_TIMESTAMP(6)
-WHERE u.public_id=? AND s.public_id=? AND w.source_record_id=? AND w.source_type='PHOTO' AND w.is_deleted=0`,
+WHERE u.public_id=? AND s.public_id=? AND w.source_record_id=? AND w.is_deleted=0`,
 		correctedText, actor, spaceID, sourceRecordID)
 	if err != nil {
 		return false, err

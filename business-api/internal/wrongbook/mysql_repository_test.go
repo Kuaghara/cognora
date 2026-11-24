@@ -48,13 +48,13 @@ func TestAddOrIncrementStoresDerivedPublicID(t *testing.T) {
 		).
 		WillReturnResult(sqlmock.NewResult(13, 1))
 	mock.ExpectExec(`UPDATE wrong_book SET public_id=\? WHERE id=\?`).
-		WithArgs("0021_0031", uint64(13)).
+		WithArgs("0012_0013", uint64(13)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`INSERT INTO knowledge_tags`).
 		WithArgs(sqlmock.AnyArg(), "线性代数").
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
-	expectedEntry(mock, "manual_1", "0021_0031", SourceManual)
+	expectedEntry(mock, "manual_1", "0012_0013", SourceManual)
 
 	created, err := repository.AddOrIncrement(
 		context.Background(),
@@ -65,8 +65,8 @@ func TestAddOrIncrementStoresDerivedPublicID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.PublicID != "0021_0031" {
-		t.Fatalf("public ID = %q, want 0021_0031", created.PublicID)
+	if created.PublicID != "0012_0013" {
+		t.Fatalf("public ID = %q, want 0012_0013", created.PublicID)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
@@ -109,18 +109,18 @@ func TestAddOrIncrementRetriesPlaceholderCollision(t *testing.T) {
 	)
 	mock.ExpectExec(`INSERT INTO wrong_book`).WillReturnResult(sqlmock.NewResult(14, 1))
 	mock.ExpectExec(`UPDATE wrong_book SET public_id=\? WHERE id=\?`).
-		WithArgs("0021_0041", uint64(14)).
+		WithArgs("0012_0014", uint64(14)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectExec(`INSERT INTO knowledge_tags`).WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectCommit()
-	expectedEntry(mock, "manual_1", "0021_0041", SourceManual)
+	expectedEntry(mock, "manual_1", "0012_0014", SourceManual)
 
 	created, err := repository.AddOrIncrement(context.Background(), actor, space, item)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.PublicID != "0021_0041" {
-		t.Fatalf("public ID = %q, want 0021_0041", created.PublicID)
+	if created.PublicID != "0012_0014" {
+		t.Fatalf("public ID = %q, want 0012_0014", created.PublicID)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

@@ -1166,7 +1166,7 @@ func toReciteCheckResultDTO(result recite.CheckResult) reciteCheckResultDTO {
 		LowAccuracy:        result.LowAccuracy,
 		ComparisonVersion:  result.ComparisonVersion,
 		SuggestionSource:   string(result.SuggestionSource),
-		SuggestedActions:   apiReciteSuggestedActions(),
+		SuggestedActions:   apiReciteSuggestedActions(result.LowAccuracy),
 		FinishedAt:         apiFormatTime(result.FinishedAt),
 	}
 }
@@ -1189,12 +1189,15 @@ func toReciteRecordDTO(record recite.Record) reciteRecordDTO {
 		LowAccuracy:        record.LowAccuracy,
 		ComparisonVersion:  record.ComparisonVersion,
 		SuggestionSource:   string(record.SuggestionSource),
-		SuggestedActions:   apiReciteSuggestedActions(),
+		SuggestedActions:   apiReciteSuggestedActions(record.LowAccuracy),
 		CreatedAt:          apiFormatTime(record.CreatedAt),
 	}
 }
 
-func apiReciteSuggestedActions() []reciteSuggestedActionDTO {
+func apiReciteSuggestedActions(lowAccuracy bool) []reciteSuggestedActionDTO {
+	if !lowAccuracy {
+		return []reciteSuggestedActionDTO{}
+	}
 	return []reciteSuggestedActionDTO{
 		{Type: "ADD_TO_WRONGBOOK", Label: "加入错题本"},
 		{Type: "GENERATE_RECOMMENDATION", Label: "生成推荐"},

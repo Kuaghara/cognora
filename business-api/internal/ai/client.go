@@ -101,12 +101,21 @@ func NewMTLSDialOption(
 	if !roots.AppendCertsFromPEM(caBytes) {
 		return nil, fmt.Errorf("CA certificate contains no valid certificates")
 	}
+	if certificate.Leaf == nil || certificate.Leaf.Subject.CommonName != ownIdentity {
+		return nil, fmt.Errorf("loaded client certificate identity is invalid")
+	}
 	config := &tls.Config{
 		MinVersion:   tls.VersionTLS12,
 		Certificates: []tls.Certificate{certificate},
 		RootCAs:      roots,
 		ServerName:   serverName,
 		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return fmt.Errorf("ai-service TLS peer certificate is missing")
+			}
+			if len(state.VerifiedChains) == 0 {
+				return fmt.Errorf("ai-service TLS peer certificate chain is unverified")
+			}
 			return security.VerifyVerifiedPeerIdentity(state.VerifiedChains, peerIdentity)
 		},
 	}
@@ -193,6 +202,9 @@ func (c *Client) withInternalAuth(
 		claims.RunID = lease.GetRunId()
 		claims.LeaseID = lease.GetLeaseId()
 		claims.Generation = lease.GetLeaseGeneration()
+		if len(lease.GetAllowedTools()) > 0 {
+			claims.AllowedTools = append([]string(nil), lease.GetAllowedTools()...)
+		}
 	}
 	token, err := security.SignInternalToken(c.internalSecret, claims, c.internalTTL)
 	if err != nil {

@@ -3,6 +3,7 @@ package photo_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	. "github.com/Kuaghara/complection/business-api/internal/photo"
 	"strings"
 	"sync"
@@ -189,6 +190,34 @@ func TestSolveReplayReferenceExpiredReturnsRecoverableError(t *testing.T) {
 	}
 }
 
+func TestArchivedSolveReplayReturnsRecoverableExpiredReference(t *testing.T) {
+	repository := newTestRepository()
+	processor := &fakeProcessor{}
+	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
+	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
+	input := validSolveInput()
+	if _, err := service.Solve(context.Background(), input); err != nil {
+		t.Fatalf("first Solve() error = %v", err)
+	}
+	record, ok := repository.Idempotency("usr_actor", "idem-solve")
+	if !ok || len(record.ResponseSnapshot) == 0 {
+		t.Fatal("idempotency snapshot missing")
+	}
+	archived := append([]byte(`{"version":3,"mode":"SOLVE","problemRecordId":"`), record.ResponseSnapshot...)
+	_ = archived
+	expired := now.Add(-time.Hour)
+	updated := []byte(fmt.Sprintf(
+		`{"version":3,"mode":"SOLVE","problemRecordId":"00000000000000000000000001","judgeSessionId":"00000000000000000000000002","questionText":"求 1+1","expiresAt":"%s","resultSource":"SERVER_AI","recovery":"ARCHIVE"}`,
+		expired.Format(time.RFC3339Nano),
+	))
+	repository.SetIdempotencySnapshot("usr_actor", "idem-solve", updated)
+	if _, err := service.Solve(context.Background(), input); !errors.Is(err, ErrReferenceExpired) {
+		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
+	}
+	if processor.ReferenceCalls() != 0 {
+		t.Fatalf("archived replay unexpectedly read ai-redis: %d", processor.ReferenceCalls())
+	}
+}
 func TestSolveReplayMissingAIReferenceReturnsRecoverableError(t *testing.T) {
 	repository := newTestRepository()
 	processor := &fakeProcessor{}

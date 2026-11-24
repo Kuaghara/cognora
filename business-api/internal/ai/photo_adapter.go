@@ -106,6 +106,37 @@ func (p *photoProcessor) solve(
 	}, nil
 }
 
+func (p *photoProcessor) RestoreReference(
+	ctx context.Context,
+	request photo.ReferenceRestore,
+) error {
+	lease, err := NewRunLease(
+		request.ActorUserID,
+		request.SpaceID,
+		"",
+		nil,
+		p.leaseTTL,
+	)
+	if err != nil {
+		return err
+	}
+	restorer, ok := p.client.(PhotoReferenceRestorer)
+	if !ok {
+		return photo.ErrAIUnavailable
+	}
+	return restorer.RestorePhotoReference(ctx, RestorePhotoReferenceRequest{
+		RequestID:       request.RequestID,
+		ProblemRecordID: request.ProblemRecordID,
+		JudgeSessionID:  request.JudgeSessionID,
+		QuestionText:    request.QuestionText,
+		Answer:          request.Answer,
+		Analysis:        request.Analysis,
+		KnowledgeTags:   append([]string(nil), request.KnowledgeTags...),
+		ResultSource:    string(request.ResultSource),
+		ExpiresAt:       request.ExpiresAt,
+		Lease:           lease,
+	})
+}
 func (p *photoProcessor) LoadReference(
 	ctx context.Context,
 	request photo.ReferenceRequest,
@@ -229,4 +260,5 @@ func photoFeatureHandler(emit photo.StreamEmitter) FeatureEventHandler {
 
 var _ photo.Processor = (*photoProcessor)(nil)
 var _ photo.ReferenceLoader = (*photoProcessor)(nil)
+var _ photo.ReferenceRestorer = (*photoProcessor)(nil)
 var _ photo.StreamingProcessor = (*photoProcessor)(nil)

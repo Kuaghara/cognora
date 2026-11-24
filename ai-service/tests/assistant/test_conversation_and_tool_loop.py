@@ -145,6 +145,39 @@ class ToolCallingModel:
         yield AIMessageChunk(content="本周计划已整理完成。")
 
 
+class RepeatingInputModel:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def bind_tools(self, _definitions):
+        return self
+
+    async def ainvoke(self, _messages):
+        raise AssertionError("streaming model must not use ainvoke")
+
+    async def astream(self, _messages):
+        self.calls += 1
+        yield AIMessageChunk(
+            content="",
+            tool_call_chunks=[
+                {
+                    "name": "request_input",
+                    "args": '{"prompt":"请补充考试日期","reason":"MISSING_DATE"}',
+                    "id": f"input-call-{self.calls}",
+                    "index": 0,
+                }
+            ],
+        )
+
+
+class RepeatingInputFactory:
+    def __init__(self) -> None:
+        self.model = RepeatingInputModel()
+
+    def create(self, _provider_name: str | None = None):
+        return self.model
+
+
 class FakeBusinessTools:
     def __init__(self) -> None:
         self.calls: list[dict[str, object]] = []
@@ -630,3 +663,83 @@ def test_duplicate_client_message_replays_without_new_run() -> None:
         assert replay.run_id == first.run_id
 
     asyncio.run(scenario())
+
+
+def test_waiting_input_resume_does_not_duplicate_pending_action() -> None:
+    async def scenario() -> tuple[list[str], tuple[object, ...]]:
+        repository = InMemoryAssistantRepository()
+        checkpoints = InMemoryCheckpointStore()
+        core = AssistantHarnessCore(repository=repository, checkpoints=checkpoints)
+        conversation = await core.create_conversation(
+            user_id="user-1",
+            space_id="space-1",
+        )
+        created = await core.resolve_turn(
+            ResolveTurnCommand(
+                request_id="request-input-1",
+                conversation_id=conversation.conversation_id,
+                user_id="user-1",
+                space_id="space-1",
+            )
+        )
+        assert created.run_id is not None
+        assert created.lease_id is not None
+        factory = RepeatingInputFactory()
+        features = AssistantFeatureRunner(
+            load_settings(config_path=CONFIG_PATH, profile="local", environ={}).ai_service,
+            factory,
+            core=core,
+            business_tools=FakeBusinessTools(),
+            tools=default_tool_registry(),
+        )
+        events = [
+            event
+            async for event in features.chat(
+                request_id="request-input-1",
+                run_id=created.run_id,
+                state_version=created.state_version,
+                conversation_id=conversation.conversation_id,
+                user_id="user-1",
+                space_id="space-1",
+                lease_id=created.lease_id,
+                lease_generation=created.lease_generation,
+                content="帮我安排复习",
+                allowed_tools=("request_input",),
+            )
+        ]
+        assert events[-1].event == "input_required"
+        waiting = await repository.get_run_record(created.run_id)
+        assert waiting is not None
+        assert waiting.status is RunStatus.WAITING_INPUT
+
+        resumed = await core.resolve_turn(
+            ResolveTurnCommand(
+                request_id="request-input-2",
+                conversation_id=conversation.conversation_id,
+                user_id="user-1",
+                space_id="space-1",
+            )
+        )
+        assert resumed.action is TurnAction.RESUME_INPUT
+        assert resumed.lease_id is not None
+        resumed_events = [
+            event
+            async for event in features.resume(
+                request_id="request-input-2",
+                run_id=created.run_id,
+                state_version=resumed.state_version,
+                conversation_id=conversation.conversation_id,
+                user_id="user-1",
+                space_id="space-1",
+                lease_id=resumed.lease_id,
+                lease_generation=resumed.lease_generation,
+                content="2026-12-20",
+                decision="",
+                allowed_tools=("request_input",),
+                resume_input="2026-12-20",
+            )
+        ]
+        return [event.event for event in resumed_events], repository.tool_invocations()
+
+    event_names, _ = asyncio.run(scenario())
+    assert event_names.count("input_required") == 1

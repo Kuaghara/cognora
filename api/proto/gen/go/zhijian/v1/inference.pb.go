@@ -1590,6 +1590,174 @@ func (x *PhotoReferenceResult) GetResultSource() string {
 	return ""
 }
 
+type RestorePhotoReferenceRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ProblemRecordId string                 `protobuf:"bytes,2,opt,name=problem_record_id,json=problemRecordId,proto3" json:"problem_record_id,omitempty"`
+	JudgeSessionId  string                 `protobuf:"bytes,3,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
+	QuestionText    string                 `protobuf:"bytes,4,opt,name=question_text,json=questionText,proto3" json:"question_text,omitempty"`
+	Answer          string                 `protobuf:"bytes,5,opt,name=answer,proto3" json:"answer,omitempty"`
+	Analysis        string                 `protobuf:"bytes,6,opt,name=analysis,proto3" json:"analysis,omitempty"`
+	KnowledgeTags   []string               `protobuf:"bytes,7,rep,name=knowledge_tags,json=knowledgeTags,proto3" json:"knowledge_tags,omitempty"`
+	ResultSource    string                 `protobuf:"bytes,8,opt,name=result_source,json=resultSource,proto3" json:"result_source,omitempty"`
+	ExpiresAtUnix   int64                  `protobuf:"varint,9,opt,name=expires_at_unix,json=expiresAtUnix,proto3" json:"expires_at_unix,omitempty"`
+	Lease           *RunLease              `protobuf:"bytes,10,opt,name=lease,proto3" json:"lease,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RestorePhotoReferenceRequest) Reset() {
+	*x = RestorePhotoReferenceRequest{}
+	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePhotoReferenceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePhotoReferenceRequest) ProtoMessage() {}
+
+func (x *RestorePhotoReferenceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePhotoReferenceRequest.ProtoReflect.Descriptor instead.
+func (*RestorePhotoReferenceRequest) Descriptor() ([]byte, []int) {
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *RestorePhotoReferenceRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetProblemRecordId() string {
+	if x != nil {
+		return x.ProblemRecordId
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetJudgeSessionId() string {
+	if x != nil {
+		return x.JudgeSessionId
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetQuestionText() string {
+	if x != nil {
+		return x.QuestionText
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetAnswer() string {
+	if x != nil {
+		return x.Answer
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetAnalysis() string {
+	if x != nil {
+		return x.Analysis
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetKnowledgeTags() []string {
+	if x != nil {
+		return x.KnowledgeTags
+	}
+	return nil
+}
+
+func (x *RestorePhotoReferenceRequest) GetResultSource() string {
+	if x != nil {
+		return x.ResultSource
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceRequest) GetExpiresAtUnix() int64 {
+	if x != nil {
+		return x.ExpiresAtUnix
+	}
+	return 0
+}
+
+func (x *RestorePhotoReferenceRequest) GetLease() *RunLease {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+type RestorePhotoReferenceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Restored      bool                   `protobuf:"varint,2,opt,name=restored,proto3" json:"restored,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestorePhotoReferenceResponse) Reset() {
+	*x = RestorePhotoReferenceResponse{}
+	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestorePhotoReferenceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestorePhotoReferenceResponse) ProtoMessage() {}
+
+func (x *RestorePhotoReferenceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestorePhotoReferenceResponse.ProtoReflect.Descriptor instead.
+func (*RestorePhotoReferenceResponse) Descriptor() ([]byte, []int) {
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *RestorePhotoReferenceResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *RestorePhotoReferenceResponse) GetRestored() bool {
+	if x != nil {
+		return x.Restored
+	}
+	return false
+}
+
 type PhotoJudgeResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IsCorrect     bool                   `protobuf:"varint,1,opt,name=is_correct,json=isCorrect,proto3" json:"is_correct,omitempty"`
@@ -1605,7 +1773,7 @@ type PhotoJudgeResult struct {
 
 func (x *PhotoJudgeResult) Reset() {
 	*x = PhotoJudgeResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1617,7 +1785,7 @@ func (x *PhotoJudgeResult) String() string {
 func (*PhotoJudgeResult) ProtoMessage() {}
 
 func (x *PhotoJudgeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1630,7 +1798,7 @@ func (x *PhotoJudgeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotoJudgeResult.ProtoReflect.Descriptor instead.
 func (*PhotoJudgeResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{20}
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PhotoJudgeResult) GetIsCorrect() bool {
@@ -1698,7 +1866,7 @@ type ReciteReviewRequest struct {
 
 func (x *ReciteReviewRequest) Reset() {
 	*x = ReciteReviewRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1710,7 +1878,7 @@ func (x *ReciteReviewRequest) String() string {
 func (*ReciteReviewRequest) ProtoMessage() {}
 
 func (x *ReciteReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1723,7 +1891,7 @@ func (x *ReciteReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReciteReviewRequest.ProtoReflect.Descriptor instead.
 func (*ReciteReviewRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{21}
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReciteReviewRequest) GetRequestId() string {
@@ -1795,7 +1963,7 @@ type ReciteReviewResult struct {
 
 func (x *ReciteReviewResult) Reset() {
 	*x = ReciteReviewResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1807,7 +1975,7 @@ func (x *ReciteReviewResult) String() string {
 func (*ReciteReviewResult) ProtoMessage() {}
 
 func (x *ReciteReviewResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1820,7 +1988,7 @@ func (x *ReciteReviewResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReciteReviewResult.ProtoReflect.Descriptor instead.
 func (*ReciteReviewResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{22}
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReciteReviewResult) GetSuggestion() string {
@@ -1875,7 +2043,7 @@ type FeatureEvent struct {
 
 func (x *FeatureEvent) Reset() {
 	*x = FeatureEvent{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +2055,7 @@ func (x *FeatureEvent) String() string {
 func (*FeatureEvent) ProtoMessage() {}
 
 func (x *FeatureEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
+	mi := &file_zhijian_v1_inference_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1900,7 +2068,7 @@ func (x *FeatureEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeatureEvent.ProtoReflect.Descriptor instead.
 func (*FeatureEvent) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{23}
+	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *FeatureEvent) GetEvent() string {
@@ -2135,7 +2303,24 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\x06answer\x18\x04 \x01(\tR\x06answer\x12\x1a\n" +
 	"\banalysis\x18\x05 \x01(\tR\banalysis\x12%\n" +
 	"\x0eknowledge_tags\x18\x06 \x03(\tR\rknowledgeTags\x12#\n" +
-	"\rresult_source\x18\a \x01(\tR\fresultSource\"\xf0\x01\n" +
+	"\rresult_source\x18\a \x01(\tR\fresultSource\"\x8c\x03\n" +
+	"\x1cRestorePhotoReferenceRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
+	"\x11problem_record_id\x18\x02 \x01(\tR\x0fproblemRecordId\x12(\n" +
+	"\x10judge_session_id\x18\x03 \x01(\tR\x0ejudgeSessionId\x12#\n" +
+	"\rquestion_text\x18\x04 \x01(\tR\fquestionText\x12\x16\n" +
+	"\x06answer\x18\x05 \x01(\tR\x06answer\x12\x1a\n" +
+	"\banalysis\x18\x06 \x01(\tR\banalysis\x12%\n" +
+	"\x0eknowledge_tags\x18\a \x03(\tR\rknowledgeTags\x12#\n" +
+	"\rresult_source\x18\b \x01(\tR\fresultSource\x12&\n" +
+	"\x0fexpires_at_unix\x18\t \x01(\x03R\rexpiresAtUnix\x12*\n" +
+	"\x05lease\x18\n" +
+	" \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"Z\n" +
+	"\x1dRestorePhotoReferenceResponse\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +
+	"\brestored\x18\x02 \x01(\bR\brestored\"\xf0\x01\n" +
 	"\x10PhotoJudgeResult\x12\x1d\n" +
 	"\n" +
 	"is_correct\x18\x01 \x01(\bR\tisCorrect\x12\x14\n" +
@@ -2178,7 +2363,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"resultJson\x12\x1d\n" +
 	"\n" +
 	"error_code\x18\b \x01(\tR\terrorCode\x12#\n" +
-	"\rerror_message\x18\t \x01(\tR\ferrorMessage2\xb9\x05\n" +
+	"\rerror_message\x18\t \x01(\tR\ferrorMessage2\xa7\x06\n" +
 	"\x10InferenceService\x12T\n" +
 	"\rPingInference\x12 .zhijian.v1.PingInferenceRequest\x1a!.zhijian.v1.PingInferenceResponse\x12Q\n" +
 	"\fRecognizeOcr\x12\x1f.zhijian.v1.RecognizeOcrRequest\x1a .zhijian.v1.RecognizeOcrResponse\x12T\n" +
@@ -2188,7 +2373,8 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"PhotoSolve\x12\x1d.zhijian.v1.PhotoSolveRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01\x12G\n" +
 	"\n" +
 	"PhotoJudge\x12\x1d.zhijian.v1.PhotoJudgeRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01\x12[\n" +
-	"\x11GetPhotoReference\x12$.zhijian.v1.GetPhotoReferenceRequest\x1a .zhijian.v1.PhotoReferenceResult\x12K\n" +
+	"\x11GetPhotoReference\x12$.zhijian.v1.GetPhotoReferenceRequest\x1a .zhijian.v1.PhotoReferenceResult\x12l\n" +
+	"\x15RestorePhotoReference\x12(.zhijian.v1.RestorePhotoReferenceRequest\x1a).zhijian.v1.RestorePhotoReferenceResponse\x12K\n" +
 	"\fReciteReview\x12\x1f.zhijian.v1.ReciteReviewRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01BJZEgithub.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1\x90\x01\x00b\x06proto3"
 
 var (
@@ -2203,32 +2389,34 @@ func file_zhijian_v1_inference_proto_rawDescGZIP() []byte {
 	return file_zhijian_v1_inference_proto_rawDescData
 }
 
-var file_zhijian_v1_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_zhijian_v1_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_zhijian_v1_inference_proto_goTypes = []any{
-	(*PingInferenceRequest)(nil),        // 0: zhijian.v1.PingInferenceRequest
-	(*PingInferenceResponse)(nil),       // 1: zhijian.v1.PingInferenceResponse
-	(*RunLease)(nil),                    // 2: zhijian.v1.RunLease
-	(*OcrPoint)(nil),                    // 3: zhijian.v1.OcrPoint
-	(*OcrPolygon)(nil),                  // 4: zhijian.v1.OcrPolygon
-	(*OcrLine)(nil),                     // 5: zhijian.v1.OcrLine
-	(*RecognizeOcrRequest)(nil),         // 6: zhijian.v1.RecognizeOcrRequest
-	(*RecognizeOcrResponse)(nil),        // 7: zhijian.v1.RecognizeOcrResponse
-	(*AsrSegment)(nil),                  // 8: zhijian.v1.AsrSegment
-	(*AsrChunk)(nil),                    // 9: zhijian.v1.AsrChunk
-	(*TranscribeAsrStreamResponse)(nil), // 10: zhijian.v1.TranscribeAsrStreamResponse
-	(*TranscribeAsrRequest)(nil),        // 11: zhijian.v1.TranscribeAsrRequest
-	(*TranscribeAsrResponse)(nil),       // 12: zhijian.v1.TranscribeAsrResponse
-	(*AsrStreamStart)(nil),              // 13: zhijian.v1.AsrStreamStart
-	(*TranscribeAsrStreamRequest)(nil),  // 14: zhijian.v1.TranscribeAsrStreamRequest
-	(*PhotoSolveRequest)(nil),           // 15: zhijian.v1.PhotoSolveRequest
-	(*PhotoJudgeRequest)(nil),           // 16: zhijian.v1.PhotoJudgeRequest
-	(*PhotoSolveResult)(nil),            // 17: zhijian.v1.PhotoSolveResult
-	(*GetPhotoReferenceRequest)(nil),    // 18: zhijian.v1.GetPhotoReferenceRequest
-	(*PhotoReferenceResult)(nil),        // 19: zhijian.v1.PhotoReferenceResult
-	(*PhotoJudgeResult)(nil),            // 20: zhijian.v1.PhotoJudgeResult
-	(*ReciteReviewRequest)(nil),         // 21: zhijian.v1.ReciteReviewRequest
-	(*ReciteReviewResult)(nil),          // 22: zhijian.v1.ReciteReviewResult
-	(*FeatureEvent)(nil),                // 23: zhijian.v1.FeatureEvent
+	(*PingInferenceRequest)(nil),          // 0: zhijian.v1.PingInferenceRequest
+	(*PingInferenceResponse)(nil),         // 1: zhijian.v1.PingInferenceResponse
+	(*RunLease)(nil),                      // 2: zhijian.v1.RunLease
+	(*OcrPoint)(nil),                      // 3: zhijian.v1.OcrPoint
+	(*OcrPolygon)(nil),                    // 4: zhijian.v1.OcrPolygon
+	(*OcrLine)(nil),                       // 5: zhijian.v1.OcrLine
+	(*RecognizeOcrRequest)(nil),           // 6: zhijian.v1.RecognizeOcrRequest
+	(*RecognizeOcrResponse)(nil),          // 7: zhijian.v1.RecognizeOcrResponse
+	(*AsrSegment)(nil),                    // 8: zhijian.v1.AsrSegment
+	(*AsrChunk)(nil),                      // 9: zhijian.v1.AsrChunk
+	(*TranscribeAsrStreamResponse)(nil),   // 10: zhijian.v1.TranscribeAsrStreamResponse
+	(*TranscribeAsrRequest)(nil),          // 11: zhijian.v1.TranscribeAsrRequest
+	(*TranscribeAsrResponse)(nil),         // 12: zhijian.v1.TranscribeAsrResponse
+	(*AsrStreamStart)(nil),                // 13: zhijian.v1.AsrStreamStart
+	(*TranscribeAsrStreamRequest)(nil),    // 14: zhijian.v1.TranscribeAsrStreamRequest
+	(*PhotoSolveRequest)(nil),             // 15: zhijian.v1.PhotoSolveRequest
+	(*PhotoJudgeRequest)(nil),             // 16: zhijian.v1.PhotoJudgeRequest
+	(*PhotoSolveResult)(nil),              // 17: zhijian.v1.PhotoSolveResult
+	(*GetPhotoReferenceRequest)(nil),      // 18: zhijian.v1.GetPhotoReferenceRequest
+	(*PhotoReferenceResult)(nil),          // 19: zhijian.v1.PhotoReferenceResult
+	(*RestorePhotoReferenceRequest)(nil),  // 20: zhijian.v1.RestorePhotoReferenceRequest
+	(*RestorePhotoReferenceResponse)(nil), // 21: zhijian.v1.RestorePhotoReferenceResponse
+	(*PhotoJudgeResult)(nil),              // 22: zhijian.v1.PhotoJudgeResult
+	(*ReciteReviewRequest)(nil),           // 23: zhijian.v1.ReciteReviewRequest
+	(*ReciteReviewResult)(nil),            // 24: zhijian.v1.ReciteReviewResult
+	(*FeatureEvent)(nil),                  // 25: zhijian.v1.FeatureEvent
 }
 var file_zhijian_v1_inference_proto_depIdxs = []int32{
 	3,  // 0: zhijian.v1.OcrPolygon.points:type_name -> zhijian.v1.OcrPoint
@@ -2244,28 +2432,31 @@ var file_zhijian_v1_inference_proto_depIdxs = []int32{
 	2,  // 10: zhijian.v1.PhotoSolveRequest.lease:type_name -> zhijian.v1.RunLease
 	2,  // 11: zhijian.v1.PhotoJudgeRequest.lease:type_name -> zhijian.v1.RunLease
 	2,  // 12: zhijian.v1.GetPhotoReferenceRequest.lease:type_name -> zhijian.v1.RunLease
-	2,  // 13: zhijian.v1.ReciteReviewRequest.lease:type_name -> zhijian.v1.RunLease
-	0,  // 14: zhijian.v1.InferenceService.PingInference:input_type -> zhijian.v1.PingInferenceRequest
-	6,  // 15: zhijian.v1.InferenceService.RecognizeOcr:input_type -> zhijian.v1.RecognizeOcrRequest
-	11, // 16: zhijian.v1.InferenceService.TranscribeAsr:input_type -> zhijian.v1.TranscribeAsrRequest
-	14, // 17: zhijian.v1.InferenceService.TranscribeAsrStream:input_type -> zhijian.v1.TranscribeAsrStreamRequest
-	15, // 18: zhijian.v1.InferenceService.PhotoSolve:input_type -> zhijian.v1.PhotoSolveRequest
-	16, // 19: zhijian.v1.InferenceService.PhotoJudge:input_type -> zhijian.v1.PhotoJudgeRequest
-	18, // 20: zhijian.v1.InferenceService.GetPhotoReference:input_type -> zhijian.v1.GetPhotoReferenceRequest
-	21, // 21: zhijian.v1.InferenceService.ReciteReview:input_type -> zhijian.v1.ReciteReviewRequest
-	1,  // 22: zhijian.v1.InferenceService.PingInference:output_type -> zhijian.v1.PingInferenceResponse
-	7,  // 23: zhijian.v1.InferenceService.RecognizeOcr:output_type -> zhijian.v1.RecognizeOcrResponse
-	12, // 24: zhijian.v1.InferenceService.TranscribeAsr:output_type -> zhijian.v1.TranscribeAsrResponse
-	10, // 25: zhijian.v1.InferenceService.TranscribeAsrStream:output_type -> zhijian.v1.TranscribeAsrStreamResponse
-	23, // 26: zhijian.v1.InferenceService.PhotoSolve:output_type -> zhijian.v1.FeatureEvent
-	23, // 27: zhijian.v1.InferenceService.PhotoJudge:output_type -> zhijian.v1.FeatureEvent
-	19, // 28: zhijian.v1.InferenceService.GetPhotoReference:output_type -> zhijian.v1.PhotoReferenceResult
-	23, // 29: zhijian.v1.InferenceService.ReciteReview:output_type -> zhijian.v1.FeatureEvent
-	22, // [22:30] is the sub-list for method output_type
-	14, // [14:22] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	2,  // 13: zhijian.v1.RestorePhotoReferenceRequest.lease:type_name -> zhijian.v1.RunLease
+	2,  // 14: zhijian.v1.ReciteReviewRequest.lease:type_name -> zhijian.v1.RunLease
+	0,  // 15: zhijian.v1.InferenceService.PingInference:input_type -> zhijian.v1.PingInferenceRequest
+	6,  // 16: zhijian.v1.InferenceService.RecognizeOcr:input_type -> zhijian.v1.RecognizeOcrRequest
+	11, // 17: zhijian.v1.InferenceService.TranscribeAsr:input_type -> zhijian.v1.TranscribeAsrRequest
+	14, // 18: zhijian.v1.InferenceService.TranscribeAsrStream:input_type -> zhijian.v1.TranscribeAsrStreamRequest
+	15, // 19: zhijian.v1.InferenceService.PhotoSolve:input_type -> zhijian.v1.PhotoSolveRequest
+	16, // 20: zhijian.v1.InferenceService.PhotoJudge:input_type -> zhijian.v1.PhotoJudgeRequest
+	18, // 21: zhijian.v1.InferenceService.GetPhotoReference:input_type -> zhijian.v1.GetPhotoReferenceRequest
+	20, // 22: zhijian.v1.InferenceService.RestorePhotoReference:input_type -> zhijian.v1.RestorePhotoReferenceRequest
+	23, // 23: zhijian.v1.InferenceService.ReciteReview:input_type -> zhijian.v1.ReciteReviewRequest
+	1,  // 24: zhijian.v1.InferenceService.PingInference:output_type -> zhijian.v1.PingInferenceResponse
+	7,  // 25: zhijian.v1.InferenceService.RecognizeOcr:output_type -> zhijian.v1.RecognizeOcrResponse
+	12, // 26: zhijian.v1.InferenceService.TranscribeAsr:output_type -> zhijian.v1.TranscribeAsrResponse
+	10, // 27: zhijian.v1.InferenceService.TranscribeAsrStream:output_type -> zhijian.v1.TranscribeAsrStreamResponse
+	25, // 28: zhijian.v1.InferenceService.PhotoSolve:output_type -> zhijian.v1.FeatureEvent
+	25, // 29: zhijian.v1.InferenceService.PhotoJudge:output_type -> zhijian.v1.FeatureEvent
+	19, // 30: zhijian.v1.InferenceService.GetPhotoReference:output_type -> zhijian.v1.PhotoReferenceResult
+	21, // 31: zhijian.v1.InferenceService.RestorePhotoReference:output_type -> zhijian.v1.RestorePhotoReferenceResponse
+	25, // 32: zhijian.v1.InferenceService.ReciteReview:output_type -> zhijian.v1.FeatureEvent
+	24, // [24:33] is the sub-list for method output_type
+	15, // [15:24] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_zhijian_v1_inference_proto_init() }
@@ -2290,7 +2481,7 @@ func file_zhijian_v1_inference_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zhijian_v1_inference_proto_rawDesc), len(file_zhijian_v1_inference_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

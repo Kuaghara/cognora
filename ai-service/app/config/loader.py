@@ -31,8 +31,12 @@ def load_settings(
 ) -> Settings:
     """Load one profile while validating only the ai-service and shared sections."""
 
-    path = Path(config_path) if config_path is not None else default_config_path()
     environment = os.environ if environ is None else environ
+    if config_path is not None:
+        path = Path(config_path)
+    else:
+        env_config_file = environment.get("APP_CONFIG_FILE", "").strip()
+        path = Path(env_config_file) if env_config_file else default_config_path()
 
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))

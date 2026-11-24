@@ -176,7 +176,12 @@ class ServiceRuntime:
             )
             grpc_interceptors = (
                 PeerIdentityInterceptor(settings.ai_service.internal_auth.peer_identity),
-                InternalTokenAuthInterceptor(internal_auth_secret),
+                InternalTokenAuthInterceptor(
+                    internal_auth_secret,
+                    clock_skew_seconds=int(
+                        settings.shared.internal_auth.clock_skew.total_seconds()
+                    ),
+                ),
             )
         self._business_tool_client = BusinessToolClient(
             settings.ai_service.business_api_grpc_url,

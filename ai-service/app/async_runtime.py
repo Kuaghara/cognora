@@ -109,10 +109,13 @@ class AsyncStreamBridge[T]:
 
         if not self._ready.wait(timeout=10):
             raise TimeoutError("async stream bridge did not start")
+        cancelled = False
         try:
             while True:
                 if should_stop is not None and should_stop():
+                    cancelled = True
                     self.cancel()
+                    self.join()
                     raise AsyncStreamCancelledError("async stream consumer stopped")
                 try:
                     item = self._queue.get(timeout=0.05)
@@ -129,8 +132,8 @@ class AsyncStreamBridge[T]:
                 yield item
         finally:
             self.cancel()
-            self.join()
-
+            if not cancelled:
+                self.join()
     def cancel(self) -> None:
         future = self._future
         if future is not None and not future.done():

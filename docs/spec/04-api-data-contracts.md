@@ -736,7 +736,7 @@ Content-Type: application/json
 
 ```json
 {
-  "publicId": "0021_0031",
+  "publicId": "0012_0013",
   "itemId": "manual_...",
   "knowledgeTag": "线性代数",
   "source": "MANUAL",
@@ -756,7 +756,7 @@ Content-Type: application/json
 - `knowledgeTag` 为空时使用“未分类”，最长 128 个字符；`priority` 默认 3、范围 1–5。
 - 用户身份取自 Bearer JWT，空间取自该用户当前激活空间；不接受客户端传入 `userId` 或 `spaceId`。
 - 写操作必须带 `Idempotency-Key`；同 key 和同参数只返回第一次创建结果。
-- `publicId` 固定由内部 `user_id` 和 `wrong_book.id` 各取 4 位数字、倒序后拼接，例如 `user_id=12, wrong_book.id=13 → 0021_0031`。任一分段超过 9999 时拒绝写入并返回 `4098`，需要新增迁移扩宽分段；数据库仍以 `uk_wrong_public_id` 唯一约束兜底。
+- `publicId` 固定由内部 `user_id` 和 `wrong_book.id` 按十进制左补零到 4 位后拼接，例如 `user_id=12, wrong_book.id=13 → 0012_0013`。两个分段都必须位于 `0..9999`，任一分段超界时拒绝写入并返回 `4098`；数据库以 `uk_wrong_public_id` 唯一约束和严格格式检查兜底。
 
 ## 5. 流式契约：SSE 与 gRPC
 

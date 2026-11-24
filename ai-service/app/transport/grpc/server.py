@@ -18,7 +18,7 @@ from zhijian.v1 import (
 )
 
 logger = logging.getLogger(__name__)
-_GRPC_WORKERS = 4
+_GRPC_WORKERS = 32
 _ASSISTANT_SERVICE_NAME = "zhijian.v1.AssistantHarnessService"
 _INFERENCE_SERVICE_NAME = "zhijian.v1.InferenceService"
 

@@ -24,9 +24,10 @@ type InternalClaims struct {
 	SpaceID        string `json:"sid"`
 	ConversationID string `json:"cid"`
 	RunID          string `json:"rid"`
-	LeaseID        string `json:"lid"`
-	Generation     int64  `json:"gen"`
-	IssuedAt       int64  `json:"iat"`
+	LeaseID        string   `json:"lid"`
+	Generation     int64    `json:"gen"`
+	AllowedTools   []string `json:"allowed_tools,omitempty"`
+	IssuedAt       int64    `json:"iat"`
 	ExpiresAt      int64  `json:"exp"`
 	RequestID      string `json:"jti"`
 }

@@ -56,6 +56,13 @@ def test_waiting_input_checkpoint_is_recoverable_after_redis_loss() -> None:
         assert checkpoint.payload["history"] == [
             {"role": "user", "content": "帮我安排复习"}
         ]
+        assert checkpoint.payload["objective"] == "生成考研复习计划"
+        assert checkpoint.payload["nextStep"] == {
+            "event": "input_required",
+            "stage": "input",
+            "prompt": "目标院校是什么？",
+            "reason": None,
+        }
 
     asyncio.run(scenario())
 
@@ -111,5 +118,10 @@ def test_approval_checkpoint_contains_exact_pending_arguments() -> None:
         assert checkpoint.stage == "WAITING_APPROVAL"
         assert checkpoint.payload["arguments"] == arguments
         assert checkpoint.payload["argumentsHash"] == prepared.pending_action.args_hash
+        assert checkpoint.payload["nextStep"] == {
+            "event": "await_approval",
+            "toolName": "plan_delete_preview",
+            "sequenceNo": prepared.pending_action.sequence_no,
+        }
 
     asyncio.run(scenario())

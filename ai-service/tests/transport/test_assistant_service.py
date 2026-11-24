@@ -9,14 +9,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from app.assistant import CheckpointEnvelope, PendingAction
 from app.assistant.models import RunStatus
-from app.async_runtime import AsyncStreamCancelledError
 from app.harness.events import HarnessEvent
 from app.transport.grpc.assistant_service import (
+    AssistantHarnessServicer,
     _approval_checkpoint_matches,
     _checkpoint_history,
     _checkpoint_text,
     _consume_validated_async_stream,
+    _history_without_trailing_user_input,
 )
+
+from zhijian.v1 import assistant_harness_pb2, inference_pb2
 
 
 def _args_hash(arguments: dict[str, object]) -> str:
@@ -166,6 +169,182 @@ def test_assistant_stream_cancellation_propagates_to_async_generator() -> None:
     assert next(iterator).event == "delta"
     stop.set()
 
-    with pytest.raises(AsyncStreamCancelledError):
-        next(iterator)
+    cancelled = next(iterator)
+    assert cancelled.event == "cancelled"
+    assert cancelled.error_code == ""
     assert cleaned_up.wait(timeout=2)
+
+
+def test_resume_history_drops_only_matching_persisted_user_tail() -> None:
+    history = (
+        ("user", "原始任务"),
+        ("assistant", "请补充考试日期"),
+        ("user", "2026-12-20"),
+    )
+
+    assert _history_without_trailing_user_input(history, "2026-12-20") == (
+        ("user", "原始任务"),
+        ("assistant", "请补充考试日期"),
+    )
+    assert _history_without_trailing_user_input(history, "另一个答案") == history
+
+
+def test_assistant_chat_disconnect_emits_cancelled_terminal() -> None:
+    servicer = _CancelledChatServicer()
+    request = assistant_harness_pb2.ChatRequest(
+        request_id="request-chat-cancel",
+        conversation_id="conv-chat-cancel",
+        content="继续",
+        expected_state_version=1,
+        lease=inference_pb2.RunLease(
+            run_id="run-chat-cancel",
+            lease_id="lease-chat-cancel",
+            lease_generation=1,
+            user_id="user-1",
+            space_id="space-1",
+            conversation_id="conv-chat-cancel",
+        ),
+    )
+    context = servicer.core._context
+    iterator = servicer.Chat(request, context)
+    first = next(iterator)
+    assert first.event == "delta"
+    context._active = False
+    second = next(iterator)
+    assert second.event == "cancelled"
+    with pytest.raises(StopIteration):
+        next(iterator)
+    assert servicer.core.cancelled is True
+
+
+def test_assistant_chat_without_terminal_emits_eof_error() -> None:
+    servicer = _EOFThenDoneChatServicer()
+    request = assistant_harness_pb2.ChatRequest(
+        request_id="request-chat-eof",
+        conversation_id="conv-chat-eof",
+        content="继续",
+        expected_state_version=1,
+        lease=inference_pb2.RunLease(
+            run_id="run-chat-eof",
+            lease_id="lease-chat-eof",
+            lease_generation=1,
+            user_id="user-1",
+            space_id="space-1",
+            conversation_id="conv-chat-eof",
+        ),
+    )
+    events = list(servicer.Chat(request, servicer._context))
+    assert [event.event for event in events] == ["delta", "error"]
+    assert events[-1].error_code == "STREAM_EOF"
+    assert servicer.core.failed is True
+
+
+class _AssistantTestContext:
+    def __init__(self) -> None:
+        self._active = True
+        self._claims = {
+            "uid": "user-1",
+            "sid": "space-1",
+            "cid": "conv-chat-cancel",
+            "rid": "run-chat-cancel",
+            "lid": "lease-chat-cancel",
+            "gen": 1,
+        }
+
+    def is_active(self) -> bool:
+        return self._active
+
+    def invocation_metadata(self):
+        return (("x-zhijian-internal-claims", json.dumps(self._claims)),)
+
+    def abort(self, code, message) -> None:
+        raise AssertionError(f"unexpected abort: {code} {message}")
+
+
+class _CancelledFeatures:
+    async def chat(self, **_kwargs):
+        yield HarnessEvent(
+            event="delta",
+            request_id="request-chat-cancel",
+            run_id="run-chat-cancel",
+            seq=1,
+            field="content",
+            delta="半句",
+        )
+        await asyncio.Event().wait()
+
+
+class _EOFThenDoneChatServicer:
+    def __init__(self) -> None:
+        self.core = _EOFThenDoneCore()
+        self._features = _EOFThenDoneFeatures()
+        self._servicer = AssistantHarnessServicer(self.core, self._features)
+        self._context = _AssistantTestContext()
+        self._context._claims.update(
+            {
+                "cid": "conv-chat-eof",
+                "rid": "run-chat-eof",
+                "lid": "lease-chat-eof",
+            }
+        )
+
+    def Chat(self, request, context):
+        return self._servicer.Chat(request, context)
+
+
+class _EOFThenDoneFeatures:
+    async def chat(self, **_kwargs):
+        yield HarnessEvent(
+            event="delta",
+            request_id="request-chat-eof",
+            run_id="run-chat-eof",
+            seq=1,
+            field="content",
+            delta="半句",
+        )
+
+
+class _CancelledChatServicer:
+    def __init__(self) -> None:
+        self.core = _CancelledCore()
+        self._features = _CancelledFeatures()
+        self._servicer = AssistantHarnessServicer(self.core, self._features)
+
+    def Chat(self, request, context):
+        return self._servicer.Chat(request, context)
+
+
+class _CancelledCore:
+    def __init__(self) -> None:
+        self.cancelled = False
+        self._context = _AssistantTestContext()
+
+    async def list_messages(self, **_kwargs):
+        return [], None
+
+    async def append_message(self, **_kwargs):
+        return None
+
+    async def cancel(self, **_kwargs):
+        self.cancelled = True
+
+    async def complete(self, **_kwargs):
+        raise AssertionError("cancelled Chat must not complete the Run")
+
+    async def fail(self, **_kwargs):
+        raise AssertionError("cancelled Chat must not fail the Run")
+
+    async def get_run(self, **_kwargs):
+        return None
+
+    async def latest_pending_action(self, _run_id):
+        return None
+
+
+class _EOFThenDoneCore(_CancelledCore):
+    def __init__(self) -> None:
+        super().__init__()
+        self.failed = False
+
+    async def fail(self, **_kwargs):
+        self.failed = True
