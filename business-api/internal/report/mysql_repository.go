@@ -49,15 +49,14 @@ func (r *MySQLRepository) AggregateWeekly(
 
 	problemRows, err := r.db.QueryContext(
 		ctx,
-		`SELECT DATE(p.created_at), COUNT(*),
-		        COALESCE(SUM(CASE WHEN p.is_correct = 1 THEN 1 ELSE 0 END), 0),
-		        COALESCE(AVG(p.score), 0)
+		`SELECT DATE_FORMAT(p.created_at, '%Y-%m-%d'), COUNT(*),
+		        COALESCE(SUM(CASE WHEN p.is_correct = 1 THEN 1 ELSE 0 END), 0)
 		   FROM problem_records p
 		   JOIN users u ON u.id = p.user_id
 		   JOIN learning_spaces s ON s.id = p.space_id
 		  WHERE u.public_id = ? AND s.public_id = ?
 		    AND p.created_at >= ? AND p.created_at < ?
-		  GROUP BY DATE(p.created_at)`,
+		  GROUP BY DATE_FORMAT(p.created_at, '%Y-%m-%d')`,
 		actorUserID,
 		spaceID,
 		start,
@@ -69,15 +68,19 @@ func (r *MySQLRepository) AggregateWeekly(
 	for problemRows.Next() {
 		var day string
 		var count, correct int
-		var average float64
-		if err := problemRows.Scan(&day, &count, &correct, &average); err != nil {
+		if err := problemRows.Scan(&day, &count, &correct); err != nil {
 			_ = problemRows.Close()
 			return WeeklyReport{}, fmt.Errorf("scan weekly problem statistics: %w", err)
 		}
-		item := daily[day]
+		if len(day) >= 10 {
+			day = day[:10]
+		}
+		item, ok := daily[day]
+		if !ok {
+			item = DailyStat{Date: day}
+		}
 		item.ProblemCount = count
 		item.CorrectCount = correct
-		item.AverageAccuracy = average
 		daily[day] = item
 		result.ProblemCount += count
 		result.CorrectCount += correct
@@ -91,13 +94,13 @@ func (r *MySQLRepository) AggregateWeekly(
 
 	reciteRows, err := r.db.QueryContext(
 		ctx,
-		`SELECT DATE(rec.created_at), COUNT(*)
+		`SELECT DATE_FORMAT(rec.created_at, '%Y-%m-%d'), COUNT(*), COALESCE(SUM(rec.accuracy), 0)
 		   FROM recite_records rec
 		   JOIN users u ON u.id = rec.user_id
 		   JOIN learning_spaces s ON s.id = rec.space_id
 		  WHERE u.public_id = ? AND s.public_id = ?
 		    AND rec.created_at >= ? AND rec.created_at < ?
-		  GROUP BY DATE(rec.created_at)`,
+		  GROUP BY DATE_FORMAT(rec.created_at, '%Y-%m-%d')`,
 		actorUserID,
 		spaceID,
 		start,
@@ -106,17 +109,29 @@ func (r *MySQLRepository) AggregateWeekly(
 	if err != nil {
 		return WeeklyReport{}, fmt.Errorf("aggregate weekly recitations: %w", err)
 	}
+	var totalReciteAccuracySum float64
 	for reciteRows.Next() {
 		var day string
 		var count int
-		if err := reciteRows.Scan(&day, &count); err != nil {
+		var accuracySum float64
+		if err := reciteRows.Scan(&day, &count, &accuracySum); err != nil {
 			_ = reciteRows.Close()
 			return WeeklyReport{}, fmt.Errorf("scan weekly recitation statistics: %w", err)
 		}
-		item := daily[day]
+		if len(day) >= 10 {
+			day = day[:10]
+		}
+		item, ok := daily[day]
+		if !ok {
+			item = DailyStat{Date: day}
+		}
 		item.ReciteCount = count
+		if count > 0 {
+			item.AverageAccuracy = accuracySum / float64(count)
+		}
 		daily[day] = item
 		result.ReciteCount += count
+		totalReciteAccuracySum += accuracySum
 	}
 	if err := reciteRows.Close(); err != nil {
 		return WeeklyReport{}, fmt.Errorf("close weekly recitation rows: %w", err)
@@ -135,8 +150,8 @@ func (r *MySQLRepository) AggregateWeekly(
 		day := start.AddDate(0, 0, offset).Format("2006-01-02")
 		result.Daily = append(result.Daily, daily[day])
 	}
-	if result.ProblemCount > 0 {
-		result.AverageAccuracy = float64(result.CorrectCount) / float64(result.ProblemCount) * 100
+	if result.ReciteCount > 0 {
+		result.AverageAccuracy = totalReciteAccuracySum / float64(result.ReciteCount)
 	}
 	return result, nil
 }
