@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 OcrMimeType = Literal["image/png", "image/jpeg", "image/webp", "image/bmp"]
 AsrMimeType = Literal[
     "audio/wav",
+    "audio/pcm",
     "audio/mpeg",
     "audio/flac",
     "audio/mp4",

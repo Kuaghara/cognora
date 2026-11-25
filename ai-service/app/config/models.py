@@ -122,6 +122,7 @@ class RedisSettings(StrictModel):
 class OcrSettings(StrictModel):
     provider: NonEmptyString
     device: NonEmptyString
+    math_model_dir: str | None = None
 
 
 class AsrSettings(StrictModel):

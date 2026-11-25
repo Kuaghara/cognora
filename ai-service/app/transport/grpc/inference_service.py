@@ -289,9 +289,9 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 mime_type=request.mime_type,
                 lease=_lease_from_proto(request) if request.HasField("lease") else None,
             )
-        except ValidationError as exc:
+            _require_lease_scope(context, item)
+        except (ValidationError, ValueError) as exc:
             _abort(context, grpc.StatusCode.INVALID_ARGUMENT, "OCR request is invalid", exc)
-        _require_lease_scope(context, item)
 
         engine = self._require_ocr_engine(context)
         try:
@@ -325,9 +325,9 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 channels=request.channels if request.HasField("channels") else None,
                 lease=_lease_from_proto(request) if request.HasField("lease") else None,
             )
-        except ValidationError as exc:
+            _require_lease_scope(context, item)
+        except (ValidationError, ValueError) as exc:
             _abort(context, grpc.StatusCode.INVALID_ARGUMENT, "ASR request is invalid", exc)
-        _require_lease_scope(context, item)
 
         engine = self._require_asr_engine(context)
         try:
@@ -360,15 +360,19 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
         last_partial_at = 0.0
         max_audio_bytes = 25 << 20
 
-        def run_asr() -> AsrResponse:
+        def run_asr(*, is_partial: bool = False) -> AsrResponse:
             assert start is not None
             engine = self._require_asr_engine(context)
+            stream_mime = (start.mime_type or "audio/wav").strip().lower()
+            payload_bytes = bytes(audio)
+            if is_partial and stream_mime == "audio/wav":
+                payload_bytes = _patch_partial_wav_header(payload_bytes)
             return self._run_unary(
                 self._executor.transcribe(
                     engine,
                     AsrRequest(
                         request_id=request_id,
-                        audio_bytes=bytes(audio),
+                        audio_bytes=payload_bytes,
                         mime_type=start.mime_type or "audio/wav",
                         language=start.language or "auto",
                         sample_rate_hz=(
@@ -422,7 +426,7 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 now = time.monotonic()
                 if len(audio) >= 32_768 and now - last_partial_at >= 1.2:
                     try:
-                        result = run_asr()
+                        result = run_asr(is_partial=True)
                     except Exception as exc:
                         _abort_inference(context, exc)
                     last_partial_at = now
@@ -652,11 +656,11 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 comparison_json=request.comparison_json,
                 lease=_lease_from_proto(request) if request.HasField("lease") else None,
             )
-        except ValidationError as exc:
+            _require_lease_scope(context, item)
+        except (ValidationError, ValueError) as exc:
             _abort(
                 context, grpc.StatusCode.INVALID_ARGUMENT, "recite review request is invalid", exc
             )
-        _require_lease_scope(context, item)
 
         self._require_settings(context)
         model = self._create_model(context)
@@ -1198,7 +1202,9 @@ def _grpc_error(error: BaseException) -> tuple[grpc.StatusCode, str]:
         return mapping.get(error.code, grpc.StatusCode.INTERNAL), error.message
     if isinstance(error, ProviderConfigurationError):
         return grpc.StatusCode.UNAVAILABLE, error.public_message
-    if isinstance(error, (RedisUnavailableError, EphemeralStateNotFoundError)):
+    if isinstance(error, EphemeralStateNotFoundError):
+        return grpc.StatusCode.NOT_FOUND, "temporary inference state is absent or expired"
+    if isinstance(error, RedisUnavailableError):
         return grpc.StatusCode.UNAVAILABLE, "temporary inference state is unavailable"
     if isinstance(error, RedisStateCorruptError):
         return grpc.StatusCode.INTERNAL, "temporary inference state is corrupt"
@@ -1326,6 +1332,19 @@ def _asr_response(result: AsrResponse) -> inference_pb2.TranscribeAsrResponse:
         audio_duration_ms=result.audio_duration_ms,
         inference_ms=result.inference_ms,
     )
+
+
+def _patch_partial_wav_header(raw: bytes) -> bytes:
+    """Fix RIFF and data chunk sizes on a truncated streaming WAV buffer."""
+    if len(raw) < 44 or raw[0:4] != b"RIFF" or raw[8:12] != b"WAVE":
+        return raw
+    patched = bytearray(raw)
+    patched[4:8] = (len(patched) - 8).to_bytes(4, "little", signed=False)
+    data_idx = patched.find(b"data", 12, min(len(patched), 256))
+    if data_idx != -1 and data_idx + 8 <= len(patched):
+        data_size = len(patched) - (data_idx + 8)
+        patched[data_idx + 4 : data_idx + 8] = data_size.to_bytes(4, "little", signed=False)
+    return bytes(patched)
 
 
 def _as_utc(value: datetime) -> datetime:

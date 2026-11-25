@@ -506,7 +506,7 @@ class AssistantFeatureRunner:
             context,
             request_id=request_id,
             run_id=run_id,
-            output_schema=TextOutput,
+            output_schema=None,
         ):
             yield event
 

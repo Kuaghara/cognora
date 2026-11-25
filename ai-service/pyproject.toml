@@ -25,6 +25,9 @@ inference = [
     "opencv-python-headless>=4.10.0,<5.0.0",
     "rapidocr-onnxruntime>=1.4.0,<2.0.0",
     "soundfile>=0.12.0,<1.0.0",
+    "tokenizers>=0.20.0,<1.0.0",
+    "torch>=2.5.0,<3.0.0",
+    "torchaudio>=2.5.0,<3.0.0",
 ]
 
 [dependency-groups]
@@ -36,8 +39,15 @@ dev = [
 [tool.uv]
 package = false
 
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.uv.sources]
 zhijian-proto = { path = "../api/proto/gen/python", editable = true }
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 addopts = "-ra"

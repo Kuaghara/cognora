@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import io
 import math
 import tempfile
 import threading
 import time
+import wave
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,7 @@ _SENSEVOICE_MODEL_ID = "iic/SenseVoiceSmall"
 _PARAFORMER_MODEL_ID = "iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch"
 _MIME_SUFFIX = {
     "audio/wav": ".wav",
+    "audio/pcm": ".wav",
     "audio/mpeg": ".mp3",
     "audio/flac": ".flac",
     "audio/mp4": ".m4a",
@@ -100,8 +103,17 @@ class FunAsrAdapter:
             )
 
         suffix = _MIME_SUFFIX.get(request.mime_type, ".wav")
+        payload_bytes = (
+            _wrap_pcm16_as_wav(
+                request.audio_bytes,
+                sample_rate_hz=request.sample_rate_hz or 16_000,
+                channels=request.channels or 1,
+            )
+            if request.mime_type == "audio/pcm"
+            else request.audio_bytes
+        )
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temp:
-            temp.write(request.audio_bytes)
+            temp.write(payload_bytes)
             temp_path = Path(temp.name)
 
         try:
@@ -292,6 +304,16 @@ def _postprocess_rich_text(text: str) -> str:
         return rich_transcription_postprocess(text)
     except Exception:
         return text
+
+
+def _wrap_pcm16_as_wav(pcm_bytes: bytes, *, sample_rate_hz: int, channels: int) -> bytes:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(max(1, channels))
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(max(8000, sample_rate_hz))
+        wav_file.writeframes(pcm_bytes)
+    return buffer.getvalue()
 
 
 def _elapsed_ms(started: float) -> float:

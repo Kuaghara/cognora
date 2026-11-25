@@ -23,7 +23,7 @@ from app.clients import BusinessToolClient
 from app.config import Settings
 from app.database.migrations import apply_migrations, parse_mysql_dsn
 from app.health import HealthHttpServer, HealthState
-from app.inference import ParaformerAdapter, RapidOcrAdapter, SenseVoiceAdapter
+from app.inference import MathOcrAdapter, ParaformerAdapter, RapidOcrAdapter, SenseVoiceAdapter
 from app.providers import ProviderFactory
 from app.redis_state import (
     ConversationLockStore,
@@ -66,7 +66,14 @@ class ServiceRuntime:
             redis_keys,
             default_ttl=settings.ai_service.redis.quick_reader_session_ttl,
         )
-        ocr_engine = RapidOcrAdapter(device=settings.ai_service.ocr.device)
+        base_ocr = RapidOcrAdapter(device=settings.ai_service.ocr.device)
+        math_model_dir = resolve_optional_environment_reference(
+            settings.ai_service.ocr.math_model_dir
+        )
+        ocr_engine = MathOcrAdapter(
+            base_ocr=base_ocr,
+            model_dir=math_model_dir,
+        )
         asr_provider = settings.ai_service.asr.provider.strip().lower()
         asr_model_path = resolve_optional_environment_reference(settings.ai_service.asr.model_path)
         asr_engine = (

@@ -12,7 +12,7 @@ from .errors import (
 from .executor import DEFAULT_INFERENCE_TIMEOUT_SECONDS, InferenceExecutor
 from .fake import FakeAsrEngine, FakeOcrEngine
 from .interfaces import AsrEngine, OcrEngine
-from .ocr import RapidOcrAdapter
+from .ocr import MathOcrAdapter, RapidOcrAdapter
 from .schemas import (
     AsrChunkResult,
     AsrRequest,
@@ -45,6 +45,7 @@ __all__ = [
     "InferenceExecutor",
     "InferenceTimeoutError",
     "InvalidInferenceInputError",
+    "MathOcrAdapter",
     "OcrEngine",
     "OcrLine",
     "OcrPoint",

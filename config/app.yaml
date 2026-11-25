@@ -74,6 +74,7 @@ profiles:
       ocr:
         provider: "rapidocr"
         device: "auto"
+        math_model_dir: "${MATH_OCR_MODEL_DIR}"
       asr:
         provider: "sensevoice"
         device: "cpu"
@@ -150,6 +151,7 @@ profiles:
       ocr:
         provider: "rapidocr"
         device: "auto"
+        math_model_dir: "/models/math_ocr"
       asr:
         provider: "sensevoice"
         device: "cpu"

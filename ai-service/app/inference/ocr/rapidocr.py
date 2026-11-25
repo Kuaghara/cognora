@@ -135,13 +135,21 @@ class RapidOcrAdapter:
         )
 
 
+def _is_timing_payload(value: Any) -> bool:
+    if value is None or isinstance(value, (int, float)):
+        return True
+    if isinstance(value, (list, tuple)):
+        return all(isinstance(item, (int, float)) for item in value)
+    return False
+
+
 def _extract_rows(raw_result: Any) -> Sequence[Any]:
     if raw_result is None:
         return ()
     if (
         isinstance(raw_result, tuple)
         and len(raw_result) == 2
-        and isinstance(raw_result[1], (int, float))
+        and _is_timing_payload(raw_result[1])
     ):
         rows = raw_result[0]
     else:

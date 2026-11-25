@@ -65,6 +65,20 @@ def test_rapidocr_maps_malformed_result_to_execution_error() -> None:
         asyncio.run(_engine((["not-a-row"],)).recognize(_request()))
 
 
+def test_rapidocr_handles_tuple_with_stage_timing_list() -> None:
+    raw = (
+        [
+            [[[1, 2], [11, 2], [11, 9], [1, 9]], "测试题目", 0.96],
+        ],
+        [0.21, 0.01, 0.34],
+    )
+
+    response = asyncio.run(_engine(raw).recognize(_request()))
+
+    assert response.text == "测试题目"
+    assert response.confidence == 0.96
+
+
 def test_rapidocr_maps_corrupt_image_to_input_error() -> None:
     adapter = RapidOcrAdapter(
         engine_factory=lambda: lambda _image: (),

@@ -115,6 +115,10 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
         )
 
     def ResolveTurn(self, request, context):  # noqa: N802
+        lease = request.lease
+        if not _valid_identity_lease(lease):
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "a valid identity lease is required")
+        _require_identity_claims(context, lease)
         valid_approval = {
             assistant_harness_pb2.RESUME_DECISION_APPROVED,
             assistant_harness_pb2.RESUME_DECISION_REJECTED,
@@ -555,6 +559,8 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 yield error_event
             elif done_event is not None:
                 yield done_event
+        except grpc.RpcError:
+            raise
         except Exception as exc:
             if user_message_persisted and not paused:
                 _fail_active_run(
@@ -593,6 +599,7 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 "resume requires content or a supported decision",
             )
         paused = False
+        user_message_persisted = False
         effective_state_version = max(1, request.expected_state_version)
         try:
             existing_messages, _ = _run(
@@ -915,6 +922,8 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 yield error_event
             elif done_event is not None:
                 yield done_event
+        except grpc.RpcError:
+            raise
         except Exception as exc:
             if user_message_persisted and not paused:
                 _fail_active_run(
@@ -1131,6 +1140,8 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                 yield final_event
             if done_event is not None:
                 yield done_event
+        except grpc.RpcError:
+            raise
         except Exception as exc:
             context.abort(grpc.StatusCode.INTERNAL, f"quick reader chat failed: {exc}")
 
