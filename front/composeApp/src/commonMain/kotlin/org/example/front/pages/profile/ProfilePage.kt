@@ -30,12 +30,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_menu
+import org.example.front.core.edge.EdgeDeviceTier
+import org.example.front.core.edge.EdgeModelStatus
+import org.example.front.core.edge.EdgeModelUiState
 import org.example.front.platform.ThemeMode
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10ProgressBar
 import org.example.front.pages.common.V10SectionTitle
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
@@ -58,9 +62,15 @@ internal val AvatarOptions = listOf(
 @Composable
 internal fun ProfileScreen(
     uiState: ProfileUiState,
+    edgeModelState: EdgeModelUiState = EdgeModelUiState(),
     snackbarHostState: SnackbarHostState,
     onOpenSpaceSwitcher: () -> Unit = {},
     onOpenReport: () -> Unit = {},
+    onDownloadEdgeModel: () -> Unit = {},
+    onCancelEdgeDownload: () -> Unit = {},
+    onBenchmarkEdgeModel: () -> Unit = {},
+    onDeleteEdgeModel: () -> Unit = {},
+    onResetEdgeModel: () -> Unit = {},
     onIntent: (ProfileUiIntent) -> Unit
 ) {
     val user = uiState.user
@@ -259,6 +269,15 @@ internal fun ProfileScreen(
                                 },
                             )
                         }
+                        V10HorizontalDivider()
+                        EdgeModelManagerSection(
+                            state = edgeModelState,
+                            onDownload = onDownloadEdgeModel,
+                            onCancelDownload = onCancelEdgeDownload,
+                            onBenchmark = onBenchmarkEdgeModel,
+                            onDelete = onDeleteEdgeModel,
+                            onReset = onResetEdgeModel,
+                        )
                     }
                 }
 
@@ -443,4 +462,223 @@ private fun nextNotificationTime(current: String): String {
     val times = listOf("18:00", "19:00", "20:00", "21:00", "22:00")
     val index = times.indexOf(current).takeIf { it >= 0 } ?: 2
     return times[(index + 1) % times.size]
+}
+
+@Composable
+private fun EdgeModelManagerSection(
+    state: EdgeModelUiState,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onBenchmark: () -> Unit,
+    onDelete: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val caps = state.capabilities
+    val ramGb = (caps.totalRamMb + 512L) / 1024L
+    val freeGb = caps.availableStorageMb / 1024L
+    val tierColors = when (state.tier) {
+        EdgeDeviceTier.T3, EdgeDeviceTier.T2 -> UiTokens.Colors.primaryStrong to UiTokens.Colors.primarySoft
+        EdgeDeviceTier.T1 -> UiTokens.Colors.warning to UiTokens.Colors.warningSoft
+        EdgeDeviceTier.T0 -> UiTokens.Colors.hint to UiTokens.Colors.surfaceMuted
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = UiTokens.Spacing.space16,
+                vertical = UiTokens.Spacing.space14,
+            ),
+        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2),
+            ) {
+                Text(
+                    text = "${state.spec.displayName} · ${state.spec.quantization}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+                Text(
+                    text = if (caps.totalRamMb > 0L) {
+                        "${ramGb} GB 内存 · ${caps.cpuCores} 核 · 可用 ${freeGb} GB · " +
+                            if (caps.supportsVulkan) "Vulkan" else "无 Vulkan"
+                    } else {
+                        "按需下载并校验 SHA-256（约 ${state.spec.sizeMb} MB）"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            V10Pill(
+                text = "${state.tier.code} ${state.tier.title}",
+                foreground = tierColors.first,
+                background = tierColors.second,
+            )
+        }
+
+        when (val status = state.status) {
+            is EdgeModelStatus.NotSupported -> {
+                Text(
+                    text = status.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+
+            EdgeModelStatus.NotInstalled -> {
+                Text(
+                    text = "未下载（约 ${state.spec.sizeMb} MB，不打包进安装包，支持 SHA-256 校验与随时删除）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.hint,
+                )
+                V10PrimaryButton(
+                    text = "按需下载端侧模型",
+                    onClick = onDownload,
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = AppButtonVariant.SECONDARY,
+                )
+            }
+
+            is EdgeModelStatus.Downloading -> {
+                val pct = (status.progress * 100f).toInt().coerceIn(0, 100)
+                Text(
+                    text = "正在下载模型… $pct%（${status.downloadedMb} / ${status.totalMb} MB）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+                V10ProgressBar(progress = status.progress)
+                V10PrimaryButton(
+                    text = "取消下载",
+                    onClick = onCancelDownload,
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = AppButtonVariant.SECONDARY,
+                )
+            }
+
+            EdgeModelStatus.Verifying -> {
+                Text(
+                    text = "正在校验模型 SHA-256 完整性…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+            }
+
+            EdgeModelStatus.InstalledPendingBenchmark -> {
+                Text(
+                    text = "已下载并通过 SHA-256 校验（${state.installedFileSizeMb} MB）。请先运行基准测试，达标后自动启用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.textSecondary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "运行基准测试",
+                        onClick = onBenchmark,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SOFT,
+                    )
+                    V10PrimaryButton(
+                        text = "删除",
+                        onClick = onDelete,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                }
+            }
+
+            EdgeModelStatus.Benchmarking -> {
+                Text(
+                    text = "正在运行端侧加载与推理基准测试（测量首字耗时与 tok/s）…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+            }
+
+            is EdgeModelStatus.Ready -> {
+                val tps = ((status.benchmark.tokensPerSecond * 10.0).toInt() / 10.0)
+                Text(
+                    text = "已就绪（${state.installedFileSizeMb} MB）· 首字 ${status.benchmark.firstTokenMs} ms · ${tps} tok/s",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.success,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "重新测速",
+                        onClick = onBenchmark,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    V10PrimaryButton(
+                        text = "删除模型",
+                        onClick = onDelete,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                }
+            }
+
+            is EdgeModelStatus.AutoDisabled -> {
+                Text(
+                    text = "已自动停用：${status.reason}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.warning,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "重置状态",
+                        onClick = onReset,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    if (state.installedFileSizeMb > 0) {
+                        V10PrimaryButton(
+                            text = "删除模型",
+                            onClick = onDelete,
+                            variant = AppButtonVariant.SECONDARY,
+                        )
+                    }
+                }
+            }
+
+            is EdgeModelStatus.Error -> {
+                Text(
+                    text = status.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.error,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "重新下载",
+                        onClick = onDownload,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    if (state.installedFileSizeMb > 0) {
+                        V10PrimaryButton(
+                            text = "清理文件",
+                            onClick = onDelete,
+                            variant = AppButtonVariant.SECONDARY,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

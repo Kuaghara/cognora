@@ -4,15 +4,20 @@ import org.example.front.core.auth.AuthenticatedApiClient
 import org.example.front.core.auth.BackendAuthService
 import org.example.front.core.auth.PersistentDeviceIdProvider
 import org.example.front.core.auth.PersistentSecureTokenStorage
+import org.example.front.core.edge.EdgeModelManager
+import org.example.front.core.edge.ManagedPhotoEdgeModelSolver
 import org.example.front.network.EduApiClient
 import org.example.front.pages.assistant.AssistantRepository
 import org.example.front.pages.assistant.AssistantViewModel
 import org.example.front.pages.assistant.NetworkAssistantRepository
 import org.example.front.pages.auth.AuthViewModel
 import org.example.front.pages.main.MainPageViewModel
+import org.example.front.pages.photo.DefaultPhotoJudgeFallback
 import org.example.front.pages.photo.DefaultPhotoJudgePlatform
 import org.example.front.pages.photo.DefaultPhotoJudgeUseCase
 import org.example.front.pages.photo.EduApiPhotoJudgeRepository
+import org.example.front.pages.photo.PhotoEdgeModelSolver
+import org.example.front.pages.photo.PhotoJudgeFallback
 import org.example.front.pages.photo.PhotoJudgePlatform
 import org.example.front.pages.photo.PhotoJudgeRepository
 import org.example.front.pages.photo.PhotoJudgeUseCase
@@ -92,9 +97,12 @@ val appModule = module {
     }
     viewModel { AppRootViewModel(get()) }
 
+    single { EdgeModelManager() }
+    single<PhotoEdgeModelSolver> { ManagedPhotoEdgeModelSolver(get()) }
+    single<PhotoJudgeFallback> { DefaultPhotoJudgeFallback(get()) }
     single<PhotoJudgePlatform> { DefaultPhotoJudgePlatform() }
     single<PhotoJudgeRepository> { EduApiPhotoJudgeRepository(get()) }
-    single<PhotoJudgeUseCase> { DefaultPhotoJudgeUseCase(get(), get()) }
+    single<PhotoJudgeUseCase> { DefaultPhotoJudgeUseCase(get(), get(), get()) }
     viewModel { parameters ->
         PhotoJudgeViewModel(
             userId = parameters.get(),

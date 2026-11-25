@@ -8,9 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
+import org.example.front.core.edge.EdgeModelManager
 import org.example.front.model.UserProfile
 import org.example.front.platform.AppSettingsData
 import org.example.front.platform.PhotoInputBridge
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -27,6 +29,8 @@ fun ProfileRoute(
     val viewModel: ProfileViewModel = koinViewModel(
         key = "profile-view-model-${user?.publicId.orEmpty()}-${user?.userId ?: 0L}"
     )
+    val edgeModelManager: EdgeModelManager = koinInject()
+    val edgeModelState by edgeModelManager.state.collectAsState()
     val latestOnSettingsChange by rememberUpdatedState(onSettingsChange)
     val latestOnProfileUpdated by rememberUpdatedState(onProfileUpdated)
     val latestOnLogin by rememberUpdatedState(onLogin)
@@ -34,6 +38,10 @@ fun ProfileRoute(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val uiState by viewModel.state.collectAsState()
+
+    LaunchedEffect(edgeModelManager) {
+        edgeModelManager.refreshState()
+    }
 
     LaunchedEffect(viewModel, user?.publicId, user?.userId) {
         viewModel.dispatch(ProfileUiIntent.Initialize(user, settings))
@@ -95,9 +103,15 @@ fun ProfileRoute(
 
     ProfileScreen(
         uiState = uiState,
+        edgeModelState = edgeModelState,
         snackbarHostState = snackbarHostState,
         onOpenSpaceSwitcher = onOpenSpaceSwitcher,
         onOpenReport = onOpenReport,
+        onDownloadEdgeModel = edgeModelManager::startDownload,
+        onCancelEdgeDownload = edgeModelManager::cancelDownload,
+        onBenchmarkEdgeModel = edgeModelManager::runBenchmark,
+        onDeleteEdgeModel = edgeModelManager::deleteModel,
+        onResetEdgeModel = edgeModelManager::resetAutoDisabled,
         onIntent = viewModel::dispatch
     )
 }
