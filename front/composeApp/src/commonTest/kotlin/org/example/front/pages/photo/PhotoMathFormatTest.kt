@@ -14,6 +14,13 @@ class PhotoMathFormatTest {
     }
 
     @Test
+    fun `unwraps font style wrappers and greek variants`() {
+        assertEquals("c", formatMathPreview("\$\$\\mathbf{c}\$\$"))
+        assertEquals("π", formatMathPreview("\$\\varpi\$"))
+        assertEquals("√2", formatMathPreview("\$\\sqrt{2 ~}\$"))
+    }
+
+    @Test
     fun `keeps plain chinese text untouched`() {
         val plain = "已知三角形面积为 12 平方厘米"
         assertFalse(containsMathMarkup(plain))

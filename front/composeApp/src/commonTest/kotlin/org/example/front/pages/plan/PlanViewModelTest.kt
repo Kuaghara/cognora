@@ -139,6 +139,26 @@ class PlanViewModelTest {
         assertTrue(data.warning.orEmpty().contains("类型或日期无效"))
     }
 
+    @Test
+    fun `load should accept backend study and reading plan types without warning`() = runBlocking {
+        val repository = FakePlanRepository().apply {
+            weekPlansResult = Result.success(
+                WeekPlansResponse(
+                    weekStart = TODAY.toString(),
+                    weekEnd = TODAY.toString(),
+                    tasks = listOf(
+                        rawPlanItem(id = 42L, planType = "STUDY"),
+                        rawPlanItem(id = 43L, planType = "READING")
+                    )
+                )
+            )
+        }
+        val data = DefaultPlanUseCase(repository).load(USER_ID, TODAY).getOrThrow()
+
+        assertEquals(2, data.tasks.size)
+        assertEquals(null, data.warning)
+    }
+
     private fun createViewModel(
         useCase: PlanUseCase = FakePlanUseCase(),
         initialState: PlanUiState = PlanUiState(

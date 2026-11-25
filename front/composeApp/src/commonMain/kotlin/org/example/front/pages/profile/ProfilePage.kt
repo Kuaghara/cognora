@@ -269,12 +269,20 @@ internal fun ProfileScreen(
                     V10Card {
                         PreferenceRow(
                             title = "本周做题",
-                            value = "${uiState.learningSummary.weeklyProblemCount} 道 · 正确率 ${uiState.learningSummary.weeklyProblemAccuracy.toInt()}%",
+                            value = if (uiState.learningSummary.weeklyProblemCount > 0) {
+                                "${uiState.learningSummary.weeklyProblemCount} 道 · 正确率 ${uiState.learningSummary.weeklyProblemAccuracy.toInt()}%"
+                            } else {
+                                "0 道"
+                            },
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
                             title = "本周背诵",
-                            value = "${uiState.learningSummary.weeklyReciteCount} 次 · 平均 ${uiState.learningSummary.weeklyReciteAccuracy.toInt()}%",
+                            value = if (uiState.learningSummary.weeklyReciteCount > 0) {
+                                "${uiState.learningSummary.weeklyReciteCount} 次 · 平均 ${uiState.learningSummary.weeklyReciteAccuracy.toInt()}%"
+                            } else {
+                                "0 次"
+                            },
                         )
                         V10HorizontalDivider()
                         PreferenceRow(

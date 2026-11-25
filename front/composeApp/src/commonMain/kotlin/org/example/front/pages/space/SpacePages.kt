@@ -41,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_back
-import front.composeapp.generated.resources.ic_v10_spark
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
 import org.example.front.pages.plan.detectLearningSpacePreset
@@ -411,9 +410,6 @@ fun SpaceManagePage(
             navigationIcon = Res.drawable.ic_v10_back,
             navigationDescription = "返回",
             onNavigationClick = onBack,
-            actionIcon = Res.drawable.ic_v10_spark,
-            actionDescription = "刷新空间",
-            onActionClick = onRefresh,
         )
         LazyColumn(
             modifier = Modifier

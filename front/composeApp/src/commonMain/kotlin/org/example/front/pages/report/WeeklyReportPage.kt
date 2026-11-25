@@ -231,7 +231,7 @@ private fun ReportContent(
                 )
                 MetricCard(
                     label = "背诵准确率",
-                    value = "${report.avgReciteAccuracy.roundToInt()}%",
+                    value = if (report.totalRecites <= 0) "--" else "${report.avgReciteAccuracy.roundToInt()}%",
                     caption = "平均",
                     modifier = Modifier.weight(1f),
                 )

@@ -1,5 +1,9 @@
 package org.example.front.pages.wrongbook
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +23,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_feature_checklist
 import org.example.front.model.RecommendationItem
@@ -78,6 +88,14 @@ internal fun WrongBookScrollableContent(
     onOpenEditor: (WrongBookItem) -> Unit,
     onOpenCreate: () -> Unit,
 ) {
+    var showManualAddTip by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(showManualAddTip) {
+        if (showManualAddTip) {
+            delay(6_000)
+            showManualAddTip = false
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -118,13 +136,55 @@ internal fun WrongBookScrollableContent(
                     )
                 }
                 item {
-                    ManualAddEntryCard(onOpenCreate = onOpenCreate)
+                    AnimatedVisibility(
+                        visible = showManualAddTip,
+                        enter = fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        ManualAddTipBanner(
+                            onOpenCreate = {
+                                showManualAddTip = false
+                                onOpenCreate()
+                            },
+                            onDismiss = { showManualAddTip = false },
+                        )
+                    }
                 }
                 item {
-                    V10SectionTitle(
-                        title = "错题",
-                        meta = "${filteredRecords.size} 道",
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "错题",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.text,
+                            )
+                            Text(
+                                text = "${filteredRecords.size} 道",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = UiTokens.Colors.hint,
+                            )
+                        }
+                        Text(
+                            text = "+ 手工新增",
+                            modifier = Modifier
+                                .clickable(onClick = onOpenCreate)
+                                .padding(
+                                    horizontal = UiTokens.Spacing.space6,
+                                    vertical = UiTokens.Spacing.space4,
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.primaryStrong,
+                        )
+                    }
                 }
                 if (filteredRecords.isEmpty()) {
                     item {
@@ -281,37 +341,47 @@ internal fun WrongBookScrollableContent(
 }
 
 @Composable
-private fun ManualAddEntryCard(onOpenCreate: () -> Unit) {
+private fun ManualAddTipBanner(
+    onOpenCreate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     V10Card(
         color = UiTokens.Colors.infoSoft,
-        borderColor = UiTokens.Colors.info.copy(alpha = 0.24f),
-        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+        borderColor = UiTokens.Colors.info.copy(alpha = 0.22f),
+        contentPadding = PaddingValues(
+            horizontal = UiTokens.Spacing.space12,
+            vertical = UiTokens.Spacing.space8,
+        ),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
+            Text(
+                text = "纸质练习或课堂例题也可手工录入",
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
-            ) {
-                Text(
-                    text = "手工记录一道错题",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.text,
-                )
-                Text(
-                    text = "适合录入纸质练习、课堂例题或暂时未拍照的题目。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UiTokens.Colors.hint,
-                )
-            }
-            V10PrimaryButton(
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.info,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
                 text = "新增",
-                onClick = onOpenCreate,
-                variant = AppButtonVariant.PRIMARY,
+                modifier = Modifier
+                    .clickable(onClick = onOpenCreate)
+                    .padding(horizontal = UiTokens.Spacing.space6, vertical = UiTokens.Spacing.space2),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.primaryStrong,
+            )
+            Text(
+                text = "×",
+                modifier = Modifier
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = UiTokens.Spacing.space4, vertical = UiTokens.Spacing.space2),
+                style = MaterialTheme.typography.titleSmall,
+                color = UiTokens.Colors.hint,
             )
         }
     }

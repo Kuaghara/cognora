@@ -137,7 +137,7 @@ internal fun MainPageSuccessComponent(
     currentSpaceDday: String?,
     currentSpaceGoal: String?,
     currentSpaceTargetDate: String?,
-    onRefresh: () -> Unit,
+    onOpenAssistant: () -> Unit,
     onOpenSpaceSwitcher: () -> Unit,
     onOpenPhoto: () -> Unit,
     onOpenRecite: () -> Unit,
@@ -163,8 +163,8 @@ internal fun MainPageSuccessComponent(
             navigationDescription = "切换学习空间",
             onNavigationClick = onOpenSpaceSwitcher,
             actionIcon = Res.drawable.ic_v10_spark,
-            actionDescription = "刷新学习数据",
-            onActionClick = onRefresh,
+            actionDescription = "打开 AI 助学团",
+            onActionClick = onOpenAssistant,
         )
 
         LazyColumn(

@@ -269,9 +269,10 @@ private fun AppRootContent(
                         }
                     )
             ) {
+                val initialDestinationRoute = remember { uiState.destination.route }
                 NavHost(
                     navController = navController,
-                    startDestination = uiState.destination.route,
+                    startDestination = initialDestinationRoute,
                     modifier = Modifier.fillMaxSize()
                 ) {
                 composable(AppDestination.Splash.route) {
@@ -487,6 +488,7 @@ private fun TodayDestination(
         currentSpaceGoal = currentSpaceGoal,
         currentSpaceTargetDate = currentSpaceTargetDate,
         onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
+        onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
         onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
         onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
         onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },

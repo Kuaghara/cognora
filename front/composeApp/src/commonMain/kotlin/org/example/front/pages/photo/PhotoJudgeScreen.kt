@@ -234,12 +234,6 @@ fun PhotoJudgeScreen(
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
                                 )
-                                if (containsMathMarkup(uiState.questionText)) {
-                                    MathPreviewChip(
-                                        label = "题目公式预览",
-                                        rawText = uiState.questionText
-                                    )
-                                }
                                 OutlinedTextField(
                                     modifier = Modifier.fillMaxWidth(),
                                     value = uiState.answerText,
@@ -251,12 +245,6 @@ fun PhotoJudgeScreen(
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
                                 )
-                                if (containsMathMarkup(uiState.answerText)) {
-                                    MathPreviewChip(
-                                        label = "解答公式预览",
-                                        rawText = uiState.answerText
-                                    )
-                                }
                                 V10PrimaryButton(
                                     text = "确认并开始判题",
                                     onClick = {
@@ -497,35 +485,6 @@ private fun RecognizedQuestionCard(
                 minLines = 3,
                 shape = RoundedCornerShape(UiTokens.Radius.control),
             )
-            if (!loading && containsMathMarkup(text)) {
-                MathPreviewChip(label = "公式预览", rawText = text)
-            }
-        }
-    }
-}
-
-@Composable
-private fun MathPreviewChip(label: String, rawText: String) {
-    val preview = remember(rawText) { formatMathPreview(rawText) }
-    if (preview.isBlank() || preview == rawText.trim()) return
-    V10Card(
-        color = UiTokens.Colors.surface,
-        borderColor = UiTokens.Colors.borderCard,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space12),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = UiTokens.Colors.hint,
-            )
-            SelectionContainer {
-                Text(
-                    text = preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = UiTokens.Colors.text,
-                )
-            }
         }
     }
 }

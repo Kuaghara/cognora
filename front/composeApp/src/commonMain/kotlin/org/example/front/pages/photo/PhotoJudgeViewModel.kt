@@ -111,10 +111,18 @@ class PhotoJudgeViewModel(
                             step = PhotoJudgeStep.CropQuestion,
                             questionImageBase64 = base64,
                             answerImageBase64 = null,
+                            croppedQuestionImageBase64 = null,
+                            croppedAnswerImageBase64 = null,
                             questionCropBox = CropBox(),
                             answerCropBox = CropBox(),
                             questionText = "",
                             answerText = "",
+                            rawQuestionOcrText = null,
+                            rawAnswerOcrText = null,
+                            formattedQuestionOcrText = null,
+                            formattedAnswerOcrText = null,
+                            questionOcrEngine = null,
+                            answerOcrEngine = null,
                             isQuestionOcrLoading = false,
                             isAnswerOcrLoading = false,
                             questionOcrError = null,
@@ -174,8 +182,12 @@ class PhotoJudgeViewModel(
                         current.copy(
                             step = PhotoJudgeStep.CropAnswer,
                             answerImageBase64 = base64,
+                            croppedAnswerImageBase64 = null,
                             answerCropBox = CropBox(),
                             answerText = "",
+                            rawAnswerOcrText = null,
+                            formattedAnswerOcrText = null,
+                            answerOcrEngine = null,
                             isAnswerOcrLoading = false,
                             answerOcrError = null,
                             isBusy = false,
@@ -285,9 +297,12 @@ class PhotoJudgeViewModel(
 
             ocrResult.fold(
                 onSuccess = { recognized ->
+                    val displayText = formatMathPreview(recognized.text).ifBlank { recognized.text }
                     _uiState.update {
                         it.copy(
-                            questionText = recognized.text,
+                            questionText = displayText,
+                            rawQuestionOcrText = recognized.text,
+                            formattedQuestionOcrText = displayText,
                             croppedQuestionImageBase64 = recognized.croppedImageBase64,
                             questionOcrEngine = recognized.engine.takeIf(String::isNotBlank),
                             isQuestionOcrLoading = false,
@@ -327,8 +342,11 @@ class PhotoJudgeViewModel(
             _uiState.update { current ->
                 ocrResult.fold(
                     onSuccess = { recognized ->
+                        val displayText = formatMathPreview(recognized.text).ifBlank { recognized.text }
                         current.copy(
-                            answerText = recognized.text,
+                            answerText = displayText,
+                            rawAnswerOcrText = recognized.text,
+                            formattedAnswerOcrText = displayText,
                             croppedAnswerImageBase64 = recognized.croppedImageBase64,
                             answerOcrEngine = recognized.engine.takeIf(String::isNotBlank),
                             isAnswerOcrLoading = false,
@@ -384,10 +402,20 @@ class PhotoJudgeViewModel(
 
         analyzeJob?.cancel()
         val sessionId = ++streamSessionId
+        val questionTextForAi = resolveTextForAi(
+            displayText = current.questionText,
+            formattedOcrText = current.formattedQuestionOcrText,
+            rawOcrText = current.rawQuestionOcrText
+        )
+        val answerTextForAi = resolveTextForAi(
+            displayText = current.answerText,
+            formattedOcrText = current.formattedAnswerOcrText,
+            rawOcrText = current.rawAnswerOcrText
+        )
         val reusableJudgeSessionId = current.result
             ?.takeIf { it.mode == "SOLVE" && it.judgeSessionId.isNotBlank() }
             ?.judgeSessionId
-            ?.takeIf { current.answerText.isNotBlank() }
+            ?.takeIf { answerTextForAi.isNotBlank() }
         val questionCropImage = current.croppedQuestionImageBase64
             ?: current.questionImageBase64.orEmpty()
         val answerCropImage = current.croppedAnswerImageBase64
@@ -399,6 +427,8 @@ class PhotoJudgeViewModel(
                 val judgedOk = runStreamJudge(
                     sessionId = sessionId,
                     snapshot = current,
+                    questionTextForAi = questionTextForAi,
+                    answerTextForAi = answerTextForAi,
                     judgeSessionId = reusableJudgeSessionId,
                     answerCropImage = answerCropImage,
                     allowFallbackOnFailure = false
@@ -410,8 +440,8 @@ class PhotoJudgeViewModel(
 
             val request = PhotoAnalyzeRequest(
                 userId = userId,
-                questionText = current.questionText,
-                ocrText = current.answerText,
+                questionText = questionTextForAi,
+                ocrText = answerTextForAi,
                 standardAnswer = null,
                 imageBase64 = questionCropImage,
                 mimeType = if (questionCropImage.isNotBlank()) "image/jpeg" else ""
@@ -498,6 +528,8 @@ class PhotoJudgeViewModel(
                 runStreamJudge(
                     sessionId = sessionId,
                     snapshot = current,
+                    questionTextForAi = questionTextForAi,
+                    answerTextForAi = answerTextForAi,
                     judgeSessionId = solved.judgeSessionId,
                     answerCropImage = answerCropImage,
                     allowFallbackOnFailure = true
@@ -549,6 +581,8 @@ class PhotoJudgeViewModel(
     private suspend fun runStreamJudge(
         sessionId: Long,
         snapshot: PhotoJudgeUiState,
+        questionTextForAi: String,
+        answerTextForAi: String,
         judgeSessionId: String,
         answerCropImage: String,
         allowFallbackOnFailure: Boolean
@@ -565,8 +599,8 @@ class PhotoJudgeViewModel(
         val judgeResult = useCase.streamJudge(
             PhotoJudgeRequest(
                 userId = userId,
-                questionText = snapshot.questionText,
-                answerText = snapshot.answerText,
+                questionText = questionTextForAi,
+                answerText = answerTextForAi,
                 judgeSessionId = judgeSessionId,
                 imageBase64 = answerCropImage,
                 mimeType = if (answerCropImage.isNotBlank()) "image/jpeg" else ""
@@ -762,6 +796,8 @@ class PhotoJudgeViewModel(
                 answerImageBase64 = null,
                 croppedAnswerImageBase64 = null,
                 answerText = "",
+                rawAnswerOcrText = null,
+                formattedAnswerOcrText = null,
                 answerOcrEngine = null,
                 isAnswerOcrLoading = false,
                 answerOcrError = null,
@@ -818,6 +854,21 @@ class PhotoJudgeViewModel(
         cancelAsyncWork()
         super.onCleared()
     }
+}
+
+private fun resolveTextForAi(
+    displayText: String,
+    formattedOcrText: String?,
+    rawOcrText: String?
+): String {
+    if (
+        !rawOcrText.isNullOrBlank() &&
+        formattedOcrText != null &&
+        displayText == formattedOcrText
+    ) {
+        return rawOcrText
+    }
+    return displayText
 }
 
 private fun photoCompletionMessage(result: PhotoAnalyzeResult, serverDefault: String): String {

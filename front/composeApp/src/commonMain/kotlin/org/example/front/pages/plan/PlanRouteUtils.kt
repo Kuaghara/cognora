@@ -44,8 +44,8 @@ internal fun PlanType.toBackendPlanType(): String = when (this) {
 internal fun StudyPlanItem.toUiTaskOrNull(): PlanUiTask? {
     val parsedType = when (planType.trim().uppercase()) {
         "RECITE" -> PlanType.Recite
-        "PHOTO" -> PlanType.Photo
-        "REVIEW" -> PlanType.Review
+        "PHOTO", "PRACTICE", "EXERCISE" -> PlanType.Photo
+        "REVIEW", "STUDY", "READING", "GENERAL", "DAILY", "PLAN", "SHORT_TERM", "LONG_TERM", "" -> PlanType.Review
         else -> return null
     }
     val parsedStart = parseIsoDate(startDate) ?: return null
@@ -62,7 +62,13 @@ internal fun StudyPlanItem.toUiTaskOrNull(): PlanUiTask? {
 }
 
 internal fun parseIsoDate(value: String): LocalDate? {
-    return runCatching { LocalDate.parse(value) }.getOrNull()
+    val trimmed = value.trim()
+    val datePart = if (trimmed.length >= 10 && trimmed.getOrNull(10) == 'T') {
+        trimmed.substring(0, 10)
+    } else {
+        trimmed
+    }
+    return runCatching { LocalDate.parse(datePart) }.getOrNull()
 }
 
 internal fun isCompletedPlanStatus(status: String): Boolean {

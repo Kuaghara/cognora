@@ -198,9 +198,6 @@ private fun CuratedLibraryPage(
             navigationIcon = Res.drawable.ic_v10_back,
             navigationDescription = "返回今天",
             onNavigationClick = onBack,
-            actionIcon = Res.drawable.ic_v10_spark,
-            actionDescription = "刷新资料",
-            onActionClick = onRefresh,
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

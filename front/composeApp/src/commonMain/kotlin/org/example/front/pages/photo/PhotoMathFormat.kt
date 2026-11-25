@@ -30,11 +30,16 @@ internal fun formatMathPreview(raw: String): String {
     text = text.replace(Regex("\\$([^$\\n]+)\\$")) { match ->
         match.groupValues[1].trim()
     }
+    // Replace LaTeX non-breaking space (~) with a regular space so \sqrt{2 ~} formats cleanly as √2.
+    text = text.replace("~", " ")
 
-    // Remove sizing directives like \left, \right, \displaystyle, \mathrm{...}, \text{...}.
-    text = text.replace(Regex("\\\\(left|right|displaystyle|textstyle|scriptstyle)\\b"), "")
-    text = text.replace(Regex("\\\\(?:text|mathrm|mathbf|mathit|operatorname)\\{([^{}]*)\\}")) {
-        it.groupValues[1]
+    // Remove sizing directives and font style wrappers (iterate for nested wrappers).
+    text = text.replace(Regex("\\\\(left|right|displaystyle|textstyle|scriptstyle|limits)\\b"), "")
+    val styleWrapperRegex = Regex("\\\\(?:text|mathrm|mathbf|mathit|boldsymbol|mathcal|mathbb|operatorname|rm|bf)\\{([^{}]*)\\}")
+    repeat(3) {
+        val updated = styleWrapperRegex.replace(text) { it.groupValues[1] }
+        if (updated == text) return@repeat
+        text = updated
     }
 
     // Convert \frac{a}{b} and \dfrac{a}{b} (iterate for nested fractions).
@@ -73,21 +78,31 @@ internal fun formatMathPreview(raw: String): String {
         "\\pm" to "±",
         "\\mp" to "∓",
         "\\leq" to "≤",
+        "\\leqslant" to "≤",
         "\\le" to "≤",
         "\\geq" to "≥",
+        "\\geqslant" to "≥",
         "\\ge" to "≥",
         "\\neq" to "≠",
         "\\ne" to "≠",
         "\\approx" to "≈",
         "\\equiv" to "≡",
         "\\infty" to "∞",
+        "\\varpi" to "π",
         "\\pi" to "π",
         "\\alpha" to "α",
         "\\beta" to "β",
         "\\gamma" to "γ",
         "\\delta" to "δ",
         "\\Delta" to "Δ",
+        "\\varepsilon" to "ε",
+        "\\epsilon" to "ε",
+        "\\vartheta" to "θ",
         "\\theta" to "θ",
+        "\\varphi" to "φ",
+        "\\phi" to "φ",
+        "\\varrho" to "ρ",
+        "\\rho" to "ρ",
         "\\lambda" to "λ",
         "\\mu" to "μ",
         "\\sigma" to "σ",
