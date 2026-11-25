@@ -242,7 +242,52 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     space_id=lease.space_id,
                 )
             )
-            return _conversation_to_proto(conversation)
+            pending_approval = None
+            pending_input_prompt = ""
+            pending_input_expires_at = ""
+            if conversation.active_run_id:
+                active_run = _run(
+                    self._core.get_run(
+                        conversation.active_run_id,
+                        conversation_id=conversation.conversation_id,
+                        user_id=lease.user_id,
+                        space_id=lease.space_id,
+                    )
+                )
+                if active_run is not None:
+                    if active_run.status is RunStatus.WAITING_APPROVAL:
+                        pending = _run(self._core.latest_pending_action(active_run.run_id))
+                        if pending is not None:
+                            pending_approval = assistant_harness_pb2.PendingApproval(
+                                run_id=active_run.run_id,
+                                sequence_no=pending.sequence_no,
+                                tool_name=pending.tool_name,
+                                prompt=_approval_prompt_for_tool(pending.tool_name),
+                                preview_json=json.dumps(
+                                    pending.preview, ensure_ascii=False
+                                ),
+                                expires_at=_timestamp(pending.expires_at),
+                                actions=["APPROVE", "REJECT"],
+                            )
+                    elif active_run.status is RunStatus.WAITING_INPUT:
+                        try:
+                            pending_input_prompt = _run(
+                                self._core.continuation_prompt(
+                                    run_id=active_run.run_id,
+                                    conversation_id=conversation.conversation_id,
+                                    user_id=lease.user_id,
+                                    space_id=lease.space_id,
+                                )
+                            )
+                        except Exception:
+                            pending_input_prompt = ""
+                        pending_input_expires_at = _timestamp(active_run.waiting_deadline)
+            return _conversation_to_proto(
+                conversation,
+                pending_approval=pending_approval,
+                pending_input_prompt=pending_input_prompt,
+                pending_input_expires_at=pending_input_expires_at,
+            )
         except AssistantDomainError as exc:
             context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
         except Exception as exc:
@@ -1626,8 +1671,20 @@ async def _pending_approval_event(
     )
 
 
+def _approval_prompt_for_tool(tool_name: str) -> str:
+    prompts = {
+        "plan_generate": "请确认是否按预览创建学习计划。",
+        "plan_delete_preview": "请确认是否删除该学习计划。",
+    }
+    return prompts.get(tool_name, f"请确认是否继续执行 {tool_name} 操作。")
+
+
 def _conversation_to_proto(
     conversation,
+    *,
+    pending_approval: assistant_harness_pb2.PendingApproval | None = None,
+    pending_input_prompt: str = "",
+    pending_input_expires_at: str = "",
 ) -> assistant_harness_pb2.Conversation:
     state = conversation.state_for(None)
     return assistant_harness_pb2.Conversation(
@@ -1640,6 +1697,9 @@ def _conversation_to_proto(
         last_message_at=_timestamp(conversation.last_message_at),
         created_at=_timestamp(conversation.created_at),
         updated_at=_timestamp(conversation.updated_at),
+        pending_approval=pending_approval,
+        pending_input_prompt=pending_input_prompt or "",
+        pending_input_expires_at=pending_input_expires_at or "",
     )
 
 

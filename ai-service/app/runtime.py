@@ -208,6 +208,12 @@ class ServiceRuntime:
                 business_tools=self._business_tool_client,
                 stream_buffer=stream_buffer,
                 tool_cache=tool_cache,
+                waiting_input_ttl_seconds=int(
+                    settings.shared.assistant.waiting_input_ttl.total_seconds()
+                ),
+                waiting_approval_ttl_seconds=int(
+                    settings.shared.assistant.waiting_approval_ttl.total_seconds()
+                ),
             ),
             quick_reader_sessions=quick_reader_sessions,
         )

@@ -112,6 +112,8 @@ class AssistantFeatureRunner:
         tools: ToolRegistry | None = None,
         stream_buffer: StreamBufferStore | None = None,
         tool_cache: ToolCacheStore | None = None,
+        waiting_input_ttl_seconds: int = 1800,
+        waiting_approval_ttl_seconds: int = 900,
     ) -> None:
         self._settings = settings
         self._models = models
@@ -120,6 +122,8 @@ class AssistantFeatureRunner:
         self._tools = tools or default_tool_registry()
         self._stream_buffer = stream_buffer
         self._tool_cache = tool_cache
+        self._waiting_input_ttl_seconds = max(1, int(waiting_input_ttl_seconds))
+        self._waiting_approval_ttl_seconds = max(1, int(waiting_approval_ttl_seconds))
 
     async def chat(
         self,
@@ -688,6 +692,8 @@ class AssistantFeatureRunner:
                     ),
                     tool_cache=self._tool_cache,
                     checkpoint_history_limit=self._settings.llm.budget.summary_keep_recent_messages,
+                    waiting_input_ttl_seconds=self._waiting_input_ttl_seconds,
+                    waiting_approval_ttl_seconds=self._waiting_approval_ttl_seconds,
                 ),
                 model,
             )
@@ -783,6 +789,8 @@ class AssistantToolWorkflow:
         tool_results_total_max_tokens: int = 7168,
         tool_cache: ToolCacheStore | None = None,
         checkpoint_history_limit: int | None = None,
+        waiting_input_ttl_seconds: int = 1800,
+        waiting_approval_ttl_seconds: int = 900,
     ) -> None:
         self._model = model
         self._core = core
@@ -794,6 +802,8 @@ class AssistantToolWorkflow:
         self._tool_results_total_chars = tool_results_total_max_tokens * 4
         self._tool_cache = tool_cache
         self._checkpoint_history_limit = checkpoint_history_limit
+        self._waiting_input_ttl_seconds = max(1, int(waiting_input_ttl_seconds))
+        self._waiting_approval_ttl_seconds = max(1, int(waiting_approval_ttl_seconds))
 
     async def execute(self, request: HarnessRequest, events: EventBus) -> BaseModel:
         assembler = ContextAssembler()
@@ -957,6 +967,7 @@ class AssistantToolWorkflow:
                     "history": checkpoint_messages,
                     "nextStep": checkpoint_next_step,
                 },
+                timeout_seconds=self._waiting_input_ttl_seconds,
             )
             events.set_state_version(paused.state_version)
             events.emit(
@@ -967,6 +978,11 @@ class AssistantToolWorkflow:
                         "kind": "INPUT",
                         "prompt": prompt,
                         "reason": arguments.get("reason"),
+                        "expiresAt": (
+                            paused.waiting_deadline.isoformat()
+                            if paused.waiting_deadline is not None
+                            else ""
+                        ),
                     },
                     ensure_ascii=False,
                 ),
@@ -1020,7 +1036,7 @@ class AssistantToolWorkflow:
                     arguments=arguments,
                     sequence_no=execution.state_version,
                     approval_preview=approval_preview,
-                    approval_ttl_seconds=900,
+                    approval_ttl_seconds=self._waiting_approval_ttl_seconds,
                     idempotency_request_key=str(call.get("id") or request.request_id),
                 )
             )
@@ -1043,9 +1059,11 @@ class AssistantToolWorkflow:
             payload = {
                 "kind": "APPROVAL",
                 "toolName": name,
+                "prompt": _approval_prompt_for_tool(name),
                 "preview": pending.preview if pending else {},
                 "sequenceNo": pending.sequence_no if pending else 0,
                 "expiresAt": pending.expires_at.isoformat() if pending else "",
+                "actions": ["APPROVE", "REJECT"],
             }
             events.emit(
                 "input_required",
@@ -1440,3 +1458,11 @@ def _parse_date(value: str):
         return date.fromisoformat(value) if value.strip() else None
     except ValueError:
         return None
+
+
+def _approval_prompt_for_tool(tool_name: str) -> str:
+    prompts = {
+        "plan_generate": "请确认是否按预览创建学习计划。",
+        "plan_delete_preview": "请确认是否删除该学习计划。",
+    }
+    return prompts.get(tool_name, f"请确认是否继续执行 {tool_name} 操作。")

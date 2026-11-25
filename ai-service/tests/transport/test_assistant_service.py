@@ -348,3 +348,70 @@ class _EOFThenDoneCore(_CancelledCore):
 
     async def fail(self, **_kwargs):
         self.failed = True
+
+
+def test_get_conversation_includes_pending_approval_metadata() -> None:
+    from app.assistant.models import ConversationRecord, RunRecord, WaitingKind
+
+    now = datetime.now(UTC)
+    expires = now + timedelta(minutes=15)
+
+    class _PendingApprovalCore(_CancelledCore):
+        async def get_conversation_record(self, **_kwargs):
+            return ConversationRecord(
+                conversation_id="conv-approval",
+                user_id="usr_1",
+                space_id="spc_1",
+                title="计划确认",
+                active_run_id="run-4",
+                created_at=now,
+                updated_at=now,
+            )
+
+        async def get_run(self, _run_id, **_kwargs):
+            return RunRecord(
+                run_id="run-4",
+                conversation_id="conv-approval",
+                user_id="usr_1",
+                space_id="spc_1",
+                origin_request_id="req-origin",
+                status=RunStatus.WAITING_APPROVAL,
+                waiting_kind=WaitingKind.APPROVAL,
+                waiting_deadline=expires,
+                state_version=4,
+                lease_generation=1,
+                created_at=now,
+                updated_at=now,
+            )
+
+        async def latest_pending_action(self, _run_id):
+            return PendingAction(
+                run_id="run-4",
+                sequence_no=4,
+                tool_name="plan_generate",
+                arguments={"goal": "冲刺"},
+                args_hash=_args_hash({"goal": "冲刺"}),
+                preview={"goal": "冲刺"},
+                created_at=now,
+                expires_at=expires,
+            )
+
+    servicer = AssistantHarnessServicer(_PendingApprovalCore())
+    ctx = _AssistantTestContext()
+    ctx._claims.update({"uid": "usr_1", "sid": "spc_1"})
+    response = servicer.GetConversation(
+        assistant_harness_pb2.GetConversationRequest(
+            request_id="req-get-conv",
+            conversation_id="conv-approval",
+            lease=inference_pb2.RunLease(user_id="usr_1", space_id="spc_1"),
+        ),
+        ctx,
+    )
+
+    assert response.id == "conv-approval"
+    assert response.pending_approval.run_id == "run-4"
+    assert response.pending_approval.sequence_no == 4
+    assert response.pending_approval.tool_name == "plan_generate"
+    assert "学习计划" in response.pending_approval.prompt
+    assert list(response.pending_approval.actions) == ["APPROVE", "REJECT"]
+    assert json.loads(response.pending_approval.preview_json) == {"goal": "冲刺"}
