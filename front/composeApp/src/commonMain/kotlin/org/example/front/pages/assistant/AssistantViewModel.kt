@@ -179,9 +179,13 @@ class AssistantViewModel(
             val agent = trace.agentName.trim().lowercase()
             val status = trace.status.trim().uppercase()
             status == "SUCCESS" && (
-                agent.contains("plan_create_tool") ||
-                    agent.contains("plan_delete_tool") ||
-                    agent.contains("target_date_update_tool")
+                agent.contains("plan_create") ||
+                    agent.contains("plan_generate") ||
+                    agent.contains("plan_update") ||
+                    agent.contains("plan_delete") ||
+                    agent.contains("target_date_update") ||
+                    agent.contains("recite_article_create") ||
+                    agent.contains("recommendation_generate")
                 )
         }
         if (!hasSuccessfulMutation) return
@@ -195,6 +199,7 @@ class AssistantViewModel(
         historyLoading = true
         uiState = uiState.copy(historyLoading = true)
         try {
+            var conversationSummary: AssistantConversationSummary? = null
             var conversationId = uiState.activeConversationId?.takeIf { it.isNotBlank() }
             if (conversationId == null) {
                 conversationUseCases.loadConversationPage(
@@ -203,7 +208,8 @@ class AssistantViewModel(
                     limit = 20
                 ).onSuccess { page ->
                     conversationNextCursor = page.nextCursor
-                    conversationId = page.items.firstOrNull()?.id
+                    conversationSummary = page.items.firstOrNull()
+                    conversationId = conversationSummary?.id
                     uiState = uiState.copy(
                         conversations = page.items,
                         activeConversationId = conversationId,
@@ -221,9 +227,10 @@ class AssistantViewModel(
                         uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
                     }
             } else {
+                val activeId = conversationId.orEmpty()
                 conversationUseCases.loadHistoryPage(
                     userId = userId,
-                    conversationId = conversationId.orEmpty(),
+                    conversationId = activeId,
                     before = null,
                     limit = 20
                 ).onSuccess { page ->
@@ -232,6 +239,7 @@ class AssistantViewModel(
                 }.onFailure {
                     uiState = uiState.copy(statusMessage = "历史消息加载失败，当前仅显示本地会话。")
                 }
+                restorePendingConversationState(activeId, conversationSummary)
             }
         } finally {
             historyLoading = false
@@ -306,10 +314,53 @@ class AssistantViewModel(
                 resetMessagesForConversation(page)
                 historyLoaded = true
                 uiState = uiState.copy(statusMessage = null)
+                restorePendingConversationState(
+                    conversationId = conversationId,
+                    fallbackSummary = uiState.conversations.firstOrNull { it.id == conversationId }
+                )
             }
             .onFailure { error ->
                 uiState = uiState.copy(statusMessage = error.message ?: "会话消息加载失败")
             }
+    }
+
+    private suspend fun restorePendingConversationState(
+        conversationId: String,
+        fallbackSummary: AssistantConversationSummary?
+    ) {
+        val summary = conversationUseCases.getConversation(conversationId)
+            .getOrNull()
+            ?: fallbackSummary
+            ?: return
+        val normalizedState = summary.state.trim().uppercase()
+        when (normalizedState) {
+            "WAITING_INPUT" -> {
+                val prompt = "当前会话正在等待你补充信息，请继续回复以恢复处理。"
+                uiState = uiState.copy(
+                    pendingInputPrompt = prompt,
+                    approvalPrompt = null,
+                    statusMessage = prompt
+                )
+            }
+
+            "WAITING_APPROVAL" -> {
+                val runId = summary.activeRunId?.trim().orEmpty()
+                if (runId.isNotBlank()) {
+                    val prompt = "该会话存在待确认的操作，请确认是否继续执行。"
+                    uiState = uiState.copy(
+                        approvalPrompt = AssistantApprovalPrompt(
+                            runId = runId,
+                            sequenceNo = 1,
+                            prompt = prompt,
+                            preview = "",
+                            expiresAt = null
+                        ),
+                        pendingInputPrompt = null,
+                        statusMessage = prompt
+                    )
+                }
+            }
+        }
     }
 
     /** 加载更早的一页消息，并保持滚动物理顺序。 */

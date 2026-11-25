@@ -633,6 +633,7 @@ internal class ReciteViewModel(
                     priority = 3,
                 ),
                 idempotencyKey = key,
+                sourceRecordId = result.sessionId,
             ).onSuccess {
                 _state.update {
                     it.copy(

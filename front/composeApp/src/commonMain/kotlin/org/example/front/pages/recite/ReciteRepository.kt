@@ -6,7 +6,7 @@ import org.example.front.model.SseStreamEvent
 import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.network.EduApiClient
 import org.example.front.platform.ReciteAudioChunk
-import org.example.front.platform.VoskReciteEngine
+import org.example.front.platform.ReciteAudioRecorder
 
 internal data class ReciteArticleLoadResult(
     val articles: List<ReciteArticle>,
@@ -29,7 +29,8 @@ internal interface ReciteRepository {
     suspend fun cancelResult(sessionId: String): Result<Unit>
     suspend fun addWrongBook(
         request: WrongBookManualAddRequest,
-        idempotencyKey: String
+        idempotencyKey: String,
+        sourceRecordId: String = ""
     ): Result<Unit>
     suspend fun generateRecommendations(
         request: RecommendationGenerateRequest,
@@ -117,10 +118,12 @@ internal class DefaultReciteRepository(
 
     override suspend fun addWrongBook(
         request: WrongBookManualAddRequest,
-        idempotencyKey: String
+        idempotencyKey: String,
+        sourceRecordId: String
     ): Result<Unit> {
-        return apiClient.addWrongBookManual(
+        return apiClient.addWrongBookFromRecite(
             request = request,
+            sourceRecordId = sourceRecordId,
             idempotencyKey = idempotencyKey,
         ).fold(
             onSuccess = { Result.success(Unit) },
@@ -149,8 +152,8 @@ internal interface ReciteVoiceEngine {
     fun release()
 }
 
-internal class VoskReciteVoiceEngine(
-    private val delegate: VoskReciteEngine = VoskReciteEngine()
+internal class PlatformReciteVoiceEngine(
+    private val delegate: ReciteAudioRecorder = ReciteAudioRecorder()
 ) : ReciteVoiceEngine {
     override fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?) {
         delegate.setAudioChunkListener(listener)

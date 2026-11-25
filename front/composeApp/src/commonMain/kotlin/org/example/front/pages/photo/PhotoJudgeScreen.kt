@@ -180,6 +180,7 @@ fun PhotoJudgeScreen(
                         RecognizedQuestionCard(
                             text = uiState.questionText,
                             loading = uiState.isQuestionOcrLoading,
+                            engine = uiState.questionOcrEngine,
                             onTextChange = {
                                 onIntent(PhotoJudgeIntent.UpdateQuestionText(it))
                             },
@@ -233,6 +234,12 @@ fun PhotoJudgeScreen(
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
                                 )
+                                if (containsMathMarkup(uiState.questionText)) {
+                                    MathPreviewChip(
+                                        label = "题目公式预览",
+                                        rawText = uiState.questionText
+                                    )
+                                }
                                 OutlinedTextField(
                                     modifier = Modifier.fillMaxWidth(),
                                     value = uiState.answerText,
@@ -244,6 +251,12 @@ fun PhotoJudgeScreen(
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
                                 )
+                                if (containsMathMarkup(uiState.answerText)) {
+                                    MathPreviewChip(
+                                        label = "解答公式预览",
+                                        rawText = uiState.answerText
+                                    )
+                                }
                                 V10PrimaryButton(
                                     text = "确认并开始判题",
                                     onClick = {
@@ -454,6 +467,7 @@ private fun CaptureTip(text: String) {
 private fun RecognizedQuestionCard(
     text: String,
     loading: Boolean,
+    engine: String?,
     onTextChange: (String) -> Unit,
 ) {
     V10Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16)) {
@@ -470,7 +484,7 @@ private fun RecognizedQuestionCard(
                     color = UiTokens.Colors.text,
                 )
                 V10Pill(
-                    text = if (loading) "纠正中" else "RapidOCR",
+                    text = if (loading) "服务端识别中" else ocrEngineLabel(engine),
                     foreground = UiTokens.Colors.success,
                     background = UiTokens.Colors.successSoft,
                 )
@@ -483,7 +497,45 @@ private fun RecognizedQuestionCard(
                 minLines = 3,
                 shape = RoundedCornerShape(UiTokens.Radius.control),
             )
+            if (!loading && containsMathMarkup(text)) {
+                MathPreviewChip(label = "公式预览", rawText = text)
+            }
         }
+    }
+}
+
+@Composable
+private fun MathPreviewChip(label: String, rawText: String) {
+    val preview = remember(rawText) { formatMathPreview(rawText) }
+    if (preview.isBlank() || preview == rawText.trim()) return
+    V10Card(
+        color = UiTokens.Colors.surface,
+        borderColor = UiTokens.Colors.borderCard,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space12),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = UiTokens.Colors.hint,
+            )
+            SelectionContainer {
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = UiTokens.Colors.text,
+                )
+            }
+        }
+    }
+}
+
+private fun ocrEngineLabel(engine: String?): String {
+    return when {
+        engine.isNullOrBlank() -> "服务端 OCR"
+        engine.contains("pix2text", ignoreCase = true) ||
+            engine.contains("math", ignoreCase = true) -> "公式增强 OCR"
+        else -> "服务端 OCR"
     }
 }
 
@@ -1005,6 +1057,7 @@ private fun ResultHero(result: PhotoAnalyzeResult) {
 private fun ResultAnswerCard(result: PhotoAnalyzeResult) {
     val answer = result.standardAnswer?.trim().orEmpty()
     if (answer.isBlank()) return
+    val formattedAnswer = remember(answer) { formatMathPreview(answer) }
 
     V10Card(
         color = UiTokens.Colors.primarySoft,
@@ -1039,7 +1092,7 @@ private fun ResultAnswerCard(result: PhotoAnalyzeResult) {
             }
             SelectionContainer {
                 Text(
-                    text = answer,
+                    text = formattedAnswer,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.primaryStrong,
@@ -1054,6 +1107,7 @@ private fun ResultAnalysisCard(result: PhotoAnalyzeResult) {
     val analysis = result.analysis?.trim()?.takeIf { it.isNotBlank() }
         ?: result.explanation.trim().takeIf { it.isNotBlank() }
         ?: return
+    val formattedAnalysis = remember(analysis) { formatMathPreview(analysis) }
 
     V10Card(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space18),
@@ -1082,7 +1136,7 @@ private fun ResultAnalysisCard(result: PhotoAnalyzeResult) {
             )
             SelectionContainer {
                 Text(
-                    text = analysis,
+                    text = formattedAnalysis,
                     style = MaterialTheme.typography.bodyLarge,
                     color = UiTokens.Colors.readerText,
                 )
@@ -1115,6 +1169,7 @@ private fun ResultCheckCard(result: PhotoAnalyzeResult) {
     val body = checkText.ifBlank {
         if (correct == true) "结论和过程均通过检查，继续保持步骤完整。" else "本次没有发现需要特别说明的问题。"
     }
+    val formattedBody = remember(body) { formatMathPreview(body) }
 
     V10Card(
         color = background,
@@ -1140,7 +1195,7 @@ private fun ResultCheckCard(result: PhotoAnalyzeResult) {
                     color = foreground,
                 )
                 Text(
-                    text = body,
+                    text = formattedBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = UiTokens.Colors.readerText,
                 )
@@ -1284,6 +1339,26 @@ private fun ResultActions(
                 )
             }
         } else {
+            if (result != null) {
+                if (result.judgeSessionId.isNotBlank()) {
+                    V10PrimaryButton(
+                        text = "追加手写解答判题",
+                        onClick = { onIntent(PhotoJudgeIntent.RetakeAnswer) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                V10PrimaryButton(
+                    text = if (uiState.isSavingWrongBook) "保存中…" else "保存到错题本",
+                    onClick = { onIntent(PhotoJudgeIntent.AddToWrongBook) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !uiState.isSavingWrongBook,
+                    variant = if (result.judgeSessionId.isNotBlank()) {
+                        AppButtonVariant.SECONDARY
+                    } else {
+                        AppButtonVariant.PRIMARY
+                    },
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
@@ -1292,6 +1367,7 @@ private fun ResultActions(
                     text = "再来一题",
                     onClick = { onIntent(PhotoJudgeIntent.AnalyzeAnother) },
                     modifier = Modifier.weight(1f),
+                    variant = if (result != null) AppButtonVariant.SECONDARY else AppButtonVariant.PRIMARY,
                 )
                 V10PrimaryButton(
                     text = "生成同类练习",

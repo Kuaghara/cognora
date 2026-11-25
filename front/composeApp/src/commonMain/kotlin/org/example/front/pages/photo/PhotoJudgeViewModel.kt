@@ -280,14 +280,16 @@ class PhotoJudgeViewModel(
         val sourceRecordId = "ocr_${kotlin.random.Random.nextLong().toString().removePrefix("-")}"
 
         questionOcrJob = viewModelScope.launch(dispatcher) {
-            val ocrResult = useCase.recognizeQuestion(image, box, sourceRecordId)
+            val ocrResult = useCase.recognizeQuestionCrop(image, box, sourceRecordId)
             if (token != questionOcrToken) return@launch
 
             ocrResult.fold(
-                onSuccess = { correctedText ->
+                onSuccess = { recognized ->
                     _uiState.update {
                         it.copy(
-                            questionText = correctedText,
+                            questionText = recognized.text,
+                            croppedQuestionImageBase64 = recognized.croppedImageBase64,
+                            questionOcrEngine = recognized.engine.takeIf(String::isNotBlank),
                             isQuestionOcrLoading = false,
                             questionOcrError = null,
                             errorMessage = null,
@@ -319,14 +321,16 @@ class PhotoJudgeViewModel(
         val token = ++answerOcrToken
 
         answerOcrJob = viewModelScope.launch(dispatcher) {
-            val ocrResult = useCase.recognizeAnswer(image, box)
+            val ocrResult = useCase.recognizeAnswerCrop(image, box)
             if (token != answerOcrToken) return@launch
 
             _uiState.update { current ->
                 ocrResult.fold(
-                    onSuccess = { text ->
+                    onSuccess = { recognized ->
                         current.copy(
-                            answerText = text,
+                            answerText = recognized.text,
+                            croppedAnswerImageBase64 = recognized.croppedImageBase64,
+                            answerOcrEngine = recognized.engine.takeIf(String::isNotBlank),
                             isAnswerOcrLoading = false,
                             answerOcrError = null,
                             errorMessage = null,
@@ -380,14 +384,37 @@ class PhotoJudgeViewModel(
 
         analyzeJob?.cancel()
         val sessionId = ++streamSessionId
+        val reusableJudgeSessionId = current.result
+            ?.takeIf { it.mode == "SOLVE" && it.judgeSessionId.isNotBlank() }
+            ?.judgeSessionId
+            ?.takeIf { current.answerText.isNotBlank() }
+        val questionCropImage = current.croppedQuestionImageBase64
+            ?: current.questionImageBase64.orEmpty()
+        val answerCropImage = current.croppedAnswerImageBase64
+            ?: current.answerImageBase64.orEmpty()
         _uiState.value = reducePhotoAnalyzeStarted(current)
 
         analyzeJob = viewModelScope.launch(dispatcher) {
+            if (!reusableJudgeSessionId.isNullOrBlank()) {
+                val judgedOk = runStreamJudge(
+                    sessionId = sessionId,
+                    snapshot = current,
+                    judgeSessionId = reusableJudgeSessionId,
+                    answerCropImage = answerCropImage,
+                    allowFallbackOnFailure = false
+                )
+                if (judgedOk || sessionId != streamSessionId) {
+                    return@launch
+                }
+            }
+
             val request = PhotoAnalyzeRequest(
                 userId = userId,
                 questionText = current.questionText,
                 ocrText = current.answerText,
-                standardAnswer = null
+                standardAnswer = null,
+                imageBase64 = questionCropImage,
+                mimeType = if (questionCropImage.isNotBlank()) "image/jpeg" else ""
             )
             val streamSession = StreamSession(throttleWindowMs = 60L)
             var streamedFinal: PhotoAnalyzeResult? = null
@@ -468,78 +495,13 @@ class PhotoJudgeViewModel(
                     return@launch
                 }
 
-                val judgeSession = StreamSession(throttleWindowMs = 60L)
-                var judged: PhotoAnalyzeResult? = null
-                _uiState.update {
-                    it.copy(
-                        streamState = StreamSessionState.Connecting,
-                        streamProgress = "题目已解析，正在比对答案...",
-                        statusMessage = "正在比对答案..."
-                    )
-                }
-                val judgeResult = useCase.streamJudge(
-                    PhotoJudgeRequest(
-                        userId = userId,
-                        questionText = current.questionText,
-                        answerText = current.answerText,
-                        judgeSessionId = solved.judgeSessionId
-                    )
-                ) { event ->
-                    if (sessionId != streamSessionId) return@streamJudge
-                    val update = judgeSession.consume(event)
-                    val liveDelta = judgeSession.mergedText("explanation", "suggestion", "content")
-                    if (liveDelta.isNotBlank()) {
-                        _uiState.update { it.copy(streamDelta = liveDelta) }
-                    }
-                    decodePhotoFinal(event.payload)?.let { result ->
-                        judged = result
-                    }
-                    val progress = localizePhotoProgressText(
-                        update?.progressText ?: photoStateMessage(update?.state)
-                    )
-                    if (!progress.isNullOrBlank() && !event.done) {
-                        _uiState.update {
-                            it.copy(
-                                streamState = update?.state ?: it.streamState,
-                                streamProgress = progress,
-                                statusMessage = progress
-                            )
-                        }
-                    }
-                    if (event.isError) {
-                        throw IllegalStateException(event.message ?: "答案判题失败")
-                    }
-                }
-                judgeSession.flushPending()
-                val judgedResult = judged
-                if (judgeResult.isSuccess && judgedResult != null) {
-                    _uiState.update {
-                        reducePhotoAnalyzeCompleted(
-                            it,
-                            judgedResult,
-                            statusMessage = photoCompletionMessage(judgedResult, "判题完成")
-                        )
-                    }
-                    logStreamMetric(tag = "photo_judge", metrics = judgeSession.metrics())
-                    return@launch
-                }
-                if (applyLocalFallback(current)) {
-                    logStreamMetric(tag = "photo_judge_fallback", metrics = judgeSession.metrics())
-                    return@launch
-                }
-                _uiState.update {
-                    it.copy(
-                        step = PhotoJudgeStep.Result,
-                        isBusy = false,
-                        streamState = StreamSessionState.Error,
-                        isStreaming = false,
-                        streamProgress = null,
-                        isSavingWrongBook = false,
-                        statusMessage = "判题流中断",
-                        errorMessage = "题目已提交，判题结果可能已经生成。请先刷新记录确认，避免直接重复提交。"
-                    )
-                }
-                logStreamMetric(tag = "photo_judge", metrics = judgeSession.metrics())
+                runStreamJudge(
+                    sessionId = sessionId,
+                    snapshot = current,
+                    judgeSessionId = solved.judgeSessionId,
+                    answerCropImage = answerCropImage,
+                    allowFallbackOnFailure = true
+                )
                 return@launch
             }
 
@@ -582,6 +544,94 @@ class PhotoJudgeViewModel(
             }
             logStreamMetric(tag = "photo", metrics = streamSession.metrics())
         }
+    }
+
+    private suspend fun runStreamJudge(
+        sessionId: Long,
+        snapshot: PhotoJudgeUiState,
+        judgeSessionId: String,
+        answerCropImage: String,
+        allowFallbackOnFailure: Boolean
+    ): Boolean {
+        val judgeSession = StreamSession(throttleWindowMs = 60L)
+        var judged: PhotoAnalyzeResult? = null
+        _uiState.update {
+            it.copy(
+                streamState = StreamSessionState.Connecting,
+                streamProgress = "题目已解析，正在比对答案...",
+                statusMessage = "正在比对答案..."
+            )
+        }
+        val judgeResult = useCase.streamJudge(
+            PhotoJudgeRequest(
+                userId = userId,
+                questionText = snapshot.questionText,
+                answerText = snapshot.answerText,
+                judgeSessionId = judgeSessionId,
+                imageBase64 = answerCropImage,
+                mimeType = if (answerCropImage.isNotBlank()) "image/jpeg" else ""
+            )
+        ) { event ->
+            if (sessionId != streamSessionId) return@streamJudge
+            val update = judgeSession.consume(event)
+            val liveDelta = judgeSession.mergedText("explanation", "suggestion", "content")
+            if (liveDelta.isNotBlank()) {
+                _uiState.update { it.copy(streamDelta = liveDelta) }
+            }
+            decodePhotoFinal(event.payload)?.let { result ->
+                judged = result
+            }
+            val progress = localizePhotoProgressText(
+                update?.progressText ?: photoStateMessage(update?.state)
+            )
+            if (!progress.isNullOrBlank() && !event.done) {
+                _uiState.update {
+                    it.copy(
+                        streamState = update?.state ?: it.streamState,
+                        streamProgress = progress,
+                        statusMessage = progress
+                    )
+                }
+            }
+            if (event.isError) {
+                throw IllegalStateException(event.message ?: "答案判题失败")
+            }
+        }
+        if (sessionId != streamSessionId) return false
+        judgeSession.flushPending()
+        val judgedResult = judged
+        if (judgeResult.isSuccess && judgedResult != null) {
+            _uiState.update {
+                reducePhotoAnalyzeCompleted(
+                    it,
+                    judgedResult,
+                    statusMessage = photoCompletionMessage(judgedResult, "判题完成")
+                )
+            }
+            logStreamMetric(tag = "photo_judge", metrics = judgeSession.metrics())
+            return true
+        }
+        if (!allowFallbackOnFailure) {
+            return false
+        }
+        if (applyLocalFallback(snapshot)) {
+            logStreamMetric(tag = "photo_judge_fallback", metrics = judgeSession.metrics())
+            return true
+        }
+        _uiState.update {
+            it.copy(
+                step = PhotoJudgeStep.Result,
+                isBusy = false,
+                streamState = StreamSessionState.Error,
+                isStreaming = false,
+                streamProgress = null,
+                isSavingWrongBook = false,
+                statusMessage = "判题流中断",
+                errorMessage = "题目已提交，判题结果可能已经生成。请先刷新记录确认，避免直接重复提交。"
+            )
+        }
+        logStreamMetric(tag = "photo_judge", metrics = judgeSession.metrics())
+        return false
     }
 
     private suspend fun applyLocalFallback(snapshot: PhotoJudgeUiState): Boolean {
@@ -638,15 +688,15 @@ class PhotoJudgeViewModel(
         if (snapshot.isSavingWrongBook || snapshot.isBusy) return
 
         val questionText = snapshot.questionText.trim()
-        val wrongAnswer = snapshot.answerText.trim()
+        val wrongAnswer = snapshot.answerText.trim().ifBlank { "未作答" }
         val correctAnswer = result.standardAnswer
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: "暂未识别到标准答案"
         val knowledgeTag = result.knowledgeTags.firstOrNull()?.takeIf { it.isNotBlank() }
 
-        if (questionText.isBlank() || wrongAnswer.isBlank()) {
-            _uiState.value = snapshot.copy(errorMessage = "题目或答案为空，暂时无法加入错题本")
+        if (questionText.isBlank()) {
+            _uiState.value = snapshot.copy(errorMessage = "题目为空，暂时无法加入错题本")
             return
         }
 
@@ -665,6 +715,7 @@ class PhotoJudgeViewModel(
                     correctAnswerRaw = correctAnswer,
                     knowledgeTag = knowledgeTag,
                     sourceRecordId = null,
+                    sourceRecordPublicId = result.problemRecordId.takeIf { it.isNotBlank() },
                     priority = 3
                 )
             )
@@ -709,7 +760,9 @@ class PhotoJudgeViewModel(
             it.copy(
                 step = PhotoJudgeStep.CaptureAnswer,
                 answerImageBase64 = null,
+                croppedAnswerImageBase64 = null,
                 answerText = "",
+                answerOcrEngine = null,
                 isAnswerOcrLoading = false,
                 answerOcrError = null,
                 streamState = null,

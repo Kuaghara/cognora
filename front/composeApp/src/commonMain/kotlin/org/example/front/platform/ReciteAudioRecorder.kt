@@ -6,7 +6,7 @@ data class ReciteAudioChunk(
     val channels: Int = 1
 )
 
-expect class VoskReciteEngine() {
+expect class ReciteAudioRecorder() {
     fun setAudioChunkListener(listener: ((ReciteAudioChunk) -> Unit)?)
     suspend fun prepare(): Result<Unit>
     suspend fun start(): Result<Unit>

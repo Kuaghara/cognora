@@ -247,7 +247,8 @@ private class FakeReciteRepository : ReciteRepository {
 
     override suspend fun addWrongBook(
         request: WrongBookManualAddRequest,
-        idempotencyKey: String
+        idempotencyKey: String,
+        sourceRecordId: String
     ): Result<Unit> {
         addWrongBookCalls += 1
         addWrongBookKeys += idempotencyKey

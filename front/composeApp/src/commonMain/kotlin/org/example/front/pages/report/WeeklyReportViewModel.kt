@@ -99,13 +99,13 @@ internal class WeeklyReportViewModel(
 
     private suspend fun handleEvent(event: SseStreamEvent) {
         _state.update { current ->
-            val finalText = event.payload
-                ?.let { it as? JsonObject }
+            val payloadObject = event.payload as? JsonObject
+            val resultObject = (payloadObject?.get("result") as? JsonObject) ?: payloadObject
+            val finalText = resultObject
                 ?.get("text")
                 ?.let { it as? JsonPrimitive }
                 ?.contentOrNull
-            val source = event.payload
-                ?.let { it as? JsonObject }
+            val source = resultObject
                 ?.get("source")
                 ?.let { it as? JsonPrimitive }
                 ?.contentOrNull

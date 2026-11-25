@@ -2,12 +2,18 @@ package org.example.front.pages.photo
 
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoJudgeRequest
+import org.example.front.model.PhotoOcrResult
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
 import org.example.front.network.EduApiClient
 
 interface PhotoJudgeRepository {
+    suspend fun recognizeOcr(
+        imageBase64: String,
+        mimeType: String = "image/jpeg"
+    ): Result<PhotoOcrResult>
+
     suspend fun cleanupQuestionText(
         rawText: String,
         sourceRecordId: String
@@ -29,6 +35,16 @@ interface PhotoJudgeRepository {
 class EduApiPhotoJudgeRepository(
     private val apiClient: EduApiClient
 ) : PhotoJudgeRepository {
+    override suspend fun recognizeOcr(
+        imageBase64: String,
+        mimeType: String
+    ): Result<PhotoOcrResult> {
+        return apiClient.recognizePhotoOcr(
+            imageBase64 = imageBase64,
+            mimeType = mimeType
+        )
+    }
+
     override suspend fun cleanupQuestionText(
         rawText: String,
         sourceRecordId: String

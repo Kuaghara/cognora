@@ -7,11 +7,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>用于拍摄题目和手写解答，完成拍照解题与判题。</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>用于录制背诵语音并在设备端完成背诵检查。</string>
+	<string>用于录制背诵语音并上传至服务端完成背诵评测。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于从相册选择题目图片。</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>用于将背诵语音转换为文本并完成比对。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

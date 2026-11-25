@@ -203,11 +203,23 @@ data class AssistantHistoryPage(
 
 // 拍题请求
 @Serializable
+data class PhotoOcrResult(
+    val text: String,
+    val engine: String = "",
+    val model: String = "",
+    val confidence: Double = 0.0,
+    val minConfidence: Double = 0.0,
+    val inferenceMs: Double = 0.0
+)
+
+@Serializable
 data class PhotoAnalyzeRequest(
     val userId: Long,
     val questionText: String,
     val ocrText: String,
-    val standardAnswer: String? = null
+    val standardAnswer: String? = null,
+    val imageBase64: String = "",
+    val mimeType: String = ""
 )
 
 @Serializable
@@ -215,7 +227,9 @@ data class PhotoJudgeRequest(
     val userId: Long,
     val questionText: String,
     val answerText: String,
-    val judgeSessionId: String
+    val judgeSessionId: String,
+    val imageBase64: String = "",
+    val mimeType: String = ""
 )
 
 // 背诵请求
@@ -375,6 +389,7 @@ data class WrongBookAddRequest(
     val correctAnswerRaw: String,
     val knowledgeTag: String? = null,
     val sourceRecordId: Long? = null,
+    val sourceRecordPublicId: String? = null,
     val priority: Int = 3
 )
 

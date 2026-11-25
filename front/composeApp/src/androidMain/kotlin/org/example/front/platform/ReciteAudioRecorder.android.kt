@@ -16,10 +16,9 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Android 背诵音频采集引擎：仅采集 16kHz 单声道 PCM16 音频并通过回调推流至服务端 ASR，
- * 不再打包或运行端侧离线 Vosk 模型。
+ * Android 背诵音频采集器：仅采集 16kHz 单声道 PCM16 音频并回调推流至服务端 ASR。
  */
-actual class VoskReciteEngine {
+actual class ReciteAudioRecorder {
     private companion object {
         const val SAMPLE_RATE_HZ = 16_000
         const val MIC_LEVEL_MIN = 0.05f

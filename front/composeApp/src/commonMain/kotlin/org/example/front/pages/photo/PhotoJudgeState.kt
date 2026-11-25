@@ -43,10 +43,14 @@ data class PhotoJudgeUiState(
     val step: PhotoJudgeStep = PhotoJudgeStep.CaptureQuestion,
     val questionImageBase64: String? = null,
     val answerImageBase64: String? = null,
+    val croppedQuestionImageBase64: String? = null,
+    val croppedAnswerImageBase64: String? = null,
     val questionCropBox: CropBox = CropBox(),
     val answerCropBox: CropBox = CropBox(),
     val questionText: String = "",
     val answerText: String = "",
+    val questionOcrEngine: String? = null,
+    val answerOcrEngine: String? = null,
     val isQuestionOcrLoading: Boolean = false,
     val isAnswerOcrLoading: Boolean = false,
     val questionOcrError: String? = null,
@@ -177,7 +181,12 @@ internal fun reducePhotoJudgeIntent(
 
         is PhotoJudgeIntent.UpdateQuestionText -> PhotoJudgeReduction(
             state = if (!current.isQuestionOcrLoading && !current.isBusy) {
-                current.copy(questionText = intent.value, errorMessage = null)
+                val clearedResult = if (intent.value != current.questionText) null else current.result
+                current.copy(
+                    questionText = intent.value,
+                    result = clearedResult,
+                    errorMessage = null
+                )
             } else {
                 current
             }
@@ -250,9 +259,9 @@ private fun reduceWrongBookSave(current: PhotoJudgeUiState): PhotoJudgeReduction
     if (current.isSavingWrongBook || current.isBusy) {
         return PhotoJudgeReduction(current)
     }
-    if (current.questionText.isBlank() || current.answerText.isBlank()) {
+    if (current.questionText.isBlank()) {
         return PhotoJudgeReduction(
-            current.copy(errorMessage = "题目或答案为空，暂时无法加入错题本")
+            current.copy(errorMessage = "题目为空，暂时无法加入错题本")
         )
     }
     return PhotoJudgeReduction(

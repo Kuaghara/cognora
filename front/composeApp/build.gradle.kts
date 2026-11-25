@@ -40,8 +40,6 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.ktor.client.okhttp)
-            implementation(libs.mlkit.text.recognition.chinese)
-            implementation(libs.kotlinx.coroutines.play.services)
         }
 
         commonMain.dependencies {

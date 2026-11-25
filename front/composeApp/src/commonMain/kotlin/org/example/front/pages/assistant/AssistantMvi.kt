@@ -82,6 +82,9 @@ interface AssistantRepository {
     ): Result<AssistantConversationSummary> =
         Result.failure(UnsupportedOperationException("conversation creation is not configured"))
 
+    suspend fun getConversation(conversationId: String): Result<AssistantConversationSummary> =
+        Result.failure(UnsupportedOperationException("conversation detail is not configured"))
+
     suspend fun renameConversation(conversationId: String, title: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("conversation rename is not configured"))
 
@@ -158,6 +161,9 @@ class NetworkAssistantRepository(
     ): Result<AssistantConversationSummary> =
         apiClient.createAssistantConversation(userId, title)
 
+    override suspend fun getConversation(conversationId: String): Result<AssistantConversationSummary> =
+        apiClient.getAssistantConversation(conversationId)
+
     override suspend fun renameConversation(conversationId: String, title: String): Result<Unit> =
         apiClient.renameAssistantConversation(conversationId, title)
 
@@ -231,6 +237,9 @@ class AssistantConversationUseCases(
         title: String
     ): Result<AssistantConversationSummary> =
         repository.createConversation(userId, title)
+
+    suspend fun getConversation(conversationId: String): Result<AssistantConversationSummary> =
+        repository.getConversation(conversationId)
 
     suspend fun rename(conversationId: String, title: String): Result<Unit> =
         repository.renameConversation(conversationId, title)

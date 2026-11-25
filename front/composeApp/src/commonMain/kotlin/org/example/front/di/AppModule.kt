@@ -40,10 +40,10 @@ import org.example.front.pages.report.WeeklyReportRepository
 import org.example.front.pages.report.WeeklyReportUseCase
 import org.example.front.pages.report.WeeklyReportViewModel
 import org.example.front.pages.recite.DefaultReciteRepository
+import org.example.front.pages.recite.PlatformReciteVoiceEngine
 import org.example.front.pages.recite.ReciteRepository
 import org.example.front.pages.recite.ReciteViewModel
 import org.example.front.pages.recite.ReciteVoiceEngine
-import org.example.front.pages.recite.VoskReciteVoiceEngine
 import org.example.front.pages.root.AppRootSessionGateway
 import org.example.front.pages.root.AppRootViewModel
 import org.example.front.pages.root.DefaultAppRootSessionGateway
@@ -104,7 +104,7 @@ val appModule = module {
     }
 
     single<ReciteRepository> { DefaultReciteRepository(get()) }
-    factory<ReciteVoiceEngine> { VoskReciteVoiceEngine() }
+    factory<ReciteVoiceEngine> { PlatformReciteVoiceEngine() }
     viewModel { parameters ->
         ReciteViewModel(
             userId = parameters.get(),

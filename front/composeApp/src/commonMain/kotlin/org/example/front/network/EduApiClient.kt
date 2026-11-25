@@ -50,6 +50,7 @@ import org.example.front.model.PlanPatchRequest
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.PhotoJudgeRequest
+import org.example.front.model.PhotoOcrResult
 import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
@@ -108,6 +109,7 @@ class EduApiClient(
     private val idMaps = mutableMapOf<String, MutableMap<Long, String>>()
     private val assistantConversationIds = mutableMapOf<AssistantConversationKey, String>()
     private val planTasksByPlanId = mutableMapOf<String, List<BackendPlanTaskDTO>>()
+    private val planMetaByPlanId = mutableMapOf<String, CachedPlanMeta>()
     private val planIdByTaskLegacy = mutableMapOf<Long, String>()
     private val taskPublicIdByLegacy = mutableMapOf<Long, String>()
     private val curatedContentPublicIds = mutableMapOf<Long, String>()
@@ -117,9 +119,35 @@ class EduApiClient(
         idMaps.clear()
         assistantConversationIds.clear()
         planTasksByPlanId.clear()
+        planMetaByPlanId.clear()
         planIdByTaskLegacy.clear()
         taskPublicIdByLegacy.clear()
         curatedContentPublicIds.clear()
+    }
+
+    /** 调用服务端 OCR（RapidOCR + 数学公式 ONNX）识别裁剪后的题目或解答图片。 */
+    suspend fun recognizePhotoOcr(
+        imageBase64: String,
+        mimeType: String = "image/jpeg"
+    ): Result<PhotoOcrResult> = backendRequest {
+        val response = backendHttp.post(backendUrls.api("analyze/photo/ocr")) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendPhotoOcrRequest(
+                    imageBase64 = imageBase64,
+                    mimeType = mimeType
+                )
+            )
+            applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
+        }.requireApiData<BackendPhotoOcrResponseDTO>()
+        PhotoOcrResult(
+            text = response.text,
+            engine = response.engine,
+            model = response.model,
+            confidence = response.confidence,
+            minConfidence = response.minConfidence,
+            inferenceMs = response.inferenceMs
+        )
     }
 
     /** 发送照片判题请求（非流式），返回结构化判题结果。 */
@@ -132,8 +160,10 @@ class EduApiClient(
                     BackendPhotoQuestionRequest(
                         clientOcrText = request.questionText,
                         fileRef = "",
-                        imageBase64 = "",
-                        mimeType = ""
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
                     )
                 )
                 applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
@@ -164,8 +194,10 @@ class EduApiClient(
                         judgeSessionId = request.judgeSessionId,
                         clientOcrText = request.answerText,
                         fileRef = "",
-                        imageBase64 = "",
-                        mimeType = ""
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
                     )
                 )
                 applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
@@ -328,8 +360,10 @@ class EduApiClient(
                     BackendPhotoQuestionRequest(
                         clientOcrText = request.questionText,
                         fileRef = "",
-                        imageBase64 = "",
-                        mimeType = ""
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
                     )
                 )
             }.collect { event ->
@@ -387,8 +421,10 @@ class EduApiClient(
                         judgeSessionId = request.judgeSessionId,
                         clientOcrText = request.answerText,
                         fileRef = "",
-                        imageBase64 = "",
-                        mimeType = ""
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
                     )
                 )
             }.collect { event ->
@@ -1040,7 +1076,8 @@ class EduApiClient(
         userId: Long,
         name: String? = null,
         goal: String? = null,
-        targetDate: String? = null
+        targetDate: String? = null,
+        clearTargetDate: Boolean = false
     ): Result<SpaceItem> = updateSpace(
         id = id,
         request = SpaceUpdateRequest(
@@ -1048,11 +1085,16 @@ class EduApiClient(
             name = name,
             goal = goal,
             examDate = targetDate
-        )
+        ),
+        clearTargetDate = clearTargetDate
     )
 
     /** 更新学习空间（请求体形式）。 */
-    suspend fun updateSpace(id: Long, request: SpaceUpdateRequest): Result<SpaceItem> =
+    suspend fun updateSpace(
+        id: Long,
+        request: SpaceUpdateRequest,
+        clearTargetDate: Boolean = false
+    ): Result<SpaceItem> =
         backendRequest {
             toSpaceItem(
                 backendHttp.put(
@@ -1066,7 +1108,7 @@ class EduApiClient(
                             goal = request.goal,
                             templateType = null,
                             targetDate = request.examDate,
-                            clearTargetDate = request.examDate == null
+                            clearTargetDate = clearTargetDate
                         )
                     )
                 }.requireApiData<BackendSpaceDTO>()
@@ -1083,7 +1125,13 @@ class EduApiClient(
 
     /** 清除学习空间倒计时。 */
     suspend fun clearSpaceCountdown(id: Long, userId: Long): Result<SpaceItem> =
-        updateSpace(id = id, userId = userId)
+        backendRequest {
+            toSpaceItem(
+                backendHttp.delete(
+                    backendUrls.api("spaces/${requirePublicId("space", id)}/countdown")
+                ).requireApiData<BackendSpaceDTO>()
+            )
+        }
 
     /** 激活指定学习空间（切换当前空间）。 */
     suspend fun activateSpace(id: Long, userId: Long): Result<Unit> =
@@ -1224,6 +1272,20 @@ class EduApiClient(
         }
     }
 
+    suspend fun getAssistantConversation(
+        conversationId: String
+    ): Result<AssistantConversationSummary> = backendRequest {
+        val dto = backendHttp.get(backendUrls.api("assistant/conversations/$conversationId"))
+            .requireApiData<BackendConversationDTO>()
+        AssistantConversationSummary(
+            id = dto.id,
+            title = dto.title.ifBlank { "未命名对话" },
+            state = dto.state,
+            activeRunId = dto.activeRunId,
+            lastMessageAt = dto.lastMessageAt.ifBlank { null }
+        )
+    }
+
     suspend fun renameAssistantConversation(
         conversationId: String,
         title: String
@@ -1237,6 +1299,7 @@ class EduApiClient(
     suspend fun deleteAssistantConversation(conversationId: String): Result<Unit> = backendUnit {
         backendHttp.delete(backendUrls.api("assistant/conversations/$conversationId"))
             .requireApiData<JsonObject>()
+        assistantConversationIds.entries.removeAll { it.value == conversationId }
     }
 
     /** 获取用户错题本列表。 */
@@ -1257,15 +1320,20 @@ class EduApiClient(
     /** 从照片判题结果中添加错题本条目。 */
     suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
         backendRequest {
+            val resolvedSourceRecordId = request.sourceRecordPublicId
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: request.sourceRecordId?.toString().orEmpty()
             toWrongBookItem(
                 backendHttp.post(backendUrls.api("wrongbook/photo/add")) {
                     contentType(ContentType.Application.Json)
                     setBody(
                         BackendWrongBookAddRequest(
-                            itemId = request.sourceRecordId?.toString()
-                                ?: stablePublicId(request.questionTextRaw).toString(),
+                            itemId = resolvedSourceRecordId.ifBlank {
+                                stablePublicId(request.questionTextRaw).toString()
+                            },
                             knowledgeTag = request.knowledgeTag.orEmpty(),
-                            sourceRecordId = request.sourceRecordId?.toString().orEmpty(),
+                            sourceRecordId = resolvedSourceRecordId,
                             questionText = request.questionTextRaw,
                             wrongAnswer = request.wrongAnswerRaw,
                             correctAnswer = request.correctAnswerRaw,
@@ -1276,6 +1344,38 @@ class EduApiClient(
                 }.requireApiData<BackendWrongBookItemDTO>()
             )
         }
+
+    /** 从背诵评测结果中添加错题本条目。 */
+    suspend fun addWrongBookFromRecite(
+        request: WrongBookManualAddRequest,
+        sourceRecordId: String,
+        idempotencyKey: String
+    ): Result<WrongBookItem> = backendRequest {
+        val normalizedKey = idempotencyKey.trim()
+        require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
+        val resolvedSource = sourceRecordId.trim().ifBlank {
+            stablePublicId(request.questionText).toString()
+        }
+        toWrongBookItem(
+            backendHttp.post(backendUrls.api("wrongbook/recite/add")) {
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", normalizedKey)
+                setBody(
+                    BackendWrongBookAddRequest(
+                        itemId = resolvedSource,
+                        knowledgeTag = request.knowledgeTag,
+                        sourceRecordId = resolvedSource,
+                        questionText = request.questionText,
+                        wrongAnswer = request.wrongAnswer,
+                        correctAnswer = request.correctAnswer,
+                        note = "",
+                        priority = request.priority
+                    )
+                )
+                applyTimeout(WRONG_BOOK_ADD_TIMEOUT_MILLIS)
+            }.requireApiData<BackendWrongBookItemDTO>()
+        )
+    }
 
     /** 手工新增错题；同一逻辑提交必须复用同一个 Idempotency-Key。 */
     suspend fun addWrongBookManual(
@@ -1452,6 +1552,12 @@ class EduApiClient(
                 )
             }
             planTasksByPlanId[dto.publicId] = tasks
+            planMetaByPlanId[dto.publicId] = CachedPlanMeta(
+                planType = dto.planType.ifBlank { request.planType },
+                startDate = dto.startDate.ifBlank { request.startDate },
+                endDate = dto.endDate.ifBlank { request.endDate },
+                isLongTerm = request.isLongTerm || dto.planType.equals("LONG_TERM", ignoreCase = true)
+            )
             tasks.firstOrNull()?.let(::toStudyPlanItem)
                 ?: error("created plan returned no task")
         }
@@ -1463,7 +1569,14 @@ class EduApiClient(
                 ?: error("No backend plan mapping for task=$planId")
             val backendTaskId = taskPublicIdByLegacy[planId]
                 ?: error("No backend task mapping for task=$planId")
-            if (request.status != null && request.title == null && request.endDate == null) {
+            if (
+                request.status != null &&
+                request.title == null &&
+                request.endDate == null &&
+                request.startDate == null &&
+                request.planType == null &&
+                request.isLongTerm == null
+            ) {
                 val completed = request.status.equals("COMPLETED", ignoreCase = true)
                 val task = backendHttp.patch(
                     backendUrls.api("plans/tasks/$backendTaskId")
@@ -1508,6 +1621,9 @@ class EduApiClient(
             val updatedTasks = currentTasks.map { task ->
                 if (stablePublicId(task.publicId) == planId) {
                     task.copy(
+                        title = request.title ?: task.title,
+                        date = request.startDate ?: task.date,
+                        type = request.planType ?: task.type,
                         isCompleted = request.status?.equals("COMPLETED", ignoreCase = true)
                             ?: task.isCompleted,
                         status = request.status ?: task.status
@@ -1516,7 +1632,7 @@ class EduApiClient(
                     task
                 }
             }
-            val dto = backendHttp.put(backendUrls.api("plans/$backendPlanId")) {
+            val dto = backendHttp.patch(backendUrls.api("plans/$backendPlanId")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendPlanUpdateRequest(
@@ -1553,8 +1669,25 @@ class EduApiClient(
                 )
             }
             planTasksByPlanId[dto.publicId] = refreshed
+            val prevMeta = planMetaByPlanId[dto.publicId]
+            val resolvedType = dto.planType.ifBlank {
+                request.planType ?: prevMeta?.planType.orEmpty()
+            }
+            planMetaByPlanId[dto.publicId] = CachedPlanMeta(
+                planType = resolvedType,
+                startDate = dto.startDate.ifBlank {
+                    request.startDate ?: prevMeta?.startDate.orEmpty()
+                },
+                endDate = dto.endDate.ifBlank {
+                    request.endDate ?: prevMeta?.endDate.orEmpty()
+                },
+                isLongTerm = request.isLongTerm
+                    ?: prevMeta?.isLongTerm
+                    ?: resolvedType.equals("LONG_TERM", ignoreCase = true)
+            )
             refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
                 ?.let(::toStudyPlanItem)
+                ?: refreshed.firstOrNull()?.let(::toStudyPlanItem)
                 ?: error("updated plan did not return the task")
         }
 
@@ -1566,6 +1699,7 @@ class EduApiClient(
             backendHttp.delete(backendUrls.api("plans/$backendPlanId"))
                 .requireApiData<JsonElement>()
             planTasksByPlanId.remove(backendPlanId)
+            planMetaByPlanId.remove(backendPlanId)
             DeletePlanResponse(deleted = true, id = planId)
         }
 
@@ -1742,14 +1876,18 @@ class EduApiClient(
         val legacyId = stablePublicId(dto.publicId)
         planIdByTaskLegacy[legacyId] = dto.planPublicId
         taskPublicIdByLegacy[legacyId] = dto.publicId
+        val meta = planMetaByPlanId[dto.planPublicId]
+        val resolvedType = dto.type.ifBlank { meta?.planType.orEmpty() }
+        val resolvedStartDate = meta?.startDate?.takeIf { it.isNotBlank() } ?: dto.date
+        val resolvedEndDate = meta?.endDate?.takeIf { it.isNotBlank() } ?: dto.date
         return StudyPlanItem(
             id = legacyId,
             userId = 0L,
-            planType = dto.type,
+            planType = resolvedType,
             title = dto.title,
-            startDate = dto.date,
-            endDate = dto.date,
-            isLongTerm = false,
+            startDate = resolvedStartDate,
+            endDate = resolvedEndDate,
+            isLongTerm = meta?.isLongTerm ?: resolvedType.equals("LONG_TERM", ignoreCase = true),
             status = dto.status.ifBlank {
                 if (dto.isCompleted) "COMPLETED" else "PENDING"
             },
@@ -2180,6 +2318,29 @@ private data class BackendProfileDTO(
     val displayName: String,
     val avatarKey: String = "book",
     val grade: String? = null
+)
+
+@Serializable
+private data class BackendPhotoOcrRequest(
+    val imageBase64: String,
+    val mimeType: String = "image/jpeg"
+)
+
+@Serializable
+private data class BackendPhotoOcrResponseDTO(
+    val text: String = "",
+    val engine: String = "",
+    val model: String = "",
+    val confidence: Double = 0.0,
+    val minConfidence: Double = 0.0,
+    val inferenceMs: Double = 0.0
+)
+
+private data class CachedPlanMeta(
+    val planType: String,
+    val startDate: String,
+    val endDate: String,
+    val isLongTerm: Boolean
 )
 
 @Serializable
