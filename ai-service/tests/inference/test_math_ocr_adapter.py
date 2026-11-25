@@ -69,8 +69,11 @@ def test_mask_formula_regions_uses_outer_border_median_color() -> None:
 
 def test_sanitize_and_format_formula_span() -> None:
     assert sanitize_latex(r"  $\frac{1}{3}$  ") == r"\frac{1}{3}"
+    assert sanitize_latex(r"\mathbf{c}") == "c"
+    assert sanitize_latex(r"\sqrt{2 ~}") == r"\sqrt{2}"
     # Repetition hallucination rejected.
     assert sanitize_latex(" ".join([r"\frac"] * 20)) == ""
+    assert format_formula_span("c", "isolated") == "c"
     assert format_formula_span("-3.14", "embedding") == "-3.14"
     assert format_formula_span(r"\frac{1}{3}", "embedding") == r"$\frac{1}{3}$"
     assert format_formula_span("x^2 + 1 = 0", "isolated") == "$$x^2 + 1 = 0$$"

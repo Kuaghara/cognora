@@ -41,7 +41,7 @@ package = false
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
+url = "https://mirrors.nju.edu.cn/pytorch/whl/cpu"
 explicit = true
 
 [tool.uv.sources]

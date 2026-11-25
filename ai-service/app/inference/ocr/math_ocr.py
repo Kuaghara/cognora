@@ -322,12 +322,23 @@ def sanitize_latex(raw: str) -> str:
     if not text:
         return ""
     text = text.strip("$").strip()
+    text = text.replace("~", " ")
     text = re.sub(r"\s+", " ", text)
     text = re.sub(r"\\[,;:!]\s*", "", text)
     text = re.sub(r"\\([A-Za-z]+)\s+\{", r"\\\1{", text)
     text = re.sub(r"\}\s+\{", "}{", text)
     text = re.sub(r"\{\s+", "{", text)
     text = re.sub(r"\s+\}", "}", text)
+    # Unwrap pure font-style wrappers like "\mathbf{c}" -> "c" so plain letters stay clean.
+    while True:
+        unwrapped = re.sub(
+            r"^\\(?:mathbf|mathrm|mathit|text|boldsymbol|rm|bf)\{([^{}]+)\}$",
+            r"\1",
+            text,
+        )
+        if unwrapped == text:
+            break
+        text = unwrapped.strip()
     text = text.strip()
     if not text or len(text) > 512:
         return ""
@@ -348,10 +359,10 @@ def sanitize_latex(raw: str) -> str:
 
 def format_formula_span(latex: str, kind: str) -> str:
     """Wrap genuine math expressions in LaTeX delimiters while keeping plain tokens clean."""
-    if kind == "isolated":
-        return f"$${latex}$$"
     if _SIMPLE_PLAIN_TOKEN_RE.match(latex) and not _LATEX_COMMAND_RE.search(latex):
         return latex
+    if kind == "isolated":
+        return f"$${latex}$$"
     return f"${latex}$"
 
 
