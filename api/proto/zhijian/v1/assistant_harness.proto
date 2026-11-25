@@ -225,6 +225,16 @@ message CorrectTextResponse {
   bool needs_confirmation = 6;
 }
 
+message PendingApproval {
+  string run_id = 1;
+  int32 sequence_no = 2;
+  string tool_name = 3;
+  string prompt = 4;
+  string preview_json = 5;
+  string expires_at = 6;
+  repeated string actions = 7;
+}
+
 message Conversation {
   string id = 1;
   string space_id = 2;
@@ -235,6 +245,9 @@ message Conversation {
   string last_message_at = 7;
   string created_at = 8;
   string updated_at = 9;
+  PendingApproval pending_approval = 10;
+  string pending_input_prompt = 11;
+  string pending_input_expires_at = 12;
 }
 
 message ConversationMessage {

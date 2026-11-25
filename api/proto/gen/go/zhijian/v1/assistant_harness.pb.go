@@ -1862,24 +1862,119 @@ func (x *CorrectTextResponse) GetNeedsConfirmation() bool {
 	return false
 }
 
-type Conversation struct {
+type PendingApproval struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	SpaceId       string                 `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
-	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
-	State         ConversationState      `protobuf:"varint,4,opt,name=state,proto3,enum=zhijian.v1.ConversationState" json:"state,omitempty"`
-	ActiveRunId   string                 `protobuf:"bytes,5,opt,name=active_run_id,json=activeRunId,proto3" json:"active_run_id,omitempty"`
-	LastRunId     string                 `protobuf:"bytes,6,opt,name=last_run_id,json=lastRunId,proto3" json:"last_run_id,omitempty"`
-	LastMessageAt string                 `protobuf:"bytes,7,opt,name=last_message_at,json=lastMessageAt,proto3" json:"last_message_at,omitempty"`
-	CreatedAt     string                 `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     string                 `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	SequenceNo    int32                  `protobuf:"varint,2,opt,name=sequence_no,json=sequenceNo,proto3" json:"sequence_no,omitempty"`
+	ToolName      string                 `protobuf:"bytes,3,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
+	Prompt        string                 `protobuf:"bytes,4,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	PreviewJson   string                 `protobuf:"bytes,5,opt,name=preview_json,json=previewJson,proto3" json:"preview_json,omitempty"`
+	ExpiresAt     string                 `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Actions       []string               `protobuf:"bytes,7,rep,name=actions,proto3" json:"actions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
+func (x *PendingApproval) Reset() {
+	*x = PendingApproval{}
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PendingApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PendingApproval) ProtoMessage() {}
+
+func (x *PendingApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PendingApproval.ProtoReflect.Descriptor instead.
+func (*PendingApproval) Descriptor() ([]byte, []int) {
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PendingApproval) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetSequenceNo() int32 {
+	if x != nil {
+		return x.SequenceNo
+	}
+	return 0
+}
+
+func (x *PendingApproval) GetToolName() string {
+	if x != nil {
+		return x.ToolName
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetPrompt() string {
+	if x != nil {
+		return x.Prompt
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetPreviewJson() string {
+	if x != nil {
+		return x.PreviewJson
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetExpiresAt() string {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetActions() []string {
+	if x != nil {
+		return x.Actions
+	}
+	return nil
+}
+
+type Conversation struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Id                    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	SpaceId               string                 `protobuf:"bytes,2,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
+	Title                 string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
+	State                 ConversationState      `protobuf:"varint,4,opt,name=state,proto3,enum=zhijian.v1.ConversationState" json:"state,omitempty"`
+	ActiveRunId           string                 `protobuf:"bytes,5,opt,name=active_run_id,json=activeRunId,proto3" json:"active_run_id,omitempty"`
+	LastRunId             string                 `protobuf:"bytes,6,opt,name=last_run_id,json=lastRunId,proto3" json:"last_run_id,omitempty"`
+	LastMessageAt         string                 `protobuf:"bytes,7,opt,name=last_message_at,json=lastMessageAt,proto3" json:"last_message_at,omitempty"`
+	CreatedAt             string                 `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt             string                 `protobuf:"bytes,9,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	PendingApproval       *PendingApproval       `protobuf:"bytes,10,opt,name=pending_approval,json=pendingApproval,proto3" json:"pending_approval,omitempty"`
+	PendingInputPrompt    string                 `protobuf:"bytes,11,opt,name=pending_input_prompt,json=pendingInputPrompt,proto3" json:"pending_input_prompt,omitempty"`
+	PendingInputExpiresAt string                 `protobuf:"bytes,12,opt,name=pending_input_expires_at,json=pendingInputExpiresAt,proto3" json:"pending_input_expires_at,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
 func (x *Conversation) Reset() {
 	*x = Conversation{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[16]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1891,7 +1986,7 @@ func (x *Conversation) String() string {
 func (*Conversation) ProtoMessage() {}
 
 func (x *Conversation) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[16]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1904,7 +1999,7 @@ func (x *Conversation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Conversation.ProtoReflect.Descriptor instead.
 func (*Conversation) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{16}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Conversation) GetId() string {
@@ -1970,6 +2065,27 @@ func (x *Conversation) GetUpdatedAt() string {
 	return ""
 }
 
+func (x *Conversation) GetPendingApproval() *PendingApproval {
+	if x != nil {
+		return x.PendingApproval
+	}
+	return nil
+}
+
+func (x *Conversation) GetPendingInputPrompt() string {
+	if x != nil {
+		return x.PendingInputPrompt
+	}
+	return ""
+}
+
+func (x *Conversation) GetPendingInputExpiresAt() string {
+	if x != nil {
+		return x.PendingInputExpiresAt
+	}
+	return ""
+}
+
 type ConversationMessage struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1984,7 +2100,7 @@ type ConversationMessage struct {
 
 func (x *ConversationMessage) Reset() {
 	*x = ConversationMessage{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[17]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1996,7 +2112,7 @@ func (x *ConversationMessage) String() string {
 func (*ConversationMessage) ProtoMessage() {}
 
 func (x *ConversationMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[17]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2009,7 +2125,7 @@ func (x *ConversationMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationMessage.ProtoReflect.Descriptor instead.
 func (*ConversationMessage) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{17}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ConversationMessage) GetId() string {
@@ -2066,7 +2182,7 @@ type CreateConversationRequest struct {
 
 func (x *CreateConversationRequest) Reset() {
 	*x = CreateConversationRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[18]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2078,7 +2194,7 @@ func (x *CreateConversationRequest) String() string {
 func (*CreateConversationRequest) ProtoMessage() {}
 
 func (x *CreateConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[18]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2091,7 +2207,7 @@ func (x *CreateConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConversationRequest.ProtoReflect.Descriptor instead.
 func (*CreateConversationRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{18}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateConversationRequest) GetRequestId() string {
@@ -2135,7 +2251,7 @@ type ListConversationsRequest struct {
 
 func (x *ListConversationsRequest) Reset() {
 	*x = ListConversationsRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[19]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2147,7 +2263,7 @@ func (x *ListConversationsRequest) String() string {
 func (*ListConversationsRequest) ProtoMessage() {}
 
 func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[19]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2160,7 +2276,7 @@ func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{19}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListConversationsRequest) GetRequestId() string {
@@ -2209,7 +2325,7 @@ type ConversationPage struct {
 
 func (x *ConversationPage) Reset() {
 	*x = ConversationPage{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[20]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2221,7 +2337,7 @@ func (x *ConversationPage) String() string {
 func (*ConversationPage) ProtoMessage() {}
 
 func (x *ConversationPage) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[20]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2234,7 +2350,7 @@ func (x *ConversationPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationPage.ProtoReflect.Descriptor instead.
 func (*ConversationPage) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{20}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ConversationPage) GetItems() []*Conversation {
@@ -2269,7 +2385,7 @@ type GetConversationRequest struct {
 
 func (x *GetConversationRequest) Reset() {
 	*x = GetConversationRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[21]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2281,7 +2397,7 @@ func (x *GetConversationRequest) String() string {
 func (*GetConversationRequest) ProtoMessage() {}
 
 func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[21]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2294,7 +2410,7 @@ func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{21}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetConversationRequest) GetRequestId() string {
@@ -2331,7 +2447,7 @@ type GetMessagesRequest struct {
 
 func (x *GetMessagesRequest) Reset() {
 	*x = GetMessagesRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[22]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2343,7 +2459,7 @@ func (x *GetMessagesRequest) String() string {
 func (*GetMessagesRequest) ProtoMessage() {}
 
 func (x *GetMessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[22]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2356,7 +2472,7 @@ func (x *GetMessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMessagesRequest.ProtoReflect.Descriptor instead.
 func (*GetMessagesRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{22}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetMessagesRequest) GetRequestId() string {
@@ -2405,7 +2521,7 @@ type ConversationMessagePage struct {
 
 func (x *ConversationMessagePage) Reset() {
 	*x = ConversationMessagePage{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[23]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2417,7 +2533,7 @@ func (x *ConversationMessagePage) String() string {
 func (*ConversationMessagePage) ProtoMessage() {}
 
 func (x *ConversationMessagePage) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[23]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2430,7 +2546,7 @@ func (x *ConversationMessagePage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationMessagePage.ProtoReflect.Descriptor instead.
 func (*ConversationMessagePage) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{23}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ConversationMessagePage) GetItems() []*ConversationMessage {
@@ -2466,7 +2582,7 @@ type RenameConversationRequest struct {
 
 func (x *RenameConversationRequest) Reset() {
 	*x = RenameConversationRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[24]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2478,7 +2594,7 @@ func (x *RenameConversationRequest) String() string {
 func (*RenameConversationRequest) ProtoMessage() {}
 
 func (x *RenameConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[24]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2491,7 +2607,7 @@ func (x *RenameConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConversationRequest.ProtoReflect.Descriptor instead.
 func (*RenameConversationRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{24}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RenameConversationRequest) GetRequestId() string {
@@ -2533,7 +2649,7 @@ type DeleteConversationRequest struct {
 
 func (x *DeleteConversationRequest) Reset() {
 	*x = DeleteConversationRequest{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[25]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2545,7 +2661,7 @@ func (x *DeleteConversationRequest) String() string {
 func (*DeleteConversationRequest) ProtoMessage() {}
 
 func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[25]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2558,7 +2674,7 @@ func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConversationRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{25}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DeleteConversationRequest) GetRequestId() string {
@@ -2591,7 +2707,7 @@ type DeleteConversationResponse struct {
 
 func (x *DeleteConversationResponse) Reset() {
 	*x = DeleteConversationResponse{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[26]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2603,7 +2719,7 @@ func (x *DeleteConversationResponse) String() string {
 func (*DeleteConversationResponse) ProtoMessage() {}
 
 func (x *DeleteConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[26]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2616,7 +2732,7 @@ func (x *DeleteConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConversationResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{26}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DeleteConversationResponse) GetDeleted() bool {
@@ -2646,7 +2762,7 @@ type HarnessEvent struct {
 
 func (x *HarnessEvent) Reset() {
 	*x = HarnessEvent{}
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[27]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2658,7 +2774,7 @@ func (x *HarnessEvent) String() string {
 func (*HarnessEvent) ProtoMessage() {}
 
 func (x *HarnessEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[27]
+	mi := &file_zhijian_v1_assistant_harness_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2671,7 +2787,7 @@ func (x *HarnessEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarnessEvent.ProtoReflect.Descriptor instead.
 func (*HarnessEvent) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{27}
+	return file_zhijian_v1_assistant_harness_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *HarnessEvent) GetEvent() string {
@@ -2901,7 +3017,17 @@ const file_zhijian_v1_assistant_harness_proto_rawDesc = "" +
 	"confidence\x18\x04 \x01(\x01R\n" +
 	"confidence\x124\n" +
 	"\x06source\x18\x05 \x01(\x0e2\x1c.zhijian.v1.CorrectionSourceR\x06source\x12-\n" +
-	"\x12needs_confirmation\x18\x06 \x01(\bR\x11needsConfirmation\"\xae\x02\n" +
+	"\x12needs_confirmation\x18\x06 \x01(\bR\x11needsConfirmation\"\xda\x01\n" +
+	"\x0fPendingApproval\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1f\n" +
+	"\vsequence_no\x18\x02 \x01(\x05R\n" +
+	"sequenceNo\x12\x1b\n" +
+	"\ttool_name\x18\x03 \x01(\tR\btoolName\x12\x16\n" +
+	"\x06prompt\x18\x04 \x01(\tR\x06prompt\x12!\n" +
+	"\fpreview_json\x18\x05 \x01(\tR\vpreviewJson\x12\x1d\n" +
+	"\n" +
+	"expires_at\x18\x06 \x01(\tR\texpiresAt\x12\x18\n" +
+	"\aactions\x18\a \x03(\tR\aactions\"\xe1\x03\n" +
 	"\fConversation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x12\x14\n" +
@@ -2913,7 +3039,11 @@ const file_zhijian_v1_assistant_harness_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\b \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
-	"updated_at\x18\t \x01(\tR\tupdatedAt\"\xb2\x01\n" +
+	"updated_at\x18\t \x01(\tR\tupdatedAt\x12F\n" +
+	"\x10pending_approval\x18\n" +
+	" \x01(\v2\x1b.zhijian.v1.PendingApprovalR\x0fpendingApproval\x120\n" +
+	"\x14pending_input_prompt\x18\v \x01(\tR\x12pendingInputPrompt\x127\n" +
+	"\x18pending_input_expires_at\x18\f \x01(\tR\x15pendingInputExpiresAt\"\xb2\x01\n" +
 	"\x13ConversationMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0econversationId\x12\x12\n" +
@@ -3074,7 +3204,7 @@ func file_zhijian_v1_assistant_harness_proto_rawDescGZIP() []byte {
 }
 
 var file_zhijian_v1_assistant_harness_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
-var file_zhijian_v1_assistant_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_zhijian_v1_assistant_harness_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_zhijian_v1_assistant_harness_proto_goTypes = []any{
 	(RunStatus)(0),                             // 0: zhijian.v1.RunStatus
 	(ConversationState)(0),                     // 1: zhijian.v1.ConversationState
@@ -3101,86 +3231,88 @@ var file_zhijian_v1_assistant_harness_proto_goTypes = []any{
 	(*TextCorrection)(nil),                     // 22: zhijian.v1.TextCorrection
 	(*CorrectTextRequest)(nil),                 // 23: zhijian.v1.CorrectTextRequest
 	(*CorrectTextResponse)(nil),                // 24: zhijian.v1.CorrectTextResponse
-	(*Conversation)(nil),                       // 25: zhijian.v1.Conversation
-	(*ConversationMessage)(nil),                // 26: zhijian.v1.ConversationMessage
-	(*CreateConversationRequest)(nil),          // 27: zhijian.v1.CreateConversationRequest
-	(*ListConversationsRequest)(nil),           // 28: zhijian.v1.ListConversationsRequest
-	(*ConversationPage)(nil),                   // 29: zhijian.v1.ConversationPage
-	(*GetConversationRequest)(nil),             // 30: zhijian.v1.GetConversationRequest
-	(*GetMessagesRequest)(nil),                 // 31: zhijian.v1.GetMessagesRequest
-	(*ConversationMessagePage)(nil),            // 32: zhijian.v1.ConversationMessagePage
-	(*RenameConversationRequest)(nil),          // 33: zhijian.v1.RenameConversationRequest
-	(*DeleteConversationRequest)(nil),          // 34: zhijian.v1.DeleteConversationRequest
-	(*DeleteConversationResponse)(nil),         // 35: zhijian.v1.DeleteConversationResponse
-	(*HarnessEvent)(nil),                       // 36: zhijian.v1.HarnessEvent
-	(*RunLease)(nil),                           // 37: zhijian.v1.RunLease
+	(*PendingApproval)(nil),                    // 25: zhijian.v1.PendingApproval
+	(*Conversation)(nil),                       // 26: zhijian.v1.Conversation
+	(*ConversationMessage)(nil),                // 27: zhijian.v1.ConversationMessage
+	(*CreateConversationRequest)(nil),          // 28: zhijian.v1.CreateConversationRequest
+	(*ListConversationsRequest)(nil),           // 29: zhijian.v1.ListConversationsRequest
+	(*ConversationPage)(nil),                   // 30: zhijian.v1.ConversationPage
+	(*GetConversationRequest)(nil),             // 31: zhijian.v1.GetConversationRequest
+	(*GetMessagesRequest)(nil),                 // 32: zhijian.v1.GetMessagesRequest
+	(*ConversationMessagePage)(nil),            // 33: zhijian.v1.ConversationMessagePage
+	(*RenameConversationRequest)(nil),          // 34: zhijian.v1.RenameConversationRequest
+	(*DeleteConversationRequest)(nil),          // 35: zhijian.v1.DeleteConversationRequest
+	(*DeleteConversationResponse)(nil),         // 36: zhijian.v1.DeleteConversationResponse
+	(*HarnessEvent)(nil),                       // 37: zhijian.v1.HarnessEvent
+	(*RunLease)(nil),                           // 38: zhijian.v1.RunLease
 }
 var file_zhijian_v1_assistant_harness_proto_depIdxs = []int32{
 	3,  // 0: zhijian.v1.ResolveTurnRequest.input_kind:type_name -> zhijian.v1.InputKind
-	37, // 1: zhijian.v1.ResolveTurnRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 1: zhijian.v1.ResolveTurnRequest.lease:type_name -> zhijian.v1.RunLease
 	5,  // 2: zhijian.v1.ResolveTurnRequest.decision:type_name -> zhijian.v1.ResumeDecision
 	2,  // 3: zhijian.v1.ResolveTurnResponse.action:type_name -> zhijian.v1.TurnAction
 	1,  // 4: zhijian.v1.ResolveTurnResponse.conversation_state:type_name -> zhijian.v1.ConversationState
 	0,  // 5: zhijian.v1.ResolveTurnResponse.run_status:type_name -> zhijian.v1.RunStatus
 	4,  // 6: zhijian.v1.ResolveTurnResponse.waiting_kind:type_name -> zhijian.v1.WaitingKind
 	13, // 7: zhijian.v1.ChatRequest.space_context:type_name -> zhijian.v1.SpaceContext
-	37, // 8: zhijian.v1.ChatRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 8: zhijian.v1.ChatRequest.lease:type_name -> zhijian.v1.RunLease
 	5,  // 9: zhijian.v1.ResumeRunRequest.decision:type_name -> zhijian.v1.ResumeDecision
-	37, // 10: zhijian.v1.ResumeRunRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 11: zhijian.v1.InterpretReportRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 12: zhijian.v1.GenerateRecommendationsRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 10: zhijian.v1.ResumeRunRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 11: zhijian.v1.InterpretReportRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 12: zhijian.v1.GenerateRecommendationsRequest.lease:type_name -> zhijian.v1.RunLease
 	18, // 13: zhijian.v1.GenerateRecommendationsResponse.items:type_name -> zhijian.v1.RecommendationDraft
-	37, // 14: zhijian.v1.QuickReaderChatRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 15: zhijian.v1.SaveQuickReaderConversationRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 14: zhijian.v1.QuickReaderChatRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 15: zhijian.v1.SaveQuickReaderConversationRequest.lease:type_name -> zhijian.v1.RunLease
 	7,  // 16: zhijian.v1.TextCorrection.type:type_name -> zhijian.v1.CorrectionType
 	6,  // 17: zhijian.v1.CorrectTextRequest.text_kind:type_name -> zhijian.v1.TextKind
-	37, // 18: zhijian.v1.CorrectTextRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 18: zhijian.v1.CorrectTextRequest.lease:type_name -> zhijian.v1.RunLease
 	22, // 19: zhijian.v1.CorrectTextResponse.corrections:type_name -> zhijian.v1.TextCorrection
 	8,  // 20: zhijian.v1.CorrectTextResponse.source:type_name -> zhijian.v1.CorrectionSource
 	1,  // 21: zhijian.v1.Conversation.state:type_name -> zhijian.v1.ConversationState
-	37, // 22: zhijian.v1.CreateConversationRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 23: zhijian.v1.ListConversationsRequest.lease:type_name -> zhijian.v1.RunLease
-	25, // 24: zhijian.v1.ConversationPage.items:type_name -> zhijian.v1.Conversation
-	37, // 25: zhijian.v1.GetConversationRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 26: zhijian.v1.GetMessagesRequest.lease:type_name -> zhijian.v1.RunLease
-	26, // 27: zhijian.v1.ConversationMessagePage.items:type_name -> zhijian.v1.ConversationMessage
-	37, // 28: zhijian.v1.RenameConversationRequest.lease:type_name -> zhijian.v1.RunLease
-	37, // 29: zhijian.v1.DeleteConversationRequest.lease:type_name -> zhijian.v1.RunLease
-	9,  // 30: zhijian.v1.AssistantHarnessService.PingAssistantHarness:input_type -> zhijian.v1.PingAssistantHarnessRequest
-	27, // 31: zhijian.v1.AssistantHarnessService.CreateConversation:input_type -> zhijian.v1.CreateConversationRequest
-	28, // 32: zhijian.v1.AssistantHarnessService.ListConversations:input_type -> zhijian.v1.ListConversationsRequest
-	30, // 33: zhijian.v1.AssistantHarnessService.GetConversation:input_type -> zhijian.v1.GetConversationRequest
-	31, // 34: zhijian.v1.AssistantHarnessService.GetMessages:input_type -> zhijian.v1.GetMessagesRequest
-	33, // 35: zhijian.v1.AssistantHarnessService.RenameConversation:input_type -> zhijian.v1.RenameConversationRequest
-	34, // 36: zhijian.v1.AssistantHarnessService.DeleteConversation:input_type -> zhijian.v1.DeleteConversationRequest
-	11, // 37: zhijian.v1.AssistantHarnessService.ResolveTurn:input_type -> zhijian.v1.ResolveTurnRequest
-	14, // 38: zhijian.v1.AssistantHarnessService.Chat:input_type -> zhijian.v1.ChatRequest
-	15, // 39: zhijian.v1.AssistantHarnessService.ResumeRun:input_type -> zhijian.v1.ResumeRunRequest
-	16, // 40: zhijian.v1.AssistantHarnessService.InterpretReport:input_type -> zhijian.v1.InterpretReportRequest
-	17, // 41: zhijian.v1.AssistantHarnessService.GenerateRecommendations:input_type -> zhijian.v1.GenerateRecommendationsRequest
-	20, // 42: zhijian.v1.AssistantHarnessService.QuickReaderChat:input_type -> zhijian.v1.QuickReaderChatRequest
-	21, // 43: zhijian.v1.AssistantHarnessService.SaveQuickReaderConversation:input_type -> zhijian.v1.SaveQuickReaderConversationRequest
-	23, // 44: zhijian.v1.AssistantHarnessService.CorrectText:input_type -> zhijian.v1.CorrectTextRequest
-	10, // 45: zhijian.v1.AssistantHarnessService.PingAssistantHarness:output_type -> zhijian.v1.PingAssistantHarnessResponse
-	25, // 46: zhijian.v1.AssistantHarnessService.CreateConversation:output_type -> zhijian.v1.Conversation
-	29, // 47: zhijian.v1.AssistantHarnessService.ListConversations:output_type -> zhijian.v1.ConversationPage
-	25, // 48: zhijian.v1.AssistantHarnessService.GetConversation:output_type -> zhijian.v1.Conversation
-	32, // 49: zhijian.v1.AssistantHarnessService.GetMessages:output_type -> zhijian.v1.ConversationMessagePage
-	25, // 50: zhijian.v1.AssistantHarnessService.RenameConversation:output_type -> zhijian.v1.Conversation
-	35, // 51: zhijian.v1.AssistantHarnessService.DeleteConversation:output_type -> zhijian.v1.DeleteConversationResponse
-	12, // 52: zhijian.v1.AssistantHarnessService.ResolveTurn:output_type -> zhijian.v1.ResolveTurnResponse
-	36, // 53: zhijian.v1.AssistantHarnessService.Chat:output_type -> zhijian.v1.HarnessEvent
-	36, // 54: zhijian.v1.AssistantHarnessService.ResumeRun:output_type -> zhijian.v1.HarnessEvent
-	36, // 55: zhijian.v1.AssistantHarnessService.InterpretReport:output_type -> zhijian.v1.HarnessEvent
-	19, // 56: zhijian.v1.AssistantHarnessService.GenerateRecommendations:output_type -> zhijian.v1.GenerateRecommendationsResponse
-	36, // 57: zhijian.v1.AssistantHarnessService.QuickReaderChat:output_type -> zhijian.v1.HarnessEvent
-	25, // 58: zhijian.v1.AssistantHarnessService.SaveQuickReaderConversation:output_type -> zhijian.v1.Conversation
-	24, // 59: zhijian.v1.AssistantHarnessService.CorrectText:output_type -> zhijian.v1.CorrectTextResponse
-	45, // [45:60] is the sub-list for method output_type
-	30, // [30:45] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	25, // 22: zhijian.v1.Conversation.pending_approval:type_name -> zhijian.v1.PendingApproval
+	38, // 23: zhijian.v1.CreateConversationRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 24: zhijian.v1.ListConversationsRequest.lease:type_name -> zhijian.v1.RunLease
+	26, // 25: zhijian.v1.ConversationPage.items:type_name -> zhijian.v1.Conversation
+	38, // 26: zhijian.v1.GetConversationRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 27: zhijian.v1.GetMessagesRequest.lease:type_name -> zhijian.v1.RunLease
+	27, // 28: zhijian.v1.ConversationMessagePage.items:type_name -> zhijian.v1.ConversationMessage
+	38, // 29: zhijian.v1.RenameConversationRequest.lease:type_name -> zhijian.v1.RunLease
+	38, // 30: zhijian.v1.DeleteConversationRequest.lease:type_name -> zhijian.v1.RunLease
+	9,  // 31: zhijian.v1.AssistantHarnessService.PingAssistantHarness:input_type -> zhijian.v1.PingAssistantHarnessRequest
+	28, // 32: zhijian.v1.AssistantHarnessService.CreateConversation:input_type -> zhijian.v1.CreateConversationRequest
+	29, // 33: zhijian.v1.AssistantHarnessService.ListConversations:input_type -> zhijian.v1.ListConversationsRequest
+	31, // 34: zhijian.v1.AssistantHarnessService.GetConversation:input_type -> zhijian.v1.GetConversationRequest
+	32, // 35: zhijian.v1.AssistantHarnessService.GetMessages:input_type -> zhijian.v1.GetMessagesRequest
+	34, // 36: zhijian.v1.AssistantHarnessService.RenameConversation:input_type -> zhijian.v1.RenameConversationRequest
+	35, // 37: zhijian.v1.AssistantHarnessService.DeleteConversation:input_type -> zhijian.v1.DeleteConversationRequest
+	11, // 38: zhijian.v1.AssistantHarnessService.ResolveTurn:input_type -> zhijian.v1.ResolveTurnRequest
+	14, // 39: zhijian.v1.AssistantHarnessService.Chat:input_type -> zhijian.v1.ChatRequest
+	15, // 40: zhijian.v1.AssistantHarnessService.ResumeRun:input_type -> zhijian.v1.ResumeRunRequest
+	16, // 41: zhijian.v1.AssistantHarnessService.InterpretReport:input_type -> zhijian.v1.InterpretReportRequest
+	17, // 42: zhijian.v1.AssistantHarnessService.GenerateRecommendations:input_type -> zhijian.v1.GenerateRecommendationsRequest
+	20, // 43: zhijian.v1.AssistantHarnessService.QuickReaderChat:input_type -> zhijian.v1.QuickReaderChatRequest
+	21, // 44: zhijian.v1.AssistantHarnessService.SaveQuickReaderConversation:input_type -> zhijian.v1.SaveQuickReaderConversationRequest
+	23, // 45: zhijian.v1.AssistantHarnessService.CorrectText:input_type -> zhijian.v1.CorrectTextRequest
+	10, // 46: zhijian.v1.AssistantHarnessService.PingAssistantHarness:output_type -> zhijian.v1.PingAssistantHarnessResponse
+	26, // 47: zhijian.v1.AssistantHarnessService.CreateConversation:output_type -> zhijian.v1.Conversation
+	30, // 48: zhijian.v1.AssistantHarnessService.ListConversations:output_type -> zhijian.v1.ConversationPage
+	26, // 49: zhijian.v1.AssistantHarnessService.GetConversation:output_type -> zhijian.v1.Conversation
+	33, // 50: zhijian.v1.AssistantHarnessService.GetMessages:output_type -> zhijian.v1.ConversationMessagePage
+	26, // 51: zhijian.v1.AssistantHarnessService.RenameConversation:output_type -> zhijian.v1.Conversation
+	36, // 52: zhijian.v1.AssistantHarnessService.DeleteConversation:output_type -> zhijian.v1.DeleteConversationResponse
+	12, // 53: zhijian.v1.AssistantHarnessService.ResolveTurn:output_type -> zhijian.v1.ResolveTurnResponse
+	37, // 54: zhijian.v1.AssistantHarnessService.Chat:output_type -> zhijian.v1.HarnessEvent
+	37, // 55: zhijian.v1.AssistantHarnessService.ResumeRun:output_type -> zhijian.v1.HarnessEvent
+	37, // 56: zhijian.v1.AssistantHarnessService.InterpretReport:output_type -> zhijian.v1.HarnessEvent
+	19, // 57: zhijian.v1.AssistantHarnessService.GenerateRecommendations:output_type -> zhijian.v1.GenerateRecommendationsResponse
+	37, // 58: zhijian.v1.AssistantHarnessService.QuickReaderChat:output_type -> zhijian.v1.HarnessEvent
+	26, // 59: zhijian.v1.AssistantHarnessService.SaveQuickReaderConversation:output_type -> zhijian.v1.Conversation
+	24, // 60: zhijian.v1.AssistantHarnessService.CorrectText:output_type -> zhijian.v1.CorrectTextResponse
+	46, // [46:61] is the sub-list for method output_type
+	31, // [31:46] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_zhijian_v1_assistant_harness_proto_init() }
@@ -3195,7 +3327,7 @@ func file_zhijian_v1_assistant_harness_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zhijian_v1_assistant_harness_proto_rawDesc), len(file_zhijian_v1_assistant_harness_proto_rawDesc)),
 			NumEnums:      9,
-			NumMessages:   28,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
