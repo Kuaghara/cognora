@@ -1277,12 +1277,34 @@ class EduApiClient(
     ): Result<AssistantConversationSummary> = backendRequest {
         val dto = backendHttp.get(backendUrls.api("assistant/conversations/$conversationId"))
             .requireApiData<BackendConversationDTO>()
+        val pending = dto.pendingApproval
+            ?.takeIf { it.runId.isNotBlank() && it.sequenceNo > 0 }
+            ?.let { approval ->
+                org.example.front.model.AssistantPendingApproval(
+                    runId = approval.runId,
+                    sequenceNo = approval.sequenceNo,
+                    toolName = approval.toolName,
+                    prompt = approval.prompt,
+                    preview = approval.preview?.let { element ->
+                        if (element is kotlinx.serialization.json.JsonPrimitive && element.isString) {
+                            element.content
+                        } else {
+                            element.toString()
+                        }
+                    }.orEmpty(),
+                    expiresAt = approval.expiresAt.ifBlank { null },
+                    actions = approval.actions.ifEmpty { listOf("APPROVE", "REJECT") }
+                )
+            }
         AssistantConversationSummary(
             id = dto.id,
             title = dto.title.ifBlank { "未命名对话" },
             state = dto.state,
             activeRunId = dto.activeRunId,
-            lastMessageAt = dto.lastMessageAt.ifBlank { null }
+            lastMessageAt = dto.lastMessageAt.ifBlank { null },
+            pendingApproval = pending,
+            pendingInputPrompt = dto.pendingInputPrompt.ifBlank { null },
+            pendingInputExpiresAt = dto.pendingInputExpiresAt.ifBlank { null }
         )
     }
 
@@ -2243,6 +2265,17 @@ private data class BackendConversationPageDTO(
 )
 
 @Serializable
+private data class BackendPendingApprovalDTO(
+    val runId: String = "",
+    val sequenceNo: Int = 0,
+    val toolName: String = "",
+    val prompt: String = "",
+    val preview: JsonElement? = null,
+    val expiresAt: String = "",
+    val actions: List<String> = emptyList()
+)
+
+@Serializable
 private data class BackendConversationDTO(
     val id: String,
     val spaceId: String = "",
@@ -2252,7 +2285,10 @@ private data class BackendConversationDTO(
     val lastRunId: String = "",
     val lastMessageAt: String = "",
     val createdAt: String = "",
-    val updatedAt: String = ""
+    val updatedAt: String = "",
+    val pendingApproval: BackendPendingApprovalDTO? = null,
+    val pendingInputPrompt: String = "",
+    val pendingInputExpiresAt: String = ""
 )
 
 @Serializable

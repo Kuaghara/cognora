@@ -181,12 +181,25 @@ data class SpaceCuratedContentPage(
     val hasNext: Boolean
 )
 
+data class AssistantPendingApproval(
+    val runId: String,
+    val sequenceNo: Int,
+    val toolName: String = "",
+    val prompt: String = "",
+    val preview: String = "",
+    val expiresAt: String? = null,
+    val actions: List<String> = listOf("APPROVE", "REJECT")
+)
+
 data class AssistantConversationSummary(
     val id: String,
     val title: String,
     val state: String,
     val activeRunId: String? = null,
-    val lastMessageAt: String? = null
+    val lastMessageAt: String? = null,
+    val pendingApproval: AssistantPendingApproval? = null,
+    val pendingInputPrompt: String? = null,
+    val pendingInputExpiresAt: String? = null
 )
 
 data class AssistantConversationPage(

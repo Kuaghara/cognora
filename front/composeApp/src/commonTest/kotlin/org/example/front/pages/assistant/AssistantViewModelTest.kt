@@ -286,6 +286,55 @@ class AssistantViewModelTest {
         assertFalse(viewModel.state.value.conversations.any { it.id == "conv-2" })
     }
 
+    @Test
+    fun `cold start restores pending approval metadata with real sequenceNo`() = runBlocking {
+        val pending = org.example.front.model.AssistantPendingApproval(
+            runId = "run-cold-1",
+            sequenceNo = 4,
+            toolName = "plan_generate",
+            prompt = "请确认是否按预览创建学习计划。",
+            preview = """{"goal":"高数冲刺"}""",
+            expiresAt = "2026-11-25T15:30:00Z"
+        )
+        val repository = FakeAssistantRepository(
+            listConversationsHandler = {
+                Result.success(
+                    AssistantConversationPage(
+                        items = listOf(
+                            AssistantConversationSummary(
+                                id = "conv-cold",
+                                title = "高数计划",
+                                state = "WAITING_APPROVAL",
+                                activeRunId = "run-cold-1"
+                            )
+                        )
+                    )
+                )
+            },
+            getConversationHandler = {
+                Result.success(
+                    AssistantConversationSummary(
+                        id = "conv-cold",
+                        title = "高数计划",
+                        state = "WAITING_APPROVAL",
+                        activeRunId = "run-cold-1",
+                        pendingApproval = pending
+                    )
+                )
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+
+        viewModel.dispatch(AssistantUiIntent.Initialize(refreshToken = 1L))
+        val state = viewModel.awaitState { it.approvalPrompt != null }
+
+        assertEquals("run-cold-1", state.approvalPrompt?.runId)
+        assertEquals(4, state.approvalPrompt?.sequenceNo)
+        assertEquals("请确认是否按预览创建学习计划。", state.approvalPrompt?.prompt)
+        assertEquals("""{"goal":"高数冲刺"}""", state.approvalPrompt?.preview)
+        assertEquals("2026-11-25T15:30:00Z", state.approvalPrompt?.expiresAt)
+    }
+
     private suspend fun AssistantViewModel.awaitState(
         predicate: (AssistantPageUiState) -> Boolean
     ): AssistantPageUiState = withTimeout(5_000) {
@@ -329,8 +378,13 @@ private class FakeAssistantRepository(
     },
     private val deleteConversationHandler: suspend (String) -> Result<Unit> = {
         Result.success(Unit)
+    },
+    private val getConversationHandler: suspend (String) -> Result<AssistantConversationSummary> = {
+        Result.failure(UnsupportedOperationException("unused"))
     }
 ) : AssistantRepository {
+    override suspend fun getConversation(conversationId: String): Result<AssistantConversationSummary> =
+        getConversationHandler(conversationId)
     override suspend fun loadHistory(userId: Long): Result<List<AssistantHistoryItem>> =
         historyHandler(userId)
 

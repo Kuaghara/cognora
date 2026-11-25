@@ -335,7 +335,8 @@ class AssistantViewModel(
         val normalizedState = summary.state.trim().uppercase()
         when (normalizedState) {
             "WAITING_INPUT" -> {
-                val prompt = "当前会话正在等待你补充信息，请继续回复以恢复处理。"
+                val prompt = summary.pendingInputPrompt?.takeIf { it.isNotBlank() }
+                    ?: "当前会话正在等待你补充信息，请继续回复以恢复处理。"
                 uiState = uiState.copy(
                     pendingInputPrompt = prompt,
                     approvalPrompt = null,
@@ -344,16 +345,19 @@ class AssistantViewModel(
             }
 
             "WAITING_APPROVAL" -> {
-                val runId = summary.activeRunId?.trim().orEmpty()
+                val pending = summary.pendingApproval
+                val runId = pending?.runId?.takeIf { it.isNotBlank() }
+                    ?: summary.activeRunId?.trim().orEmpty()
                 if (runId.isNotBlank()) {
-                    val prompt = "该会话存在待确认的操作，请确认是否继续执行。"
+                    val prompt = pending?.prompt?.takeIf { it.isNotBlank() }
+                        ?: "该会话存在待确认的操作，请确认是否继续执行。"
                     uiState = uiState.copy(
                         approvalPrompt = AssistantApprovalPrompt(
                             runId = runId,
-                            sequenceNo = 1,
+                            sequenceNo = pending?.sequenceNo?.takeIf { it > 0 } ?: 1,
                             prompt = prompt,
-                            preview = "",
-                            expiresAt = null
+                            preview = pending?.preview.orEmpty(),
+                            expiresAt = pending?.expiresAt
                         ),
                         pendingInputPrompt = null,
                         statusMessage = prompt
