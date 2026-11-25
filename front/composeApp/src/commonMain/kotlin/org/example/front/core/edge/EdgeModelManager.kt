@@ -136,6 +136,7 @@ class EdgeModelManager(
         val meta = platform.loadMetadata()
         platform.saveMetadata(
             meta.copy(
+                benchmark = meta.benchmark?.takeIf { it.passed },
                 consecutiveFailures = 0,
                 autoDisabledReason = null
             )
@@ -307,6 +308,7 @@ class EdgeModelManager(
     private fun computeInitialState(): EdgeModelUiState {
         val capabilities = platform.probeCapabilities()
         val meta = platform.loadMetadata()
+        val staticTier = classifyDeviceTier(capabilities, benchmark = null)
         val tier = classifyDeviceTier(capabilities, meta.benchmark)
         val fileExists = platform.isModelFilePresent(spec.fileName)
         val fileSizeMb = if (fileExists) {
@@ -316,10 +318,10 @@ class EdgeModelManager(
         }
 
         val status = when {
+            !staticTier.supportsEdgeModel ->
+                EdgeModelStatus.NotSupported(unsupportedTierReason(capabilities, staticTier))
             !meta.autoDisabledReason.isNullOrBlank() ->
                 EdgeModelStatus.AutoDisabled(meta.autoDisabledReason)
-            !tier.supportsEdgeModel ->
-                EdgeModelStatus.NotSupported(unsupportedTierReason(capabilities, tier))
             !fileExists ->
                 EdgeModelStatus.NotInstalled
             meta.installedVersion != spec.version || !meta.verifiedSha256.equals(spec.sha256, ignoreCase = true) ->

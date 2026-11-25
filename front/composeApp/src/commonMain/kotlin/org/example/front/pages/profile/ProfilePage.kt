@@ -531,6 +531,14 @@ private fun EdgeModelManagerSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = UiTokens.Colors.hint,
                 )
+                if (state.installedFileSizeMb > 0) {
+                    V10PrimaryButton(
+                        text = "删除已下载模型（${state.installedFileSizeMb} MB）",
+                        onClick = onDelete,
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                }
             }
 
             EdgeModelStatus.NotInstalled -> {

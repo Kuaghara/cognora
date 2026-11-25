@@ -10,6 +10,8 @@ import android.os.StatFs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
@@ -27,9 +29,12 @@ import kotlin.math.max
 
 private class AndroidEdgeModelPlatform : EdgeModelPlatform {
     private val json = Json { ignoreUnknownKeys = true }
+    private val inferenceMutex = Mutex()
     private var llama: LlamaAndroid? = null
     private var loadedContextId: Int? = null
     private var loadedFileName: String? = null
+    @Volatile
+    private var activeTokenSink: ((String) -> Unit)? = null
 
     private fun requireContext(): Context? =
         ActivityHolder.currentActivity?.applicationContext
@@ -201,11 +206,29 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
         maxTokens: Int,
         timeoutMs: Long
     ): EdgeInferenceResult = withContext(Dispatchers.IO) {
+        inferenceMutex.withLock {
+            runInferenceAttempt(
+                fileName = fileName,
+                prompt = prompt,
+                maxTokens = maxTokens,
+                timeoutMs = timeoutMs,
+                allowFreshRetry = true
+            )
+        }
+    }
+
+    private suspend fun runInferenceAttempt(
+        fileName: String,
+        prompt: String,
+        maxTokens: Int,
+        timeoutMs: Long,
+        allowFreshRetry: Boolean
+    ): EdgeInferenceResult {
         val context = requireContext()
-            ?: return@withContext EdgeInferenceResult.Failed("应用上下文不可用")
+            ?: return EdgeInferenceResult.Failed("应用上下文不可用")
         val file = modelFile(context, fileName)
         if (!file.exists() || file.length() <= 0L) {
-            return@withContext EdgeInferenceResult.Failed("端侧模型文件不存在")
+            return EdgeInferenceResult.Failed("端侧模型文件不存在")
         }
 
         val engine = llama ?: LlamaAndroid(context.contentResolver).also { llama = it }
@@ -214,9 +237,10 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
         var tokenCount = 0
         var firstTokenMs = 0L
         val inferStartAt = System.currentTimeMillis()
+        val reusedContext = loadedContextId != null && loadedFileName == fileName
 
         try {
-            val contextId = if (loadedContextId != null && loadedFileName == fileName) {
+            val contextId = if (reusedContext) {
                 loadedContextId!!
             } else {
                 releaseRuntime()
@@ -241,14 +265,10 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
                     "rope_freq_scale" to 0.0
                 )
                 val started = engine.startEngine(config) { token ->
-                    if (tokenCount == 0) {
-                        firstTokenMs = max(1L, System.currentTimeMillis() - inferStartAt)
-                    }
-                    tokenCount++
-                    generated.append(token)
-                } ?: return@withContext EdgeInferenceResult.Failed("端侧模型初始化失败")
+                    activeTokenSink?.invoke(token)
+                } ?: return EdgeInferenceResult.Failed("端侧模型初始化失败")
                 val id = (started["contextId"] as? Number)?.toInt()
-                    ?: return@withContext EdgeInferenceResult.Failed("端侧模型未返回上下文 ID")
+                    ?: return EdgeInferenceResult.Failed("端侧模型未返回上下文 ID")
                 loadMs = max(1L, System.currentTimeMillis() - loadStart)
                 loadedContextId = id
                 loadedFileName = fileName
@@ -256,27 +276,48 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
             }
 
             val genStart = System.currentTimeMillis()
-            val completion = withTimeout(timeoutMs) {
-                val params = mapOf<String, Any>(
-                    "prompt" to prompt,
-                    "n_predict" to maxTokens,
-                    "temperature" to 0.2,
-                    "emit_partial_completion" to true
-                )
-                engine.launchCompletion(contextId, params)
+            activeTokenSink = { token ->
+                if (tokenCount == 0) {
+                    firstTokenMs = max(1L, System.currentTimeMillis() - inferStartAt)
+                }
+                tokenCount++
+                generated.append(token)
+            }
+            val completion = try {
+                withTimeout(timeoutMs) {
+                    val params = mapOf<String, Any>(
+                        "prompt" to prompt,
+                        "n_predict" to maxTokens,
+                        "temperature" to 0.2,
+                        "emit_partial_completion" to true
+                    )
+                    engine.launchCompletion(contextId, params)
+                }
+            } finally {
+                activeTokenSink = null
             }
             val totalGenMs = max(1L, System.currentTimeMillis() - genStart)
-            val text = (completion?.get("text") as? String)
-                ?.takeIf { it.isNotBlank() }
+            val text = (completion?.get("text") as? String)?.takeIf { it.isNotBlank() }
+                ?: (completion?.get("content") as? String)?.takeIf { it.isNotBlank() }
                 ?: generated.toString()
             if (text.isBlank()) {
-                return@withContext EdgeInferenceResult.Failed("端侧模型返回空结果")
+                if (reusedContext && allowFreshRetry) {
+                    releaseRuntime()
+                    return runInferenceAttempt(
+                        fileName = fileName,
+                        prompt = prompt,
+                        maxTokens = maxTokens,
+                        timeoutMs = timeoutMs,
+                        allowFreshRetry = false
+                    )
+                }
+                return EdgeInferenceResult.Failed("端侧模型返回空结果")
             }
             val effectiveTokens = max(tokenCount, text.length / 2).coerceAtLeast(1)
             val tps = effectiveTokens.toDouble() / (totalGenMs.toDouble() / 1000.0)
             val runtime = Runtime.getRuntime()
             val peakMemMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)
-            EdgeInferenceResult.Success(
+            return EdgeInferenceResult.Success(
                 text = text.trim(),
                 loadMs = loadMs,
                 firstTokenMs = if (firstTokenMs > 0L) firstTokenMs else totalGenMs,
@@ -284,15 +325,17 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
                 peakMemoryMb = peakMemMb
             )
         } catch (oom: OutOfMemoryError) {
+            activeTokenSink = null
             releaseRuntime()
-            EdgeInferenceResult.Failed(
+            return EdgeInferenceResult.Failed(
                 reason = "端侧推理内存不足（${oom.message ?: "OOM"}）",
                 isOom = true
             )
         } catch (cancelled: CancellationException) {
+            activeTokenSink = null
             loadedContextId?.let { id -> runCatching { engine.stopCompletion(id) } }
             if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
-                EdgeInferenceResult.Failed(
+                return EdgeInferenceResult.Failed(
                     reason = "端侧推理超过 ${timeoutMs / 1000}s 超时，已自动回退",
                     isTimeout = true
                 )
@@ -300,8 +343,9 @@ private class AndroidEdgeModelPlatform : EdgeModelPlatform {
                 throw cancelled
             }
         } catch (error: Throwable) {
+            activeTokenSink = null
             releaseRuntime()
-            EdgeInferenceResult.Failed(
+            return EdgeInferenceResult.Failed(
                 reason = error.message?.takeIf { it.isNotBlank() } ?: "端侧模型推理失败"
             )
         }

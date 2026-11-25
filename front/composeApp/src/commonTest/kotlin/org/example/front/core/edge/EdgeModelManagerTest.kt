@@ -116,6 +116,36 @@ class EdgeModelManagerTest {
         assertTrue(platform.releasedCount >= 1)
     }
 
+    @Test
+    fun resetAutoDisabledClearsFailedBenchmarkAndRestoresHardwareTier() {
+        val platform = FakeEdgeModelPlatform(
+            capabilities = t3Capabilities(),
+            filePresent = true,
+            metadata = EdgePersistedMetadata(
+                installedVersion = EdgeModelCatalog.MINICPM_V_4_7_1B_INT4.version,
+                verifiedSha256 = EdgeModelCatalog.MINICPM_V_4_7_1B_INT4.sha256,
+                benchmark = EdgeBenchmarkResult(
+                    loadMs = 0,
+                    firstTokenMs = 0,
+                    tokensPerSecond = 0.0,
+                    peakMemoryMb = 0,
+                    passed = false,
+                    failureReason = "端侧模型返回空结果"
+                ),
+                autoDisabledReason = null
+            )
+        )
+        val manager = EdgeModelManager(platform = platform, dispatcher = Dispatchers.Unconfined)
+        assertEquals(EdgeDeviceTier.T1, manager.state.value.tier)
+        // Even if autoDisabledReason is null while a failed benchmark persists, a T3 device
+        // stays recoverable in AutoDisabled rather than locking into buttonless NotSupported.
+        assertIs<EdgeModelStatus.AutoDisabled>(manager.state.value.status)
+
+        manager.resetAutoDisabled()
+        assertEquals(EdgeDeviceTier.T3, manager.state.value.tier)
+        assertEquals(EdgeModelStatus.InstalledPendingBenchmark, manager.state.value.status)
+    }
+
     private fun t3Capabilities() = EdgeDeviceCapabilities(
         is64Bit = true,
         osApiLevel = 36,
