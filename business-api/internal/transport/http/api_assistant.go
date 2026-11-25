@@ -106,16 +106,29 @@ type assistantApprovalRequest struct {
 	Content    string `json:"content"`
 }
 
+type assistantPendingApprovalDTO struct {
+	RunID      string   `json:"runId"`
+	SequenceNo int32    `json:"sequenceNo"`
+	ToolName   string   `json:"toolName"`
+	Prompt     string   `json:"prompt"`
+	Preview    any      `json:"preview"`
+	ExpiresAt  string   `json:"expiresAt"`
+	Actions    []string `json:"actions"`
+}
+
 type assistantConversationDTO struct {
-	ID            string  `json:"id"`
-	SpaceID       string  `json:"spaceId"`
-	Title         string  `json:"title"`
-	State         string  `json:"state"`
-	ActiveRunID   *string `json:"activeRunId"`
-	LastRunID     string  `json:"lastRunId"`
-	LastMessageAt string  `json:"lastMessageAt"`
-	CreatedAt     string  `json:"createdAt"`
-	UpdatedAt     string  `json:"updatedAt"`
+	ID                    string                         `json:"id"`
+	SpaceID               string                         `json:"spaceId"`
+	Title                 string                         `json:"title"`
+	State                 string                         `json:"state"`
+	ActiveRunID           *string                        `json:"activeRunId"`
+	LastRunID             string                         `json:"lastRunId"`
+	LastMessageAt         string                         `json:"lastMessageAt"`
+	CreatedAt             string                         `json:"createdAt"`
+	UpdatedAt             string                         `json:"updatedAt"`
+	PendingApproval       *assistantPendingApprovalDTO   `json:"pendingApproval,omitempty"`
+	PendingInputPrompt    string                         `json:"pendingInputPrompt,omitempty"`
+	PendingInputExpiresAt string                         `json:"pendingInputExpiresAt,omitempty"`
 }
 
 type assistantMessageDTO struct {
@@ -855,16 +868,39 @@ func assistantTerminalEvent(event string) bool {
 }
 
 func toAssistantConversationDTO(item *zhijianv1.Conversation) assistantConversationDTO {
+	var pendingApproval *assistantPendingApprovalDTO
+	if pending := item.GetPendingApproval(); pending != nil && strings.TrimSpace(pending.GetRunId()) != "" {
+		actions := pending.GetActions()
+		if len(actions) == 0 {
+			actions = []string{"APPROVE", "REJECT"}
+		}
+		var preview any = map[string]any{}
+		if raw := strings.TrimSpace(pending.GetPreviewJson()); raw != "" {
+			preview = jsonRawValue(raw)
+		}
+		pendingApproval = &assistantPendingApprovalDTO{
+			RunID:      pending.GetRunId(),
+			SequenceNo: pending.GetSequenceNo(),
+			ToolName:   pending.GetToolName(),
+			Prompt:     pending.GetPrompt(),
+			Preview:    preview,
+			ExpiresAt:  pending.GetExpiresAt(),
+			Actions:    actions,
+		}
+	}
 	return assistantConversationDTO{
-		ID:            item.GetId(),
-		SpaceID:       item.GetSpaceId(),
-		Title:         item.GetTitle(),
-		State:         assistantConversationState(item.GetState()),
-		ActiveRunID:   assistantOptionalString(item.GetActiveRunId()),
-		LastRunID:     item.GetLastRunId(),
-		LastMessageAt: item.GetLastMessageAt(),
-		CreatedAt:     item.GetCreatedAt(),
-		UpdatedAt:     item.GetUpdatedAt(),
+		ID:                    item.GetId(),
+		SpaceID:               item.GetSpaceId(),
+		Title:                 item.GetTitle(),
+		State:                 assistantConversationState(item.GetState()),
+		ActiveRunID:           assistantOptionalString(item.GetActiveRunId()),
+		LastRunID:             item.GetLastRunId(),
+		LastMessageAt:         item.GetLastMessageAt(),
+		CreatedAt:             item.GetCreatedAt(),
+		UpdatedAt:             item.GetUpdatedAt(),
+		PendingApproval:       pendingApproval,
+		PendingInputPrompt:    strings.TrimSpace(item.GetPendingInputPrompt()),
+		PendingInputExpiresAt: strings.TrimSpace(item.GetPendingInputExpiresAt()),
 	}
 }
 

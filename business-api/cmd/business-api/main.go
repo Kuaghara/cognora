@@ -184,9 +184,14 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("create audit writer: %w", err)
 	}
+	aiTimeout := cfg.Shared.RequestTimeout.AsDuration()*2 + 5*time.Second
+	if streamIdle := cfg.Shared.StreamIdleTimeout.AsDuration(); streamIdle > aiTimeout {
+		aiTimeout = streamIdle
+	}
 	securityMiddleware, err := httptransport.NewSecurityMiddleware(httptransport.SecurityMiddlewareOptions{
 		RateLimitRPS:   cfg.Shared.RateLimitRPS,
 		RequestTimeout: cfg.Shared.RequestTimeout.AsDuration(),
+		AITimeout:      aiTimeout,
 		AuditWriter:    auditWriter,
 	})
 	if err != nil {

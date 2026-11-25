@@ -237,4 +237,41 @@ func TestSecurityMiddlewareRejectsNegativeConfiguration(t *testing.T) {
 	if _, err := NewSecurityMiddleware(SecurityMiddlewareOptions{RequestTimeout: -time.Second}); err == nil {
 		t.Fatal("negative request timeout was accepted")
 	}
+	if _, err := NewSecurityMiddleware(SecurityMiddlewareOptions{AITimeout: -time.Second}); err == nil {
+		t.Fatal("negative AI timeout was accepted")
+	}
+}
+
+func TestSecurityMiddlewareUsesAITimeoutForSyncAIEndpoints(t *testing.T) {
+	middleware, err := NewSecurityMiddleware(SecurityMiddlewareOptions{
+		Clock:          middlewareTestClock{now: time.Date(2026, time.November, 21, 10, 0, 0, 0, time.UTC)},
+		RequestTimeout: 10 * time.Millisecond,
+		AITimeout:      250 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewSecurityMiddleware() error = %v", err)
+	}
+
+	handler := middleware.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(40 * time.Millisecond):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+			w.WriteHeader(http.StatusGatewayTimeout)
+		}
+	}))
+
+	for _, path := range []string{
+		"/api/analyze/photo/ocr",
+		"/api/analyze/photo/question",
+		"/api/analyze/photo/answer",
+		"/api/recommendations/generate",
+		"/api/wrongbook/cleanup",
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, path, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200 (AI timeout should not be clipped by RequestTimeout)", path, response.Code)
+		}
+	}
 }

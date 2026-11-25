@@ -39,6 +39,7 @@ type SecurityMiddlewareOptions struct {
 	RateLimiter      observability.RateLimiter
 	RateLimitRPS     int
 	RequestTimeout   time.Duration
+	AITimeout        time.Duration
 	AuditWriter      observability.AuditWriter
 	MetadataResolver AuditMetadataResolver
 }
@@ -49,6 +50,7 @@ type SecurityMiddleware struct {
 	clock            observability.Clock
 	rateLimiter      observability.RateLimiter
 	requestTimeout   time.Duration
+	aiTimeout        time.Duration
 	auditWriter      observability.AuditWriter
 	metadataResolver AuditMetadataResolver
 }
@@ -66,6 +68,9 @@ func NewSecurityMiddleware(options SecurityMiddlewareOptions) (*SecurityMiddlewa
 	}
 	if options.RequestTimeout < 0 {
 		return nil, errors.New("request timeout must not be negative")
+	}
+	if options.AITimeout < 0 {
+		return nil, errors.New("AI request timeout must not be negative")
 	}
 
 	limiter := options.RateLimiter
@@ -89,6 +94,7 @@ func NewSecurityMiddleware(options SecurityMiddlewareOptions) (*SecurityMiddlewa
 		clock:            clock,
 		rateLimiter:      limiter,
 		requestTimeout:   options.RequestTimeout,
+		aiTimeout:        options.AITimeout,
 		auditWriter:      options.AuditWriter,
 		metadataResolver: resolver,
 	}, nil
@@ -104,8 +110,8 @@ func (m *SecurityMiddleware) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		startedAt := m.clock.Now()
 		request := r
-		if m.requestTimeout > 0 && !isLongLivedRequest(r) {
-			ctx, cancel := context.WithTimeout(r.Context(), m.requestTimeout)
+		if timeout := m.timeoutForRequest(r); timeout > 0 {
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
 			defer cancel()
 			request = r.WithContext(ctx)
 		}
@@ -134,6 +140,34 @@ func (m *SecurityMiddleware) Wrap(next http.Handler) http.Handler {
 		next.ServeHTTP(writer, request)
 		m.writeAudit(request, metadata, writer.StatusCode(), startedAt, auditResultForStatus(writer.StatusCode()))
 	})
+}
+
+func (m *SecurityMiddleware) timeoutForRequest(request *http.Request) time.Duration {
+	if isLongLivedRequest(request) {
+		return 0
+	}
+	if isAIRequest(request) {
+		return m.aiTimeout
+	}
+	return m.requestTimeout
+}
+
+func isAIRequest(request *http.Request) bool {
+	if request == nil {
+		return false
+	}
+	trimmed := strings.TrimSuffix(request.URL.Path, "/")
+	switch trimmed {
+	case "/api/analyze/photo/ocr",
+		"/api/analyze/photo/question",
+		"/api/analyze/photo/answer",
+		"/api/recite/review",
+		"/api/recommendations/generate",
+		"/api/wrongbook/cleanup":
+		return true
+	default:
+		return false
+	}
 }
 
 func isLongLivedRequest(request *http.Request) bool {
