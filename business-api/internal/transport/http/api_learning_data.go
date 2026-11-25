@@ -683,7 +683,7 @@ func (a *API) handleInterpretWeeklyReport(w http.ResponseWriter, r *http.Request
 		apiWriteLearningDataError(w, r, err)
 		return
 	}
-	anchor := time.Now().UTC()
+	anchor := time.Now().UTC().AddDate(0, 0, -6)
 	if strings.TrimSpace(payload.WeekStart) != "" {
 		anchor, err = time.Parse("2006-01-02", payload.WeekStart)
 		if err != nil {

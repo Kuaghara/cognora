@@ -174,7 +174,6 @@ func hashSolveInput(input SolveInput) string {
 	return hashRequest(
 		solveMethod,
 		solvePath,
-		strings.TrimSpace(input.RequestID),
 		strings.ToLower(strings.TrimSpace(input.MimeType)),
 		strings.TrimSpace(input.ClientOCRText),
 		input.Image,
@@ -185,7 +184,6 @@ func hashJudgeInput(input JudgeInput) string {
 	return hashRequest(
 		judgeMethod,
 		judgePath,
-		strings.TrimSpace(input.RequestID),
 		strings.TrimSpace(input.JudgeSessionID),
 		strings.ToLower(strings.TrimSpace(input.MimeType)),
 		strings.TrimSpace(input.ClientOCRText),

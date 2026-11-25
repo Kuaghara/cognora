@@ -213,7 +213,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 		case "audio":
 			chunk, decodeErr := base64.StdEncoding.DecodeString(message.Data)
 			if decodeErr != nil || len(chunk) == 0 {
-				_ = websocket.JSON.Send(conn, reciteWSMessage{
+				_ = send(reciteWSMessage{
 					Type:      "error",
 					ErrorCode: "AUDIO_CHUNK_INVALID",
 					Message:   "audio chunk is not valid base64",
@@ -221,7 +221,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 				return
 			}
 			if len(audio)+len(chunk) > reciteWSMaxAudioBytes {
-				_ = websocket.JSON.Send(conn, reciteWSMessage{
+				_ = send(reciteWSMessage{
 					Type:      "error",
 					ErrorCode: "AUDIO_TOO_LARGE",
 					Message:   "audio stream exceeds the size limit",
@@ -241,7 +241,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 			lastPongAt.Store(time.Now().UnixNano())
 		case "finish":
 			if len(audio) == 0 {
-				_ = websocket.JSON.Send(conn, reciteWSMessage{
+				_ = send(reciteWSMessage{
 					Type:      "error",
 					ErrorCode: "AUDIO_REQUIRED",
 					Message:   "at least one audio chunk is required",
@@ -282,7 +282,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 			}
 			a.finishReciteWebSocket(
 				request.Context(),
-				conn,
+				send,
 				consumed,
 				lease,
 				audio,
@@ -321,7 +321,7 @@ func finishASRStream(
 
 func (a *API) finishReciteWebSocket(
 	ctx context.Context,
-	conn *websocket.Conn,
+	send func(reciteWSMessage) error,
 	consumed wsticket.ConsumedTicket,
 	lease *zhijianv1.RunLease,
 	audio []byte,
@@ -338,7 +338,7 @@ func (a *API) finishReciteWebSocket(
 		Lease:      lease,
 	})
 	if err != nil {
-		_ = websocket.JSON.Send(conn, reciteWSMessage{
+		_ = send(reciteWSMessage{
 			Type:      "error",
 			ErrorCode: "ASR_FAILED",
 			Message:   "audio transcription failed",
@@ -364,14 +364,14 @@ func (a *API) finishReciteWebSocket(
 		consumed.ResourceID,
 		asr,
 	); err != nil {
-		_ = websocket.JSON.Send(conn, reciteWSMessage{
+		_ = send(reciteWSMessage{
 			Type:      "error",
 			ErrorCode: "TRANSCRIPT_REJECTED",
 			Message:   "transcript does not match an active recite session",
 		})
 		return
 	}
-	_ = websocket.JSON.Send(conn, reciteWSMessage{
+	_ = send(reciteWSMessage{
 		Type:            "finished",
 		Text:            asr.Text,
 		Confidence:      asr.Confidence,

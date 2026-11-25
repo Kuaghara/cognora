@@ -144,7 +144,8 @@ func isLongLivedRequest(request *http.Request) bool {
 		strings.Contains(strings.ToLower(request.Header.Get("Accept")), "text/event-stream") {
 		return true
 	}
-	return strings.HasSuffix(strings.TrimSuffix(request.URL.Path, "/"), "/stream")
+	trimmed := strings.TrimSuffix(request.URL.Path, "/")
+	return strings.HasSuffix(trimmed, "/stream") || strings.HasSuffix(trimmed, "/approval")
 }
 
 func (m *SecurityMiddleware) writeAudit(

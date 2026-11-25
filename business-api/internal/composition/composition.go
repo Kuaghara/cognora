@@ -130,7 +130,7 @@ func Build(
 	if err != nil {
 		return httptransport.APIDependencies{}, err
 	}
-	reviewer, err := ai.NewReciteReviewer(aiClient)
+	reviewer, err := ai.NewReciteReviewer(aiClient, cfg.Shared.InternalAuth.RunLeaseTTL.AsDuration())
 	if err != nil {
 		return httptransport.APIDependencies{}, err
 	}

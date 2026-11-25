@@ -167,14 +167,15 @@ func run(logger *slog.Logger) error {
 	}
 	historicalReport, err := historicalMigration.Run(startupCtx)
 	if err != nil {
-		return fmt.Errorf("run photo historical migration: %w", err)
+		logger.Warn("photo historical migration skipped because ai-service is unreachable at startup", "error", err)
+	} else {
+		logger.Info("photo historical migration ready",
+			"snapshots_scanned", historicalReport.SnapshotsScanned,
+			"references_saved", historicalReport.ReferencesSaved,
+			"tombstones", historicalReport.Tombstones,
+			"problems_cleared", historicalReport.ProblemsCleared,
+		)
 	}
-	logger.Info("photo historical migration ready",
-		"snapshots_scanned", historicalReport.SnapshotsScanned,
-		"references_saved", historicalReport.ReferencesSaved,
-		"tombstones", historicalReport.Tombstones,
-		"problems_cleared", historicalReport.ProblemsCleared,
-	)
 	apiDependencies, err := composition.Build(db, cfg, []byte(os.Getenv("JWT_SIGNING_KEY")), aiClient)
 	if err != nil {
 		return fmt.Errorf("compose public API dependencies: %w", err)

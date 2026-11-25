@@ -2,7 +2,7 @@
 # docker build -f business-api/Dockerfile -t zhijian-business-api .
 FROM golang:1.23-alpine AS build
 
-ARG GOPROXY=https://proxy.golang.org,direct
+ARG GOPROXY=https://goproxy.cn,direct
 ENV GOPROXY=${GOPROXY}
 
 WORKDIR /src

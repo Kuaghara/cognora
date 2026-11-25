@@ -151,6 +151,8 @@ type ComparisonResult struct {
 // ReviewRequest is sent only when the deterministic accuracy falls in
 // [ReviewMinAccuracy, ReviewMaxAccuracy).
 type ReviewRequest struct {
+	UserID             string
+	SpaceID            string
 	SessionID          string
 	ArticlePublicID    string
 	TargetText         string

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kuaghara/complection/business-api/internal/ai"
 	"github.com/Kuaghara/complection/business-api/internal/photo"
 	"github.com/Kuaghara/complection/business-api/internal/recite"
 	"github.com/Kuaghara/complection/business-api/internal/util"
@@ -29,6 +30,20 @@ var (
 	errPhotoFileStorageUnavailable = errors.New("photo file storage is not configured")
 	errPhotoImageRequired          = errors.New("photo imageBase64 is required")
 )
+
+type photoOcrRequest struct {
+	ImageBase64 string `json:"imageBase64"`
+	MimeType    string `json:"mimeType"`
+}
+
+type photoOcrDTO struct {
+	Text          string  `json:"text"`
+	Engine        string  `json:"engine"`
+	Model         string  `json:"model,omitempty"`
+	Confidence    float64 `json:"confidence"`
+	MinConfidence float64 `json:"minConfidence"`
+	InferenceMS   float64 `json:"inferenceMs"`
+}
 
 type photoAnalyzeRequest struct {
 	FileRef       string `json:"fileRef"`
@@ -174,6 +189,12 @@ type reciteRecordDTO struct {
 }
 
 func (a *API) mountPhotoReciteRoutes(mux *http.ServeMux) {
+	if a.inference != nil {
+		mux.HandleFunc("/api/analyze/photo/ocr", apiMethods(apiMethod{
+			method:  http.MethodPost,
+			handler: a.requireBearer(a.handlePhotoOCR),
+		}))
+	}
 	if a.photos != nil {
 		mux.HandleFunc("/api/analyze/photo/question", apiMethods(apiMethod{
 			method:  http.MethodPost,
@@ -265,6 +286,57 @@ func (a *API) handleReviewReciteText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apiWriteSuccess(w, r, toReciteCheckResultDTO(result))
+}
+
+func (a *API) handlePhotoOCR(w http.ResponseWriter, r *http.Request) {
+	actor, err := apiActorPublicID(r)
+	if err != nil {
+		apiWritePhotoReciteError(w, r, err)
+		return
+	}
+	if a.spaces == nil || a.inference == nil {
+		apiWriteProblem(w, r, http.StatusServiceUnavailable, apiCodeAIServiceUnavailable, "OCR service is not configured")
+		return
+	}
+	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
+	if err != nil {
+		apiWriteError(w, r, err)
+		return
+	}
+	var payload photoOcrRequest
+	image, err := apiDecodePhotoMutation(w, r, &payload)
+	if err != nil {
+		apiWritePhotoReciteInputError(w, r, err)
+		return
+	}
+	if len(image) == 0 {
+		apiWritePhotoReciteInputError(w, r, errPhotoImageRequired)
+		return
+	}
+	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
+	if err != nil {
+		apiWriteError(w, r, err)
+		return
+	}
+	response, err := a.inference.RecognizeOcr(r.Context(), ai.OcrRequest{
+		RequestID: apiServiceRequestID(r),
+		Image:     image,
+		MIMEType:  payload.MimeType,
+		Lease:     lease,
+	})
+	if err != nil {
+		log.Printf("photo OCR requestId=%s failed: %v", apiServiceRequestID(r), err)
+		apiWriteProblem(w, r, http.StatusServiceUnavailable, apiCodeAIServiceUnavailable, "OCR service is unavailable")
+		return
+	}
+	apiWriteSuccess(w, r, photoOcrDTO{
+		Text:          strings.TrimSpace(response.GetText()),
+		Engine:        response.GetEngine(),
+		Model:         response.GetModel(),
+		Confidence:    response.GetConfidence(),
+		MinConfidence: response.GetMinConfidence(),
+		InferenceMS:   response.GetInferenceMs(),
+	})
 }
 
 func (a *API) handlePhotoQuestion(w http.ResponseWriter, r *http.Request) {
@@ -910,6 +982,8 @@ func apiDecodePhotoMutation(
 			return nil, fmt.Errorf("%w: unsupported declared image type", errInvalidRequest)
 		}
 		switch target := destination.(type) {
+		case *photoOcrRequest:
+			target.MimeType = detectedMIME
 		case *photoAnalyzeRequest:
 			target.MimeType = detectedMIME
 			target.ClientOCRText = strings.TrimSpace(r.FormValue("clientOcrText"))
@@ -927,18 +1001,56 @@ func apiDecodePhotoMutation(
 		return nil, err
 	}
 	switch payload := destination.(type) {
+	case *photoOcrRequest:
+		image, err := apiDecodePhotoImage("", payload.ImageBase64, "")
+		if err != nil {
+			return nil, err
+		}
+		if len(image) > 0 && strings.TrimSpace(payload.MimeType) == "" {
+			detected := strings.ToLower(http.DetectContentType(image))
+			if validPhotoMIME(detected) {
+				payload.MimeType = detected
+			} else {
+				payload.MimeType = "image/jpeg"
+			}
+		}
+		return image, nil
 	case *photoAnalyzeRequest:
-		return apiDecodePhotoImage(
+		image, err := apiDecodePhotoImage(
 			payload.FileRef,
 			payload.ImageBase64,
 			payload.ClientOCRText,
 		)
+		if err != nil {
+			return nil, err
+		}
+		if len(image) > 0 && strings.TrimSpace(payload.MimeType) == "" {
+			detected := strings.ToLower(http.DetectContentType(image))
+			if validPhotoMIME(detected) {
+				payload.MimeType = detected
+			} else {
+				payload.MimeType = "image/jpeg"
+			}
+		}
+		return image, nil
 	case *photoAnswerRequest:
-		return apiDecodePhotoImage(
+		image, err := apiDecodePhotoImage(
 			payload.FileRef,
 			payload.ImageBase64,
 			payload.ClientOCRText,
 		)
+		if err != nil {
+			return nil, err
+		}
+		if len(image) > 0 && strings.TrimSpace(payload.MimeType) == "" {
+			detected := strings.ToLower(http.DetectContentType(image))
+			if validPhotoMIME(detected) {
+				payload.MimeType = detected
+			} else {
+				payload.MimeType = "image/jpeg"
+			}
+		}
+		return image, nil
 	default:
 		return nil, fmt.Errorf("%w: unsupported photo request", errInvalidRequest)
 	}

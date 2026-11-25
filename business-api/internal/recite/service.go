@@ -495,6 +495,8 @@ func (s *service) finishCheck(
 	suggestionSource := SuggestionRule
 	if shouldReview(comparison.Accuracy) && s.reviewer != nil {
 		reviewRequest := ReviewRequest{
+			UserID:             actor,
+			SpaceID:            spaceID,
 			SessionID:          normalizedSessionID,
 			ArticlePublicID:    check.ArticlePublicID,
 			TargetText:         check.TargetText,
@@ -577,10 +579,11 @@ func (s *service) ReviewText(
 	asrText string,
 	asrConfidence float64,
 ) (CheckResult, error) {
-	_, err := normalizeActorID(actorUserID)
+	actor, err := normalizeActorID(actorUserID)
 	if err != nil {
 		return CheckResult{}, err
 	}
+	spaceID, _ := s.repository.ResolveActiveSpaceID(ctx, actor)
 	targetText = strings.TrimSpace(targetText)
 	asrText = strings.TrimSpace(asrText)
 	if targetText == "" || asrText == "" ||
@@ -597,6 +600,8 @@ func (s *service) ReviewText(
 	suggestionSource := SuggestionRule
 	if shouldReview(comparison.Accuracy) && s.reviewer != nil {
 		review, reviewErr := s.reviewer.Review(ctx, ReviewRequest{
+			UserID:             actor,
+			SpaceID:            spaceID,
 			SessionID:          "adhoc",
 			TargetText:         targetText,
 			ASRText:            asrText,

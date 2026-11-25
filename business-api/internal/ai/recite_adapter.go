@@ -5,21 +5,28 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
 	"github.com/Kuaghara/complection/business-api/internal/recite"
 )
 
 // NewReciteReviewer adapts the shared AI gRPC client to recite.Reviewer.
-func NewReciteReviewer(client Inference) (recite.Reviewer, error) {
+func NewReciteReviewer(client Inference, ttl ...time.Duration) (recite.Reviewer, error) {
 	if client == nil {
 		return nil, errors.New("AI inference client is required")
 	}
-	return &reciteReviewer{client: client}, nil
+	leaseTTL := 10 * time.Minute
+	if len(ttl) > 0 && ttl[0] > 0 {
+		leaseTTL = ttl[0]
+	}
+	return &reciteReviewer{client: client, ttl: leaseTTL}, nil
 }
 
 type reciteReviewer struct {
 	client Inference
+	ttl    time.Duration
 }
 
 func (r *reciteReviewer) Review(
@@ -46,6 +53,19 @@ func (r *reciteReviewer) review(
 	if err != nil {
 		return recite.ReviewResult{}, fmt.Errorf("encode recite comparison: %w", err)
 	}
+	var lease *zhijianv1.RunLease
+	if strings.TrimSpace(request.UserID) != "" && strings.TrimSpace(request.SpaceID) != "" {
+		lease, err = NewRunLease(
+			request.UserID,
+			request.SpaceID,
+			request.SessionID,
+			nil,
+			r.ttl,
+		)
+		if err != nil {
+			return recite.ReviewResult{}, fmt.Errorf("create recite review lease: %w", err)
+		}
+	}
 	aiRequest := ReciteReviewRequest{
 		RequestID:          request.SessionID,
 		ReciteRecordID:     request.ArticlePublicID,
@@ -54,6 +74,7 @@ func (r *reciteReviewer) review(
 		ASRConfidence:      request.ASRConfidence,
 		DeterministicScore: request.DeterministicScore,
 		ComparisonJSON:     string(comparisonJSON),
+		Lease:              lease,
 	}
 	var result *zhijianv1.ReciteReviewResult
 	if streaming, ok := r.client.(interface {

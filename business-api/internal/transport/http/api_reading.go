@@ -82,6 +82,10 @@ func (a *API) mountReadingRoutes(mux *http.ServeMux) {
 			method:  http.MethodGet,
 			handler: a.requireBearer(a.handleListReadingMaterials),
 		}))
+		mux.HandleFunc("/api/reading/official-materials", apiMethods(apiMethod{
+			method:  http.MethodGet,
+			handler: a.requireBearer(a.handleListReadingMaterials),
+		}))
 		mux.HandleFunc("/api/reading/materials/{id}", apiMethods(apiMethod{
 			method:  http.MethodGet,
 			handler: a.requireBearer(a.handleGetReadingMaterial),

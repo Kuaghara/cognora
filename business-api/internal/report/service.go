@@ -24,10 +24,10 @@ func NewService(repository Repository, interpreter Interpreter) (*Service, error
 }
 
 func (s *Service) Weekly(ctx context.Context, actorUserID string) (WeeklyReport, error) {
-	return s.WeeklyAt(ctx, actorUserID, time.Now().UTC())
+	return s.WeeklyAt(ctx, actorUserID, time.Now().UTC().AddDate(0, 0, -6))
 }
 
-// WeeklyAt aggregates a seven-day window anchored at the provided UTC day.
+// WeeklyAt aggregates a seven-day window starting on the provided UTC day.
 func (s *Service) WeeklyAt(
 	ctx context.Context,
 	actorUserID string,
@@ -45,7 +45,7 @@ func (s *Service) WeeklyAt(
 }
 
 func (s *Service) Interpret(ctx context.Context, actorUserID string) (Interpretation, error) {
-	return s.InterpretAt(ctx, actorUserID, time.Now().UTC())
+	return s.InterpretAt(ctx, actorUserID, time.Now().UTC().AddDate(0, 0, -6))
 }
 
 // InterpretAt interprets the report anchored at the supplied UTC day.
