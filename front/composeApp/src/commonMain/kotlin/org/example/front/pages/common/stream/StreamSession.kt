@@ -77,7 +77,7 @@ class StreamSession(
         }
 
         val deltaText = event.delta.orEmpty()
-        if (deltaText.isNotBlank()) {
+        if (deltaText.isNotEmpty()) {
             val field = normalizeField(event.field)
             if (isRenderableField(field)) {
                 appendDelta(field, deltaText)

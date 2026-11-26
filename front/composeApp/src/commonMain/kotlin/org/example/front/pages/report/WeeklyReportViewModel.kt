@@ -160,7 +160,7 @@ internal class WeeklyReportViewModel(
             current.copy(
                 interpretation = when {
                     !finalText.isNullOrBlank() -> finalText
-                    !event.delta.isNullOrBlank() -> current.interpretation + event.delta
+                    !event.delta.isNullOrEmpty() -> current.interpretation + event.delta
                     else -> current.interpretation
                 },
                 interpretationSource = source ?: current.interpretationSource,

@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,24 +23,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantAction
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10Pill
 import org.example.front.ui.theme.UiTokens
 
 internal enum class StatusTone {
@@ -63,7 +66,7 @@ internal fun resolveStatusTone(
     val normalized = statusMessage.orEmpty()
     return when {
         normalized.contains("失败") || normalized.contains("错误") -> StatusTone.Error
-        normalized.contains("降级") || normalized.contains("无最终结构化结果") -> StatusTone.Warning
+        normalized.contains("降级") || normalized.contains("兜底") || normalized.contains("无最终结构化结果") -> StatusTone.Warning
         else -> StatusTone.Info
     }
 }
@@ -71,14 +74,15 @@ internal fun resolveStatusTone(
 @Composable
 internal fun collaborationStatusColor(status: String): Color {
     return when (normalizeLabelKey(status)) {
-        "SUCCESS", "DONE", "COMPLETE", "COMPLETED" -> MaterialTheme.colorScheme.primary
-        "FAILED", "FAIL", "ERROR", "TIMEOUT", "TIMED_OUT" -> MaterialTheme.colorScheme.error
-        "FALLBACK" -> MaterialTheme.colorScheme.tertiary
-        "RUNNING", "STREAMING", "IN_PROGRESS", "PROCESSING", "GENERATING" -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.outline
+        "SUCCESS", "DONE", "COMPLETE", "COMPLETED" -> UiTokens.Colors.success
+        "FAILED", "FAIL", "ERROR", "TIMEOUT", "TIMED_OUT" -> UiTokens.Colors.error
+        "FALLBACK" -> UiTokens.Colors.warning
+        "RUNNING", "STREAMING", "IN_PROGRESS", "PROCESSING", "GENERATING" -> UiTokens.Colors.info
+        else -> UiTokens.Colors.hint
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 internal fun ChatBubble(
     message: AssistantUiMessage,
@@ -87,52 +91,71 @@ internal fun ChatBubble(
     assistantDisplayName: String? = null
 ) {
     val isAssistant = message.role == AssistantRole.Assistant
+    val clipboardManager = LocalClipboardManager.current
+    var copied by remember(message.id, message.content) { mutableStateOf(false) }
     val stableOnActionClick = remember(onActionClick) { onActionClick }
     val stableOnToggleTrace = remember(message.id, onToggleMessageTrace) {
         { id: Long -> onToggleMessageTrace(id) }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isAssistant) Arrangement.Start else Arrangement.End,
-        verticalAlignment = Alignment.Top
-    ) {
-        if (isAssistant) {
-            ChatAvatar(label = "知", assistant = true)
-        }
-        Column(
-            modifier = Modifier
-                .weight(0.9f, fill = false)
-                .widthIn(max = 340.dp)
-                .padding(
-                    start = if (isAssistant) UiTokens.Spacing.space10 else UiTokens.Spacing.space0,
-                    end = if (isAssistant) UiTokens.Spacing.space0 else UiTokens.Spacing.space10
-                ),
-            horizontalAlignment = if (isAssistant) Alignment.Start else Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+    val assistantTitle = assistantDisplayName?.takeIf { it.isNotBlank() } ?: "知间助教"
+    val avatarChar = assistantTitle.take(1)
+
+    if (!isAssistant) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.Top,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.widthIn(min = 44.dp, max = 276.dp),
                 shape = RoundedCornerShape(
-                    topStart = if (isAssistant) 6.dp else UiTokens.Radius.radius18,
-                    topEnd = if (isAssistant) UiTokens.Radius.radius18 else 6.dp,
+                    topStart = UiTokens.Radius.radius18,
+                    topEnd = 6.dp,
                     bottomStart = UiTokens.Radius.radius18,
                     bottomEnd = UiTokens.Radius.radius18,
                 ),
-                color = if (isAssistant) {
-                    UiTokens.Colors.surface
-                } else {
-                    UiTokens.Colors.primary
-                },
-                contentColor = if (isAssistant) {
-                    UiTokens.Colors.text
-                } else {
-                    UiTokens.Colors.onPrimary
-                },
-                border = if (isAssistant) {
-                    BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border)
-                } else {
-                    null
-                },
+                color = UiTokens.Colors.primary,
+                contentColor = UiTokens.Colors.onPrimary,
+                tonalElevation = 0.dp,
+            ) {
+                Text(
+                    text = message.content,
+                    modifier = Modifier.padding(
+                        horizontal = UiTokens.Spacing.space14,
+                        vertical = UiTokens.Spacing.space10,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = UiTokens.Colors.onPrimary,
+                )
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+    ) {
+        ChatAvatar(label = avatarChar, assistant = true)
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .widthIn(max = 320.dp)
+                .padding(start = UiTokens.Spacing.space10),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 6.dp,
+                    topEnd = UiTokens.Radius.radius18,
+                    bottomStart = UiTokens.Radius.radius18,
+                    bottomEnd = UiTokens.Radius.radius18,
+                ),
+                color = UiTokens.Colors.surface,
+                contentColor = UiTokens.Colors.text,
+                border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border),
                 tonalElevation = 0.dp,
             ) {
                 Column(
@@ -140,68 +163,79 @@ internal fun ChatBubble(
                         horizontal = UiTokens.Spacing.space14,
                         vertical = UiTokens.Spacing.space12,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
                 ) {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isAssistant) {
-                        UiTokens.Colors.text
-                    } else {
-                        UiTokens.Colors.onPrimary
-                    },
-                )
-
-                if (isAssistant && message.agentsTrace.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "协作轨迹 ${message.agentsTrace.size} 条",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.hint
-                        )
-                        Text(
-                            text = if (message.traceExpanded) "收起" else "查看",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                            modifier = Modifier.clickable { stableOnToggleTrace(message.id) }
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = message.traceExpanded,
-                        enter = fadeIn(animationSpec = tween(160)),
-                        exit = fadeOut(animationSpec = tween(90))
-                    ) {
-                        AssistantTraceDetails(
-                            traces = message.agentsTrace,
-                            assistantDisplayName = assistantDisplayName
-                        )
-                    }
-                }
-
-                if (isAssistant && message.actions.isNotEmpty()) {
-                    AssistantActionButtons(
-                        actions = message.actions,
-                        onActionClick = stableOnActionClick
+                    AssistantMarkdownText(
+                        markdown = message.content,
+                        textColor = UiTokens.Colors.text,
                     )
-                }
+
+                    if (message.agentsTrace.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            V10Pill(
+                                text = "协作轨迹 · ${message.agentsTrace.size} 步",
+                                foreground = UiTokens.Colors.info,
+                                background = UiTokens.Colors.infoSoft,
+                            )
+                            Text(
+                                text = if (message.traceExpanded) "收起详情" else "展开详情",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                                modifier = Modifier
+                                    .clickable { stableOnToggleTrace(message.id) }
+                                    .padding(UiTokens.Spacing.space4)
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = message.traceExpanded,
+                            enter = fadeIn(animationSpec = tween(160)),
+                            exit = fadeOut(animationSpec = tween(90))
+                        ) {
+                            AssistantTraceDetails(
+                                traces = message.agentsTrace,
+                                assistantDisplayName = assistantDisplayName
+                            )
+                        }
+                    }
+
+                    if (message.actions.isNotEmpty()) {
+                        AssistantActionButtons(
+                            actions = message.actions,
+                            onActionClick = stableOnActionClick
+                        )
+                    }
                 }
             }
-            Text(
-                text = if (isAssistant) {
-                    assistantDisplayName?.takeIf { it.isNotBlank() } ?: "AI 助学团"
-                } else {
-                    "我"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = UiTokens.Colors.hint,
-            )
-        }
-        if (!isAssistant) {
-            ChatAvatar(label = "我", assistant = false)
+
+            if (message.content.isNotBlank()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = assistantTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UiTokens.Colors.hint,
+                    )
+                    Text(
+                        text = if (copied) "已复制" else "复制",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(UiTokens.Radius.pill))
+                            .clickable {
+                                clipboardManager.setText(AnnotatedString(message.content))
+                                copied = true
+                            }
+                            .padding(horizontal = UiTokens.Spacing.space6, vertical = UiTokens.Spacing.space2),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (copied) UiTokens.Colors.success else UiTokens.Colors.primaryStrong,
+                    )
+                }
+            }
         }
     }
 }
@@ -221,7 +255,8 @@ private fun ChatAvatar(label: String, assistant: Boolean) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (assistant) UiTokens.Colors.primary else UiTokens.Colors.hint
+            fontWeight = FontWeight.SemiBold,
+            color = if (assistant) UiTokens.Colors.primaryStrong else UiTokens.Colors.hint
         )
     }
 }
@@ -233,25 +268,49 @@ private fun AssistantActionButtons(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)
     ) {
         actions.chunked(2).forEach { rowActions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)
             ) {
                 rowActions.forEach { action ->
-                    OutlinedButton(
-                        onClick = { onActionClick(action) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(UiTokens.Radius.radius12))
+                            .clickable { onActionClick(action) },
+                        shape = RoundedCornerShape(UiTokens.Radius.radius12),
+                        color = UiTokens.Colors.background,
+                        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.primary.copy(alpha = 0.35f)),
+                        shadowElevation = UiTokens.Elevation.none,
                     ) {
-                        Text(
-                            text = assistantActionLabel(action),
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = UiTokens.Spacing.space10,
+                                    vertical = UiTokens.Spacing.space8,
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = assistantActionLabel(action),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
                     }
                 }
                 if (rowActions.size == 1) {
@@ -267,30 +326,36 @@ private fun AssistantTraceDetails(
     traces: List<AgentTraceItem>,
     assistantDisplayName: String? = null
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-        )
+    V10Card(
+        color = UiTokens.Colors.background,
+        borderColor = UiTokens.Colors.border,
+        contentPadding = PaddingValues(UiTokens.Spacing.space10),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
             traces.forEach { trace ->
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = "${agentNameLabel(trace.agentName, customAssistantName = assistantDisplayName)} | ${agentStatusLabel(trace.status)} | ${trace.durationMs.toDurationLabel()}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = agentNameLabel(trace.agentName, customAssistantName = assistantDisplayName),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.text,
+                        )
+                        Text(
+                            text = "${agentStatusLabel(trace.status)} · ${trace.durationMs.toDurationLabel()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = collaborationStatusColor(trace.status),
+                        )
+                    }
                     if (!trace.summary.isNullOrBlank()) {
                         Text(
                             text = localizeAssistantMetaText(trace.summary),
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.Colors.textSecondary,
                         )
                     }
                 }
@@ -300,7 +365,7 @@ private fun AssistantTraceDetails(
 }
 
 @Composable
-internal fun TypingBubble() {
+internal fun TypingBubble(assistantDisplayName: String? = null) {
     val pulse = rememberInfiniteTransition(label = "typing")
     val alpha1 by pulse.animateFloat(
         initialValue = 0.25f,
@@ -335,7 +400,10 @@ internal fun TypingBubble() {
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatAvatar(label = "知", assistant = true)
+        ChatAvatar(
+            label = assistantDisplayName?.takeIf { it.isNotBlank() }?.take(1) ?: "知",
+            assistant = true,
+        )
         Surface(
             modifier = Modifier.padding(start = UiTokens.Spacing.space10),
             color = UiTokens.Colors.surface,
@@ -347,14 +415,14 @@ internal fun TypingBubble() {
                     horizontal = UiTokens.Spacing.space14,
                     vertical = UiTokens.Spacing.space12,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Dot(alpha = alpha1)
                 Dot(alpha = alpha2)
                 Dot(alpha = alpha3)
                 Text(
-                    "正在整理…",
+                    "助学团正在协作思考…",
                     style = MaterialTheme.typography.bodySmall,
                     color = UiTokens.Colors.hint,
                 )
@@ -367,10 +435,10 @@ internal fun TypingBubble() {
 private fun Dot(alpha: Float) {
     Box(
         modifier = Modifier
-            .size(8.dp)
+            .size(UiTokens.Spacing.space8)
             .alpha(alpha)
-            .clip(RoundedCornerShape(4.dp))
-            .background(MaterialTheme.colorScheme.primary)
+            .clip(RoundedCornerShape(UiTokens.Radius.radius4))
+            .background(UiTokens.Colors.primary)
     )
 }
 
@@ -384,7 +452,3 @@ internal fun Long.toElapsedLabel(): String {
 }
 
 private fun Float.format1(): String = ((this * 10).toInt() / 10f).toString()
-
-
-
-

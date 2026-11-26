@@ -625,7 +625,7 @@ internal class LearningSpaceViewModel(
                     ?.takeIf { it.isNotBlank() }
                     ?: current.reader.quickSessionId,
                 answer = event.delta
-                    ?.takeIf { it.isNotBlank() }
+                    ?.takeIf { it.isNotEmpty() }
                     ?.let { current.reader.answer + it }
                     ?: current.reader.answer,
                 streamState = when {
