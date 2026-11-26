@@ -10,9 +10,11 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import suppress
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.assistant.models import ToolAccessGrant, ToolRisk, ToolRunRequest
@@ -773,8 +775,63 @@ class AssistantFeatureRunner:
         return terminal
 
 
+class AssistantToolGraphState(TypedDict, total=False):
+    request: HarnessRequest
+    context: Any
+    messages: list[Any]
+    bound_model: Any
+    access: ToolAccessGrant
+    loop_index: int
+    tool_result_chars_used: int
+    last_response: Any
+    streamed_content: str
+    pending_tool_calls: list[dict[str, Any]]
+    paused: bool
+    result: BaseModel
+
+
+def _prune_definitions_for_intent(
+    objective: str,
+    definitions: tuple[ToolDefinition, ...],
+) -> tuple[ToolDefinition, ...]:
+    """Prune the bound tool surface by user intent when the full catalog is active."""
+    if len(definitions) <= 4:
+        return definitions
+    text = objective.lower()
+    domain_keywords: dict[str, tuple[str, ...]] = {
+        "plan": ("计划", "安排", "排期", "日程", "任务", "番茄", "plan", "schedule", "task"),
+        "wrongbook": ("错题", "薄弱", "知识点", "掌握", "复盘", "wrong", "mistake", "tag"),
+        "recommend": ("推荐", "刷题", "练习", "出题", "巩固", "recommend", "practice"),
+        "recite": ("背诵", "默写", "文章", "古诗", "背书", "recite", "memorize"),
+        "report": ("周报", "统计", "总结", "趋势", "进度", "report", "weekly", "summary"),
+    }
+    matched_domains = {
+        domain
+        for domain, keywords in domain_keywords.items()
+        if any(keyword in text for keyword in keywords)
+    }
+    if not matched_domains:
+        return definitions
+    pruned: list[ToolDefinition] = []
+    for definition in definitions:
+        name = definition.name.lower()
+        if name in {"request_input", "get_active_space_overview", "get_space_overview"}:
+            pruned.append(definition)
+            continue
+        if any(
+            (domain == "plan" and ("plan" in name or "task" in name))
+            or (domain == "wrongbook" and ("wrong" in name or "knowledge" in name))
+            or (domain == "recommend" and "recommend" in name)
+            or (domain == "recite" and "recite" in name)
+            or (domain == "report" and "report" in name)
+            for domain in matched_domains
+        ):
+            pruned.append(definition)
+    return tuple(pruned) if pruned else definitions
+
+
 class AssistantToolWorkflow:
-    """Bounded model/tool loop with lease-scoped tool preparation."""
+    """Bounded LangGraph StateGraph model/tool loop with lease-scoped tool preparation."""
 
     def __init__(
         self,
@@ -804,8 +861,66 @@ class AssistantToolWorkflow:
         self._checkpoint_history_limit = checkpoint_history_limit
         self._waiting_input_ttl_seconds = max(1, int(waiting_input_ttl_seconds))
         self._waiting_approval_ttl_seconds = max(1, int(waiting_approval_ttl_seconds))
+        self._graph = self._build_graph()
+
+    def _build_graph(self) -> Any:
+        builder = StateGraph(AssistantToolGraphState)
+        builder.add_node("assemble_and_prune", self._node_assemble_and_prune)
+        builder.add_node("call_model", self._node_call_model)
+        builder.add_node("execute_tools", self._node_execute_tools)
+        builder.add_node("finalize", self._node_finalize)
+        builder.add_edge(START, "assemble_and_prune")
+        builder.add_edge("assemble_and_prune", "call_model")
+        builder.add_conditional_edges(
+            "call_model",
+            self._route_after_model,
+            {
+                "execute_tools": "execute_tools",
+                "finalize": "finalize",
+            },
+        )
+        builder.add_conditional_edges(
+            "execute_tools",
+            self._route_after_tools,
+            {
+                "call_model": "call_model",
+                "paused": END,
+            },
+        )
+        builder.add_edge("finalize", END)
+        return builder.compile()
 
     async def execute(self, request: HarnessRequest, events: EventBus) -> BaseModel:
+        recursion_limit = max(10, (self._max_loops + 3) * 4)
+        final_state = await self._graph.ainvoke(
+            {"request": request, "loop_index": 0, "tool_result_chars_used": 0, "paused": False},
+            config={
+                "configurable": {"event_bus": events},
+                "recursion_limit": recursion_limit,
+            },
+        )
+        output = final_state.get("result")
+        if not isinstance(output, BaseModel):
+            raise RuntimeError("assistant LangGraph workflow did not produce an output")
+        return output
+
+    @staticmethod
+    def _events_from_config(config: RunnableConfig) -> EventBus:
+        configurable = config.get("configurable")
+        if not isinstance(configurable, dict):
+            raise RuntimeError("Assistant graph event bus is not configured")
+        events = configurable.get("event_bus")
+        if not isinstance(events, EventBus):
+            raise RuntimeError("Assistant graph event bus is not configured")
+        return events
+
+    async def _node_assemble_and_prune(
+        self,
+        state: AssistantToolGraphState,
+        config: RunnableConfig,
+    ) -> AssistantToolGraphState:
+        _ = self._events_from_config(config)
+        request = state["request"]
         assembler = ContextAssembler()
         context = assembler.assemble(request.context)
         prompt = PromptBuilder().build(
@@ -817,56 +932,125 @@ class AssistantToolWorkflow:
             SystemMessage(content=prompt.messages[0].content),
             HumanMessage(content=prompt.messages[1].content),
         ]
-        definitions = self._allowed_definitions()
-        model = self._bind_tools(definitions)
-        access = self._access_grant(definitions)
-        tool_result_chars_used = 0
-        for loop_index in range(self._max_loops + 1):
-            events.emit("stage", stage="model")
-            response, streamed_content = await self._invoke_model(model, messages, events)
-            tool_calls = list(getattr(response, "tool_calls", ()) or ())
-            if not tool_calls:
-                content = streamed_content or _message_content(response)
-                if not content.strip():
-                    raise RuntimeError("model returned an empty response")
-                if not streamed_content:
-                    for chunk in _split_text(content, 48):
-                        events.emit("delta", field="content", delta=chunk)
-                return TextOutput(content=content)
-            if loop_index == self._max_loops:
-                raise RuntimeError("tool loop limit reached")
-            messages.append(response)
-            for call in tool_calls:
-                if not isinstance(call, dict):
-                    call = {
+        all_definitions = self._allowed_definitions()
+        latest_user_text = request.context.task.objective
+        if request.context.conversation and request.context.conversation.messages:
+            for msg in reversed(request.context.conversation.messages):
+                if msg.role == "user" and msg.content.strip():
+                    latest_user_text = f"{latest_user_text} {msg.content}"
+                    break
+        pruned_definitions = _prune_definitions_for_intent(latest_user_text, all_definitions)
+        return {
+            "context": context,
+            "messages": messages,
+            "bound_model": self._bind_tools(pruned_definitions),
+            "access": self._access_grant(all_definitions),
+        }
+
+    async def _node_call_model(
+        self,
+        state: AssistantToolGraphState,
+        config: RunnableConfig,
+    ) -> AssistantToolGraphState:
+        events = self._events_from_config(config)
+        events.emit("stage", stage="model")
+        response, streamed_content = await self._invoke_model(
+            state["bound_model"],
+            state["messages"],
+            events,
+        )
+        raw_calls = list(getattr(response, "tool_calls", ()) or ())
+        normalized_calls: list[dict[str, Any]] = []
+        for call in raw_calls:
+            if isinstance(call, dict):
+                normalized_calls.append(call)
+            else:
+                normalized_calls.append(
+                    {
                         "name": getattr(call, "name", ""),
                         "args": getattr(call, "args", {}),
                         "id": getattr(call, "id", ""),
                     }
-                prepared = await self._prepare_tool(
-                    context=context,
-                    request=request,
-                    call=call,
-                    access=access,
-                    events=events,
                 )
-                if prepared == "PAUSED":
-                    return TextOutput(content="__paused__")
-                prepared = _clamp_tool_result(
-                    prepared,
-                    min(
-                        self._tool_result_single_chars,
-                        max(0, self._tool_results_total_chars - tool_result_chars_used),
-                    ),
+        if normalized_calls and state.get("loop_index", 0) >= self._max_loops:
+            raise RuntimeError("tool loop limit reached")
+        return {
+            "last_response": response,
+            "streamed_content": streamed_content,
+            "pending_tool_calls": normalized_calls,
+        }
+
+    @staticmethod
+    def _route_after_model(state: AssistantToolGraphState) -> str:
+        if state.get("pending_tool_calls"):
+            return "execute_tools"
+        return "finalize"
+
+    async def _node_execute_tools(
+        self,
+        state: AssistantToolGraphState,
+        config: RunnableConfig,
+    ) -> AssistantToolGraphState:
+        events = self._events_from_config(config)
+        messages = list(state["messages"])
+        messages.append(state["last_response"])
+        chars_used = state.get("tool_result_chars_used", 0)
+        for call in state.get("pending_tool_calls", []):
+            prepared = await self._prepare_tool(
+                context=state["context"],
+                request=state["request"],
+                call=call,
+                access=state["access"],
+                events=events,
+            )
+            if prepared == "PAUSED":
+                return {
+                    "messages": messages,
+                    "paused": True,
+                    "result": TextOutput(content="__paused__"),
+                }
+            prepared = _clamp_tool_result(
+                prepared,
+                min(
+                    self._tool_result_single_chars,
+                    max(0, self._tool_results_total_chars - chars_used),
+                ),
+            )
+            chars_used += len(prepared)
+            messages.append(
+                ToolMessage(
+                    content=prepared,
+                    tool_call_id=str(call.get("id") or ""),
                 )
-                tool_result_chars_used += len(prepared)
-                messages.append(
-                    ToolMessage(
-                        content=prepared,
-                        tool_call_id=str(call.get("id") or ""),
-                    )
-                )
-        raise RuntimeError("tool loop limit reached")
+            )
+        return {
+            "messages": messages,
+            "tool_result_chars_used": chars_used,
+            "loop_index": state.get("loop_index", 0) + 1,
+            "pending_tool_calls": [],
+            "paused": False,
+        }
+
+    @staticmethod
+    def _route_after_tools(state: AssistantToolGraphState) -> str:
+        if state.get("paused"):
+            return "paused"
+        return "call_model"
+
+    async def _node_finalize(
+        self,
+        state: AssistantToolGraphState,
+        config: RunnableConfig,
+    ) -> AssistantToolGraphState:
+        events = self._events_from_config(config)
+        streamed_content = state.get("streamed_content", "")
+        content = streamed_content or _message_content(state["last_response"])
+        if not content.strip():
+            raise RuntimeError("model returned an empty response")
+        if not streamed_content:
+            for chunk in _split_text(content, 48):
+                events.emit("delta", field="content", delta=chunk)
+        return {"result": TextOutput(content=content)}
 
     async def _invoke_model(
         self,

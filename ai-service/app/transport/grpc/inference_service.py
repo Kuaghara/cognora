@@ -813,6 +813,8 @@ class InferenceServiceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 knowledge_tags=candidate.knowledge_tags,
                 result_source=_SERVER_AI,
             )
+            with suppress(Exception):
+                await store.delete(scope)
             return result.model_dump_json(by_alias=True)
 
         async for feature_event in self._harness_events(

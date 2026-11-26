@@ -1179,6 +1179,18 @@ class AssistantHarnessServicer(assistant_harness_pb2_grpc.AssistantHarnessServic
                     payload = {}
                 if isinstance(payload, dict):
                     payload["quickSessionId"] = session_id
+                    excerpt = request.selected_text.strip()
+                    if len(excerpt) > 120:
+                        excerpt = excerpt[:120] + "…"
+                    payload["citations"] = [
+                        {
+                            "materialId": request.material_id,
+                            "materialTitle": request.material_title,
+                            "anchor": getattr(request, "anchor", ""),
+                            "excerpt": excerpt,
+                        }
+                    ]
+                    payload["actions"] = ["SAVE_CONVERSATION", "CREATE_RECITATION"]
                     final_event = final_event.model_copy(
                         update={"result_json": json.dumps(payload, ensure_ascii=False)}
                     )
