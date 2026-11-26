@@ -37,7 +37,16 @@ func TestCompareTextsPenalizesHomophonesAndLowConfidenceLess(t *testing.T) {
 		t.Fatalf("homophone accuracy = %v, want 87.5", homophone.Accuracy)
 	}
 
-	lowConfidence, err := compareTexts("天地玄黄", "天弟玄黄", 0.5, []string{"弟"})
+	// Full pinyin homophone match beyond the legacy 17-group table (地 di == 弟 di).
+	pinyinHomophone, err := compareTexts("天地玄黄", "天弟玄黄", 0.9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pinyinHomophone.Accuracy != 93.75 {
+		t.Fatalf("pinyin homophone accuracy = %v, want 93.75", pinyinHomophone.Accuracy)
+	}
+
+	lowConfidence, err := compareTexts("天地玄黄", "天木玄黄", 0.5, []string{"木"})
 	if err != nil {
 		t.Fatal(err)
 	}

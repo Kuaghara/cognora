@@ -110,7 +110,8 @@ func (a *API) handleRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if _, err := apiActorPublicID(r); err != nil {
+	userPublicID, err := apiActorPublicID(r)
+	if err != nil {
 		apiWriteError(w, r, err)
 		return
 	}
@@ -125,6 +126,7 @@ func (a *API) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := a.auth.LogoutCurrent(r.Context(), auth.LogoutCurrentInput{
+		UserPublicID: userPublicID,
 		RefreshToken: payload.RefreshToken,
 		DeviceID:     payload.DeviceID,
 	}); err != nil {

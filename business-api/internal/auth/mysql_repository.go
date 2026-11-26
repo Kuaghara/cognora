@@ -261,13 +261,14 @@ WHERE id = ? AND rotated_to IS NULL AND revoked_at IS NULL`,
 
 func (r *MySQLRepository) RevokeRefreshFamily(
 	ctx context.Context,
+	userID int64,
 	tokenHash, deviceID string,
 	at time.Time,
 ) error {
 	if err := validateAuthContext(ctx); err != nil {
 		return err
 	}
-	if tokenHash == "" || deviceID == "" || at.IsZero() {
+	if userID <= 0 || tokenHash == "" || deviceID == "" || at.IsZero() {
 		return ErrInvalidRefreshToken
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -276,13 +277,14 @@ func (r *MySQLRepository) RevokeRefreshFamily(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	var storedUserID int64
 	var familyID string
 	var storedDeviceID string
 	err = tx.QueryRowContext(ctx, `
-SELECT family_id, device_id
+SELECT user_id, family_id, device_id
 FROM refresh_tokens
 WHERE token_hash = ?
-FOR UPDATE`, tokenHash).Scan(&familyID, &storedDeviceID)
+FOR UPDATE`, tokenHash).Scan(&storedUserID, &familyID, &storedDeviceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("commit missing refresh revocation: %w", err)
@@ -292,7 +294,7 @@ FOR UPDATE`, tokenHash).Scan(&familyID, &storedDeviceID)
 	if err != nil {
 		return fmt.Errorf("lock refresh family: %w", err)
 	}
-	if storedDeviceID != deviceID {
+	if storedUserID != userID || storedDeviceID != deviceID {
 		return ErrInvalidRefreshToken
 	}
 	if err := revokeRefreshFamily(ctx, tx, familyID, at); err != nil {

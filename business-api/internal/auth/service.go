@@ -266,7 +266,8 @@ func (s *Service) Refresh(ctx context.Context, input RefreshInput) (SessionDTO, 
 	return newSessionDTO(issuedAccess, rawRefresh, result.User), nil
 }
 
-// LogoutCurrent revokes the refresh family bound to the supplied device token.
+// LogoutCurrent revokes the refresh family bound to the supplied device token
+// only when it belongs to the authenticated user.
 func (s *Service) LogoutCurrent(ctx context.Context, input LogoutCurrentInput) error {
 	if strings.TrimSpace(input.RefreshToken) == "" {
 		return ErrInvalidRefreshToken
@@ -275,8 +276,13 @@ func (s *Service) LogoutCurrent(ctx context.Context, input LogoutCurrentInput) e
 	if err != nil {
 		return ErrInvalidRefreshToken
 	}
+	account, err := s.findAuthenticatedUser(ctx, input.UserPublicID)
+	if err != nil {
+		return err
+	}
 	err = s.repository.RevokeRefreshFamily(
 		ctx,
+		account.ID,
 		s.refreshTokenGenerator.Hash(input.RefreshToken),
 		deviceID,
 		s.clock.Now().UTC(),

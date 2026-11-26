@@ -37,15 +37,48 @@ type reciteWSMessage struct {
 	Message         string  `json:"message,omitempty"`
 }
 
+type reciteWSTicketContextKey struct{}
+
 func (a *API) mountReciteWebSocket(mux *http.ServeMux) {
 	if a.tickets == nil || a.inference == nil || a.recite == nil {
 		return
 	}
-	mux.Handle("/api/analyze/recite/stream", websocket.Server{
+	wsServer := websocket.Server{
 		Handler: websocket.Handler(a.handleReciteWebSocket),
 		Handshake: func(_ *websocket.Config, _ *http.Request) error {
 			return nil
 		},
+	}
+	mux.HandleFunc("/api/analyze/recite/stream", func(w http.ResponseWriter, r *http.Request) {
+		ticket := bearerValue(r.Header.Get("Authorization"))
+		resourceID := strings.TrimSpace(r.Header.Get("X-WS-Resource-ID"))
+		if ticket == "" || resourceID == "" {
+			apiWriteProblem(
+				w,
+				r,
+				http.StatusUnauthorized,
+				apiCodeWSTicketInvalid,
+				"websocket ticket and resource binding are required",
+			)
+			return
+		}
+		consumed, err := a.tickets.Consume(r.Context(), wsticket.ConsumeInput{
+			Ticket:     ticket,
+			Purpose:    wsticket.PurposeRecite,
+			ResourceID: resourceID,
+		})
+		if err != nil {
+			apiWriteProblem(
+				w,
+				r,
+				http.StatusUnauthorized,
+				apiCodeWSTicketInvalid,
+				"websocket ticket is invalid, expired, used, or does not match",
+			)
+			return
+		}
+		ctx := context.WithValue(r.Context(), reciteWSTicketContextKey{}, consumed)
+		wsServer.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -53,29 +86,17 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 	defer func() { _ = conn.Close() }()
 	conn.MaxPayloadBytes = 36 << 20
 	request := conn.Request()
-	ticket := bearerValue(request.Header.Get("Authorization"))
-	resourceID := strings.TrimSpace(request.Header.Get("X-WS-Resource-ID"))
-	if ticket == "" || resourceID == "" {
-		_ = websocket.JSON.Send(conn, reciteWSMessage{
-			Type:      "error",
-			ErrorCode: "WS_TICKET_REQUIRED",
-			Message:   "websocket ticket and resource binding are required",
-		})
-		return
-	}
-	consumed, err := a.tickets.Consume(request.Context(), wsticket.ConsumeInput{
-		Ticket:     ticket,
-		Purpose:    wsticket.PurposeRecite,
-		ResourceID: resourceID,
-	})
-	if err != nil {
+	consumed, ok := request.Context().Value(reciteWSTicketContextKey{}).(wsticket.ConsumedTicket)
+	if !ok {
 		_ = websocket.JSON.Send(conn, reciteWSMessage{
 			Type:      "error",
 			ErrorCode: "WS_TICKET_INVALID",
-			Message:   "websocket ticket is invalid, expired, used, or does not match",
+			Message:   "websocket ticket is missing from handshake context",
 		})
 		return
 	}
+	resourceID := consumed.ResourceID
+	wsRequestID := apiServiceRequestID(request)
 	lease, err := ai.NewRunLease(
 		consumed.UserPublicID,
 		consumed.SpacePublicID,
@@ -154,7 +175,7 @@ func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
 		session, err := streamingInference.OpenASRStream(
 			request.Context(),
 			ai.ASRStreamOpenRequest{
-				RequestID:  util.NewRequestID(),
+				RequestID:  wsRequestID,
 				MIMEType:   mimeType,
 				Language:   language,
 				SampleRate: sampleRate,

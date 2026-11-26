@@ -12,3 +12,11 @@ type Repository interface {
 type Interpreter interface {
 	Interpret(ctx context.Context, report WeeklyReport) (Interpretation, error)
 }
+
+type StreamingInterpreter interface {
+	InterpretStream(
+		ctx context.Context,
+		report WeeklyReport,
+		onDelta func(string) error,
+	) (Interpretation, error)
+}

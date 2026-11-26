@@ -134,18 +134,20 @@ func TestReciteWebSocketRequiresTicketAndResourceBinding(t *testing.T) {
 	server := newReciteWSTestServer(t, &fakeWSTicketService{}, &fakeReciteInference{}, &fakeReciteRouteService{})
 	defer server.Close()
 
-	conn, err := websocket.Dial(reciteWSURL(server.URL), "", server.URL)
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/analyze/recite/stream", nil)
 	if err != nil {
-		t.Fatalf("websocket.Dial() error = %v", err)
+		t.Fatalf("http.NewRequest() error = %v", err)
 	}
-	defer conn.Close()
-
-	var response reciteWSMessage
-	if err := websocket.JSON.Receive(conn, &response); err != nil {
-		t.Fatalf("receive missing-ticket response: %v", err)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
 	}
-	if response.Type != "error" || response.ErrorCode != "WS_TICKET_REQUIRED" {
-		t.Fatalf("missing-ticket response = %+v", response)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("missing-ticket status = %d, want 401", resp.StatusCode)
+	}
+	if _, err := websocket.Dial(reciteWSURL(server.URL), "", server.URL); err == nil {
+		t.Fatal("expected websocket.Dial without ticket to fail before 101 upgrade")
 	}
 }
 
@@ -155,15 +157,19 @@ func TestReciteWebSocketRejectsInvalidTicket(t *testing.T) {
 	server := newReciteWSTestServer(t, tickets, inference, &fakeReciteRouteService{})
 	defer server.Close()
 
-	conn := dialReciteWS(t, server.URL, "bad-ticket", "RECITE000000000000000000000")
-	defer conn.Close()
-
-	var response reciteWSMessage
-	if err := websocket.JSON.Receive(conn, &response); err != nil {
-		t.Fatalf("receive invalid-ticket response: %v", err)
+	req, err := http.NewRequest(http.MethodGet, server.URL+"/api/analyze/recite/stream", nil)
+	if err != nil {
+		t.Fatalf("http.NewRequest() error = %v", err)
 	}
-	if response.Type != "error" || response.ErrorCode != "WS_TICKET_INVALID" {
-		t.Fatalf("invalid-ticket response = %+v", response)
+	req.Header.Set("Authorization", "Bearer bad-ticket")
+	req.Header.Set("X-WS-Resource-ID", "RECITE000000000000000000000")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("invalid-ticket status = %d, want 401", resp.StatusCode)
 	}
 	if audio := inference.lastASR.Audio; len(audio) != 0 {
 		t.Fatalf("ASR was called for invalid ticket: %d bytes", len(audio))

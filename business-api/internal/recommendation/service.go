@@ -121,6 +121,26 @@ func (s *Service) Generate(ctx context.Context, actorUserID string, input Genera
 		generated[i].KnowledgeTags = normalized
 		generated[i].KnowledgeTag = normalized[0]
 	}
+	existingItems, _ := s.repository.List(ctx, actor, spaceID)
+	existingQuestions := make(map[string]struct{}, len(existingItems))
+	for _, existingItem := range existingItems {
+		if norm := normalizeQuestionKey(existingItem.Question); norm != "" {
+			existingQuestions[norm] = struct{}{}
+		}
+	}
+	deduplicatedCount := 0
+	filtered := make([]Item, 0, len(generated))
+	for _, candidate := range generated {
+		norm := normalizeQuestionKey(candidate.Question)
+		if _, dup := existingQuestions[norm]; dup {
+			deduplicatedCount++
+			continue
+		}
+		filtered = append(filtered, candidate)
+	}
+	if len(filtered) > 0 {
+		generated = filtered
+	}
 	groupID, err := NewGroupID()
 	if err != nil {
 		return GenerateResult{}, err
@@ -143,7 +163,7 @@ func (s *Service) Generate(ctx context.Context, actorUserID string, input Genera
 		keyHash,
 		requestHash,
 		generated,
-		GenerateResult{GroupID: groupID, Items: generated},
+		GenerateResult{GroupID: groupID, Items: generated, DeduplicatedCount: deduplicatedCount},
 	)
 	if err != nil {
 		return GenerateResult{}, err
@@ -233,4 +253,8 @@ func hashRequest(tags []string, count int, source string) string {
 
 func NewGroupID() (string, error) {
 	return randomPublicID()
+}
+
+func normalizeQuestionKey(raw string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(raw)), " "))
 }

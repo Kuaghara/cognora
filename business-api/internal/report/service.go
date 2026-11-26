@@ -71,6 +71,42 @@ func (s *Service) InterpretAt(
 	return interpretation, nil
 }
 
+// InterpretStreamAt streams weekly-report deltas when the interpreter supports
+// streaming, falling back to non-streaming interpretation or rule summary.
+func (s *Service) InterpretStreamAt(
+	ctx context.Context,
+	actorUserID string,
+	anchor time.Time,
+	onDelta func(string) error,
+) (Interpretation, error) {
+	weekly, err := s.WeeklyAt(ctx, actorUserID, anchor)
+	if err != nil {
+		return Interpretation{}, err
+	}
+	var interpretation Interpretation
+	if streamer, ok := s.interpreter.(StreamingInterpreter); ok {
+		interpretation, err = streamer.InterpretStream(ctx, weekly, onDelta)
+	} else {
+		interpretation, err = s.interpreter.Interpret(ctx, weekly)
+		if err == nil && onDelta != nil && strings.TrimSpace(interpretation.Text) != "" {
+			if deltaErr := onDelta(interpretation.Text); deltaErr != nil {
+				return Interpretation{}, deltaErr
+			}
+		}
+	}
+	if err != nil {
+		fallback := Interpretation{Text: ruleFallback(weekly), Source: "RULE"}
+		return fallback, fmt.Errorf("%w: %v", ErrInterpreterUnavailable, err)
+	}
+	if strings.TrimSpace(interpretation.Text) == "" {
+		return Interpretation{}, errors.New("report interpreter returned empty text")
+	}
+	if interpretation.Source == "" {
+		interpretation.Source = "SERVER_AI"
+	}
+	return interpretation, nil
+}
+
 func ruleFallback(report WeeklyReport) string {
 	if report.ReciteCount == 0 && report.ProblemCount == 0 {
 		return "最近 7 天暂无学习记录，完成拍照解题或背诵检查后即可生成详细解读。"

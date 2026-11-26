@@ -47,6 +47,7 @@ type Plan struct {
 	EndDate     time.Time
 	Status      Status
 	Source      Source
+	IsLongTerm  bool
 	Tasks       []Task
 	IsDeleted   bool
 	CreatedAt   time.Time
@@ -77,6 +78,7 @@ type CreateInput struct {
 	EndDate     time.Time
 	Status      Status
 	Source      Source
+	IsLongTerm  bool
 	Tasks       []TaskInput
 }
 
@@ -101,6 +103,7 @@ type UpdateInput struct {
 	StartDate   *time.Time
 	EndDate     *time.Time
 	Status      *Status
+	IsLongTerm  *bool
 	Tasks       *[]TaskInput
 }
 

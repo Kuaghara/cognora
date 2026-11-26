@@ -8,14 +8,18 @@ import (
 )
 
 var knownTemplates = map[string]struct{}{
-	"考研":  {},
-	"四六级": {},
-	"自定义": {},
-	"公务员": {},
-	"教资":  {},
-	"法考":  {},
-	"医学":  {},
-	"专升本": {},
+	"考研":   {},
+	"四六级":  {},
+	"雅思托福": {},
+	"自定义":  {},
+	"公务员":  {},
+	"教资":   {},
+	"法考":   {},
+	"医学":   {},
+	"专升本":  {},
+	"大学课程": {},
+	"编程技能": {},
+	"兴趣自习": {},
 }
 
 func normalizeTemplateType(raw, spaceName string) string {
@@ -25,7 +29,7 @@ func normalizeTemplateType(raw, spaceName string) string {
 	}
 
 	name := strings.ToLower(strings.TrimSpace(spaceName))
-	for _, candidate := range []string{"考研", "四六级", "公务员", "教资", "法考", "医学", "专升本"} {
+	for _, candidate := range []string{"考研", "四六级", "雅思托福", "公务员", "教资", "法考", "医学", "专升本", "大学课程", "编程技能", "兴趣自习"} {
 		if strings.Contains(name, strings.ToLower(candidate)) {
 			return candidate
 		}
@@ -42,6 +46,8 @@ func defaultTemplateName(templateType string) string {
 		return "考研空间"
 	case "四六级":
 		return "四六级空间"
+	case "雅思托福":
+		return "雅思托福空间"
 	case "公务员":
 		return "公务员备考"
 	case "教资":
@@ -52,6 +58,12 @@ func defaultTemplateName(templateType string) string {
 		return "医学学习"
 	case "专升本":
 		return "专升本备考"
+	case "大学课程":
+		return "大学课程学习"
+	case "编程技能":
+		return "编程技能提升"
+	case "兴趣自习":
+		return "兴趣自习空间"
 	default:
 		return "我的学习空间"
 	}

@@ -219,6 +219,7 @@ func (s *service) Create(
 			EndDate:     normalized.EndDate,
 			Status:      normalized.Status,
 			Source:      normalized.Source,
+			IsLongTerm:  normalized.IsLongTerm,
 			Tasks:       tasksToDomain(normalized.Tasks, publicID),
 			CreatedAt:   now,
 			UpdatedAt:   now,

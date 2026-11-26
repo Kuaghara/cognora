@@ -16,7 +16,7 @@ var _ Repository = (*MySQLRepository)(nil)
 const planSelect = `
 SELECT
     p.public_id, u.public_id, s.public_id, p.title, p.description,
-    p.plan_type, p.start_date, p.end_date, p.status, p.source,
+    p.plan_type, p.start_date, p.end_date, p.status, p.source, p.is_long_term,
     p.created_at, p.updated_at, p.is_deleted,
     t.public_id, t.title, t.task_date, t.start_time, t.end_time,
     t.task_type, t.note, t.is_completed
@@ -110,8 +110,8 @@ func (r *MySQLRepository) CreatePlan(
 	result, err := tx.ExecContext(ctx, `
 INSERT INTO study_plans
     (public_id, user_id, space_id, title, description, plan_type,
-     start_date, end_date, status, source, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     start_date, end_date, status, source, is_long_term, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.PublicID,
 		userID,
 		internalSpaceID,
@@ -122,6 +122,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.EndDate,
 		string(item.Status),
 		string(item.Source),
+		item.IsLongTerm,
 		item.CreatedAt,
 		item.UpdatedAt,
 	)
@@ -262,7 +263,7 @@ func (r *MySQLRepository) UpdatePlan(
 	result, err := tx.ExecContext(ctx, `
 UPDATE study_plans
 SET title = ?, description = ?, plan_type = ?, start_date = ?, end_date = ?,
-    status = ?, updated_at = ?
+    status = ?, is_long_term = ?, updated_at = ?
 WHERE user_id = ? AND space_id = ? AND id = ? AND is_deleted = 0`,
 		item.Title,
 		item.Description,
@@ -270,6 +271,7 @@ WHERE user_id = ? AND space_id = ? AND id = ? AND is_deleted = 0`,
 		item.StartDate,
 		item.EndDate,
 		string(item.Status),
+		item.IsLongTerm,
 		item.UpdatedAt,
 		userID,
 		internalSpaceID,
@@ -390,6 +392,7 @@ func scanPlans(rows *sql.Rows) ([]Plan, error) {
 			&item.EndDate,
 			&item.Status,
 			&item.Source,
+			&item.IsLongTerm,
 			&item.CreatedAt,
 			&item.UpdatedAt,
 			&item.IsDeleted,

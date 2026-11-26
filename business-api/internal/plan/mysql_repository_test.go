@@ -78,7 +78,7 @@ func TestMySQLRepositoryCreatePlanWithTasksIsAtomic(t *testing.T) {
 		WithArgs(
 			item.PublicID, int64(7), int64(4), item.Title, item.Description,
 			item.PlanType, item.StartDate, item.EndDate, string(item.Status),
-			string(item.Source), item.CreatedAt, item.UpdatedAt,
+			string(item.Source), item.IsLongTerm, item.CreatedAt, item.UpdatedAt,
 		).
 		WillReturnResult(sqlmock.NewResult(11, 1))
 	mock.ExpectExec("INSERT INTO plan_tasks").
@@ -110,21 +110,21 @@ func TestMySQLRepositoryListWeekPlansScopesAndMapsTasks(t *testing.T) {
 	weekEnd := date(2026, 11, 23)
 	columns := []string{
 		"public_id", "user_public_id", "space_public_id", "title", "description",
-		"plan_type", "start_date", "end_date", "status", "source",
+		"plan_type", "start_date", "end_date", "status", "source", "is_long_term",
 		"created_at", "updated_at", "is_deleted", "task_public_id", "task_title",
 		"task_date", "start_time", "end_time", "task_type", "note", "is_completed",
 	}
 	rows := sqlmock.NewRows(columns).
 		AddRow(
 			"00000000000000000000000001", "usr_actor", "spc_primary", "计划", "描述",
-			"考研", weekStart, weekEnd, "IN_PROGRESS", "MANUAL",
+			"考研", weekStart, weekEnd, "IN_PROGRESS", "MANUAL", true,
 			now, now, false,
 			"00000000000000000000000002", "英语", weekStart, "08:00:00", "09:00:00",
 			"READING", "两篇", true,
 		).
 		AddRow(
 			"00000000000000000000000001", "usr_actor", "spc_primary", "计划", "描述",
-			"考研", weekStart, weekEnd, "IN_PROGRESS", "MANUAL",
+			"考研", weekStart, weekEnd, "IN_PROGRESS", "MANUAL", true,
 			now, now, false,
 			"00000000000000000000000003", "数学", weekEnd, nil, nil,
 			"REVIEW", "", false,
@@ -137,7 +137,7 @@ func TestMySQLRepositoryListWeekPlansScopesAndMapsTasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListWeekPlans() error = %v", err)
 	}
-	if len(items) != 1 || len(items[0].Tasks) != 2 {
+	if len(items) != 1 || len(items[0].Tasks) != 2 || !items[0].IsLongTerm {
 		t.Fatalf("items = %#v", items)
 	}
 	if items[0].Tasks[0].StartTime != "08:00" || items[0].Tasks[1].Type != "REVIEW" {
@@ -152,7 +152,7 @@ func TestMySQLRepositoryGetPlanReturnsNotFoundForCrossSpace(t *testing.T) {
 	repository, mock := newPlanMySQLMock(t)
 	columns := []string{
 		"public_id", "user_public_id", "space_public_id", "title", "description",
-		"plan_type", "start_date", "end_date", "status", "source",
+		"plan_type", "start_date", "end_date", "status", "source", "is_long_term",
 		"created_at", "updated_at", "is_deleted", "task_public_id", "task_title",
 		"task_date", "start_time", "end_time", "task_type", "note", "is_completed",
 	}
@@ -204,7 +204,7 @@ func TestMySQLRepositoryUpdatePlanReplacesTasksInTransaction(t *testing.T) {
 	mock.ExpectExec("UPDATE study_plans[\\s\\S]+SET title = \\?").
 		WithArgs(
 			item.Title, item.Description, item.PlanType, item.StartDate,
-			item.EndDate, string(item.Status), item.UpdatedAt,
+			item.EndDate, string(item.Status), item.IsLongTerm, item.UpdatedAt,
 			int64(7), int64(4), int64(11),
 		).
 		WillReturnResult(sqlmock.NewResult(0, 1))

@@ -128,6 +128,10 @@ type reciteArticleDTO struct {
 
 type reciteArticlePageDTO struct {
 	Items   []reciteArticleDTO `json:"items"`
+	Page    int                `json:"page"`
+	Size    int                `json:"size"`
+	Total   int                `json:"total"`
+	HasNext bool               `json:"hasNext"`
 	Offset  int                `json:"offset"`
 	Limit   int                `json:"limit"`
 	HasMore bool               `json:"hasMore"`
@@ -1174,6 +1178,20 @@ func apiReciteArticleListOptions(r *http.Request) (recite.ArticleListOptions, er
 	if err != nil {
 		return recite.ArticleListOptions{}, err
 	}
+	if size, sizeErr := apiOptionalQueryInt(r, "size"); sizeErr != nil {
+		return recite.ArticleListOptions{}, sizeErr
+	} else if size > 0 && limit == 0 {
+		limit = size
+	}
+	if pageNum, pageErr := apiOptionalQueryInt(r, "page"); pageErr != nil {
+		return recite.ArticleListOptions{}, pageErr
+	} else if pageNum > 0 && offset == 0 {
+		effectiveSize := limit
+		if effectiveSize <= 0 {
+			effectiveSize = recite.DefaultArticlePageSize
+		}
+		offset = (pageNum - 1) * effectiveSize
+	}
 	return recite.ArticleListOptions{Offset: offset, Limit: limit}, nil
 }
 
@@ -1242,8 +1260,21 @@ func toReciteArticlePageDTO(page recite.ArticlePage) reciteArticlePageDTO {
 	for _, item := range page.Items {
 		items = append(items, toReciteArticleDTO(item))
 	}
+	effectiveLimit := page.Limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = recite.DefaultArticlePageSize
+	}
+	pageIndex := (page.Offset / effectiveLimit) + 1
+	totalEstimate := page.Offset + len(items)
+	if page.HasMore {
+		totalEstimate++
+	}
 	return reciteArticlePageDTO{
 		Items:   items,
+		Page:    pageIndex,
+		Size:    effectiveLimit,
+		Total:   totalEstimate,
+		HasNext: page.HasMore,
 		Offset:  page.Offset,
 		Limit:   page.Limit,
 		HasMore: page.HasMore,

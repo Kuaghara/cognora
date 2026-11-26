@@ -44,7 +44,8 @@ SELECT
 FROM learning_spaces AS s
 JOIN users AS u ON u.id = s.user_id
 WHERE u.public_id = ? AND u.is_deleted = 0 AND s.is_deleted = 0
-ORDER BY s.updated_at DESC, s.public_id ASC`, actorUserID)
+ORDER BY s.updated_at DESC, s.public_id ASC
+LIMIT 100`, actorUserID)
 	if err != nil {
 		return nil, fmt.Errorf("list spaces: %w", err)
 	}
@@ -892,7 +893,65 @@ func (r *MySQLRepository) ListCuratedContent(
 		}
 		items = append(items, item)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) > 0 {
+		return items, nil
+	}
+	// FR-SPACE-06: non-custom spaces fall back to curated content from the same preset template.
+	var templateType string
+	if err := r.db.QueryRowContext(
+		ctx,
+		`SELECT s.template_type
+		   FROM learning_spaces s
+		   JOIN users u ON u.id=s.user_id
+		  WHERE u.public_id=? AND s.public_id=? AND s.is_deleted=0`,
+		actorUserID,
+		spaceID,
+	).Scan(&templateType); err != nil || templateType == "" || templateType == "自定义" {
+		return items, nil
+	}
+	fallbackRows, err := r.db.QueryContext(
+		ctx,
+		`SELECT CAST(c.id AS CHAR),?,c.category,c.title,
+		        COALESCE(c.summary,''),c.content,c.tags_json,c.sort_order,c.updated_at
+		   FROM space_curated_content c
+		   JOIN learning_spaces s ON s.id=c.space_id
+		  WHERE s.template_type=? AND s.is_deleted=0 AND c.is_enabled=1
+		  ORDER BY c.sort_order ASC,c.id ASC
+		  LIMIT 100`,
+		spaceID,
+		templateType,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer fallbackRows.Close()
+	for fallbackRows.Next() {
+		var item CuratedContent
+		var tags []byte
+		if err := fallbackRows.Scan(
+			&item.ID,
+			&item.SpaceID,
+			&item.Category,
+			&item.Title,
+			&item.Summary,
+			&item.Content,
+			&tags,
+			&item.SortOrder,
+			&item.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		if len(tags) > 0 {
+			if err := json.Unmarshal(tags, &item.Tags); err != nil {
+				return nil, err
+			}
+		}
+		items = append(items, item)
+	}
+	return items, fallbackRows.Err()
 }
 
 func nullableSpaceString(value string) any {

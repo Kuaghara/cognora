@@ -12,7 +12,10 @@ import (
 	"github.com/Kuaghara/complection/business-api/internal/report"
 )
 
-var _ report.Interpreter = (*ReportInterpreter)(nil)
+var (
+	_ report.Interpreter          = (*ReportInterpreter)(nil)
+	_ report.StreamingInterpreter = (*ReportInterpreter)(nil)
+)
 
 // ReportInterpreter consumes the report Harness stream and returns its final schema.
 type ReportInterpreter struct {
@@ -34,6 +37,14 @@ func NewReportInterpreter(client *Client, ttl time.Duration) (*ReportInterpreter
 func (i *ReportInterpreter) Interpret(
 	ctx context.Context,
 	weekly report.WeeklyReport,
+) (report.Interpretation, error) {
+	return i.InterpretStream(ctx, weekly, nil)
+}
+
+func (i *ReportInterpreter) InterpretStream(
+	ctx context.Context,
+	weekly report.WeeklyReport,
+	onDelta func(string) error,
 ) (report.Interpretation, error) {
 	if strings.TrimSpace(weekly.SpaceID) == "" {
 		return report.Interpretation{}, errors.New("weekly report is missing its space")
@@ -62,6 +73,12 @@ func (i *ReportInterpreter) Interpret(
 			return report.Interpretation{}, fmt.Errorf("receive report event: %w", recvErr)
 		}
 		switch event.GetEvent() {
+		case "delta":
+			if onDelta != nil && event.GetDelta() != "" {
+				if err := onDelta(event.GetDelta()); err != nil {
+					return report.Interpretation{}, err
+				}
+			}
 		case "error", "cancelled":
 			return report.Interpretation{}, fmt.Errorf(
 				"%s: %s",

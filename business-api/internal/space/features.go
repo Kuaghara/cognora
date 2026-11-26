@@ -99,14 +99,26 @@ func NormalizeFeatureCodes(raw []string) ([]string, error) {
 	return normalized, nil
 }
 
-// NormalizeFeatureDataCode applies the smaller persistence allowlist used by
-// the generic feature-data endpoints.
+// NormalizeFeatureDataCode applies compatibility aliases and the smaller
+// persistence allowlist used by the generic feature-data endpoints.
 func NormalizeFeatureDataCode(raw string) (string, error) {
 	code := strings.ToLower(strings.TrimSpace(raw))
+	if alias, ok := secondaryFeatureAliases[code]; ok {
+		code = alias
+	}
 	if _, ok := featureDataCodes[code]; !ok {
 		return "", fmt.Errorf("%w: %q", ErrInvalidFeatureCode, raw)
 	}
 	return code, nil
+}
+
+// PrimaryFeatures returns the fixed core workspace capabilities.
+func PrimaryFeatures() []string {
+	return []string{
+		FeaturePhotoSolve,
+		FeatureReciteImageCheck,
+		FeatureWrongbookQuick,
+	}
 }
 
 // DefaultSecondaryFeatures returns the existing preset defaults for a template.

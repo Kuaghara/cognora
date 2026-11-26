@@ -39,6 +39,7 @@ type RefreshInput struct {
 
 // LogoutCurrentInput identifies the refresh family to revoke.
 type LogoutCurrentInput struct {
+	UserPublicID string
 	RefreshToken string
 	DeviceID     string
 }
@@ -159,8 +160,8 @@ type Repository interface {
 	CreateRefreshToken(ctx context.Context, refresh RefreshTokenRecord) error
 	RotateRefreshToken(ctx context.Context, request RotateRefreshTokenRequest) (RotateRefreshTokenResult, error)
 	// RevokeRefreshFamily is idempotent when the token is already absent. A
-	// present token with a mismatched device must not revoke anything.
-	RevokeRefreshFamily(ctx context.Context, tokenHash, deviceID string, at time.Time) error
+	// present token with a mismatched user or device must not revoke anything.
+	RevokeRefreshFamily(ctx context.Context, userID int64, tokenHash, deviceID string, at time.Time) error
 	RevokeAllRefreshTokens(ctx context.Context, userID int64, at time.Time) error
 	// ApplyProfileUpdate atomically updates the profile, optional password hash,
 	// and optional refresh-token revocation.

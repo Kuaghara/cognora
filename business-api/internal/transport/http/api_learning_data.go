@@ -2,9 +2,7 @@ package httptransport
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -60,6 +58,7 @@ type wrongBookCleanupDTO struct {
 	Corrections       []textCorrectionDTO `json:"corrections"`
 	Confidence        float64             `json:"confidence"`
 	Source            string              `json:"source"`
+	CorrectionSource  string              `json:"correctionSource"`
 	NeedsConfirmation bool                `json:"needsConfirmation"`
 	AutoApplied       bool                `json:"autoApplied"`
 }
@@ -82,6 +81,10 @@ type wrongBookEntryDTO struct {
 
 type wrongBookPageDTO struct {
 	Items   []wrongBookEntryDTO `json:"items"`
+	Page    int                 `json:"page"`
+	Size    int                 `json:"size"`
+	Total   int                 `json:"total"`
+	HasNext bool                `json:"hasNext"`
 	Offset  int                 `json:"offset"`
 	Limit   int                 `json:"limit"`
 	HasMore bool                `json:"hasMore"`
@@ -322,19 +325,21 @@ func (a *API) handleWrongBookCleanup(w http.ResponseWriter, r *http.Request) {
 			w,
 			r,
 			http.StatusServiceUnavailable,
-			apiCodeInternal,
+			apiCodeAIServiceUnavailable,
 			"text correction service is unavailable",
 		)
 		return
 	}
 	autoApplied := correctionCanAutoApply(payload.RawText, corrected)
 	if autoApplied {
-		_, _ = a.wrongBook.CorrectQuestionBySource(
+		if _, updateErr := a.wrongBook.CorrectQuestionBySource(
 			r.Context(),
 			actor,
 			payload.SourceRecordID,
 			corrected.GetCorrectedText(),
-		)
+		); updateErr != nil {
+			autoApplied = false
+		}
 	}
 	corrections := make([]textCorrectionDTO, 0, len(corrected.GetCorrections()))
 	for _, item := range corrected.GetCorrections() {
@@ -350,6 +355,7 @@ func (a *API) handleWrongBookCleanup(w http.ResponseWriter, r *http.Request) {
 		Corrections:       corrections,
 		Confidence:        corrected.GetConfidence(),
 		Source:            "SERVER_HARNESS",
+		CorrectionSource:  "SERVER_HARNESS",
 		NeedsConfirmation: corrected.GetNeedsConfirmation() || !autoApplied,
 		AutoApplied:       autoApplied,
 	})
@@ -428,6 +434,22 @@ func (a *API) handleListWrongBook(w http.ResponseWriter, r *http.Request) {
 		apiWriteLearningDataError(w, r, err)
 		return
 	}
+	if size, sizeErr := apiOptionalQueryInt(r, "size"); sizeErr != nil {
+		apiWriteLearningDataError(w, r, sizeErr)
+		return
+	} else if size > 0 && limit == 0 {
+		limit = size
+	}
+	if pageNum, pageErr := apiOptionalQueryInt(r, "page"); pageErr != nil {
+		apiWriteLearningDataError(w, r, pageErr)
+		return
+	} else if pageNum > 0 && offset == 0 {
+		effectiveSize := limit
+		if effectiveSize <= 0 {
+			effectiveSize = wrongbook.DefaultListLimit
+		}
+		offset = (pageNum - 1) * effectiveSize
+	}
 	page, err := a.wrongBook.List(r.Context(), actor, wrongbook.ListOptions{
 		Offset: offset,
 		Limit:  limit,
@@ -441,8 +463,21 @@ func (a *API) handleListWrongBook(w http.ResponseWriter, r *http.Request) {
 	for _, item := range page.Items {
 		items = append(items, toWrongBookEntryDTO(item))
 	}
+	effectiveLimit := page.Limit
+	if effectiveLimit <= 0 {
+		effectiveLimit = wrongbook.DefaultListLimit
+	}
+	pageIndex := (page.Offset / effectiveLimit) + 1
+	totalEstimate := page.Offset + len(items)
+	if page.HasMore {
+		totalEstimate++
+	}
 	apiWriteSuccess(w, r, wrongBookPageDTO{
 		Items:   items,
+		Page:    pageIndex,
+		Size:    effectiveLimit,
+		Total:   totalEstimate,
+		HasNext: page.HasMore,
 		Offset:  page.Offset,
 		Limit:   page.Limit,
 		HasMore: page.HasMore,
@@ -636,7 +671,7 @@ func (a *API) handleGenerateRecommendations(w http.ResponseWriter, r *http.Reque
 		GroupID:           result.GroupID,
 		Items:             toRecommendationItemDTOs(result.Items),
 		Source:            source,
-		DeduplicatedCount: 0,
+		DeduplicatedCount: result.DeduplicatedCount,
 	})
 }
 
@@ -672,6 +707,15 @@ func (a *API) handleWeeklyReport(w http.ResponseWriter, r *http.Request) {
 	apiWriteSuccess(w, r, toWeeklyReportDTO(weekly))
 }
 
+type streamingReportService interface {
+	InterpretStreamAt(
+		ctx context.Context,
+		actorUserID string,
+		anchor time.Time,
+		onDelta func(string) error,
+	) (report.Interpretation, error)
+}
+
 func (a *API) handleInterpretWeeklyReport(w http.ResponseWriter, r *http.Request) {
 	actor, err := apiActorPublicID(r)
 	if err != nil {
@@ -691,62 +735,94 @@ func (a *API) handleInterpretWeeklyReport(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		apiWriteLearningDataError(w, r, errors.New("streaming is not supported"))
+	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
+	if err != nil {
+		apiWriteLearningDataError(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Accel-Buffering", "no")
-	seq := 1
-	requestID := apiServiceRequestID(r)
-	write := func(event apiSSEEvent) error {
-		event.RequestID = requestID
-		event.Seq = seq
-		event.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
-		seq++
-		encoded, marshalErr := json.Marshal(event)
-		if marshalErr != nil {
-			return marshalErr
+	if err := stream.Write(apiSSEEvent{Event: "start"}); err != nil {
+		return
+	}
+	if err := stream.Write(apiSSEEvent{Event: "stage", Stage: "aggregate_report"}); err != nil {
+		return
+	}
+
+	stopHeartbeat := make(chan struct{})
+	heartbeatDone := make(chan struct{})
+	heartbeatInterval := positiveDurationOr(a.sseHeartbeat, 15*time.Second)
+	go func() {
+		defer close(heartbeatDone)
+		ticker := time.NewTicker(heartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopHeartbeat:
+				return
+			case <-r.Context().Done():
+				return
+			case <-ticker.C:
+				if writeErr := stream.Write(apiSSEEvent{Event: "heartbeat"}); writeErr != nil {
+					return
+				}
+			}
 		}
-		if _, writeErr := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event.Event, encoded); writeErr != nil {
-			return writeErr
-		}
-		flusher.Flush()
-		return nil
+	}()
+
+	var (
+		interpreted   report.Interpretation
+		streamedDelta bool
+	)
+	if streamer, ok := a.reports.(streamingReportService); ok {
+		interpreted, err = streamer.InterpretStreamAt(r.Context(), actor, anchor, func(delta string) error {
+			if delta == "" {
+				return nil
+			}
+			streamedDelta = true
+			return stream.Write(apiSSEEvent{
+				Event: "delta",
+				Field: "content",
+				Delta: delta,
+			})
+		})
+	} else {
+		interpreted, err = a.reports.InterpretAt(r.Context(), actor, anchor)
 	}
-	if err := write(apiSSEEvent{Event: "start"}); err != nil {
-		return
-	}
-	if err := write(apiSSEEvent{Event: "stage", Stage: "aggregate_report"}); err != nil {
-		return
-	}
-	interpreted, err := a.reports.InterpretAt(r.Context(), actor, anchor)
+	close(stopHeartbeat)
+	<-heartbeatDone
+
 	if err != nil && !errors.Is(err, report.ErrInterpreterUnavailable) {
-		_ = write(apiSSEEvent{
+		if r.Context().Err() != nil {
+			_ = stream.Write(apiSSEEvent{
+				Event:   "cancelled",
+				Message: "report interpretation cancelled",
+			})
+			return
+		}
+		_ = stream.Write(apiSSEEvent{
 			Event:     "error",
 			ErrorCode: "REPORT_INTERPRET_FAILED",
 			Message:   "report interpretation failed",
 		})
 		return
 	}
-	for _, chunk := range apiSplitStreamText(interpreted.Text, 24) {
-		if err := write(apiSSEEvent{
-			Event: "delta",
-			Field: "content",
-			Delta: chunk,
-		}); err != nil {
-			return
+	if !streamedDelta {
+		for _, chunk := range apiSplitStreamText(interpreted.Text, 24) {
+			if err := stream.Write(apiSSEEvent{
+				Event: "delta",
+				Field: "content",
+				Delta: chunk,
+			}); err != nil {
+				return
+			}
 		}
 	}
-	if err := write(apiSSEEvent{
+	if err := stream.Write(apiSSEEvent{
 		Event:  "final",
 		Result: map[string]string{"text": interpreted.Text, "source": interpreted.Source},
 	}); err != nil {
 		return
 	}
-	_ = write(apiSSEEvent{Event: "done"})
+	_ = stream.Write(apiSSEEvent{Event: "done"})
 }
 
 func toWrongBookEntryDTO(item wrongbook.Entry) wrongBookEntryDTO {

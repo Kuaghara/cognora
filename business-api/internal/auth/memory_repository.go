@@ -175,9 +175,12 @@ func (r *MemoryRepository) RotateRefreshToken(ctx context.Context, request Rotat
 	return RotateRefreshTokenResult{User: account, FamilyID: current.FamilyID}, nil
 }
 
-func (r *MemoryRepository) RevokeRefreshFamily(ctx context.Context, tokenHash, deviceID string, at time.Time) error {
+func (r *MemoryRepository) RevokeRefreshFamily(ctx context.Context, userID int64, tokenHash, deviceID string, at time.Time) error {
 	if err := contextError(ctx); err != nil {
 		return err
+	}
+	if userID <= 0 {
+		return ErrInvalidRefreshToken
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -186,7 +189,7 @@ func (r *MemoryRepository) RevokeRefreshFamily(ctx context.Context, tokenHash, d
 	if !ok {
 		return nil
 	}
-	if current.DeviceID != deviceID {
+	if current.UserID != userID || current.DeviceID != deviceID {
 		return ErrInvalidRefreshToken
 	}
 	r.revokeFamilyLocked(current.FamilyID, at)

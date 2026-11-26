@@ -221,10 +221,19 @@ func TestRefreshAndLogoutRequireMatchingDevice(t *testing.T) {
 		t.Fatalf("wrong-device refresh error = %v, want ErrInvalidRefreshToken", err)
 	}
 	if err := env.service.LogoutCurrent(context.Background(), LogoutCurrentInput{
+		UserPublicID: session.User.PublicID,
 		RefreshToken: session.RefreshToken,
 		DeviceID:     "device-2",
 	}); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatalf("wrong-device logout error = %v, want ErrInvalidRefreshToken", err)
+	}
+	other := registerUser(t, env, "otheruser", "device-1")
+	if err := env.service.LogoutCurrent(context.Background(), LogoutCurrentInput{
+		UserPublicID: other.User.PublicID,
+		RefreshToken: session.RefreshToken,
+		DeviceID:     "device-1",
+	}); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("cross-user logout error = %v, want ErrInvalidRefreshToken", err)
 	}
 
 	if _, err := env.service.Refresh(context.Background(), RefreshInput{
@@ -241,6 +250,7 @@ func TestLogoutCurrentRevokesOnlyThatFamily(t *testing.T) {
 	second := loginUser(t, env, "demo", testPassword, "device-2")
 
 	if err := env.service.LogoutCurrent(context.Background(), LogoutCurrentInput{
+		UserPublicID: first.User.PublicID,
 		RefreshToken: first.RefreshToken,
 		DeviceID:     "device-1",
 	}); err != nil {

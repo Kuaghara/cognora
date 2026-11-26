@@ -55,6 +55,7 @@ type assistantPersonaDTO struct {
 }
 
 type workspaceConfigDTO struct {
+	PrimaryFeatures   []string `json:"primaryFeatures"`
 	SecondaryFeatures []string `json:"secondaryFeatures"`
 	UpdatedAt         string   `json:"updatedAt,omitempty"`
 }
@@ -497,6 +498,7 @@ func toWorkspaceConfigDTO(item space.WorkspaceConfig) workspaceConfigDTO {
 		features = []string{}
 	}
 	return workspaceConfigDTO{
+		PrimaryFeatures:   space.PrimaryFeatures(),
 		SecondaryFeatures: features,
 		UpdatedAt:         apiFormatTime(item.UpdatedAt),
 	}
@@ -517,12 +519,16 @@ func apiTemplateCatalog() []spaceTemplateDTO {
 		defaultName string
 	}{
 		{category: "考试", template: "考研", defaultName: "考研空间"},
+		{category: "考试", template: "专升本", defaultName: "专升本备考"},
+		{category: "课程", template: "大学课程", defaultName: "大学课程学习"},
 		{category: "语言", template: "四六级", defaultName: "四六级空间"},
+		{category: "语言", template: "雅思托福", defaultName: "雅思托福空间"},
 		{category: "职业认证", template: "公务员", defaultName: "公务员备考"},
 		{category: "职业认证", template: "教资", defaultName: "教资备考"},
 		{category: "职业认证", template: "法考", defaultName: "法考备考"},
 		{category: "职业认证", template: "医学", defaultName: "医学学习"},
-		{category: "考试", template: "专升本", defaultName: "专升本备考"},
+		{category: "技能", template: "编程技能", defaultName: "编程技能提升"},
+		{category: "兴趣", template: "兴趣自习", defaultName: "兴趣自习空间"},
 		{category: "自定义", template: "自定义", defaultName: "我的学习空间"},
 	}
 	result := make([]spaceTemplateDTO, 0, len(items))

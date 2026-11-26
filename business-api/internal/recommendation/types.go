@@ -39,8 +39,9 @@ type GenerateInput struct {
 }
 
 type GenerateResult struct {
-	GroupID string
-	Items   []Item
+	GroupID           string
+	Items             []Item
+	DeduplicatedCount int
 }
 
 type Generator interface {

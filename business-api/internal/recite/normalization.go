@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mozillazg/go-pinyin"
 	"golang.org/x/text/width"
 )
 
@@ -119,7 +120,19 @@ func compareTexts(
 	}
 
 	totalCost := previous[len(asr)]
-	accuracy := roundAccuracy(100 * (1 - float64(totalCost)/(float64(len(target))*costEdit)))
+	editAccuracy := 100 * (1 - float64(totalCost)/(float64(len(target))*costEdit))
+	if editAccuracy < 0 {
+		editAccuracy = 0
+	}
+	lcsLen := lcsLength(target, asr)
+	lcsAccuracy := 100 * float64(lcsLen) / float64(len(target))
+	// Use pinyin-aware weighted edit distance as primary score, with LCS coverage
+	// as a floor boost when heavy insertion noise would otherwise under-score.
+	combined := editAccuracy
+	if lcsAccuracy > combined && lcsLen > 0 {
+		combined = editAccuracy*0.85 + lcsAccuracy*0.15
+	}
+	accuracy := roundAccuracy(combined)
 	if accuracy < 0 {
 		accuracy = 0
 	}
@@ -193,7 +206,7 @@ func substitutionUnitCost(
 	if target == actual {
 		return costExact
 	}
-	if homophoneGroup(target) != 0 && homophoneGroup(target) == homophoneGroup(actual) {
+	if areHomophonesOrNearPhonemes(target, actual) {
 		return costHomophone
 	}
 	if _, low := lowRunes[actual]; low {
@@ -203,6 +216,77 @@ func substitutionUnitCost(
 		return costOverallLowConfidence
 	}
 	return costEdit
+}
+
+func lcsLength(a, b []rune) int {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	prev := make([]int, len(b)+1)
+	curr := make([]int, len(b)+1)
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			if a[i-1] == b[j-1] {
+				curr[j] = prev[j-1] + 1
+			} else if prev[j] >= curr[j-1] {
+				curr[j] = prev[j]
+			} else {
+				curr[j] = curr[j-1]
+			}
+		}
+		prev, curr = curr, prev
+	}
+	return prev[len(b)]
+}
+
+var pinyinArgs = func() pinyin.Args {
+	args := pinyin.NewArgs()
+	args.Style = pinyin.Normal
+	args.Heteronym = true
+	return args
+}()
+
+func areHomophonesOrNearPhonemes(a, b rune) bool {
+	if g := homophoneGroup(a); g != 0 && g == homophoneGroup(b) {
+		return true
+	}
+	pa := pinyin.SinglePinyin(a, pinyinArgs)
+	pb := pinyin.SinglePinyin(b, pinyinArgs)
+	if len(pa) == 0 || len(pb) == 0 {
+		return false
+	}
+	for _, sa := range pa {
+		fa := normalizeFuzzyPinyin(sa)
+		for _, sb := range pb {
+			if sa == sb || fa == normalizeFuzzyPinyin(sb) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func normalizeFuzzyPinyin(syllable string) string {
+	s := strings.ToLower(strings.TrimSpace(syllable))
+	switch {
+	case strings.HasPrefix(s, "zh"):
+		s = "z" + s[2:]
+	case strings.HasPrefix(s, "ch"):
+		s = "c" + s[2:]
+	case strings.HasPrefix(s, "sh"):
+		s = "s" + s[2:]
+	case strings.HasPrefix(s, "l") && len(s) > 1:
+		s = "n" + s[1:]
+	}
+	switch {
+	case strings.HasSuffix(s, "ing"):
+		s = s[:len(s)-1]
+	case strings.HasSuffix(s, "eng"):
+		s = s[:len(s)-1]
+	case strings.HasSuffix(s, "ang"):
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func shouldReview(accuracy float64) bool {

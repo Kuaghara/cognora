@@ -434,17 +434,19 @@ func (a *API) handleAssistantMessageStream(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	a.applyAssistantPlanLease(lease, plan)
+	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_RUNNING_CONFLICT {
+		apiWriteProblem(
+			w,
+			r,
+			http.StatusConflict,
+			apiCodeOperationRunning,
+			"the conversation already has an active Run",
+		)
+		return
+	}
 	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
 	if err != nil {
 		apiWriteError(w, r, err)
-		return
-	}
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_RUNNING_CONFLICT {
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "RUNNING_CONFLICT",
-			Message:   "the conversation already has an active Run",
-		})
 		return
 	}
 	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_WAITING_INPUT {

@@ -27,6 +27,7 @@ type createPlanRequest struct {
 	StartDate   *apiDate          `json:"startDate"`
 	EndDate     *apiDate          `json:"endDate"`
 	Status      *string           `json:"status"`
+	IsLongTerm  bool              `json:"isLongTerm"`
 	Tasks       []planTaskRequest `json:"tasks"`
 }
 
@@ -37,6 +38,7 @@ type updatePlanRequest struct {
 	StartDate   *apiDate           `json:"startDate"`
 	EndDate     *apiDate           `json:"endDate"`
 	Status      *string            `json:"status"`
+	IsLongTerm  *bool              `json:"isLongTerm"`
 	Tasks       *[]planTaskRequest `json:"tasks"`
 }
 
@@ -67,6 +69,7 @@ type planDTO struct {
 	EndDate     string        `json:"endDate"`
 	Status      string        `json:"status"`
 	Source      string        `json:"source"`
+	IsLongTerm  bool          `json:"isLongTerm"`
 	Tasks       []planTaskDTO `json:"tasks"`
 	CreatedAt   string        `json:"createdAt"`
 	UpdatedAt   string        `json:"updatedAt"`
@@ -136,6 +139,7 @@ func (a *API) handleCreatePlan(w http.ResponseWriter, r *http.Request) {
 		EndDate:     *payload.EndDate.TimePointer(),
 		Status:      status,
 		Source:      plan.SourceManual,
+		IsLongTerm:  payload.IsLongTerm,
 		Tasks:       tasks,
 	})
 	if err != nil {
@@ -167,6 +171,7 @@ func (a *API) handleUpdatePlan(w http.ResponseWriter, r *http.Request) {
 		payload.StartDate == nil &&
 		payload.EndDate == nil &&
 		payload.Status == nil &&
+		payload.IsLongTerm == nil &&
 		payload.Tasks == nil {
 		apiWriteError(w, r, errInvalidRequest)
 		return
@@ -194,6 +199,7 @@ func (a *API) handleUpdatePlan(w http.ResponseWriter, r *http.Request) {
 		StartDate:   payload.StartDate.TimePointer(),
 		EndDate:     payload.EndDate.TimePointer(),
 		Status:      status,
+		IsLongTerm:  payload.IsLongTerm,
 		Tasks:       tasks,
 	})
 	if err != nil {
@@ -348,6 +354,7 @@ func toPlanDTO(item plan.Plan) planDTO {
 		EndDate:     apiPlanDate(item.EndDate),
 		Status:      string(item.Status),
 		Source:      string(item.Source),
+		IsLongTerm:  item.IsLongTerm,
 		Tasks:       tasks,
 		CreatedAt:   apiFormatTime(item.CreatedAt),
 		UpdatedAt:   apiFormatTime(item.UpdatedAt),

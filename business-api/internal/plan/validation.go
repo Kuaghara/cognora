@@ -201,6 +201,7 @@ func prepareCreateInput(input CreateInput, now time.Time) (CreateInput, error) {
 		EndDate:     endDate,
 		Status:      status,
 		Source:      source,
+		IsLongTerm:  input.IsLongTerm,
 		Tasks:       tasks,
 	}, nil
 }
@@ -216,6 +217,9 @@ func prepareUpdate(current Plan, input UpdateInput, now time.Time) (Plan, bool, 
 	}
 	if input.PlanType != nil {
 		updated.PlanType = strings.TrimSpace(*input.PlanType)
+	}
+	if input.IsLongTerm != nil {
+		updated.IsLongTerm = *input.IsLongTerm
 	}
 	if input.StartDate != nil {
 		value, err := normalizeDate(*input.StartDate)

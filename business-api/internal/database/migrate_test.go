@@ -204,6 +204,7 @@ func TestEmbeddedBusinessMigrations(t *testing.T) {
 		"0019_redact_photo_solve_snapshots.sql",
 		"0020_normalize_wrongbook_public_id.sql",
 		"0021_create_photo_reference_migration_exports.sql",
+		"0022_add_plan_is_long_term.sql",
 	}
 	if len(loaded) != len(wantVersions) {
 		t.Fatalf("embedded migration count = %d, want %d", len(loaded), len(wantVersions))
