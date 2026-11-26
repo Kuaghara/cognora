@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,10 +37,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
@@ -61,6 +66,11 @@ import front.composeapp.generated.resources.ic_v10_send
 import front.composeapp.generated.resources.ic_v10_spark
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.example.front.model.AssistantAction
 import kotlin.time.Instant
 import org.example.front.model.AssistantConversationSummary
@@ -261,17 +271,47 @@ fun AssistantPage(
         }
     }
 
+    val coroutineScope = rememberCoroutineScope()
+    val latestMessage = uiState.messages.lastOrNull()
+    val latestContentLength = latestMessage?.content?.length ?: 0
+    val latestActionsCount = latestMessage?.actions?.size ?: 0
+    val hasApproval = uiState.approvalPrompt != null
+    val hasPendingInput = uiState.pendingInputPrompt != null
+    val showScrollToBottom by remember(uiState.messages.size) {
+        derivedStateOf { listState.canScrollForward && uiState.messages.size > 1 }
+    }
+
     var hasPositionedInitialHistory by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.activeConversationId) {
         hasPositionedInitialHistory = false
     }
-    LaunchedEffect(uiState.messages.size, uiState.isSending, hasPositionedInitialHistory) {
-        if (uiState.messages.isNotEmpty() && (uiState.isSending || !hasPositionedInitialHistory)) {
-            listState.animateScrollToItem(
-                (uiState.messages.size - 1 + if (showTypingBubble) 1 else 0)
-                    .coerceAtLeast(0)
-            )
-            hasPositionedInitialHistory = true
+    LaunchedEffect(
+        uiState.activeConversationId,
+        uiState.messages.size,
+        showTypingBubble,
+        hasApproval,
+        hasPendingInput,
+        latestActionsCount,
+    ) {
+        if (uiState.messages.isEmpty() && !hasApproval && !hasPendingInput) return@LaunchedEffect
+        // Wait a frame so LazyColumn measures newly inserted approval/message items first.
+        kotlinx.coroutines.delay(24L)
+        val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+        if (lastIndex > 0) {
+            if (!hasPositionedInitialHistory) {
+                listState.scrollToItem(lastIndex)
+                hasPositionedInitialHistory = true
+            } else {
+                listState.animateScrollToItem(lastIndex)
+            }
+        }
+    }
+    LaunchedEffect(latestContentLength, uiState.isSending) {
+        if (uiState.isSending && latestContentLength > 0) {
+            val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            if (lastIndex > 0) {
+                listState.scrollToItem(lastIndex)
+            }
         }
     }
 
@@ -378,83 +418,129 @@ fun AssistantPage(
                 }
             }
 
-            LazyColumn(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                state = listState,
-                contentPadding = PaddingValues(
-                    start = UiTokens.Spacing.pageHorizontal,
-                    top = UiTokens.Spacing.space12,
-                    end = UiTokens.Spacing.pageHorizontal,
-                    bottom = UiTokens.Spacing.space16,
-                ),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
+                    .fillMaxWidth()
             ) {
-                if (uiState.historyHasNext || uiState.historyLoading) {
-                    item(key = "load-older-messages") {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = UiTokens.Spacing.pageHorizontal,
+                        top = UiTokens.Spacing.space12,
+                        end = UiTokens.Spacing.pageHorizontal,
+                        bottom = UiTokens.Spacing.space16,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
+                ) {
+                    if (uiState.historyHasNext || uiState.historyLoading) {
+                        item(key = "load-older-messages") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                V10Pill(
+                                    text = if (uiState.historyLoading) "正在加载更早消息…" else "加载更早消息",
+                                    modifier = Modifier.clickable(enabled = !uiState.historyLoading) {
+                                        onLoadOlderMessages()
+                                    },
+                                    foreground = UiTokens.Colors.primaryStrong,
+                                    background = UiTokens.Colors.primarySoft,
+                                )
+                            }
+                        }
+                    }
+
+                    items(uiState.messages, key = { it.id }) { message ->
+                        if (
+                            message.role == AssistantRole.Assistant &&
+                            message.content.isBlank() &&
+                            message.actions.isEmpty() &&
+                            message.agentsTrace.isEmpty()
                         ) {
-                            V10Pill(
-                                text = if (uiState.historyLoading) "正在加载更早消息…" else "加载更早消息",
-                                modifier = Modifier.clickable(enabled = !uiState.historyLoading) {
-                                    onLoadOlderMessages()
-                                },
-                                foreground = UiTokens.Colors.primaryStrong,
-                                background = UiTokens.Colors.primarySoft,
+                            return@items
+                        }
+                        ChatBubble(
+                            message = message,
+                            onActionClick = onActionClick,
+                            onToggleMessageTrace = onToggleMessageTrace,
+                            assistantDisplayName = assistantTitle,
+                        )
+                    }
+
+                    if (!hasUserMessage && !uiState.isSending) {
+                        item(key = "assistant-capabilities-grid") {
+                            AssistantCapabilityGrid(
+                                scenarios = scenarios,
+                                enabled = !uiState.isSending,
+                                onSelectPrompt = onSelectPrompt,
                             )
                         }
                     }
+
+                    if (showTypingBubble) {
+                        item(key = "typing") {
+                            TypingBubble(assistantDisplayName = assistantTitle)
+                        }
+                    }
+
+                    uiState.pendingInputPrompt?.let { prompt ->
+                        item(key = "pending-input") {
+                            PendingInputCard(prompt)
+                        }
+                    }
+
+                    uiState.approvalPrompt?.let { prompt ->
+                        item(key = "approval") {
+                            AssistantApprovalCard(
+                                prompt = prompt,
+                                isSubmitting = uiState.isResolvingApproval,
+                                onApprove = onApprove,
+                                onReject = onReject,
+                            )
+                        }
+                    }
+
+                    item(key = "chat-bottom-anchor") {
+                        Spacer(modifier = Modifier.height(1.dp))
+                    }
                 }
 
-                items(uiState.messages, key = { it.id }) { message ->
-                    if (
-                        message.role == AssistantRole.Assistant &&
-                        message.content.isBlank() &&
-                        message.actions.isEmpty() &&
-                        message.agentsTrace.isEmpty()
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showScrollToBottom,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = UiTokens.Spacing.pageHorizontal,
+                            bottom = UiTokens.Spacing.space10,
+                        ),
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(UiTokens.Radius.pill))
+                            .clickable {
+                                coroutineScope.launch {
+                                    val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                    listState.animateScrollToItem(lastIndex)
+                                }
+                            },
+                        shape = RoundedCornerShape(UiTokens.Radius.pill),
+                        color = UiTokens.Colors.background,
+                        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderStrong),
+                        shadowElevation = UiTokens.Elevation.card,
                     ) {
-                        return@items
-                    }
-                    ChatBubble(
-                        message = message,
-                        onActionClick = onActionClick,
-                        onToggleMessageTrace = onToggleMessageTrace,
-                        assistantDisplayName = assistantTitle,
-                    )
-                }
-
-                if (!hasUserMessage && !uiState.isSending) {
-                    item(key = "assistant-capabilities-grid") {
-                        AssistantCapabilityGrid(
-                            scenarios = scenarios,
-                            enabled = !uiState.isSending,
-                            onSelectPrompt = onSelectPrompt,
-                        )
-                    }
-                }
-
-                if (showTypingBubble) {
-                    item(key = "typing") {
-                        TypingBubble(assistantDisplayName = assistantTitle)
-                    }
-                }
-
-                uiState.pendingInputPrompt?.let { prompt ->
-                    item(key = "pending-input") {
-                        PendingInputCard(prompt)
-                    }
-                }
-
-                uiState.approvalPrompt?.let { prompt ->
-                    item(key = "approval") {
-                        AssistantApprovalCard(
-                            prompt = prompt,
-                            isSubmitting = uiState.isResolvingApproval,
-                            onApprove = onApprove,
-                            onReject = onReject,
+                        Text(
+                            text = "↓ 回到底部",
+                            modifier = Modifier.padding(
+                                horizontal = UiTokens.Spacing.space12,
+                                vertical = UiTokens.Spacing.space6,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.primaryStrong,
                         )
                     }
                 }
@@ -1028,6 +1114,93 @@ private fun PendingInputCard(prompt: String) {
     }
 }
 
+internal data class ApprovalPreviewTask(
+    val title: String,
+    val date: String,
+    val typeLabel: String,
+)
+
+internal data class ParsedApprovalPreview(
+    val dateRangeLabel: String? = null,
+    val knowledgeTags: List<String> = emptyList(),
+    val tasks: List<ApprovalPreviewTask> = emptyList(),
+    val summaryLines: List<Pair<String, String>> = emptyList(),
+    val fallbackPlainText: String? = null,
+)
+
+private val ApprovalPreviewJson = Json { ignoreUnknownKeys = true }
+
+internal fun parseApprovalPreview(raw: String): ParsedApprovalPreview {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank() || trimmed == "{}") return ParsedApprovalPreview()
+    val root = runCatching { ApprovalPreviewJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+        ?: return ParsedApprovalPreview(fallbackPlainText = trimmed.take(300))
+
+    val draft = (root["draft"] as? JsonObject) ?: root
+    val startDate = draft.jsonString("startDate") ?: root.jsonString("startDate")
+    val endDate = draft.jsonString("endDate") ?: root.jsonString("endDate")
+    val rawRange = root.jsonString("dateRange") ?: draft.jsonString("dateRange")
+    val dateRangeLabel = when {
+        !startDate.isNullOrBlank() && !endDate.isNullOrBlank() ->
+            if (startDate == endDate) startDate else "$startDate 至 $endDate"
+        !rawRange.isNullOrBlank() -> {
+            val parts = rawRange.split("/").map { it.trim() }.filter { it.isNotBlank() }
+            if (parts.size == 2 && parts[0] == parts[1]) parts[0] else parts.joinToString(" 至 ")
+        }
+        else -> null
+    }
+
+    val tags = ((draft["knowledgeTags"] as? JsonArray) ?: (root["knowledgeTags"] as? JsonArray))
+        ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { t -> t.isNotBlank() } }
+        .orEmpty()
+
+    val tasksArray = (draft["tasks"] as? JsonArray)
+        ?: (root["tasks"] as? JsonArray)
+        ?: (root["items"] as? JsonArray)
+    val tasks = tasksArray?.mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val title = obj.jsonString("title")
+            ?: obj.jsonString("questionText")
+            ?: obj.jsonString("name")
+            ?: return@mapNotNull null
+        val date = obj.jsonString("date") ?: obj.jsonString("startDate") ?: ""
+        val typeRaw = (obj.jsonString("planType") ?: obj.jsonString("type") ?: "").uppercase()
+        val typeLabel = when (typeRaw) {
+            "RECITE" -> "背诵"
+            "PHOTO", "PRACTICE", "EXERCISE" -> "拍题"
+            "REVIEW", "STUDY", "READING" -> "复习"
+            else -> ""
+        }
+        ApprovalPreviewTask(title = title, date = date, typeLabel = typeLabel)
+    }.orEmpty()
+
+    val summaryLines = buildList {
+        root.jsonString("goal")?.let { add("目标" to it) }
+        root.jsonString("targetDate")?.let { add("目标日期" to it) }
+        root.jsonString("title")?.takeIf { tasks.isEmpty() }?.let { add("标题" to it) }
+        root.jsonString("action")?.let { add("操作" to localizeAssistantMetaText(it)) }
+        root.jsonString("reason")?.let { add("原因" to it) }
+    }
+
+    return ParsedApprovalPreview(
+        dateRangeLabel = dateRangeLabel,
+        knowledgeTags = tags,
+        tasks = tasks,
+        summaryLines = summaryLines,
+        fallbackPlainText = if (
+            dateRangeLabel == null && tags.isEmpty() && tasks.isEmpty() && summaryLines.isEmpty()
+        ) {
+            "将按上述说明执行变更，确认后立即写入当前空间。"
+        } else {
+            null
+        },
+    )
+}
+
+private fun JsonObject.jsonString(key: String): String? {
+    return (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+}
+
 @Composable
 private fun AssistantApprovalCard(
     prompt: AssistantApprovalPrompt,
@@ -1035,6 +1208,7 @@ private fun AssistantApprovalCard(
     onApprove: () -> Unit,
     onReject: () -> Unit,
 ) {
+    val parsedPreview = remember(prompt.preview) { parseApprovalPreview(prompt.preview) }
     V10Card(
         color = UiTokens.Colors.warningSoft,
         borderColor = UiTokens.Colors.warningBorder,
@@ -1063,15 +1237,129 @@ private fun AssistantApprovalCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = UiTokens.Colors.textSecondary,
             )
-            if (prompt.preview.isNotBlank() && prompt.preview != "{}") {
-                Text(
-                    text = prompt.preview.take(500),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UiTokens.Colors.hint,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
+
+            val hasStructuredPreview = parsedPreview.dateRangeLabel != null ||
+                parsedPreview.knowledgeTags.isNotEmpty() ||
+                parsedPreview.tasks.isNotEmpty() ||
+                parsedPreview.summaryLines.isNotEmpty() ||
+                !parsedPreview.fallbackPlainText.isNullOrBlank()
+
+            if (hasStructuredPreview) {
+                V10Card(
+                    color = UiTokens.Colors.background,
+                    borderColor = UiTokens.Colors.warningBorder,
+                    contentPadding = PaddingValues(UiTokens.Spacing.space12),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                        parsedPreview.dateRangeLabel?.let { range ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "计划周期",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                                V10Pill(
+                                    text = range,
+                                    foreground = UiTokens.Colors.primaryStrong,
+                                    background = UiTokens.Colors.primarySoft,
+                                )
+                            }
+                        }
+
+                        if (parsedPreview.knowledgeTags.isNotEmpty()) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                            ) {
+                                items(parsedPreview.knowledgeTags) { tag ->
+                                    V10Pill(
+                                        text = tag,
+                                        foreground = UiTokens.Colors.info,
+                                        background = UiTokens.Colors.infoSoft,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (parsedPreview.tasks.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
+                                parsedPreview.tasks.take(6).forEachIndexed { index, task ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}.",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = UiTokens.Colors.primaryStrong,
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2),
+                                        ) {
+                                            Text(
+                                                text = task.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = UiTokens.Colors.text,
+                                            )
+                                            val meta = listOf(task.date, task.typeLabel)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" · ")
+                                            if (meta.isNotBlank()) {
+                                                Text(
+                                                    text = meta,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = UiTokens.Colors.hint,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (parsedPreview.tasks.size > 6) {
+                                    Text(
+                                        text = "另有 ${parsedPreview.tasks.size - 6} 项任务…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = UiTokens.Colors.hint,
+                                    )
+                                }
+                            }
+                        }
+
+                        parsedPreview.summaryLines.forEach { (key, value) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = key,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UiTokens.Colors.text,
+                                )
+                            }
+                        }
+
+                        parsedPreview.fallbackPlainText?.let { fallback ->
+                            Text(
+                                text = fallback,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.textSecondary,
+                            )
+                        }
+                    }
+                }
             }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),

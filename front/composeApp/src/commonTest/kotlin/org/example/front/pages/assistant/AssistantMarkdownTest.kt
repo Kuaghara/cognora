@@ -50,4 +50,30 @@ class AssistantMarkdownTest {
         )
         assertEquals("刚刚更新", formatConversationTimestamp(null))
     }
+
+    @Test
+    fun approvalPreviewJsonIsParsedIntoStructuredPlanSummaryWithoutRawBraces() {
+        val rawPreview = """
+            {
+              "dateRange": "2026-11-26/2026-11-26",
+              "draft": {
+                "startDate": "2026-11-26",
+                "endDate": "2026-11-26",
+                "knowledgeTags": ["实数分类", "有理数", "无理数"],
+                "tasks": [
+                  {"date": "2026-11-26", "title": "实数分类错题精练 20 分钟", "planType": "REVIEW"},
+                  {"date": "2026-11-26", "title": "有理数与无理数辨析 5 题", "planType": "PHOTO"}
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = parseApprovalPreview(rawPreview)
+        assertEquals("2026-11-26", parsed.dateRangeLabel)
+        assertEquals(listOf("实数分类", "有理数", "无理数"), parsed.knowledgeTags)
+        assertEquals(2, parsed.tasks.size)
+        assertTrue(parsed.tasks[0].title.contains("实数分类"))
+        assertEquals("复习", parsed.tasks[0].typeLabel)
+        assertEquals("拍题", parsed.tasks[1].typeLabel)
+    }
 }
