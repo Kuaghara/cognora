@@ -20,14 +20,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,87 +113,23 @@ fun RecitePage(
     }
 
     if (uiState.showFullTextDialog) {
-        AlertDialog(
-            onDismissRequest = { onIntent(ReciteUiIntent.CloseFullText) },
-            confirmButton = {
-                TextButton(onClick = { onIntent(ReciteUiIntent.CloseFullText) }) {
-                    Text("关闭")
-                }
-            },
-            title = { Text("全文查看") },
-            text = {
-                Text(
-                    text = uiState.selectedArticle?.content.orEmpty(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState())
-                )
-            },
+        ReciteFullTextSheet(
+            article = uiState.selectedArticle,
+            onDismiss = { onIntent(ReciteUiIntent.CloseFullText) },
         )
     }
 
     if (uiState.showAddArticleDialog) {
-        AlertDialog(
-            onDismissRequest = { onIntent(ReciteUiIntent.CloseAddArticleDialog) },
-            title = { Text("新建背诵文章") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14)) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = uiState.draftArticleTitle,
-                        onValueChange = {
-                            onIntent(ReciteUiIntent.DraftArticleTitleChanged(it))
-                        },
-                        label = { Text("文章标题") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(UiTokens.Radius.control),
-                    )
-                    OutlinedTextField(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 140.dp, max = 240.dp),
-                        value = uiState.draftArticleContent,
-                        onValueChange = {
-                            onIntent(ReciteUiIntent.DraftArticleContentChanged(it))
-                        },
-                        label = { Text("背诵原文") },
-                        minLines = 5,
-                        maxLines = 9,
-                        shape = RoundedCornerShape(UiTokens.Radius.control),
-                    )
-                    if (!uiState.addArticleError.isNullOrBlank()) {
-                        Text(
-                            text = uiState.addArticleError.orEmpty(),
-                            color = UiTokens.Colors.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { onIntent(ReciteUiIntent.ConfirmAddArticle) },
-                    enabled = !uiState.isArticleMutating,
-                ) {
-                    if (uiState.isArticleMutating) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text("保存")
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { onIntent(ReciteUiIntent.CloseAddArticleDialog) },
-                    enabled = !uiState.isArticleMutating,
-                ) {
-                    Text("取消")
-                }
-            },
+        ReciteArticleEditorOverlay(
+            isEditing = uiState.editingArticle != null,
+            title = uiState.draftArticleTitle,
+            content = uiState.draftArticleContent,
+            error = uiState.addArticleError,
+            isMutating = uiState.isArticleMutating,
+            onTitleChange = { onIntent(ReciteUiIntent.DraftArticleTitleChanged(it)) },
+            onContentChange = { onIntent(ReciteUiIntent.DraftArticleContentChanged(it)) },
+            onDismiss = { onIntent(ReciteUiIntent.CloseAddArticleDialog) },
+            onConfirm = { onIntent(ReciteUiIntent.ConfirmAddArticle) },
         )
     }
 }

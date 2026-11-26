@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import org.example.front.ui.components.AppButtonVariant
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -846,25 +847,20 @@ private fun CuratedReaderPage(
                             horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                         ) {
                             if (state.answer.isNotBlank()) {
-                                OutlinedButton(
+                                V10PrimaryButton(
+                                    text = when {
+                                        state.isSavingConversation -> "保存中…"
+                                        state.savedConversationId != null -> "已保存"
+                                        else -> "保存对话"
+                                    },
                                     enabled = !state.isSavingConversation &&
                                         state.savedConversationId == null,
                                     onClick = {
                                         onIntent(LearningSpaceUiIntent.SaveQuickAiConversation)
                                     },
+                                    variant = AppButtonVariant.SECONDARY,
                                     modifier = Modifier.weight(1f),
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                                        UiTokens.Radius.control
-                                    ),
-                                ) {
-                                    Text(
-                                        when {
-                                            state.isSavingConversation -> "保存中…"
-                                            state.savedConversationId != null -> "已保存"
-                                            else -> "保存"
-                                        }
-                                    )
-                                }
+                                )
                             }
                             V10PrimaryButton(
                                 text = if (state.isStreaming) "停止" else "发送",

@@ -26,13 +26,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -422,46 +420,69 @@ fun AssistantPage(
     }
 
     renameConversationId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { renameConversationId = null },
-            title = { Text("重命名会话") },
-            text = {
-                OutlinedTextField(
-                    value = renameTitle,
-                    onValueChange = { renameTitle = it.take(255) },
-                    singleLine = true,
-                    label = { Text("标题") },
-                    shape = RoundedCornerShape(UiTokens.Radius.control),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRenameConversation(id, renameTitle)
-                        renameConversationId = null
+        org.example.front.pages.common.V10BottomSheet(
+            title = "重命名会话",
+            subtitle = "设置便于回看查找的会话标题",
+            onDismiss = { renameConversationId = null },
+        ) {
+            OutlinedTextField(
+                value = renameTitle,
+                onValueChange = { renameTitle = it.take(80) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("会话标题") },
+                placeholder = { Text("例如：高数级数错题复盘") },
+                trailingIcon = if (renameTitle.isNotEmpty()) {
+                    {
+                        V10IconButton(
+                            icon = Res.drawable.ic_v10_close,
+                            contentDescription = "清空标题",
+                            onClick = { renameTitle = "" },
+                        )
                     }
-                ) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameConversationId = null }) { Text("取消") }
-            },
-        )
+                } else {
+                    null
+                },
+                supportingText = { Text("${renameTitle.length} / 80") },
+                shape = RoundedCornerShape(UiTokens.Radius.input),
+                colors = org.example.front.pages.common.v10InputColors(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+            ) {
+                V10PrimaryButton(
+                    text = "取消",
+                    onClick = { renameConversationId = null },
+                    variant = AppButtonVariant.SECONDARY,
+                    modifier = Modifier.weight(1f),
+                )
+                V10PrimaryButton(
+                    text = "保存标题",
+                    onClick = {
+                        val trimmed = renameTitle.trim()
+                        if (trimmed.isNotBlank()) {
+                            onRenameConversation(id, trimmed)
+                            renameConversationId = null
+                        }
+                    },
+                    enabled = renameTitle.trim().isNotBlank(),
+                    variant = AppButtonVariant.PRIMARY,
+                    modifier = Modifier.weight(1.4f),
+                )
+            }
+        }
     }
     deleteConversationId?.let { id ->
-        AlertDialog(
-            onDismissRequest = { deleteConversationId = null },
-            title = { Text("删除会话") },
-            text = { Text("删除后会话将从列表中移除，此操作不可撤销。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteConversation(id)
-                        deleteConversationId = null
-                    }
-                ) { Text("删除", color = UiTokens.Colors.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteConversationId = null }) { Text("取消") }
+        org.example.front.pages.common.V10ConfirmSheet(
+            title = "删除会话",
+            message = "删除后该会话将从历史列表中移除，此操作不可撤销。",
+            confirmText = "确认删除",
+            isDestructive = true,
+            onDismiss = { deleteConversationId = null },
+            onConfirm = {
+                onDeleteConversation(id)
+                deleteConversationId = null
             },
         )
     }
