@@ -17,12 +17,17 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.EdgeTextOutcome
+import org.example.front.core.edge.UnavailableEdgeTextFallback
+import org.example.front.core.edge.buildRuleWeeklyReportInterpretation
 import org.example.front.model.SseStreamEvent
 
 internal class WeeklyReportViewModel(
     private val userId: Long,
     private val useCase: WeeklyReportUseCase,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val edgeFallback: EdgeTextFallback = UnavailableEdgeTextFallback,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WeeklyReportUiState())
     val state: StateFlow<WeeklyReportUiState> = _state.asStateFlow()
@@ -83,16 +88,59 @@ internal class WeeklyReportViewModel(
             } catch (error: Throwable) {
                 Result.failure(error)
             }
-            _state.update { current ->
-                if (result.isSuccess) {
-                    current.copy(isInterpreting = false)
-                } else {
+            val snapshot = _state.value
+            val serverSucceeded = result.isSuccess &&
+                snapshot.interpretation.isNotBlank() &&
+                snapshot.interpretationError.isNullOrBlank()
+            if (serverSucceeded) {
+                _state.update { current ->
                     current.copy(
                         isInterpreting = false,
-                        interpretationError = result.exceptionOrNull()?.message
-                            ?: "AI 解读生成失败",
+                        interpretationSource = current.interpretationSource ?: "SERVER_AI",
                     )
                 }
+                return@launch
+            }
+
+            val serverFailure = result.exceptionOrNull()?.message
+                ?: snapshot.interpretationError
+                ?: "AI 解读生成失败"
+
+            if (edgeFallback.isEnabled()) {
+                when (val edgeOutcome = edgeFallback.interpretWeeklyReport(report)) {
+                    is EdgeTextOutcome.Success -> {
+                        _state.update {
+                            it.copy(
+                                interpretation = edgeOutcome.text,
+                                interpretationSource = "EDGE_MODEL",
+                                interpretationError = null,
+                                isInterpreting = false,
+                            )
+                        }
+                        return@launch
+                    }
+
+                    is EdgeTextOutcome.Unavailable -> {
+                        _state.update {
+                            it.copy(
+                                interpretation = buildRuleWeeklyReportInterpretation(report),
+                                interpretationSource = "RULE",
+                                interpretationError = "云端与端侧模型暂不可用（${edgeOutcome.reason}），已展示本地规则摘要",
+                                isInterpreting = false,
+                            )
+                        }
+                        return@launch
+                    }
+                }
+            }
+
+            _state.update {
+                it.copy(
+                    interpretation = buildRuleWeeklyReportInterpretation(report),
+                    interpretationSource = "RULE",
+                    interpretationError = "云端 AI 暂不可用（$serverFailure），已展示本地规则摘要",
+                    isInterpreting = false,
+                )
             }
         }
     }

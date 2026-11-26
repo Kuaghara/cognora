@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.EdgeTextOutcome
+import org.example.front.core.edge.UnavailableEdgeTextFallback
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantAction
@@ -33,7 +36,8 @@ private val assistantClockOrigin = TimeSource.Monotonic.markNow()
 
 class AssistantViewModel(
     private val userId: Long,
-    private val repository: AssistantRepository
+    private val repository: AssistantRepository,
+    private val edgeFallback: EdgeTextFallback = UnavailableEdgeTextFallback
 ) : ViewModel() {
     constructor(userId: Long, apiClient: EduApiClient) : this(
         userId = userId,
@@ -609,7 +613,64 @@ class AssistantViewModel(
             return
         }
 
-        addTimeline("流式失败", streamResult.exceptionOrNull()?.message ?: "流式链路异常", force = true)
+        val serverError = streamResult.exceptionOrNull()?.message ?: "流式链路异常"
+        addTimeline("流式失败", serverError, force = true)
+
+        val currentAssistantText = uiState.messages
+            .firstOrNull { it.id == assistantMessageId }
+            ?.content
+            ?.trim()
+            .orEmpty()
+        if (currentAssistantText.isBlank() && edgeFallback.isEnabled()) {
+            addTimeline("端侧兜底", "服务端不可用，正在尝试本地模型离线纯问答", force = true)
+            uiState = uiState.copy(
+                statusMessage = "服务端不可用，正在切换端侧模型纯问答兜底…"
+            )
+            val recentHistory = uiState.messages
+                .filter { it.id != assistantMessageId && it.id != userMessage.id && it.content.isNotBlank() }
+                .takeLast(4)
+                .map { msg ->
+                    val roleLabel = if (msg.role == AssistantRole.User) "学生" else "助教"
+                    roleLabel to msg.content
+                }
+            val edgeOutcome = edgeFallback.answerAssistantOffline(
+                question = outgoing,
+                recentHistory = recentHistory
+            )
+            if (sessionId != streamSessionId) return
+
+            when (edgeOutcome) {
+                is EdgeTextOutcome.Success -> {
+                    replaceAssistantMessage(
+                        messageId = assistantMessageId,
+                        content = edgeOutcome.text
+                    )
+                    addTimeline("端侧完成", "已使用端侧模型完成离线纯问答（未执行服务端工具）", force = true)
+                    uiState = uiState.copy(
+                        isSending = false,
+                        flowState = AssistantFlowState.Completed,
+                        streamState = StreamSessionState.Done,
+                        fallbackNotice = "服务端不可用，已使用端侧模型纯问答兜底（未执行服务端工具或写入云端）",
+                        statusMessage = "已由端侧模型离线回复（只读问答，未同步云端）"
+                    )
+                    logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
+                    return
+                }
+
+                is EdgeTextOutcome.Unavailable -> {
+                    addTimeline("端侧不可用", edgeOutcome.reason, force = true)
+                    uiState = uiState.copy(
+                        isSending = false,
+                        flowState = AssistantFlowState.Failed,
+                        streamState = StreamSessionState.Error,
+                        statusMessage = "流式连接中断，且端侧回退不可用（${edgeOutcome.reason}）。请先刷新会话确认结果，再决定是否重试。"
+                    )
+                    logStreamMetric(tag = "assistant", metrics = streamSession.metrics())
+                    return
+                }
+            }
+        }
+
         uiState = uiState.copy(
             isSending = false,
             flowState = AssistantFlowState.Failed,

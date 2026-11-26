@@ -195,6 +195,10 @@ class DefaultWrongBookUseCase(
         val failures = mutableListOf<String>()
 
         items.forEach { item ->
+            if (item.id <= 0L) {
+                removedIds += item.id
+                return@forEach
+            }
             val result = repository.deleteRecommendation(userId = userId, itemId = item.id)
             if (result.isSuccess) {
                 removedIds += item.id

@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.EdgeTextOutcome
+import org.example.front.core.edge.UnavailableEdgeTextFallback
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SseStreamEvent
 import org.example.front.pages.common.stream.StreamSessionState
@@ -24,7 +27,8 @@ import kotlin.time.Clock
 internal class LearningSpaceViewModel(
     userId: Long,
     private val useCases: LearningSpaceUseCases,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val edgeFallback: EdgeTextFallback = UnavailableEdgeTextFallback
 ) : ViewModel() {
     private val _state = MutableStateFlow(
         LearningSpaceUiState(userId = userId)
@@ -519,27 +523,94 @@ internal class LearningSpaceViewModel(
                 Result.failure(error)
             }
 
+            val currentBeforeFallback = _state.value
+            if (currentBeforeFallback.reader.item?.id != item.id) {
+                return@launch
+            }
+            if (currentBeforeFallback.reader.streamState == StreamSessionState.Cancelled) {
+                _state.update { it.copy(reader = it.reader.copy(isStreaming = false)) }
+                return@launch
+            }
+            if (result.isSuccess) {
+                _state.update { current ->
+                    if (current.reader.item?.id != item.id) {
+                        current
+                    } else {
+                        current.copy(
+                            reader = current.reader.copy(
+                                isStreaming = false,
+                                streamState = StreamSessionState.Done,
+                                streamStatus = null
+                            )
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            val serverMessage = result.exceptionOrNull()?.message ?: "AI 伴读失败"
+            if (edgeFallback.isEnabled()) {
+                _state.update { current ->
+                    if (current.reader.item?.id != item.id) {
+                        current
+                    } else {
+                        current.copy(
+                            reader = current.reader.copy(
+                                streamStatus = "云端不可用，正在切换端侧模型离线伴读…"
+                            )
+                        )
+                    }
+                }
+                val edgeOutcome = edgeFallback.answerQuickReader(
+                    materialTitle = item.title,
+                    selectedText = selectedText,
+                    action = action,
+                    question = normalized
+                )
+                _state.update { current ->
+                    if (current.reader.item?.id != item.id) {
+                        current
+                    } else if (current.reader.streamState == StreamSessionState.Cancelled) {
+                        current.copy(reader = current.reader.copy(isStreaming = false))
+                    } else {
+                        when (edgeOutcome) {
+                            is EdgeTextOutcome.Success -> current.copy(
+                                reader = current.reader.copy(
+                                    answer = edgeOutcome.text,
+                                    isStreaming = false,
+                                    streamState = StreamSessionState.Done,
+                                    streamStatus = "服务端不可用，已使用端侧模型离线伴读（EDGE_MODEL）",
+                                    error = null
+                                )
+                            )
+
+                            is EdgeTextOutcome.Unavailable -> {
+                                val combined = "$serverMessage（端侧回退不可用：${edgeOutcome.reason}）"
+                                current.copy(
+                                    reader = current.reader.copy(
+                                        isStreaming = false,
+                                        streamState = StreamSessionState.Error,
+                                        streamStatus = combined,
+                                        error = combined
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                return@launch
+            }
+
             _state.update { current ->
                 if (current.reader.item?.id != item.id) {
                     current
-                } else if (current.reader.streamState == StreamSessionState.Cancelled) {
-                    current.copy(reader = current.reader.copy(isStreaming = false))
-                } else if (result.isSuccess) {
-                    current.copy(
-                        reader = current.reader.copy(
-                            isStreaming = false,
-                            streamState = StreamSessionState.Done,
-                            streamStatus = null
-                        )
-                    )
                 } else {
-                    val message = result.exceptionOrNull()?.message ?: "AI 伴读失败"
                     current.copy(
                         reader = current.reader.copy(
                             isStreaming = false,
                             streamState = StreamSessionState.Error,
-                            streamStatus = message,
-                            error = message
+                            streamStatus = serverMessage,
+                            error = serverMessage
                         )
                     )
                 }

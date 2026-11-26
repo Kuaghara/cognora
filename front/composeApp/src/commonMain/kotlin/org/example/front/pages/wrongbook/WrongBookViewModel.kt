@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.example.front.core.edge.EdgeRecommendationsOutcome
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.UnavailableEdgeTextFallback
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
 import org.example.front.model.WrongBookManualAddRequest
@@ -79,7 +82,8 @@ class WrongBookViewModel(
     private val initialUserId: Long,
     private val useCase: WrongBookUseCase,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-    initialState: WrongBookUiState = WrongBookUiState(userId = initialUserId)
+    initialState: WrongBookUiState = WrongBookUiState(userId = initialUserId),
+    private val edgeFallback: EdgeTextFallback = UnavailableEdgeTextFallback
 ) : ViewModel() {
     private val _state = MutableStateFlow(initialState)
     val state: StateFlow<WrongBookUiState> = _state.asStateFlow()
@@ -822,8 +826,38 @@ class WrongBookViewModel(
                 }
 
                 is RecommendationGenerationOutcome.Failure -> {
-                    _state.update { it.copy(isGeneratingRecommendations = false) }
-                    showMessage(outcome.message)
+                    if (edgeFallback.isEnabled()) {
+                        val edgeOutcome = edgeFallback.generateRecommendations(
+                            knowledgeTags = selectedTags,
+                            count = 3
+                        )
+                        if (generation != recommendationGeneration) return@launch
+                        when (edgeOutcome) {
+                            is EdgeRecommendationsOutcome.Success -> {
+                                _state.update { state ->
+                                    state.copy(
+                                        recommendations = mergeRecommendations(
+                                            existing = state.recommendations,
+                                            generated = edgeOutcome.items
+                                        ),
+                                        currentTab = WrongBookTab.Recommendations,
+                                        isGeneratingRecommendations = false
+                                    )
+                                }
+                                showMessage(
+                                    "服务端不可用，已由端侧模型离线生成 ${edgeOutcome.items.size} 道推荐题（未同步云端）"
+                                )
+                            }
+
+                            is EdgeRecommendationsOutcome.Unavailable -> {
+                                _state.update { it.copy(isGeneratingRecommendations = false) }
+                                showMessage("${outcome.message}（端侧回退不可用：${edgeOutcome.reason}）")
+                            }
+                        }
+                    } else {
+                        _state.update { it.copy(isGeneratingRecommendations = false) }
+                        showMessage(outcome.message)
+                    }
                 }
             }
         }

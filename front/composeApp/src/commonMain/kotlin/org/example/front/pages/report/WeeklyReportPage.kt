@@ -293,8 +293,14 @@ private fun ReportContent(
                             )
                         }
                         state.interpretationSource?.let { source ->
+                            val label = when (source.trim().uppercase()) {
+                                "SERVER_AI" -> "云端 AI"
+                                "EDGE_MODEL" -> "端侧模型兜底"
+                                "RULE" -> "本地规则摘要"
+                                else -> source
+                            }
                             V10Pill(
-                                text = source,
+                                text = label,
                                 foreground = UiTokens.Colors.report,
                                 background = UiTokens.Colors.reportSoft,
                             )

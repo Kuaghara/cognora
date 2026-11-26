@@ -5,6 +5,8 @@ import org.example.front.core.auth.BackendAuthService
 import org.example.front.core.auth.PersistentDeviceIdProvider
 import org.example.front.core.auth.PersistentSecureTokenStorage
 import org.example.front.core.edge.EdgeModelManager
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.ManagedEdgeTextFallback
 import org.example.front.core.edge.ManagedPhotoEdgeModelSolver
 import org.example.front.network.EduApiClient
 import org.example.front.pages.assistant.AssistantRepository
@@ -98,6 +100,7 @@ val appModule = module {
     viewModel { AppRootViewModel(get()) }
 
     single { EdgeModelManager() }
+    single<EdgeTextFallback> { ManagedEdgeTextFallback(get()) }
     single<PhotoEdgeModelSolver> { ManagedPhotoEdgeModelSolver(get()) }
     single<PhotoJudgeFallback> { DefaultPhotoJudgeFallback(get()) }
     single<PhotoJudgePlatform> { DefaultPhotoJudgePlatform() }
@@ -126,7 +129,8 @@ val appModule = module {
     viewModel { parameters ->
         WrongBookViewModel(
             initialUserId = parameters.get(),
-            useCase = get()
+            useCase = get(),
+            edgeFallback = get()
         )
     }
 
@@ -139,7 +143,8 @@ val appModule = module {
     viewModel { parameters ->
         WeeklyReportViewModel(
             userId = parameters.get(),
-            useCase = get()
+            useCase = get(),
+            edgeFallback = get()
         )
     }
 
@@ -159,7 +164,8 @@ val appModule = module {
     viewModel { parameters ->
         LearningSpaceViewModel(
             userId = parameters.get(),
-            useCases = get()
+            useCases = get(),
+            edgeFallback = get()
         )
     }
     viewModel { LearningSpaceAiSettingsViewModel() }
@@ -170,7 +176,8 @@ val appModule = module {
     viewModel { parameters ->
         AssistantViewModel(
             userId = parameters.get(),
-            repository = get()
+            repository = get(),
+            edgeFallback = get()
         )
     }
 }

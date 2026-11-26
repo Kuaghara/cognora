@@ -144,27 +144,31 @@ class EdgeModelManager(
         refreshState()
     }
 
-    suspend fun solvePhoto(questionText: String, answerText: String): PhotoEdgeModelOutcome {
+    suspend fun generateText(
+        prompt: String,
+        maxTokens: Int = 256,
+        timeoutMs: Long = PHOTO_INFERENCE_TIMEOUT_MS
+    ): EdgeTextOutcome {
         val current = computeInitialState()
         _state.value = current
         if (!current.tier.supportsEdgeModel) {
-            return PhotoEdgeModelOutcome.Unavailable(
+            return EdgeTextOutcome.Unavailable(
                 unsupportedTierReason(current.capabilities, current.tier)
             )
         }
         val meta = platform.loadMetadata()
         if (!meta.autoDisabledReason.isNullOrBlank()) {
-            return PhotoEdgeModelOutcome.Unavailable("端侧模型已自动停用：${meta.autoDisabledReason}")
+            return EdgeTextOutcome.Unavailable("端侧模型已自动停用：${meta.autoDisabledReason}")
         }
         if (!platform.isModelFilePresent(spec.fileName)) {
-            return PhotoEdgeModelOutcome.Unavailable(
+            return EdgeTextOutcome.Unavailable(
                 "端侧模型 ${spec.displayName} 尚未下载（可在「我的 → AI 与离线」按需下载）"
             )
         }
         if (meta.installedVersion != spec.version || !meta.verifiedSha256.equals(spec.sha256, ignoreCase = true)) {
             val verified = platform.verifyFileSha256(spec.fileName, spec.sha256)
             if (!verified) {
-                return PhotoEdgeModelOutcome.Unavailable("端侧模型版本或 SHA-256 不匹配，已自动回退")
+                return EdgeTextOutcome.Unavailable("端侧模型版本或 SHA-256 不匹配，已自动回退")
             }
             platform.saveMetadata(
                 meta.copy(installedVersion = spec.version, verifiedSha256 = spec.sha256)
@@ -175,40 +179,55 @@ class EdgeModelManager(
             val activeMeta = platform.loadMetadata()
             val benchmark = activeMeta.benchmark ?: runBenchmarkInternal()
             if (!benchmark.passed) {
-                return@withLock PhotoEdgeModelOutcome.Unavailable(
+                return@withLock EdgeTextOutcome.Unavailable(
                     benchmark.failureReason ?: "端侧模型基准测试未达标，已自动停用"
                 )
             }
 
-            val prompt = buildPhotoEdgePrompt(questionText, answerText)
             val inference = platform.runInference(
                 fileName = spec.fileName,
                 prompt = prompt,
-                maxTokens = 256,
-                timeoutMs = PHOTO_INFERENCE_TIMEOUT_MS
+                maxTokens = maxTokens,
+                timeoutMs = timeoutMs
             )
             when (inference) {
                 is EdgeInferenceResult.Failed -> {
                     recordFailure(inference)
-                    PhotoEdgeModelOutcome.Unavailable(inference.reason)
+                    EdgeTextOutcome.Unavailable(inference.reason)
                 }
 
                 is EdgeInferenceResult.Success -> {
-                    val parsed = parsePhotoEdgeResponse(
-                        raw = inference.text,
-                        hasAnswer = answerText.isNotBlank()
-                    )
-                    if (parsed == null) {
-                        recordFailure(
-                            EdgeInferenceResult.Failed("端侧模型输出置信度不足或格式异常")
-                        )
-                        PhotoEdgeModelOutcome.Unavailable("端侧模型输出置信度不足，已回退规则引擎")
+                    val trimmed = inference.text.trim()
+                    if (trimmed.isEmpty()) {
+                        recordFailure(EdgeInferenceResult.Failed("端侧模型返回空结果"))
+                        EdgeTextOutcome.Unavailable("端侧模型返回空结果")
                     } else {
                         val updatedMeta = platform.loadMetadata().copy(consecutiveFailures = 0)
                         platform.saveMetadata(updatedMeta)
                         _state.value = computeInitialState()
-                        PhotoEdgeModelOutcome.Success(parsed)
+                        EdgeTextOutcome.Success(trimmed)
                     }
+                }
+            }
+        }
+    }
+
+    suspend fun solvePhoto(questionText: String, answerText: String): PhotoEdgeModelOutcome {
+        val prompt = buildPhotoEdgePrompt(questionText, answerText)
+        return when (val textOutcome = generateText(prompt = prompt, maxTokens = 256, timeoutMs = PHOTO_INFERENCE_TIMEOUT_MS)) {
+            is EdgeTextOutcome.Unavailable -> PhotoEdgeModelOutcome.Unavailable(textOutcome.reason)
+            is EdgeTextOutcome.Success -> {
+                val parsed = parsePhotoEdgeResponse(
+                    raw = textOutcome.text,
+                    hasAnswer = answerText.isNotBlank()
+                )
+                if (parsed == null) {
+                    recordFailure(
+                        EdgeInferenceResult.Failed("端侧模型输出置信度不足或格式异常")
+                    )
+                    PhotoEdgeModelOutcome.Unavailable("端侧模型输出置信度不足，已回退规则引擎")
+                } else {
+                    PhotoEdgeModelOutcome.Success(parsed)
                 }
             }
         }
