@@ -92,7 +92,16 @@ internal class LearningSpaceViewModel(
             is LearningSpaceUiIntent.UpdateQuickQuestion -> {
                 _state.update { it.copy(reader = it.reader.copy(question = intent.value)) }
             }
-            is LearningSpaceUiIntent.AskQuickAi -> askQuickAi(intent.prompt)
+            is LearningSpaceUiIntent.AskQuickAi -> askQuickAi(intent.prompt, intent.action)
+            LearningSpaceUiIntent.ToggleMinimizeQuickAi -> {
+                _state.update {
+                    it.copy(
+                        reader = it.reader.copy(
+                            isQuickAiMinimized = !it.reader.isQuickAiMinimized
+                        )
+                    )
+                }
+            }
             LearningSpaceUiIntent.CancelQuickAi -> cancelQuickAi(closeDialog = false)
             LearningSpaceUiIntent.DismissQuickAi -> cancelQuickAi(closeDialog = true)
             LearningSpaceUiIntent.SaveQuickAiConversation -> saveQuickAiConversation()
@@ -438,7 +447,7 @@ internal class LearningSpaceViewModel(
         }
     }
 
-    private fun askQuickAi(prompt: String) {
+    private fun askQuickAi(prompt: String, action: String = "EXPLAIN") {
         val snapshot = _state.value
         val item = snapshot.reader.item ?: return
         val anchor = snapshot.reader.anchor?.takeIf { it.isNotBlank() } ?: run {
@@ -446,6 +455,7 @@ internal class LearningSpaceViewModel(
                 it.copy(
                     reader = it.reader.copy(
                         showQuickAi = true,
+                        isQuickAiMinimized = false,
                         error = "阅读资料尚未加载完成"
                     )
                 )
@@ -458,6 +468,7 @@ internal class LearningSpaceViewModel(
                 it.copy(
                     reader = it.reader.copy(
                         showQuickAi = true,
+                        isQuickAiMinimized = false,
                         error = "请先选择要提问的正文"
                     )
                 )
@@ -474,6 +485,8 @@ internal class LearningSpaceViewModel(
             it.copy(
                 reader = it.reader.copy(
                     showQuickAi = true,
+                    isQuickAiMinimized = false,
+                    citations = emptyList(),
                     question = normalized,
                     answer = "",
                     error = null,
@@ -497,6 +510,7 @@ internal class LearningSpaceViewModel(
                     contextAfter = snapshot.reader.contextAfter,
                     anchor = anchor,
                     question = normalized,
+                    action = action,
                     onEvent = ::handleQuickAiEvent
                 )
             } catch (cancelled: CancellationException) {
@@ -558,12 +572,20 @@ internal class LearningSpaceViewModel(
             val resultObj = (payloadObj?.get("result") as? JsonObject) ?: payloadObj
             val finalContent = (resultObj?.get("content") as? JsonPrimitive)?.content
                 ?: (resultObj?.get("text") as? JsonPrimitive)?.content
-            current.copy(
-                reader = if (!finalContent.isNullOrBlank()) {
-                    reader.copy(answer = finalContent)
-                } else {
-                    reader
+            val citations = (resultObj?.get("citations") as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { entry ->
+                    val obj = entry as? JsonObject ?: return@mapNotNull null
+                    val title = (obj["materialTitle"] as? JsonPrimitive)?.content.orEmpty().trim()
+                    val anchorText = (obj["anchor"] as? JsonPrimitive)?.content.orEmpty().trim()
+                    listOf(title, anchorText).filter { it.isNotBlank() }.joinToString(" · ")
+                        .takeIf { it.isNotBlank() }
                 }
+                .orEmpty()
+            current.copy(
+                reader = reader.copy(
+                    answer = if (!finalContent.isNullOrBlank()) finalContent else reader.answer,
+                    citations = if (citations.isNotEmpty()) citations else reader.citations
+                )
             )
         }
     }

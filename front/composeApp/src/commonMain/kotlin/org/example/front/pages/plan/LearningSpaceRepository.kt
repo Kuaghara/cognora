@@ -103,6 +103,7 @@ internal interface LearningSpaceRepository {
         contextAfter: String,
         anchor: String,
         question: String,
+        action: String = "EXPLAIN",
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit>
 
@@ -149,6 +150,7 @@ internal class DefaultLearningSpaceRepository(
         contextAfter: String,
         anchor: String,
         question: String,
+        action: String,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         return apiClient.streamQuickReaderChat(
@@ -159,6 +161,7 @@ internal class DefaultLearningSpaceRepository(
             contextBefore = contextBefore,
             contextAfter = contextAfter,
             question = question,
+            action = action,
             onEvent = onEvent
         )
     }
@@ -201,6 +204,7 @@ internal class LearningSpaceUseCases(
         contextAfter: String,
         anchor: String,
         question: String,
+        action: String = "EXPLAIN",
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> =
         repository.streamQuickReaderChat(
@@ -211,6 +215,7 @@ internal class LearningSpaceUseCases(
             contextAfter = contextAfter,
             anchor = anchor,
             question = question,
+            action = action,
             onEvent = onEvent
         )
 

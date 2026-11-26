@@ -658,7 +658,32 @@ private fun CuratedReaderPage(
                     }
                 }
             }
-            if (state.showQuickAi && item != null) {
+            if (state.showQuickAi && state.isQuickAiMinimized && item != null) {
+                V10Card(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = UiTokens.Spacing.space14,
+                            bottom = UiTokens.Spacing.space64,
+                        )
+                        .clickable {
+                            onIntent(LearningSpaceUiIntent.ToggleMinimizeQuickAi)
+                        },
+                    borderColor = UiTokens.Colors.primary,
+                    contentPadding = PaddingValues(
+                        horizontal = UiTokens.Spacing.space14,
+                        vertical = UiTokens.Spacing.space10,
+                    ),
+                ) {
+                    Text(
+                        text = if (state.isStreaming) "快捷 AI 生成中 · 展开" else "展开快捷 AI",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = UiTokens.Colors.primaryStrong,
+                    )
+                }
+            }
+            if (state.showQuickAi && !state.isQuickAiMinimized && item != null) {
                 V10Card(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -690,13 +715,28 @@ private fun CuratedReaderPage(
                                     color = UiTokens.Colors.hint,
                                 )
                             }
-                            V10IconButton(
-                                icon = Res.drawable.ic_v10_close,
-                                contentDescription = "关闭快捷 AI",
-                                onClick = {
-                                    onIntent(LearningSpaceUiIntent.DismissQuickAi)
-                                },
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "最小化",
+                                    modifier = Modifier
+                                        .clickable {
+                                            onIntent(LearningSpaceUiIntent.ToggleMinimizeQuickAi)
+                                        }
+                                        .padding(UiTokens.Spacing.space4),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.primaryStrong,
+                                )
+                                V10IconButton(
+                                    icon = Res.drawable.ic_v10_close,
+                                    contentDescription = "关闭快捷 AI",
+                                    onClick = {
+                                        onIntent(LearningSpaceUiIntent.DismissQuickAi)
+                                    },
+                                )
+                            }
                         }
                         if (state.selectedText.isNotBlank()) {
                             Text(
@@ -717,15 +757,15 @@ private fun CuratedReaderPage(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
                             items(
                                 listOf(
-                                    "解释" to "解释这段内容的重点",
-                                    "总结" to "总结这一页的核心观点",
-                                    "翻译" to "翻译当前选中内容",
-                                    "提取知识点" to "提取当前资料的关键知识点",
+                                    Triple("解释", "解释这段内容的重点", "EXPLAIN"),
+                                    Triple("总结", "总结这一页的核心观点", "SUMMARY"),
+                                    Triple("翻译", "翻译当前选中内容", "TRANSLATE"),
+                                    Triple("提取知识点", "提取当前资料的关键知识点", "KEY_POINTS"),
                                 )
-                            ) { (label, prompt) ->
+                            ) { (label, prompt, action) ->
                                 OutlinedButton(
                                     onClick = {
-                                        onIntent(LearningSpaceUiIntent.AskQuickAi(prompt))
+                                        onIntent(LearningSpaceUiIntent.AskQuickAi(prompt, action))
                                     },
                                     shape = androidx.compose.foundation.shape.RoundedCornerShape(
                                         UiTokens.Radius.pill
@@ -738,6 +778,15 @@ private fun CuratedReaderPage(
                                     Text(label, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
+                        }
+                        if (state.citations.isNotEmpty()) {
+                            Text(
+                                text = "来源引用：${state.citations.joinToString(" · ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = UiTokens.Colors.hint,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         if (state.answer.isNotBlank()) {
                             Text(

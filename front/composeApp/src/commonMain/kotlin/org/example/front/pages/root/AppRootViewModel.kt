@@ -43,6 +43,7 @@ enum class PendingAction {
     OpenPlan,
     OpenPlanFeature,
     OpenReading,
+    OpenReport,
     OpenAssistant,
     OpenPhoto,
     OpenRecite,
@@ -185,6 +186,7 @@ class DefaultAppRootSessionGateway(
     }
 
     override suspend fun clearLocalSession() {
+        tokenStorage.clearSession()
         LoginSessionStore.clear()
         apiClient.clearCaches()
     }
@@ -239,7 +241,8 @@ class AppRootViewModel(
                 AppDestination.Assistant,
                 AppNavigationMode.Tab
             )
-            AppRootIntent.OpenReport -> navigateTo(
+            AppRootIntent.OpenReport -> openProtectedDestination(
+                PendingAction.OpenReport,
                 AppDestination.Report,
                 AppNavigationMode.Push
             )
@@ -497,6 +500,7 @@ class AppRootViewModel(
             PendingAction.OpenPlan -> AppDestination.Plan
             PendingAction.OpenPlanFeature -> AppDestination.Plan
             PendingAction.OpenReading -> AppDestination.Reading
+            PendingAction.OpenReport -> AppDestination.Report
             PendingAction.OpenAssistant -> AppDestination.Assistant
             PendingAction.OpenPhoto -> AppDestination.PhotoJudge
             PendingAction.OpenRecite -> AppDestination.Recite

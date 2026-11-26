@@ -279,6 +279,7 @@ private class FakeLearningSpaceRepository(
         contextAfter: String,
         anchor: String,
         question: String,
+        action: String,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val call = QuickStreamCall(

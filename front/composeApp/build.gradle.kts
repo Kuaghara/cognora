@@ -41,6 +41,7 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.llamacpp.kotlin)
+            implementation(libs.mlkit.text.chinese)
         }
 
         commonMain.dependencies {

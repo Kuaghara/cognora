@@ -19,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement
@@ -239,13 +240,14 @@ class EduApiClient(
     ): Result<Unit> {
         return try {
             val conversationId = ensureAssistantConversation(request.userId)
+            val idempotencyKey = nextIdempotencyKey()
             val clientMessageId = nextIdempotencyKey()
             authenticated.sseClient.stream(
                 "assistant/conversations/$conversationId/messages/stream"
             ) {
                 method = HttpMethod.Post
                 contentType(ContentType.Application.Json)
-                headers.append("Idempotency-Key", clientMessageId)
+                headers.append("Idempotency-Key", idempotencyKey)
                 setBody(
                     BackendAssistantMessageRequest(
                         content = request.message,
@@ -602,6 +604,119 @@ class EduApiClient(
                         )
                     }
                 }
+            }
+            val streamResult = streamReciteCheckResult(sessionId, onEvent)
+            if (streamResult.isFailure) {
+                cancelReciteCheckInternal(sessionId)
+            }
+            streamResult
+        } catch (error: Throwable) {
+            if (sessionId.isNotBlank()) cancelReciteCheckInternal(sessionId)
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** 实时边录边传背诵音频：录音开始即建立 WS 推送 16kHz PCM 分片并实时回调部分识别文本。 */
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun streamReciteLiveAudio(
+        request: ReciteAnalyzeRequest,
+        audioChunks: kotlinx.coroutines.channels.ReceiveChannel<org.example.front.platform.ReciteAudioChunk>,
+        onPartial: suspend (text: String, confidence: Double) -> Unit = { _, _ -> },
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val auth = authenticated
+        val articleId = request.articleId
+            ?: return Result.failure(IllegalArgumentException("recite article id is required"))
+        var sessionId = ""
+        return try {
+            val articlePublicId = requirePublicId("recite", articleId)
+            val session = backendHttp.post(
+                backendUrls.api("recite/articles/$articlePublicId/checks")
+            ).requireApiData<BackendReciteCheckSessionDTO>()
+            sessionId = session.sessionId
+            var uploadedBytes = 0
+            auth.webSocketConnector.connect(
+                path = "analyze/recite/stream",
+                purpose = WebSocketPurpose.RECITE,
+                resourceId = session.sessionId
+            ) {
+                var ready = false
+                var senderJob: kotlinx.coroutines.Job? = null
+                try {
+                    while (true) {
+                        val frame = kotlinx.coroutines.withTimeout(45_000L) {
+                            incoming.receive()
+                        }
+                        val text = (frame as? Frame.Text)?.readText() ?: continue
+                        val message = json.decodeFromString<BackendReciteWSMessage>(text)
+                        when (message.type.lowercase()) {
+                            "ready" -> {
+                                if (ready) continue
+                                ready = true
+                                send(
+                                    Frame.Text(
+                                        json.encodeToString(
+                                            BackendReciteWSMessage(
+                                                type = "start",
+                                                mimeType = "audio/pcm",
+                                                sampleRateHz = 16_000,
+                                                channels = 1,
+                                                language = "zh"
+                                            )
+                                        )
+                                    )
+                                )
+                                senderJob = launch {
+                                    for (chunk in audioChunks) {
+                                        if (chunk.pcm16.isEmpty()) continue
+                                        uploadedBytes += chunk.pcm16.size
+                                        send(
+                                            Frame.Text(
+                                                json.encodeToString(
+                                                    BackendReciteWSMessage(
+                                                        type = "audio",
+                                                        data = Base64.encode(chunk.pcm16)
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    }
+                                    if (uploadedBytes > 0) {
+                                        send(
+                                            Frame.Text(
+                                                json.encodeToString(BackendReciteWSMessage(type = "finish"))
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
+                            "ping" -> send(
+                                Frame.Text(json.encodeToString(BackendReciteWSMessage(type = "pong")))
+                            )
+
+                            "partial" -> onPartial(message.text, message.confidence)
+
+                            "finished" -> {
+                                if (!ready) error("recite WebSocket finished before ready")
+                                return@connect
+                            }
+
+                            "error" -> error(
+                                message.message.ifBlank {
+                                    message.errorCode.ifBlank { "recite live audio upload failed" }
+                                }
+                            )
+                        }
+                    }
+                } finally {
+                    senderJob?.cancel()
+                }
+            }
+            if (uploadedBytes <= 0) {
+                cancelReciteCheckInternal(sessionId)
+                return Result.failure(IllegalStateException("未采集到有效音频，请重录。"))
             }
             val streamResult = streamReciteCheckResult(sessionId, onEvent)
             if (streamResult.isFailure) {
@@ -1545,6 +1660,7 @@ class EduApiClient(
                         planType = request.planType,
                         startDate = request.startDate,
                         endDate = request.endDate,
+                        isLongTerm = request.isLongTerm,
                         tasks = listOf(
                             BackendPlanTaskInputDTO(
                                 title = request.title,
@@ -1661,6 +1777,7 @@ class EduApiClient(
                         title = request.title,
                         endDate = request.endDate,
                         status = request.status,
+                        isLongTerm = request.isLongTerm,
                         tasks = updatedTasks.map { task ->
                             BackendPlanTaskInputDTO(
                                 publicId = task.publicId,
@@ -2583,6 +2700,7 @@ private data class BackendPlanDTO(
     val endDate: String = "",
     val status: String = "",
     val source: String = "",
+    val isLongTerm: Boolean = false,
     val tasks: List<BackendPlanTaskResponseDTO> = emptyList(),
     val createdAt: String = "",
     val updatedAt: String = ""
@@ -2610,6 +2728,7 @@ private data class BackendPlanCreateRequest(
     val startDate: String,
     val endDate: String,
     val status: String? = null,
+    val isLongTerm: Boolean = false,
     val tasks: List<BackendPlanTaskInputDTO>
 )
 
@@ -2618,6 +2737,7 @@ private data class BackendPlanUpdateRequest(
     val title: String? = null,
     val endDate: String? = null,
     val status: String? = null,
+    val isLongTerm: Boolean? = null,
     val tasks: List<BackendPlanTaskInputDTO>? = null
 )
 

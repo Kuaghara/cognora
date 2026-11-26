@@ -18,9 +18,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 actual object PhotoInputBridge {
@@ -301,5 +306,35 @@ actual object PhotoInputBridge {
         )
         return file to uri
     }
+
+    actual suspend fun recognizeTextOffline(base64Image: String): Result<String> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                val bytes = Base64.decode(base64Image, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: error("无法解码待识别图片")
+                val inputImage = InputImage.fromBitmap(bitmap, 0)
+                val recognizer = TextRecognition.getClient(
+                    ChineseTextRecognizerOptions.Builder().build()
+                )
+                try {
+                    suspendCancellableCoroutine<String> { continuation ->
+                        recognizer.process(inputImage)
+                            .addOnSuccessListener { visionText ->
+                                if (continuation.isActive) {
+                                    continuation.resume(visionText.text.trim())
+                                }
+                            }
+                            .addOnFailureListener { error ->
+                                if (continuation.isActive) {
+                                    continuation.resumeWith(Result.failure(error))
+                                }
+                            }
+                    }
+                } finally {
+                    runCatching { recognizer.close() }
+                }
+            }
+        }
 }
 

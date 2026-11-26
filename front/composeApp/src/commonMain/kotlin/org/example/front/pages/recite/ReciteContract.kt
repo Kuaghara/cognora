@@ -47,6 +47,7 @@ data class ReciteUiState(
     val candidateActionMessage: String? = null,
     val statusMessage: String? = null,
     val showAddArticleDialog: Boolean = false,
+    val editingArticle: ReciteArticle? = null,
     val draftArticleTitle: String = "",
     val draftArticleContent: String = "",
     val addArticleError: String? = null,
@@ -60,6 +61,7 @@ sealed interface ReciteUiIntent {
     data object Back : ReciteUiIntent
     data class SelectArticle(val article: ReciteArticle) : ReciteUiIntent
     data object OpenAddArticleDialog : ReciteUiIntent
+    data class OpenEditArticleDialog(val article: ReciteArticle) : ReciteUiIntent
     data object CloseAddArticleDialog : ReciteUiIntent
     data class DraftArticleTitleChanged(val value: String) : ReciteUiIntent
     data class DraftArticleContentChanged(val value: String) : ReciteUiIntent
@@ -124,13 +126,23 @@ internal fun reduceReciteState(
 
         ReciteUiIntent.OpenAddArticleDialog -> state.copy(
             showAddArticleDialog = true,
+            editingArticle = null,
             draftArticleTitle = "",
             draftArticleContent = "",
             addArticleError = null
         )
 
+        is ReciteUiIntent.OpenEditArticleDialog -> state.copy(
+            showAddArticleDialog = true,
+            editingArticle = intent.article,
+            draftArticleTitle = intent.article.title,
+            draftArticleContent = intent.article.content,
+            addArticleError = null
+        )
+
         ReciteUiIntent.CloseAddArticleDialog -> state.copy(
             showAddArticleDialog = false,
+            editingArticle = null,
             addArticleError = null
         )
 

@@ -16,6 +16,8 @@ data class RecognizedPhotoCrop(
 interface PhotoJudgePlatform {
     suspend fun captureImage(fromGallery: Boolean): Result<String>
     suspend fun cropImage(image: String, box: CropBox): Result<String>
+    suspend fun recognizeTextOffline(image: String): Result<String> =
+        Result.failure(UnsupportedOperationException("离线识图未配置"))
 }
 
 class DefaultPhotoJudgePlatform : PhotoJudgePlatform {
@@ -35,6 +37,10 @@ class DefaultPhotoJudgePlatform : PhotoJudgePlatform {
             box.right,
             box.bottom
         )
+    }
+
+    override suspend fun recognizeTextOffline(image: String): Result<String> {
+        return PhotoInputBridge.recognizeTextOffline(image)
     }
 }
 
@@ -107,20 +113,35 @@ class DefaultPhotoJudgeUseCase(
         sourceRecordId: String
     ): Result<RecognizedPhotoCrop> {
         val cropped = platform.cropImage(image, box).getOrElse { return Result.failure(it) }
-        val ocrResult = repository.recognizeOcr(cropped).getOrElse { return Result.failure(it) }
-        val rawText = ocrResult.text.trim()
+        val serverOcr = repository.recognizeOcr(cropped)
+        val (rawText, engine, offline) = serverOcr.fold(
+            onSuccess = { Triple(it.text.trim(), it.engine, false) },
+            onFailure = { serverError ->
+                val offlineText = platform.recognizeTextOffline(cropped).getOrElse {
+                    return Result.failure(serverError)
+                }.trim()
+                if (offlineText.isBlank()) {
+                    return Result.failure(serverError)
+                }
+                Triple(offlineText, "MLKIT_OFFLINE", true)
+            }
+        )
         if (rawText.isBlank()) {
             return Result.failure(IllegalStateException("题目识别结果为空"))
         }
-        val correctedText = repository.cleanupQuestionText(
-            rawText = rawText,
-            sourceRecordId = sourceRecordId
-        ).getOrElse { rawText }
+        val correctedText = if (offline) {
+            rawText
+        } else {
+            repository.cleanupQuestionText(
+                rawText = rawText,
+                sourceRecordId = sourceRecordId
+            ).getOrElse { rawText }
+        }
         return Result.success(
             RecognizedPhotoCrop(
                 text = correctedText.trim(),
                 croppedImageBase64 = cropped,
-                engine = ocrResult.engine
+                engine = engine
             )
         )
     }
@@ -134,8 +155,18 @@ class DefaultPhotoJudgeUseCase(
         box: CropBox
     ): Result<RecognizedPhotoCrop> {
         val cropped = platform.cropImage(image, box).getOrElse { return Result.failure(it) }
-        val ocrResult = repository.recognizeOcr(cropped).getOrElse { return Result.failure(it) }
-        val text = ocrResult.text.trim()
+        val (text, engine) = repository.recognizeOcr(cropped).fold(
+            onSuccess = { it.text.trim() to it.engine },
+            onFailure = { serverError ->
+                val offlineText = platform.recognizeTextOffline(cropped).getOrElse {
+                    return Result.failure(serverError)
+                }.trim()
+                if (offlineText.isBlank()) {
+                    return Result.failure(serverError)
+                }
+                offlineText to "MLKIT_OFFLINE"
+            }
+        )
         if (text.isBlank()) {
             return Result.failure(IllegalStateException("答案识别结果为空"))
         }
@@ -143,7 +174,7 @@ class DefaultPhotoJudgeUseCase(
             RecognizedPhotoCrop(
                 text = text,
                 croppedImageBase64 = cropped,
-                engine = ocrResult.engine
+                engine = engine
             )
         )
     }

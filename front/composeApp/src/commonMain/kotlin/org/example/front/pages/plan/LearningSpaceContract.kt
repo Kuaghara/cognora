@@ -33,6 +33,8 @@ internal data class LearningSpaceReaderUiState(
     val anchor: String? = null,
     val quickSessionId: String = "",
     val showQuickAi: Boolean = false,
+    val isQuickAiMinimized: Boolean = false,
+    val citations: List<String> = emptyList(),
     val question: String = "",
     val answer: String = "",
     val isStreaming: Boolean = false,
@@ -108,7 +110,11 @@ internal sealed interface LearningSpaceUiIntent {
     ) : LearningSpaceUiIntent
     data object ClearReaderSelection : LearningSpaceUiIntent
     data class UpdateQuickQuestion(val value: String) : LearningSpaceUiIntent
-    data class AskQuickAi(val prompt: String) : LearningSpaceUiIntent
+    data class AskQuickAi(
+        val prompt: String,
+        val action: String = "EXPLAIN"
+    ) : LearningSpaceUiIntent
+    data object ToggleMinimizeQuickAi : LearningSpaceUiIntent
     data object CancelQuickAi : LearningSpaceUiIntent
     data object DismissQuickAi : LearningSpaceUiIntent
     data object SaveQuickAiConversation : LearningSpaceUiIntent

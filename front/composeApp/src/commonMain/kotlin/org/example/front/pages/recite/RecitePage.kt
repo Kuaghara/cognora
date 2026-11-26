@@ -267,6 +267,11 @@ private fun ArticleList(
                 deleting = state.deletingArticleId == article.id,
                 mutating = state.isArticleMutating,
                 onStart = { onIntent(ReciteUiIntent.SelectArticle(article)) },
+                onEdit = if (article.isCustom) {
+                    { onIntent(ReciteUiIntent.OpenEditArticleDialog(article)) }
+                } else {
+                    null
+                },
                 onDelete = if (article.isCustom) {
                     { onIntent(ReciteUiIntent.DeleteArticle(article)) }
                 } else {
@@ -331,6 +336,7 @@ private fun ArticleCard(
     deleting: Boolean,
     mutating: Boolean,
     onStart: () -> Unit,
+    onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
 ) {
     V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
@@ -375,11 +381,20 @@ private fun ArticleCard(
                     onClick = onStart,
                     modifier = Modifier.weight(1f),
                 )
+                onEdit?.let { edit ->
+                    V10PrimaryButton(
+                        text = "编辑",
+                        onClick = edit,
+                        modifier = Modifier.weight(0.45f),
+                        enabled = !mutating,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                }
                 onDelete?.let { delete ->
                     V10PrimaryButton(
                         text = if (deleting) "删除中…" else "删除",
                         onClick = delete,
-                        modifier = Modifier.weight(0.5f),
+                        modifier = Modifier.weight(0.45f),
                         enabled = !mutating,
                         variant = AppButtonVariant.SECONDARY,
                     )
@@ -534,6 +549,30 @@ private fun RecordingContent(
                 fontWeight = FontWeight.SemiBold,
                 color = UiTokens.Colors.text,
             )
+            if (state.liveTranscript.isNotBlank()) {
+                V10Card(
+                    modifier = Modifier.padding(top = UiTokens.Spacing.space12),
+                    color = UiTokens.Colors.primarySoft,
+                    borderColor = UiTokens.Colors.primary.copy(alpha = 0.25f),
+                    contentPadding = PaddingValues(UiTokens.Spacing.space12),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
+                        Text(
+                            text = "实时识别",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.primaryStrong,
+                        )
+                        Text(
+                            text = state.liveTranscript,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.Colors.text,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             V10Card(
                 modifier = Modifier.padding(top = UiTokens.Spacing.space18),
                 color = UiTokens.Colors.surface,

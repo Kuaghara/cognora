@@ -18,7 +18,21 @@ internal data class ReciteArticleLoadResult(
 internal interface ReciteRepository {
     suspend fun loadArticles(userId: Long): Result<ReciteArticleLoadResult>
     suspend fun createArticle(userId: Long, title: String, content: String): Result<ReciteArticle>
+    suspend fun updateArticle(
+        userId: Long,
+        article: ReciteArticle,
+        title: String,
+        content: String
+    ): Result<ReciteArticle> = Result.failure(UnsupportedOperationException("编辑文章未配置"))
     suspend fun deleteArticle(userId: Long, article: ReciteArticle): Result<Unit>
+    val supportsLiveStreaming: Boolean
+        get() = false
+    suspend fun streamLiveAudioAnalyze(
+        request: ReciteAnalyzeRequest,
+        audioChunks: kotlinx.coroutines.channels.ReceiveChannel<ReciteAudioChunk>,
+        onPartial: suspend (String, Double) -> Unit = { _, _ -> },
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("实时背诵流未配置"))
     suspend fun streamAnalyze(
         request: ReciteAnalyzeRequest,
         wavAudio: ByteArray? = null,
@@ -81,6 +95,22 @@ internal class DefaultReciteRepository(
         ).map { it.toUiCustomArticle() }
     }
 
+    override suspend fun updateArticle(
+        userId: Long,
+        article: ReciteArticle,
+        title: String,
+        content: String
+    ): Result<ReciteArticle> {
+        val remoteId = article.remoteId
+            ?: return Result.failure(IllegalStateException("该文章未同步到服务端，无法编辑"))
+        return apiClient.updateReciteArticle(
+            userId = userId,
+            articleId = remoteId,
+            title = title,
+            content = content
+        ).map { it.toUiCustomArticle() }
+    }
+
     override suspend fun deleteArticle(
         userId: Long,
         article: ReciteArticle
@@ -88,6 +118,22 @@ internal class DefaultReciteRepository(
         val remoteId = article.remoteId
             ?: return Result.failure(IllegalStateException("该文章未同步到服务端，无法删除"))
         return apiClient.deleteReciteArticle(userId = userId, articleId = remoteId)
+    }
+
+    override val supportsLiveStreaming: Boolean = true
+
+    override suspend fun streamLiveAudioAnalyze(
+        request: ReciteAnalyzeRequest,
+        audioChunks: kotlinx.coroutines.channels.ReceiveChannel<ReciteAudioChunk>,
+        onPartial: suspend (String, Double) -> Unit,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return apiClient.streamReciteLiveAudio(
+            request = request,
+            audioChunks = audioChunks,
+            onPartial = onPartial,
+            onEvent = onEvent
+        )
     }
 
     override suspend fun streamAnalyze(

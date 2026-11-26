@@ -51,84 +51,103 @@ class SseClient(
     fun stream(
         path: String,
         requestTimeoutMillis: Long = timeoutMillis,
+        maxReconnects: Int = 0,
         request: HttpRequestBuilder.() -> Unit = {},
     ): Flow<SseEvent> = flow {
-        var terminalSeen = false
-        try {
-            withTimeout(requestTimeoutMillis) {
-                httpClient.prepareRequest {
-                    method = HttpMethod.Get
-                    url(urls.api(path))
-                    timeout {
-                        this.requestTimeoutMillis = requestTimeoutMillis
-                        socketTimeoutMillis = requestTimeoutMillis
-                    }
-                    request()
-                }.execute { response ->
-                    if (!response.status.isSuccess()) {
-                        throw response.toSseHttpException()
-                    }
+        var attempt = 0
+        while (true) {
+            var terminalSeen = false
+            var shouldRetry = false
+            try {
+                withTimeout(requestTimeoutMillis) {
+                    httpClient.prepareRequest {
+                        method = HttpMethod.Get
+                        url(urls.api(path))
+                        timeout {
+                            this.requestTimeoutMillis = requestTimeoutMillis
+                            socketTimeoutMillis = requestTimeoutMillis
+                        }
+                        request()
+                    }.execute { response ->
+                        if (!response.status.isSuccess()) {
+                            throw response.toSseHttpException()
+                        }
 
-                    val channel = response.bodyAsChannel()
-                    var eventName: String? = null
-                    val dataLines = mutableListOf<String>()
+                        val channel = response.bodyAsChannel()
+                        var eventName: String? = null
+                        val dataLines = mutableListOf<String>()
 
-                    suspend fun emitFrame(): Boolean {
-                        if (dataLines.isEmpty()) {
+                        suspend fun emitFrame(): Boolean {
+                            if (dataLines.isEmpty()) {
+                                eventName = null
+                                return false
+                            }
+                            val event = parse(eventName, dataLines.joinToString("\n"))
+                            emit(event)
                             eventName = null
-                            return false
+                            dataLines.clear()
+                            return event.terminal
                         }
-                        val event = parse(eventName, dataLines.joinToString("\n"))
-                        emit(event)
-                        eventName = null
-                        dataLines.clear()
-                        return event.terminal
-                    }
 
-                    while (!channel.isClosedForRead) {
-                        val line = try {
-                            withTimeout(idleTimeoutMillis) { channel.readLine() }
-                        } catch (_: TimeoutCancellationException) {
-                            throw SseProtocolException("SSE 超过 45 秒没有收到任何事件")
-                        } ?: break
-                        if (line.isEmpty()) {
-                            if (emitFrame()) {
-                                terminalSeen = true
-                                break
+                        while (!channel.isClosedForRead) {
+                            val line = try {
+                                withTimeout(idleTimeoutMillis) { channel.readLine() }
+                            } catch (_: TimeoutCancellationException) {
+                                throw SseProtocolException("SSE 超过 45 秒没有收到任何事件")
+                            } ?: break
+                            if (line.isEmpty()) {
+                                if (emitFrame()) {
+                                    terminalSeen = true
+                                    break
+                                }
+                                continue
                             }
-                            continue
-                        }
-                        when {
-                            line.startsWith(":") -> Unit
-                            line.startsWith("event:") -> {
-                                eventName = line.substringAfter("event:").removePrefix(" ")
-                            }
+                            when {
+                                line.startsWith(":") -> Unit
+                                line.startsWith("event:") -> {
+                                    eventName = line.substringAfter("event:").removePrefix(" ")
+                                }
 
-                            line.startsWith("data:") -> {
-                                dataLines += line.substringAfter("data:").removePrefix(" ")
+                                line.startsWith("data:") -> {
+                                    dataLines += line.substringAfter("data:").removePrefix(" ")
+                                }
                             }
                         }
-                    }
 
-                    if (!terminalSeen && emitFrame()) {
-                        terminalSeen = true
+                        if (!terminalSeen && emitFrame()) {
+                            terminalSeen = true
+                        }
                     }
                 }
+            } catch (timeout: TimeoutCancellationException) {
+                if (attempt < maxReconnects) {
+                    attempt++
+                    shouldRetry = true
+                } else {
+                    throw SseProtocolException("SSE 响应超时", timeout)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: SseProtocolException) {
+                if (attempt < maxReconnects && error.message?.contains("45 秒") == true) {
+                    attempt++
+                    shouldRetry = true
+                } else {
+                    throw error
+                }
+            } catch (error: ApiException) {
+                throw error
+            } catch (error: Throwable) {
+                throw SseProtocolException(error.message ?: "SSE 连接失败", error)
             }
-        } catch (timeout: TimeoutCancellationException) {
-            throw SseProtocolException("SSE 响应超时", timeout)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: SseProtocolException) {
-            throw error
-        } catch (error: ApiException) {
-            throw error
-        } catch (error: Throwable) {
-            throw SseProtocolException(error.message ?: "SSE 连接失败", error)
-        }
 
-        if (!terminalSeen) {
-            throw SseProtocolException("SSE 流在终态事件前结束")
+            if (shouldRetry) {
+                continue
+            }
+            if (!terminalSeen) {
+                throw SseProtocolException("SSE 流在终态事件前结束")
+            }
+            break
         }
     }
 

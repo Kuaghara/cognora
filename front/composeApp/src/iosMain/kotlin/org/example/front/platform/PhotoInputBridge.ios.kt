@@ -84,6 +84,9 @@ actual object PhotoInputBridge {
         (UIImagePNGRepresentation(output) ?: error("图片编码失败")).toByteArray().base64()
     }
 
+    actual suspend fun recognizeTextOffline(base64Image: String): Result<String> =
+        Result.failure(UnsupportedOperationException("当前平台暂不支持离线识图"))
+
     private suspend fun pickImage(
         sourceType: UIImagePickerControllerSourceType,
         unavailableMessage: String,
