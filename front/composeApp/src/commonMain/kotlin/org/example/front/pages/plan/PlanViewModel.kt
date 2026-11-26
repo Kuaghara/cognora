@@ -284,7 +284,7 @@ internal class PlanViewModel(
         if (current.isMutating) return
 
         val isEditing = editor.initialTask != null
-        val isLongTerm = editor.mode == AddPlanMode.LongTerm
+        val isLongTerm = intent.isLongTerm ?: (editor.mode == AddPlanMode.LongTerm)
         val generation = startMutation {
             if (isEditing) {
                 it.copy(isUpdatingPlan = true)
@@ -547,6 +547,7 @@ internal class PlanViewModel(
                         it.copy(
                             countdown = null,
                             isDeletingCountdown = false,
+                            isCountdownEditorOpen = false,
                             errorMessage = null
                         )
                     }

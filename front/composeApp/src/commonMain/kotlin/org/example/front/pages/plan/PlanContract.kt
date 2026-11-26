@@ -104,7 +104,8 @@ internal sealed interface PlanUiIntent {
         val title: String,
         val type: PlanType,
         val startDate: LocalDate,
-        val endDate: LocalDate
+        val endDate: LocalDate,
+        val isLongTerm: Boolean? = null
     ) : PlanUiIntent
 
     data class CompleteTask(val task: PlanUiTask) : PlanUiIntent

@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,44 +148,16 @@ private fun PlanRouteScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box {
-                V10AppBar(
-                    title = "学习计划",
-                    subtitle = "${uiState.currentWeekStart.monthNumber()}.${uiState.currentWeekStart.day} - ${uiState.currentWeekEnd.monthNumber()}.${uiState.currentWeekEnd.day} · 本周",
-                    navigationIcon = if (onBack != null) Res.drawable.ic_v10_back else null,
-                    navigationDescription = "返回",
-                    onNavigationClick = onBack,
-                    actionIcon = Res.drawable.ic_v10_plus,
-                    actionDescription = "新建计划",
-                    onActionClick = { addMenuExpanded = true },
-                )
-                DropdownMenu(
-                    expanded = addMenuExpanded,
-                    onDismissRequest = { addMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(AddPlanMode.Today.label) },
-                        onClick = {
-                            addMenuExpanded = false
-                            onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.Today))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(AddPlanMode.LongTerm.label) },
-                        onClick = {
-                            addMenuExpanded = false
-                            onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.LongTerm))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(AddPlanMode.Countdown.label) },
-                        onClick = {
-                            addMenuExpanded = false
-                            onIntent(PlanUiIntent.OpenCountdownEditor)
-                        },
-                    )
-                }
-            }
+            V10AppBar(
+                title = "学习计划",
+                subtitle = "${uiState.currentWeekStart.monthNumber()}.${uiState.currentWeekStart.day} - ${uiState.currentWeekEnd.monthNumber()}.${uiState.currentWeekEnd.day} · 本周",
+                navigationIcon = if (onBack != null) Res.drawable.ic_v10_back else null,
+                navigationDescription = "返回",
+                onNavigationClick = onBack,
+                actionIcon = Res.drawable.ic_v10_plus,
+                actionDescription = "新建计划",
+                onActionClick = { addMenuExpanded = true },
+            )
 
             LazyColumn(
                 modifier = Modifier
@@ -345,6 +315,25 @@ private fun PlanRouteScreen(
         }
     }
 
+    if (addMenuExpanded) {
+        AddPlanActionSheet(
+            hasCountdown = uiState.hasCountdownCard,
+            onDismiss = { addMenuExpanded = false },
+            onSelectToday = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.Today))
+            },
+            onSelectLongTerm = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.LongTerm))
+            },
+            onSelectCountdown = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenCountdownEditor)
+            },
+        )
+    }
+
     uiState.editor?.let { editor ->
         AddPlanDialog(
             mode = editor.mode,
@@ -352,13 +341,14 @@ private fun PlanRouteScreen(
             initialTask = editor.initialTask,
             isSubmitting = uiState.isCreatingPlan || uiState.isUpdatingPlan,
             onDismiss = { onIntent(PlanUiIntent.DismissPlanEditor) },
-            onConfirm = { title, type, startDate, endDate ->
+            onConfirm = { title, type, startDate, endDate, isLongTerm ->
                 onIntent(
                     PlanUiIntent.ConfirmPlanEditor(
                         title = title,
                         type = type,
                         startDate = startDate,
                         endDate = endDate,
+                        isLongTerm = isLongTerm,
                     )
                 )
             },
@@ -379,6 +369,11 @@ private fun PlanRouteScreen(
             onDismiss = { onIntent(PlanUiIntent.DismissCountdownEditor) },
             onConfirm = { targetDate, goal ->
                 onIntent(PlanUiIntent.SaveCountdown(targetDate = targetDate, goal = goal))
+            },
+            onDelete = if (uiState.hasCountdownCard) {
+                { onIntent(PlanUiIntent.DeleteCountdown) }
+            } else {
+                null
             },
         )
     }
