@@ -47,7 +47,7 @@ ai-service (Python + LangChain/LangGraph)
 - `api/proto/`：Assistant、Inference、BusinessTool 契约及 Go/Python 生成物。
 - `front/`：KMP Compose 客户端（MVI + Koin + Navigation 2），已接入 Bearer JWT、登出缓存清理、认证 API、SSE、WebSocket 背诵、拍照、计划、错题、推荐、周报、Assistant 与阅读器快捷 AI。
 - `docs/spec/`：需求、功能、技术、接口、Harness、UI 与实施计划。
-- `backen-ktor/`、`inference/`：迁移前历史参考基线，已冻结，不再扩展。
+- 旧基线目录 `backen-ktor/` 与 `inference/` 已完成迁移退场并从仓库移除。
 
 仍未完成的主要验收：真实 MySQL/Redis/API Key/OCR/ASR 模型集成、macOS 上的 iOS 真机权限与 Keychain 验证、真实模型质量评估、真机截图验收和发布构建签名。
 

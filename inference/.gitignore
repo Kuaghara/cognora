@@ -1,9 +1,0 @@
-__pycache__/
-*.py[cod]
-.venv/
-.models/
-models/
-samples/*.png
-samples/*.wav
-samples/*.json
-!samples/.gitkeep
