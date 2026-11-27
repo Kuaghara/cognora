@@ -56,7 +56,6 @@ internal fun ProfileEditorOverlay(
         },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
         ),
     ) {
         Column(

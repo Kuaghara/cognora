@@ -53,7 +53,6 @@ internal fun ManualAddRecordOverlay(
         onDismissRequest = { if (canDismiss) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
         ),
     ) {
         Column(

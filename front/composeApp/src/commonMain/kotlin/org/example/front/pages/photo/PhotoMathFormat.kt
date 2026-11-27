@@ -24,7 +24,7 @@ internal fun formatMathPreview(raw: String): String {
     var text = raw.replace("\r\n", "\n")
 
     // Strip display and inline math delimiters while keeping line structure.
-    text = text.replace(Regex("\\$\\$(.*?)\\$\\$", RegexOption.DOT_MATCHES_ALL)) { match ->
+    text = text.replace(Regex("\\$\\$([\\s\\S]*?)\\$\\$")) { match ->
         match.groupValues[1].trim()
     }
     text = text.replace(Regex("\\$([^$\\n]+)\\$")) { match ->

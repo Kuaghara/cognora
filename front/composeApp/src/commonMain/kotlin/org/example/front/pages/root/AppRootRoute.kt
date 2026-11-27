@@ -80,10 +80,11 @@ import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.platform.AppSettingsData
 import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.painterResource
-import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.mp.KoinPlatformTools
 import kotlin.math.abs
 
 private const val SWIPE_THRESHOLD_PX = 80f
@@ -96,7 +97,7 @@ fun AppRootRoute(
 ) {
     // Koin 必须是进程级单例：相机等 ActivityResult 可能触发 Activity 重建，
     // 组合级 KoinApplication 会在重建时重建整个容器，导致拍摄状态丢失。
-    GlobalContext.getOrNull() ?: GlobalContext.startKoin { modules(appModule) }
+    KoinPlatformTools.defaultContext().getOrNull() ?: startKoin { modules(appModule) }
     AppRootContent(
         appSettings = appSettings,
         onUpdateSettings = onUpdateSettings
