@@ -595,6 +595,21 @@ func (s *businessToolServer) executeReportQuery(
 	return weekly, nil
 }
 
+func normalizeToolPlanUpdateStatus(raw string) (plan.Status, bool, error) {
+	switch strings.ToUpper(strings.TrimSpace(raw)) {
+	case "DONE", "COMPLETED":
+		return plan.StatusCompleted, false, nil
+	case "IN_PROGRESS":
+		return plan.StatusInProgress, false, nil
+	case "OVERDUE":
+		return plan.StatusOverdue, false, nil
+	case "PENDING":
+		return plan.StatusPending, true, nil
+	default:
+		return "", false, plan.ErrInvalidStatus
+	}
+}
+
 func (s *businessToolServer) executePlanUpdate(
 	ctx context.Context,
 	actor string,
@@ -617,15 +632,28 @@ func (s *businessToolServer) executePlanUpdate(
 		endDate = &value
 	}
 	var status *plan.Status
+	allowInProgressFallback := false
 	if args.Status != nil {
-		value := plan.Status(*args.Status)
+		value, fallback, statusErr := normalizeToolPlanUpdateStatus(*args.Status)
+		if statusErr != nil {
+			return nil, statusErr
+		}
 		status = &value
+		allowInProgressFallback = fallback
 	}
 	updated, err := s.tools.Plans.Update(ctx, actor, args.PlanPublicID, plan.UpdateInput{
 		Title:   args.Title,
 		EndDate: endDate,
 		Status:  status,
 	})
+	if err != nil && allowInProgressFallback && errors.Is(err, plan.ErrInvalidStatus) {
+		inProgress := plan.StatusInProgress
+		updated, err = s.tools.Plans.Update(ctx, actor, args.PlanPublicID, plan.UpdateInput{
+			Title:   args.Title,
+			EndDate: endDate,
+			Status:  &inProgress,
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -724,6 +752,7 @@ func (s *businessToolServer) executePlanCreate(
 	if err != nil {
 		return nil, errors.New("endDate must use YYYY-MM-DD")
 	}
+	nextStartByDate := make(map[string]int, len(args.Draft.Tasks))
 	tasks := make([]plan.TaskInput, 0, len(args.Draft.Tasks))
 	for _, item := range args.Draft.Tasks {
 		date, parseErr := time.Parse("2006-01-02", item.Date)
@@ -732,15 +761,27 @@ func (s *businessToolServer) executePlanCreate(
 		}
 		duration := item.DurationMinutes
 		if duration < 15 {
-			duration = 90
+			duration = 60
+		} else if duration > 480 {
+			duration = 480
 		}
-		startMinutes := 9 * 60
+		dateKey := date.UTC().Format("2006-01-02")
+		startMinutes, ok := nextStartByDate[dateKey]
+		if !ok {
+			startMinutes = 9 * 60
+		}
 		endMinutes := startMinutes + duration
+		var startTimeStr, endTimeStr string
+		if endMinutes < 24*60 {
+			startTimeStr = formatMinutes(startMinutes)
+			endTimeStr = formatMinutes(endMinutes)
+			nextStartByDate[dateKey] = endMinutes
+		}
 		tasks = append(tasks, plan.TaskInput{
 			Title:     item.Title,
 			Date:      date.UTC(),
-			StartTime: formatMinutes(startMinutes),
-			EndTime:   formatMinutes(endMinutes),
+			StartTime: startTimeStr,
+			EndTime:   endTimeStr,
 			Type:      "STUDY",
 			Note:      "",
 		})
@@ -751,8 +792,9 @@ func (s *businessToolServer) executePlanCreate(
 		PlanType:    "AI_GENERATED",
 		StartDate:   start.UTC(),
 		EndDate:     end.UTC(),
-		Status:      plan.StatusPending,
+		Status:      "",
 		Source:      plan.SourceAI,
+		IsLongTerm:  end.UTC().After(start.UTC()),
 		Tasks:       tasks,
 	})
 }
@@ -801,9 +843,12 @@ func toolFailure(
 
 func toolErrorCode(err error) string {
 	switch {
-	case errors.Is(err, wrongbook.ErrNotFound), errors.Is(err, recommendation.ErrNotFound):
+	case errors.Is(err, plan.ErrPlanNotFound),
+		errors.Is(err, wrongbook.ErrNotFound),
+		errors.Is(err, recommendation.ErrNotFound):
 		return "TOOL_RESOURCE_NOT_FOUND"
-	case errors.Is(err, wrongbook.ErrNoActiveSpace),
+	case errors.Is(err, plan.ErrNoActiveSpace),
+		errors.Is(err, wrongbook.ErrNoActiveSpace),
 		errors.Is(err, recommendation.ErrNoActiveSpace),
 		errors.Is(err, report.ErrNoActiveSpace):
 		return "NO_ACTIVE_SPACE"
