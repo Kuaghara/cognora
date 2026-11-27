@@ -1,6 +1,7 @@
 package org.example.front.pages.assistant
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +33,7 @@ internal sealed interface MarkdownBlock {
     data class BulletItem(val text: String) : MarkdownBlock
     data class NumberedItem(val index: String, val text: String) : MarkdownBlock
     data class Quote(val text: String) : MarkdownBlock
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : MarkdownBlock
     data class Paragraph(val text: String) : MarkdownBlock
 }
 
@@ -45,6 +48,23 @@ internal fun normalizeAssistantMarkdown(raw: String): String {
         .replace(Regex("(?<=[\\u4e00-\\u9fa5。！？：）\\)])(?=-\\s+\\*\\*)"), "\n")
         .replace(Regex("(?<=[\\u4e00-\\u9fa5。！？：）\\)])(?=[1-9]\\.\\s+\\*\\*)"), "\n")
         .trim()
+}
+
+private val MarkdownTableSeparatorRegex = Regex("^\\|?(\\s*:?-{2,}:?\\s*\\|)+\\s*:?-{2,}:?\\s*\\|?$")
+
+private fun parseMarkdownTableRow(line: String): List<String>? {
+    val trimmed = line.trim()
+    if (!trimmed.contains('|')) return null
+    val unwrapped = trimmed.removePrefix("|").removeSuffix("|")
+    val cells = unwrapped.split('|').map { it.trim() }
+    return cells.takeIf { it.size >= 2 }
+}
+
+private fun isMarkdownTableSeparator(line: String, expectedCols: Int): Boolean {
+    val trimmed = line.trim()
+    if (!MarkdownTableSeparatorRegex.matches(trimmed)) return false
+    val cells = parseMarkdownTableRow(trimmed) ?: return false
+    return cells.size >= 2 && (expectedCols <= 0 || cells.size >= minOf(2, expectedCols))
 }
 
 internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
@@ -66,12 +86,37 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
     val orderedRegex = Regex("^(\\d+)[\\.、)]\\s+(.+)$")
     val quoteRegex = Regex("^>\\s?(.*)$")
 
-    normalized.lines().forEach { rawLine ->
-        val trimmed = rawLine.trim()
+    val lines = normalized.lines()
+    var index = 0
+    while (index < lines.size) {
+        val trimmed = lines[index].trim()
         if (trimmed.isEmpty()) {
             flushParagraph()
-            return@forEach
+            index += 1
+            continue
         }
+
+        val headerCells = parseMarkdownTableRow(trimmed)
+        if (headerCells != null &&
+            index + 1 < lines.size &&
+            isMarkdownTableSeparator(lines[index + 1], headerCells.size)
+        ) {
+            flushParagraph()
+            val bodyRows = mutableListOf<List<String>>()
+            var cursor = index + 2
+            while (cursor < lines.size) {
+                val rowTrimmed = lines[cursor].trim()
+                if (rowTrimmed.isEmpty()) break
+                val rowCells = parseMarkdownTableRow(rowTrimmed) ?: break
+                val padded = List(headerCells.size) { col -> rowCells.getOrElse(col) { "" } }
+                bodyRows += padded
+                cursor += 1
+            }
+            blocks += MarkdownBlock.Table(headers = headerCells, rows = bodyRows)
+            index = cursor
+            continue
+        }
+
         val heading = headingRegex.matchEntire(trimmed)
         if (heading != null) {
             flushParagraph()
@@ -79,13 +124,15 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
                 level = heading.groupValues[1].length,
                 text = heading.groupValues[2].trim()
             )
-            return@forEach
+            index += 1
+            continue
         }
         val bullet = bulletRegex.matchEntire(trimmed)
         if (bullet != null) {
             flushParagraph()
             blocks += MarkdownBlock.BulletItem(bullet.groupValues[1].trim())
-            return@forEach
+            index += 1
+            continue
         }
         val ordered = orderedRegex.matchEntire(trimmed)
         if (ordered != null) {
@@ -94,15 +141,18 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
                 index = ordered.groupValues[1],
                 text = ordered.groupValues[2].trim()
             )
-            return@forEach
+            index += 1
+            continue
         }
         val quote = quoteRegex.matchEntire(trimmed)
         if (quote != null) {
             flushParagraph()
             blocks += MarkdownBlock.Quote(quote.groupValues[1].trim())
-            return@forEach
+            index += 1
+            continue
         }
         paragraphBuffer += trimmed
+        index += 1
     }
     flushParagraph()
     return blocks
@@ -262,6 +312,88 @@ internal fun AssistantMarkdownText(
                         text = parseInlineMarkdown(block.text, strongColor, codeColor, codeBackground),
                         style = MaterialTheme.typography.bodyMedium,
                         color = textColor,
+                    )
+                }
+
+                is MarkdownBlock.Table -> {
+                    AssistantMarkdownTable(
+                        table = block,
+                        textColor = textColor,
+                        strongColor = strongColor,
+                        codeColor = codeColor,
+                        codeBackground = codeBackground,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantMarkdownTable(
+    table: MarkdownBlock.Table,
+    textColor: Color,
+    strongColor: Color,
+    codeColor: Color,
+    codeBackground: Color,
+) {
+    val firstHeader = table.headers.firstOrNull().orEmpty()
+    val useNarrowLeading = table.headers.size == 2 && (
+        firstHeader.contains("时间") ||
+            firstHeader.contains("日期") ||
+            firstHeader.contains("序号") ||
+            firstHeader.contains("阶段") ||
+            firstHeader.contains("状态") ||
+            firstHeader.contains("时长")
+        )
+    val columnWeights = if (useNarrowLeading) {
+        listOf(0.38f, 0.62f)
+    } else {
+        List(table.headers.size) { 1f }
+    }
+    val shape = RoundedCornerShape(UiTokens.Radius.radius12)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(UiTokens.Colors.surface, shape)
+            .border(UiTokens.Sizes.hairline, UiTokens.Colors.border, shape),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(UiTokens.Colors.primarySoft)
+                .padding(horizontal = UiTokens.Spacing.space10, vertical = UiTokens.Spacing.space8),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            table.headers.forEachIndexed { col, header ->
+                Text(
+                    text = parseInlineMarkdown(header, strongColor, codeColor, codeBackground),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.primaryStrong,
+                    modifier = Modifier.weight(columnWeights.getOrElse(col) { 1f }),
+                )
+            }
+        }
+        table.rows.forEach { rowCells ->
+            HorizontalDivider(thickness = UiTokens.Sizes.hairline, color = UiTokens.Colors.border)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = UiTokens.Spacing.space10, vertical = UiTokens.Spacing.space8),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                verticalAlignment = Alignment.Top,
+            ) {
+                table.headers.indices.forEach { col ->
+                    val cell = rowCells.getOrElse(col) { "" }
+                    Text(
+                        text = parseInlineMarkdown(cell, strongColor, codeColor, codeBackground),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textColor,
+                        modifier = Modifier.weight(columnWeights.getOrElse(col) { 1f }),
                     )
                 }
             }

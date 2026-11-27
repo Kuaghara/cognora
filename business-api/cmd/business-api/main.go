@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	aiclient "github.com/Kuaghara/complection/business-api/internal/ai"
 	"github.com/Kuaghara/complection/business-api/internal/composition"

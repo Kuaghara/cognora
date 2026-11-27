@@ -398,3 +398,30 @@ def test_tool_cache_avoids_duplicate_read_tool_execution() -> None:
         assert business.calls == 1
 
     asyncio.run(scenario())
+
+
+def test_local_now_and_plan_time_slot_models(monkeypatch) -> None:
+    from app.assistant.runtime import _local_now
+    from app.assistant.tools import PlanGenerateInput, PlanTask
+
+    monkeypatch.setenv("TZ", "Asia/Shanghai")
+    now = _local_now()
+    assert now.utcoffset() is not None
+    assert now.utcoffset().total_seconds() == 8 * 3600
+
+    plan_input = PlanGenerateInput(
+        goal="晚上数学复习",
+        dateRange="2026-11-28/2026-11-28",
+        preferredTimeSlot="19:00-20:00",
+    )
+    assert plan_input.preferred_time_slot == "19:00-20:00"
+
+    task = PlanTask(
+        date="2026-11-28",
+        title="错题整理",
+        durationMinutes=30,
+        startTime="19:00",
+        endTime="19:30",
+    )
+    assert task.start_time == "19:00"
+    assert task.end_time == "19:30"

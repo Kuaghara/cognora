@@ -164,3 +164,35 @@ func TestExecutePlanUpdateMapsDoneAndPendingStatuses(t *testing.T) {
 		t.Fatalf("BOGUS error = %v, want ErrInvalidStatus", err)
 	}
 }
+
+func TestExecutePlanCreateHonorsExplicitTaskTimeSlots(t *testing.T) {
+	now := time.Date(2026, 11, 28, 1, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	srv := newTestPlanToolServer(t, now)
+
+	raw := `{
+		"draft": {
+			"title": "晚间 1 小时数学冲刺",
+			"startDate": "2026-11-28",
+			"endDate": "2026-11-28",
+			"tasks": [
+				{"date": "2026-11-28", "title": "错题回顾", "durationMinutes": 20, "startTime": "19:00", "endTime": "19:20"},
+				{"date": "2026-11-28", "title": "专题练习", "durationMinutes": 40, "startTime": "19:20", "endTime": "20:00"}
+			],
+			"knowledgeTags": ["导数"]
+		}
+	}`
+	result, err := srv.executePlanCreate(context.Background(), "usr_1", raw)
+	if err != nil {
+		t.Fatalf("executePlanCreate() error = %v", err)
+	}
+	created := result.(plan.Plan)
+	if len(created.Tasks) != 2 {
+		t.Fatalf("len(created.Tasks) = %d, want 2", len(created.Tasks))
+	}
+	if created.Tasks[0].StartTime != "19:00" || created.Tasks[0].EndTime != "19:20" {
+		t.Fatalf("task[0] time = %s-%s, want 19:00-19:20", created.Tasks[0].StartTime, created.Tasks[0].EndTime)
+	}
+	if created.Tasks[1].StartTime != "19:20" || created.Tasks[1].EndTime != "20:00" {
+		t.Fatalf("task[1] time = %s-%s, want 19:20-20:00", created.Tasks[1].StartTime, created.Tasks[1].EndTime)
+	}
+}

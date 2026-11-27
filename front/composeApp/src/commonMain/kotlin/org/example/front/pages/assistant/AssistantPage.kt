@@ -381,19 +381,26 @@ fun AssistantPage(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            V10Pill(
-                                text = localizeAssistantMetaText(statusText),
-                                foreground = fg,
-                                background = bg,
-                            )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                V10Pill(
+                                    text = localizeAssistantMetaText(statusText),
+                                    foreground = fg,
+                                    background = bg,
+                                )
+                            }
                             if (hasUserMessage) {
                                 Text(
                                     text = "已进行 $userTurnCount 轮对话",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = UiTokens.Colors.hint,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -1118,6 +1125,7 @@ internal data class ApprovalPreviewTask(
     val title: String,
     val date: String,
     val typeLabel: String,
+    val timeRangeLabel: String = "",
 )
 
 internal data class ParsedApprovalPreview(
@@ -1164,6 +1172,14 @@ internal fun parseApprovalPreview(raw: String): ParsedApprovalPreview {
             ?: obj.jsonString("name")
             ?: return@mapNotNull null
         val date = obj.jsonString("date") ?: obj.jsonString("startDate") ?: ""
+        val startTime = obj.jsonString("startTime")
+        val endTime = obj.jsonString("endTime")
+        val durationMinutes = (obj["durationMinutes"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        val timeRangeLabel = when {
+            !startTime.isNullOrBlank() && !endTime.isNullOrBlank() -> "$startTime–$endTime"
+            durationMinutes != null && durationMinutes > 0 -> "${durationMinutes}分钟"
+            else -> ""
+        }
         val typeRaw = (obj.jsonString("planType") ?: obj.jsonString("type") ?: "").uppercase()
         val typeLabel = when (typeRaw) {
             "RECITE" -> "背诵"
@@ -1171,7 +1187,12 @@ internal fun parseApprovalPreview(raw: String): ParsedApprovalPreview {
             "REVIEW", "STUDY", "READING" -> "复习"
             else -> ""
         }
-        ApprovalPreviewTask(title = title, date = date, typeLabel = typeLabel)
+        ApprovalPreviewTask(
+            title = title,
+            date = date,
+            typeLabel = typeLabel,
+            timeRangeLabel = timeRangeLabel,
+        )
     }.orEmpty()
 
     val summaryLines = buildList {
@@ -1308,7 +1329,7 @@ private fun AssistantApprovalCard(
                                                 fontWeight = FontWeight.Medium,
                                                 color = UiTokens.Colors.text,
                                             )
-                                            val meta = listOf(task.date, task.typeLabel)
+                                            val meta = listOf(task.date, task.timeRangeLabel, task.typeLabel)
                                                 .filter { it.isNotBlank() }
                                                 .joinToString(" · ")
                                             if (meta.isNotBlank()) {

@@ -69,6 +69,11 @@ class PlanGenerateInput(JsonModel):
     )
     task_count_per_day: int = Field(default=3, ge=1, le=10, alias="taskCountPerDay")
     duration_minutes: int = Field(default=90, ge=15, le=480, alias="durationMinutes")
+    preferred_time_slot: str | None = Field(
+        default=None,
+        max_length=64,
+        alias="preferredTimeSlot",
+    )
     knowledge_tags: list[str] = Field(
         default_factory=list,
         max_length=10,
@@ -80,6 +85,16 @@ class PlanTask(JsonModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     title: str = Field(min_length=1, max_length=200)
     duration_minutes: int = Field(ge=15, le=480, alias="durationMinutes")
+    start_time: str | None = Field(
+        default=None,
+        pattern=r"^\d{2}:\d{2}$",
+        alias="startTime",
+    )
+    end_time: str | None = Field(
+        default=None,
+        pattern=r"^\d{2}:\d{2}$",
+        alias="endTime",
+    )
 
 
 class PlanDraft(JsonModel):

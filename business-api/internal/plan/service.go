@@ -70,7 +70,7 @@ func NewService(repository Repository, options ...Option) (Service, error) {
 	}
 	svc := &service{
 		repository: repository,
-		now:        func() time.Time { return time.Now().UTC() },
+		now:        time.Now,
 		newID:      randomPublicID,
 	}
 	for _, option := range options {

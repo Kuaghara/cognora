@@ -76,4 +76,47 @@ class AssistantMarkdownTest {
         assertEquals("复习", parsed.tasks[0].typeLabel)
         assertEquals("拍题", parsed.tasks[1].typeLabel)
     }
+
+    @Test
+    fun markdownTableIsParsedCleanlyWhilePlainPipeParagraphStaysParagraph() {
+        val raw = """
+            今日安排如下：
+
+            | 时间 | 内容 |
+            |---|---|
+            | 19:00–19:20 | **错题回顾**：`实数分类` |
+            | 19:20–20:00 | 专题练习与订正 |
+
+            普通文本里的 A | B 不带分隔线。
+        """.trimIndent()
+
+        val blocks = parseAssistantMarkdownBlocks(raw)
+        assertEquals(3, blocks.size)
+        assertIs<MarkdownBlock.Paragraph>(blocks[0])
+        val table = assertIs<MarkdownBlock.Table>(blocks[1])
+        assertEquals(listOf("时间", "内容"), table.headers)
+        assertEquals(2, table.rows.size)
+        assertEquals(listOf("19:00–19:20", "**错题回顾**：`实数分类`"), table.rows[0])
+        assertEquals(listOf("19:20–20:00", "专题练习与订正"), table.rows[1])
+        assertIs<MarkdownBlock.Paragraph>(blocks[2])
+    }
+
+    @Test
+    fun approvalPreviewParsesOptionalTaskTimeSlot() {
+        val rawPreview = """
+            {
+              "draft": {
+                "startDate": "2026-11-28",
+                "endDate": "2026-11-28",
+                "tasks": [
+                  {"date": "2026-11-28", "title": "导数错题梳理", "startTime": "19:00", "endTime": "19:30"}
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = parseApprovalPreview(rawPreview)
+        assertEquals(1, parsed.tasks.size)
+        assertEquals("19:00–19:30", parsed.tasks[0].timeRangeLabel)
+    }
 }

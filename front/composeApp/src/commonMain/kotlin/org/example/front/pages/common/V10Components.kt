@@ -224,6 +224,7 @@ fun V10Pill(
             style = MaterialTheme.typography.labelMedium,
             color = foreground,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

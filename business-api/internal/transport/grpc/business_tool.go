@@ -112,6 +112,8 @@ type planDraftTask struct {
 	Date            string `json:"date"`
 	Title           string `json:"title"`
 	DurationMinutes int    `json:"durationMinutes"`
+	StartTime       string `json:"startTime,omitempty"`
+	EndTime         string `json:"endTime,omitempty"`
 }
 
 const businessToolIdempotencyTTL = 24 * time.Hour
@@ -766,16 +768,27 @@ func (s *businessToolServer) executePlanCreate(
 			duration = 480
 		}
 		dateKey := date.UTC().Format("2006-01-02")
-		startMinutes, ok := nextStartByDate[dateKey]
-		if !ok {
-			startMinutes = 9 * 60
-		}
-		endMinutes := startMinutes + duration
 		var startTimeStr, endTimeStr string
-		if endMinutes < 24*60 {
-			startTimeStr = formatMinutes(startMinutes)
-			endTimeStr = formatMinutes(endMinutes)
-			nextStartByDate[dateKey] = endMinutes
+		if explicitStart, okStart := parseClockMinutes(item.StartTime); okStart {
+			if explicitEnd, okEnd := parseClockMinutes(item.EndTime); okEnd && explicitStart < explicitEnd {
+				startTimeStr = formatMinutes(explicitStart)
+				endTimeStr = formatMinutes(explicitEnd)
+				if explicitEnd > nextStartByDate[dateKey] {
+					nextStartByDate[dateKey] = explicitEnd
+				}
+			}
+		}
+		if startTimeStr == "" {
+			startMinutes, ok := nextStartByDate[dateKey]
+			if !ok {
+				startMinutes = 9 * 60
+			}
+			endMinutes := startMinutes + duration
+			if endMinutes < 24*60 {
+				startTimeStr = formatMinutes(startMinutes)
+				endTimeStr = formatMinutes(endMinutes)
+				nextStartByDate[dateKey] = endMinutes
+			}
 		}
 		tasks = append(tasks, plan.TaskInput{
 			Title:     item.Title,
@@ -879,4 +892,16 @@ func formatMinutes(total int) string {
 	hour := total / 60
 	minute := total % 60
 	return fmt.Sprintf("%02d:%02d", hour, minute)
+}
+
+func parseClockMinutes(raw string) (int, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	parsed, err := time.Parse("15:04", trimmed)
+	if err != nil {
+		return 0, false
+	}
+	return parsed.Hour()*60 + parsed.Minute(), true
 }
