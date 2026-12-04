@@ -1,0 +1,139 @@
+version: "2"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/Kuaghara/cognora/business-api
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - forbidigo
+    - funlen
+    - lll
+    - nestif
+    - rowserrcheck
+    - sqlclosecheck
+
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Rows).Close
+        - (*database/sql.Tx).Rollback
+        - (*github.com/jmoiron/sqlx.Tx).Rollback
+        - (io.Closer).Close
+
+    funlen:
+      lines: 100
+      statements: 45
+
+    nestif:
+      min-complexity: 4
+
+    lll:
+      line-length: 120
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^log\.Print(|f|ln)$
+          msg: "统一使用 *slog.Logger，不要在业务代码里写 log.Print*"
+        - pattern: ^fmt\.Print(|f|ln)$
+          msg: "统一使用 *slog.Logger，不要直接用 fmt.Print*"
+
+    depguard:
+      rules:
+        transport_no_sql:
+          list-mode: lax
+          files:
+            - "**/internal/transport/**"
+          deny:
+            - pkg: database/sql
+              desc: "接入层禁止直接访问数据库"
+            - pkg: github.com/jmoiron/sqlx
+              desc: "接入层禁止直接访问数据库"
+            - pkg: github.com/go-sql-driver/mysql
+              desc: "接入层禁止引入 MySQL 驱动"
+
+        domain_no_transport_or_proto:
+          list-mode: lax
+          files:
+            - "**/internal/auth/**"
+            - "**/internal/user/**"
+            - "**/internal/space/**"
+            - "**/internal/plan/**"
+            - "**/internal/photo/**"
+            - "**/internal/recite/**"
+            - "**/internal/reading/**"
+            - "**/internal/recommendation/**"
+            - "**/internal/report/**"
+            - "**/internal/wrongbook/**"
+            - "**/internal/assistant/**"
+            - "**/internal/tool/**"
+            - "**/internal/redis/**"
+          deny:
+            - pkg: net/http
+              desc: "业务层和存储层禁止导入 net/http"
+            - pkg: google.golang.org/grpc
+              desc: "业务层和存储层禁止导入 grpc"
+            - pkg: github.com/Kuaghara/cognora/business-api/internal/transport
+              desc: "业务层不能反向依赖接入层"
+            - pkg: github.com/Kuaghara/cognora/api/proto/gen/go
+              desc: "protobuf 类型只允许出现在 internal/ai 与 internal/transport/grpc"
+
+        proto_isolated:
+          list-mode: lax
+          files:
+            - "$all"
+            - "!**/internal/ai/**"
+            - "!**/internal/transport/grpc/**"
+          deny:
+            - pkg: github.com/Kuaghara/cognora/api/proto/gen/go
+              desc: "protobuf 类型只允许出现在 internal/ai 与 internal/transport/grpc"
+
+        redis_driver_isolated:
+          list-mode: lax
+          files:
+            - "$all"
+            - "!**/internal/redis/**"
+          deny:
+            - pkg: github.com/redis/go-redis
+              desc: "只有 internal/redis 允许直接操作 Redis 驱动"
+
+        pure_foundation:
+          list-mode: lax
+          files:
+            - "**/internal/cognorautil/**"
+            - "**/internal/apperr/**"
+          deny:
+            - pkg: github.com/Kuaghara/cognora/business-api/internal
+              desc: "纯底座包禁止依赖其他 internal 包"
+            - pkg: database/sql
+              desc: "纯底座包禁止依赖数据库"
+            - pkg: net/http
+              desc: "纯底座包禁止依赖 net/http"
+            - pkg: google.golang.org/grpc
+              desc: "纯底座包禁止依赖 grpc"
+
+        ai_no_db_or_transport:
+          list-mode: lax
+          files:
+            - "**/internal/ai/**"
+          deny:
+            - pkg: database/sql
+              desc: "AI 客户端层禁止直接访问数据库"
+            - pkg: github.com/jmoiron/sqlx
+              desc: "AI 客户端层禁止直接访问数据库"
+            - pkg: github.com/go-sql-driver/mysql
+              desc: "AI 客户端层禁止引入 MySQL 驱动"
+            - pkg: github.com/Kuaghara/cognora/business-api/internal/transport
+              desc: "AI 客户端层不能依赖接入层"

@@ -1,13 +1,13 @@
 # Build from the repository root so config/app.yaml is available to the image:
-# docker build -f business-api/Dockerfile -t zhijian-business-api .
-FROM golang:1.23-alpine AS build
+# docker build -f business-api/Dockerfile -t cognora-business-api .
+FROM golang:1.27-alpine AS build
 
 ARG GOPROXY=https://goproxy.cn,direct
 ENV GOPROXY=${GOPROXY}
 
 WORKDIR /src
 COPY api/proto/gen/go ./api/proto/gen/go
-COPY business-api/go.mod business-api/go.sum ./business-api/
+COPY business-api/go.mod business-api/go.sum* ./business-api/
 WORKDIR /src/business-api
 RUN go mod download
 

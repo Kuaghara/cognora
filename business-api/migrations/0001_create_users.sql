@@ -1,4 +1,4 @@
--- Users are the ownership root for every business record.
+-- Users are the ownership root for every record in the cognora database.
 CREATE TABLE IF NOT EXISTS users (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     public_id     CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
