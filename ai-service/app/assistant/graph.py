@@ -90,11 +90,16 @@ class _TurnNodes:
     async def agent_step(self, state: _TurnState) -> dict[str, Any]:
         await self._emit_stage(WorkflowStage.AGENT_STEP)
         active_tools = () if state["loop_count"] >= self._budget.max_tool_loops else state["tools"]
+        use_thinking = self._req.turn_mode is not TurnMode.APPROVAL_SUMMARY
+        max_tokens = (
+            self._budget.thinking_max_tokens if use_thinking else self._budget.output_token_reserve
+        )
         chat_req = ChatRequest(
             messages=tuple(state["messages"]),
             tools=active_tools,
-            max_tokens=self._budget.output_token_reserve,
+            max_tokens=max_tokens,
             user_id=self._user_id,
+            thinking=use_thinking,
         )
         reply, reasoning, calls, usage = await self._consume_model(chat_req, state["usage"])
         msg = ChatMsg(

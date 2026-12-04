@@ -141,7 +141,13 @@ class InferenceWorkflows:
             seq += 1
             yield make_evt(req.request_id, seq, FeatureEventKind.PROGRESS, stage="solve")
             async for ev, parsed in self._stream_schema(
-                llm, solve_messages(q_text), SolveLlmOut, req.request_id, seq, self._use_pro
+                llm,
+                solve_messages(q_text),
+                SolveLlmOut,
+                req.request_id,
+                seq,
+                self._use_pro,
+                thinking=True,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -183,7 +189,13 @@ class InferenceWorkflows:
             seq += 1
             yield make_evt(req.request_id, seq, FeatureEventKind.PROGRESS, stage="judge")
             async for ev, parsed in self._stream_schema(
-                llm, judge_messages(req, ans_text), JudgeLlmOut, req.request_id, seq, False
+                llm,
+                judge_messages(req, ans_text),
+                JudgeLlmOut,
+                req.request_id,
+                seq,
+                False,
+                thinking=True,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -222,7 +234,13 @@ class InferenceWorkflows:
             return
         try:
             async for ev, parsed in self._stream_schema(
-                llm, recite_messages(req), ReciteLlmOut, req.request_id, seq, False
+                llm,
+                recite_messages(req),
+                ReciteLlmOut,
+                req.request_id,
+                seq,
+                False,
+                thinking=False,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -283,12 +301,16 @@ class InferenceWorkflows:
         req_id: str,
         start_seq: int,
         use_pro: bool,
+        *,
+        thinking: bool | None = None,
     ) -> AsyncIterator[tuple[FeatureEvent | None, _ModelT | None]]:
         cur_msgs = list(messages)
         seq = start_seq
         for attempt in range(2):
             parts: list[str] = []
-            async for chunk in llm.stream_json(cur_msgs, req_id=req_id, use_pro=use_pro):
+            async for chunk in llm.stream_json(
+                cur_msgs, req_id=req_id, use_pro=use_pro, thinking=thinking
+            ):
                 if chunk.delta:
                     parts.append(chunk.delta)
                     seq += 1

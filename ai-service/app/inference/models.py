@@ -376,6 +376,7 @@ class LlmClient(Protocol):
         *,
         req_id: str,
         use_pro: bool = False,
+        thinking: bool | None = None,
         image_bytes: bytes | None = None,
         mime_type: str = "",
     ) -> AsyncIterator[LlmChunk]: ...

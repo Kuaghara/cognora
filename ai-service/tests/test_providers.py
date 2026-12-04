@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import httpx
 import pytest
-from app.config.models import LlmConfig, ProviderConfig, ProviderProtocol
+from app.config.models import LlmConfig, ProviderConfig, ProviderProtocol, ReasoningEffort
 from app.providers import (
     AnthropicProvider,
     ChatMsg,
@@ -193,7 +194,8 @@ async def test_anthropic_stream_and_factory_tiers() -> None:
                 base_url="https://api.deepseek.com",
                 api_key="sk-key",
                 model="deepseek-flash",
-                pro_model="deepseek-v4-pro",
+                pro_model="deepseek-flash",
+                reasoning_effort=ReasoningEffort.MEDIUM,
             ),
             "empty": ProviderConfig(
                 protocol=ProviderProtocol.OPENAI_COMPATIBLE,
@@ -206,8 +208,107 @@ async def test_anthropic_stream_and_factory_tiers() -> None:
     std = build_provider(cfg)
     pro = build_provider(cfg, use_pro=True)
     assert std.model_name == "deepseek-flash"
-    assert pro.model_name == "deepseek-v4-pro"
+    assert pro.model_name == "deepseek-flash"
     await std.close()
     await pro.close()
     with pytest.raises(ProviderConfigError):
         build_provider(cfg, provider_name="empty")
+
+
+async def test_openai_compat_thinking_mode_and_reasoning_effort() -> None:
+    seen_bodies: list[dict[str, object]] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        seen_bodies.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "model": "deepseek-flash",
+                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    provider = OpenAiCompatProvider(
+        base_url="https://api.deepseek.com",
+        api_key="sk-test",
+        model="deepseek-flash",
+        reasoning_effort="medium",
+        client=client,
+    )
+    msg = (ChatMsg(role=MessageRole.USER, content="solve"),)
+    await provider.generate(ChatRequest(messages=msg, thinking=False, temperature=0.3))
+    await provider.generate(ChatRequest(messages=msg, thinking=True, max_tokens=8192))
+    await provider.generate(
+        ChatRequest(messages=msg, thinking=True, reasoning_effort="high", max_tokens=8192)
+    )
+    await provider.generate(ChatRequest(messages=msg, temperature=0.4))
+    await client.aclose()
+
+    # 1. Fast / structured mode: thinking disabled + temperature present
+    assert seen_bodies[0]["thinking"] == {"type": "disabled"}
+    assert seen_bodies[0]["temperature"] == 0.3
+    assert "reasoning_effort" not in seen_bodies[0]
+
+    # 2. Heavy thinking mode: thinking enabled + provider default reasoning_effort + NO temperature
+    assert seen_bodies[1]["thinking"] == {"type": "enabled"}
+    assert seen_bodies[1]["reasoning_effort"] == "medium"
+    assert seen_bodies[1]["max_tokens"] == 8192
+    assert "temperature" not in seen_bodies[1]
+
+    # 3. Per-request reasoning_effort override
+    assert seen_bodies[2]["thinking"] == {"type": "enabled"}
+    assert seen_bodies[2]["reasoning_effort"] == "high"
+    assert "temperature" not in seen_bodies[2]
+
+    # 4. Unspecified thinking preserves default behavior with temperature
+    assert "thinking" not in seen_bodies[3]
+    assert seen_bodies[3]["temperature"] == 0.4
+
+
+@pytest.mark.parametrize("status_code", [400, 422])
+async def test_openai_compat_logs_sanitized_truncated_error_snippet(
+    status_code: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_msg = (
+        "Invalid field\nBearer secret.token.123 sk-live-secret9999 " + ("x" * 500) + " tail-marker"
+    )
+
+    def _handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(status_code, json={"error": {"message": secret_msg}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+    provider = OpenAiCompatProvider(
+        base_url="https://api.deepseek.com",
+        api_key="sk-test",
+        model="deepseek-flash",
+        client=client,
+        retry_base_delay=0.001,
+    )
+    req = ChatRequest(messages=(ChatMsg(role=MessageRole.USER, content="hi"),))
+    with caplog.at_level(logging.WARNING, logger="app.providers.openai_compat"):
+        with pytest.raises(ProviderError) as gen_err:
+            await provider.generate(req)
+        with pytest.raises(ProviderError) as stream_err:
+            _ = [c async for c in provider.stream(req)]
+    await client.aclose()
+
+    # Raised exceptions must NEVER leak upstream body text to callers/gRPC clients.
+    assert "Invalid field" not in str(gen_err.value)
+    assert "Invalid field" not in str(stream_err.value)
+    assert "secret" not in str(gen_err.value)
+    assert "secret" not in str(stream_err.value)
+
+    # Both generate() and stream() logged a sanitized, <= 300 char error_snippet.
+    warn_recs = [r for r in caplog.records if getattr(r, "error_snippet", None)]
+    assert len(warn_recs) == 2
+    for rec in warn_recs:
+        snippet = str(getattr(rec, "error_snippet", ""))
+        assert len(snippet) <= 300
+        assert "\n" not in snippet
+        assert "Bearer secret.token.123" not in snippet
+        assert "sk-live-secret9999" not in snippet
+        assert "[REDACTED]" in snippet
+        assert "Invalid field" in snippet
+        assert "tail-marker" not in snippet

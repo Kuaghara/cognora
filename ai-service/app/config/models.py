@@ -18,6 +18,16 @@ class ProviderProtocol(StrEnum):
     ANTHROPIC = "anthropic"
 
 
+class ReasoningEffort(StrEnum):
+    """Supported DeepSeek thinking reasoning_effort levels."""
+
+    NONE = "none"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    MAX = "max"
+
+
 class InternalAuthPeer(BaseModel):
     """Service-to-service identity expectations for ai-service."""
 
@@ -44,6 +54,7 @@ class LlmBudgetConfig(BaseModel):
     context_window_tokens: int = Field(default=32768, ge=1024)
     input_token_budget: int = Field(default=24576, ge=512)
     output_token_reserve: int = Field(default=4096, ge=256)
+    thinking_max_tokens: int = Field(default=8192, ge=256)
     safety_headroom: int = Field(default=4096, ge=0)
     tool_result_single_max_tokens: int = Field(default=2048, ge=128)
     tool_results_total_max_tokens: int = Field(default=7168, ge=256)
@@ -68,6 +79,7 @@ class ProviderConfig(BaseModel):
     api_key: str = ""
     model: str = Field(min_length=1)
     pro_model: str | None = None
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class LlmConfig(BaseModel):

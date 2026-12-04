@@ -61,6 +61,7 @@ profiles:
           context_window_tokens: 32768
           input_token_budget: 24576
           output_token_reserve: 4096
+          thinking_max_tokens: 8192
           safety_headroom: 4096
           tool_result_single_max_tokens: 2048
           tool_results_total_max_tokens: 7168
@@ -79,7 +80,8 @@ profiles:
             base_url: "https://api.deepseek.com"
             api_key: "${DEEPSEEK_API_KEY}"
             model: "deepseek-flash"
-            pro_model: "deepseek-v4-pro"
+            pro_model: "deepseek-flash"
+            reasoning_effort: "medium"
           openai:
             protocol: "openai_compatible"
             base_url: "https://api.openai.com/v1"
@@ -170,6 +172,7 @@ profiles:
           context_window_tokens: 32768
           input_token_budget: 24576
           output_token_reserve: 4096
+          thinking_max_tokens: 8192
           safety_headroom: 4096
           tool_result_single_max_tokens: 2048
           tool_results_total_max_tokens: 7168
@@ -188,7 +191,8 @@ profiles:
             base_url: "https://api.deepseek.com"
             api_key: "${DEEPSEEK_API_KEY}"
             model: "deepseek-flash"
-            pro_model: "deepseek-v4-pro"
+            pro_model: "deepseek-flash"
+            reasoning_effort: "medium"
           openai:
             protocol: "openai_compatible"
             base_url: "https://api.openai.com/v1"

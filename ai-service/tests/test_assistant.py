@@ -66,7 +66,9 @@ async def test_execute_turn_new_message_tool_dedup_and_reasoning_passthrough() -
     final_evt = events[-2]
     assert final_evt.input_tokens == 100
     assert final_evt.cache_hit_tokens == 80
-    # Verify reasoning_content preserved on 2nd LLM turn
+    # Verify reasoning_content preserved on 2nd LLM turn + heavy thinking config
+    assert provider.requests[0].thinking is True
+    assert provider.requests[0].max_tokens == 8192
     second_msgs = provider.requests[1].messages
     assistant_turn = [m for m in second_msgs if m.tool_calls]
     assert assistant_turn and assistant_turn[0].reasoning_content == "check plans first"
@@ -90,6 +92,8 @@ async def test_execute_turn_approval_summary_injects_zero_tools() -> None:
     )
     events = [e async for e in svc.execute_turn(req)]
     assert provider.requests[0].tools == ()
+    assert provider.requests[0].thinking is False
+    assert provider.requests[0].max_tokens == 4096
     assert events[-2].event is EventKind.FINAL
     assert events[-1].event is EventKind.DONE
 
@@ -144,6 +148,8 @@ async def test_execute_turn_pause_and_resume_input_and_4_loop_cap() -> None:
         )
     ]
     assert len(p_res.requests[0].tools) >= 1
+    assert p_res.requests[0].thinking is True
+    assert p_res.requests[0].max_tokens == 8192
     assert evts_res[-1].event is EventKind.DONE
 
     # 3. Hard 4-loop cap followed by tool-less synthesis turn
@@ -229,7 +235,7 @@ async def test_stateless_features_report_recommend_quick_reader_and_correct() ->
         ]
     )
     pro = FakeChatProvider(
-        responses=[ChatResponse(content="本周完成率提升显著。", model="deepseek-v4-pro")]
+        responses=[ChatResponse(content="本周完成率提升显著。", model="deepseek-flash")]
     )
     svc = AssistantService(std, pro_provider=pro)
 
@@ -241,12 +247,14 @@ async def test_stateless_features_report_recommend_quick_reader_and_correct() ->
     ]
     assert rep_evts[-1].event is EventKind.DONE
     assert pro.requests and pro.requests[0].tools == ()
+    assert pro.requests[0].thinking is False
 
     rec = await svc.generate_recommendations(
         RecommendIn(request_id="r-rec", knowledge_tags=["极限"], count=3)
     )
     assert len(rec.items) == 1
     assert rec.items[0].knowledge_tags == ["极限"]
+    assert std.requests[0].thinking is False
 
     qr_evts = [
         e
@@ -268,6 +276,7 @@ async def test_stateless_features_report_recommend_quick_reader_and_correct() ->
     qr_msgs = "\n".join(m.content for m in std.requests[1].messages)
     assert "先概括" in qr_msgs and "核心是 0/0 型" in qr_msgs
     assert std.requests[1].tools == ()
+    assert std.requests[1].thinking is False
 
     corr = await svc.correct_text(
         CorrectTextIn(
@@ -277,6 +286,7 @@ async def test_stateless_features_report_recommend_quick_reader_and_correct() ->
     assert corr.corrected_text == "已知函数 f(x) = x^2"
     assert len(corr.corrections) == 1
     assert corr.needs_confirmation is False
+    assert std.requests[2].thinking is False
 
     corr_low = await svc.correct_text(
         CorrectTextIn(

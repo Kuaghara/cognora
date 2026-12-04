@@ -38,10 +38,12 @@ def test_load_settings_local_and_docker_profiles() -> None:
     assert local.ai_service.harness.event_bus_max_size == 256
     assert local.ai_service.llm.active_provider == "deepseek"
     assert local.ai_service.llm.budget.context_window_tokens == 32768
+    assert local.ai_service.llm.budget.thinking_max_tokens == 8192
     assert local.ai_service.llm.budget.max_tool_loops == 4
     ds = local.ai_service.llm.providers["deepseek"]
     assert ds.model == "deepseek-flash"
-    assert ds.pro_model == "deepseek-v4-pro"
+    assert ds.pro_model == "deepseek-flash"
+    assert ds.reasoning_effort == "medium"
     assert ds.api_key == "sk-test-deepseek"
     assert local.shared.grpc.max_recv_msg_bytes == 12 * 1024 * 1024
     assert local.shared.grpc.max_send_msg_bytes == 12 * 1024 * 1024
@@ -52,6 +54,11 @@ def test_load_settings_local_and_docker_profiles() -> None:
     assert docker.profile == "docker"
     assert docker.ai_service.grpc_addr == "0.0.0.0:9090"
     assert docker.ai_service.business_api_grpc_url == "business-api:9092"
+    assert docker.ai_service.llm.budget.thinking_max_tokens == 8192
+    docker_ds = docker.ai_service.llm.providers["deepseek"]
+    assert docker_ds.model == "deepseek-flash"
+    assert docker_ds.pro_model == "deepseek-flash"
+    assert docker_ds.reasoning_effort == "medium"
 
 
 def test_load_settings_rejects_short_secret_and_unknown_fields(tmp_path: Path) -> None:
@@ -86,6 +93,35 @@ shared: {}
     )
     with pytest.raises(ConfigError):
         load_settings(bad_yaml, profile="local", env={})
+
+    bad_effort = tmp_path / "bad_effort.yaml"
+    bad_effort.write_text(
+        """
+app_profile: local
+profiles:
+  local:
+    ai_service:
+      grpc_addr: "127.0.0.1:9090"
+      health_addr: "127.0.0.1:9091"
+      business_api_grpc_url: "127.0.0.1:9092"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
+      llm:
+        active_provider: "deepseek"
+        providers:
+          deepseek:
+            protocol: "openai_compatible"
+            base_url: "https://api.deepseek.com"
+            model: "deepseek-flash"
+            reasoning_effort: "ultra"
+shared: {}
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError):
+        load_settings(bad_effort, profile="local", env={})
 
 
 def test_util_clock_ids_env_and_json_logging() -> None:

@@ -67,8 +67,9 @@ async def test_photo_solve_streams_ocr_to_llm_and_retries_invalid_json_once() ->
         assert kinds[-2] is FeatureEventKind.FINAL
         assert kinds[-1] is FeatureEventKind.DONE
 
-        # Retry happened once with validation feedback appended.
+        # Retry happened once with validation feedback appended and thinking=True preserved.
         assert len(llm.calls) == 2
+        assert llm.thinking_flags == [True, True]
         assert "failed validation" in llm.calls[1][0][-1].content
 
         parsed = PhotoSolveResult.model_validate_json(events[-2].result_json)
@@ -150,7 +151,8 @@ async def test_photo_judge_uses_passed_reference_fields_without_redis() -> None:
         assert events[-2].event is FeatureEventKind.FINAL
         assert events[-1].event is FeatureEventKind.DONE
 
-        # Reference fields from Go request were forwarded into the LLM prompt.
+        # Reference fields from Go request were forwarded into the LLM prompt with thinking=True.
+        assert llm.thinking_flags == [True]
         prompt_text = "\n".join(msg.content for msg in llm.calls[0][0])
         assert "2x + 4 = 10" in prompt_text
         assert "x = 3" in prompt_text
@@ -211,6 +213,7 @@ async def test_recite_review_gates_semantic_llm_to_85_to_95_band() -> None:
         )
         ev_in = [ev async for ev in workflows.recite_review(in_band)]
         assert len(llm.calls) == 1
+        assert llm.thinking_flags == [False]
         assert ev_in[-2].event is FeatureEventKind.FINAL
         assert ev_in[-1].event is FeatureEventKind.DONE
         res_in = ReciteReviewResult.model_validate_json(ev_in[-2].result_json)
@@ -295,10 +298,11 @@ async def test_workflow_propagates_cancellation_without_yielding_error() -> None
             *,
             req_id: str,
             use_pro: bool = False,
+            thinking: bool | None = None,
             image_bytes: bytes | None = None,
             mime_type: str = "",
         ) -> AsyncIterator[LlmChunk]:
-            _ = (messages, req_id, use_pro, image_bytes, mime_type)
+            _ = (messages, req_id, use_pro, thinking, image_bytes, mime_type)
             yield LlmChunk(delta="{")
             raise asyncio.CancelledError
 

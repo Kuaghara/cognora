@@ -88,6 +88,8 @@ class ChatRequest:
     max_tokens: int = 2048
     json_mode: bool = False
     user_id: str = ""
+    thinking: bool | None = None
+    reasoning_effort: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

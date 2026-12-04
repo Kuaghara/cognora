@@ -168,6 +168,8 @@ async def test_runtime_end_to_end_boot_and_inference_rpcs() -> None:
             assert judge_evts[-1].event == "done"
             final_evt = next(e for e in judge_evts if e.event == "final")
             assert json.loads(final_evt.result_json)["isCorrect"] is True
+            assert fake_llm.requests[0].thinking is True
+            assert fake_llm.requests[0].max_tokens == 8192
     finally:
         await rt.shutdown()
     assert rt.health_state.ready is False
@@ -249,6 +251,20 @@ async def test_expired_grpc_deadline_and_provider_llm_bridge_error_mapping() -> 
         await executor.aclose()
 
     msg = [LlmMessage(role="user", content="solve")]
+    ok_std = FakeChatProvider(
+        responses=[
+            ChatResponse(content="{}", model="deepseek-flash"),
+            ChatResponse(content="{}", model="deepseek-flash"),
+        ]
+    )
+    bridge_ok = _ProviderLlmBridge(ok_std, ok_std, output_max_tokens=4096, thinking_max_tokens=8192)
+    _ = [c async for c in bridge_ok.stream_json(msg, req_id="r-think", thinking=True)]
+    _ = [c async for c in bridge_ok.stream_json(msg, req_id="r-fast", thinking=False)]
+    assert ok_std.requests[0].thinking is True
+    assert ok_std.requests[0].max_tokens == 8192
+    assert ok_std.requests[1].thinking is False
+    assert ok_std.requests[1].max_tokens == 4096
+
     bridge_cfg = _ProviderLlmBridge(
         FakeChatProvider(responses=[ProviderConfigError("missing key")]),
         FakeChatProvider(),

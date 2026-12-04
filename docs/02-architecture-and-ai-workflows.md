@@ -23,7 +23,7 @@ business-api (Go) ────────────────────�
    │ 1. 正向 gRPC (mTLS + 短期委托 JWT; grpc.aio)
    ▼
 ai-service (Python 3.12 · 彻底无状态 · 不连 MySQL 也不连 Redis)
-   │   ├─ LangGraph 编排 & DeepSeek V4 (deepseek-flash / deepseek-v4-pro)
+   │   ├─ LangGraph 编排 & DeepSeek V4.1-Flash (deepseek-flash, 显式 thinking / reasoning_effort)
    │   └─ 本地推理隔离池 (RapidOCR · MathOCR · FunASR SenseVoiceSmall)
    │
    │ 2. 反向 gRPC (BusinessToolService: 3 个只读查询 + 4 个低风险 AUTO 写工具)
@@ -133,9 +133,9 @@ Docker 中 Redis 7.4 开启混合持久化与内存淘汰保护：`--appendonly 
 
 ### 2.6 DeepSeek V4 官方对接规范（节点 6）
 
-1. **模型名与分档配置**：[config/app.yaml](../config/app.yaml) 配置 `model: "deepseek-flash"`（日常对话、工具查询、阅读器问答、文本纠错默认）与 `pro_model: "deepseek-v4-pro"`（复杂难题求解、周报深度分析按需切换）；`budget.context_window_tokens: 32768` 为成本控制预算上限（DeepSeek V4 实际窗口支持 1M）。
+1. **模型名与思考预算配置**：[config/app.yaml](../config/app.yaml) 统一配置 `model: "deepseek-flash"` 与 `pro_model: "deepseek-flash"`（DeepSeek-V4.1-Flash），并配置 `reasoning_effort: "medium"` 与 `budget.thinking_max_tokens: 8192`；`budget.context_window_tokens: 32768` 为成本控制预算上限（DeepSeek V4 实际窗口支持 1M）。
 2. **结构化 JSON 输出双重保障**：启用 `response_format={"type": "json_object"}`，Prompt 显式含 `"json"` 与示例；解析先 `strip()` 判空（防范全空格响应），提取首个代码块或最外层 `{...}`；Pydantic 校验失败时携带字段级错误信息最多重试 **1 次**。
-3. **思考模式与工具纠错**：常规工具调用默认非思考模式；开启思考模式带 `tools` 时，多轮工具历史必须完整保留 `reasoning_content`（否则 HTTP 400）。工具参数缺必填字段时将清晰错误回传模型自纠；同一 Run 内用请求局部字典去重（不写 Redis），工具循环硬上限 **4 次**。
+3. **显式思考模式与工具纠错**：按工作流显式传递 `thinking`：`QuickReaderChat`、`CorrectText`、`ReciteReview`、`ExecuteTurn(APPROVAL_SUMMARY)`、`GenerateRecommendations`、`InterpretReport` 传 `thinking={"type":"disabled"}` 并保留 `temperature`；`PhotoSolve`、`PhotoJudge`、`ExecuteTurn(NEW_MESSAGE|RESUME_INPUT)` 传 `thinking={"type":"enabled"}`、`reasoning_effort: "medium"`、`max_tokens: 8192` 且省略 `temperature`。思考模式带 `tools` 时，多轮工具历史必须完整保留 `reasoning_content`（否则 HTTP 400）。工具参数缺必填字段时将清晰错误回传模型自纠；同一 Run 内用请求局部字典去重（不写 Redis），工具循环硬上限 **4 次**。
 4. **前缀缓存优化与隐私隔离**：Prompt 按“固定系统安全规则 → 工具定义 → 输出协议 → 精确到天 `YYYY-MM-DD` 的日期 → 动态上下文”顺序拼接，提高第 0 token 起的硬盘缓存命中率；请求传入脱敏哈希后的 `user_id`，日志记录 `prompt_cache_hit_tokens` 与 `prompt_cache_miss_tokens`。
 5. **流式保活与错误分级重试**：忽略 SSE `: keep-alive` 与空行；仅对 `429 / 500 / 503 / 504` 做最多 2 次指数退避重试，对 `400 / 401 / 402 / 413 / 422` 立即失败不重试。
 

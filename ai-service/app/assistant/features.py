@@ -74,6 +74,7 @@ async def stream_interpret_report(
         bus=bus,
         max_tokens=budget.output_token_reserve,
         user_id=user_id,
+        thinking=False,
     )
 
 
@@ -121,6 +122,7 @@ async def stream_quick_reader(
         bus=bus,
         max_tokens=budget.output_token_reserve,
         user_id=user_id,
+        thinking=False,
     )
 
 
@@ -150,6 +152,7 @@ async def run_generate_recommendations(
         max_tokens=budget.output_token_reserve,
         json_mode=True,
         user_id=user_id,
+        thinking=False,
     )
     envelope, _ = await generate_structured(provider, chat_req, _RecommendEnvelope, max_retries=1)
     return RecommendOut(
@@ -185,6 +188,7 @@ async def run_correct_text(
         max_tokens=min(budget.output_token_reserve, 2048),
         json_mode=True,
         user_id=user_id,
+        thinking=False,
     )
     envelope, _ = await generate_structured(provider, chat_req, _CorrectionEnvelope, max_retries=1)
     needs_confirm = envelope.confidence < 0.90
@@ -207,6 +211,7 @@ async def _stream_text_feature(
     bus: EventBus,
     max_tokens: int,
     user_id: str,
+    thinking: bool | None = None,
 ) -> None:
     await bus.emit(HarnessEvent(event=EventKind.START, request_id=request_id))
     await bus.emit(
@@ -218,7 +223,7 @@ async def _stream_text_feature(
     )
     parts: list[str] = []
     usage = TokenUsage()
-    req = ChatRequest(messages=messages, max_tokens=max_tokens, user_id=user_id)
+    req = ChatRequest(messages=messages, max_tokens=max_tokens, user_id=user_id, thinking=thinking)
     async for chunk in provider.stream(req):
         if chunk.delta:
             parts.append(chunk.delta)

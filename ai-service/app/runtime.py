@@ -78,9 +78,18 @@ class _UnavailableProvider:
 class _ProviderLlmBridge:
     """Adapt ChatProvider to app.inference.LlmClient streaming protocol."""
 
-    def __init__(self, std_provider: ChatProvider, pro_provider: ChatProvider) -> None:
+    def __init__(
+        self,
+        std_provider: ChatProvider,
+        pro_provider: ChatProvider,
+        *,
+        output_max_tokens: int = 4096,
+        thinking_max_tokens: int = 8192,
+    ) -> None:
         self._std = std_provider
         self._pro = pro_provider
+        self._out_tokens = output_max_tokens
+        self._think_tokens = thinking_max_tokens
 
     async def stream_json(
         self,
@@ -88,13 +97,20 @@ class _ProviderLlmBridge:
         *,
         req_id: str,
         use_pro: bool = False,
+        thinking: bool | None = None,
         image_bytes: bytes | None = None,
         mime_type: str = "",
     ) -> AsyncIterator[LlmChunk]:
         _ = (req_id, image_bytes, mime_type)
         provider = self._pro if use_pro else self._std
         chat_msgs = tuple(ChatMsg(role=_to_role(m.role), content=m.content) for m in messages)
-        req = ChatRequest(messages=chat_msgs, json_mode=True)
+        max_tok = self._think_tokens if thinking is True else self._out_tokens
+        req = ChatRequest(
+            messages=chat_msgs,
+            max_tokens=max_tok,
+            json_mode=True,
+            thinking=thinking,
+        )
         try:
             async for chunk in provider.stream(req):
                 if chunk.delta:
@@ -270,11 +286,17 @@ class ServiceRuntime:
         self._register_closer("inference_executor", executor.aclose)
         ocr_eng = self._injected_ocr or build_ocr_engine(ocr_cfg, limits)
         asr_eng = self._injected_asr or build_asr_engine(asr_cfg, limits)
+        budget = ai_cfg.llm.budget
         return InferenceWorkflows(
             executor=executor,
             ocr_engine=ocr_eng,
             asr_engine=asr_eng,
-            llm_client=_ProviderLlmBridge(std_provider, pro_provider),
+            llm_client=_ProviderLlmBridge(
+                std_provider,
+                pro_provider,
+                output_max_tokens=budget.output_token_reserve,
+                thinking_max_tokens=budget.thinking_max_tokens,
+            ),
         )
 
     async def _start_servers(

@@ -53,6 +53,8 @@ async def generate_structured[T: BaseModel](
             max_tokens=req.max_tokens,
             json_mode=True,
             user_id=req.user_id,
+            thinking=req.thinking,
+            reasoning_effort=req.reasoning_effort,
         )
         resp = await provider.generate(call_req)
         total_usage = total_usage.add(resp.usage)

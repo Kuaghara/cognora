@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -24,6 +25,12 @@ from app.providers.types import (
 from app.util.ids import hash_user_id
 
 _LOG = logging.getLogger(__name__)
+_MAX_ERR_BODY = 4096
+_MAX_ERR_SNIPPET = 300
+_WS_RE = re.compile(r"\s+")
+_SECRET_RE = re.compile(
+    r"(?i)(?:bearer\s+[a-z0-9._-]+|sk-[a-z0-9_-]{6,}|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)"
+)
 
 
 class OpenAiCompatProvider:
@@ -38,11 +45,13 @@ class OpenAiCompatProvider:
         timeout_seconds: float = 60.0,
         client: httpx.AsyncClient | None = None,
         retry_base_delay: float = 0.5,
+        reasoning_effort: str | None = None,
     ) -> None:
         if not api_key.strip():
             raise ProviderConfigError("provider api_key is not configured")
         self._base_url = base_url.rstrip("/")
         self._model = model
+        self._reasoning_effort = reasoning_effort
         self._retry_base = retry_base_delay
         self._owns_client = client is None
         self._client = client or httpx.AsyncClient(
@@ -69,10 +78,17 @@ class OpenAiCompatProvider:
         body: dict[str, Any] = {
             "model": req.model or self._model,
             "messages": [_serialize_msg(m) for m in req.messages],
-            "temperature": req.temperature,
             "max_tokens": req.max_tokens,
             "stream": stream,
         }
+        if req.thinking is True:
+            body["thinking"] = {"type": "enabled"}
+            body["reasoning_effort"] = req.reasoning_effort or self._reasoning_effort or "medium"
+        elif req.thinking is False:
+            body["thinking"] = {"type": "disabled"}
+            body["temperature"] = req.temperature
+        else:
+            body["temperature"] = req.temperature
         if stream:
             body["stream_options"] = {"include_usage": True}
         if req.json_mode:
@@ -107,14 +123,23 @@ class OpenAiCompatProvider:
                     continue
                 raise err from exc
             if resp.status_code >= 400:
+                snippet = _extract_error_snippet(resp.content)
                 err = classify_http_error(resp.status_code)
                 if err.retryable and attempt < MAX_RETRIES:
                     _LOG.warning(
                         "llm http retry",
-                        extra={"status": resp.status_code, "attempt": attempt + 1},
+                        extra={
+                            "status": resp.status_code,
+                            "attempt": attempt + 1,
+                            "error_snippet": snippet,
+                        },
                     )
                     await asyncio.sleep(backoff_delay(attempt, self._retry_base))
                     continue
+                _LOG.warning(
+                    "llm http error",
+                    extra={"status": resp.status_code, "error_snippet": snippet},
+                )
                 raise err
             return _parse_response(resp.json(), req.model or self._model)
         raise ProviderUpstreamError("exhausted llm retry attempts")
@@ -127,14 +152,23 @@ class OpenAiCompatProvider:
             try:
                 async with self._client.stream("POST", self._endpoint(), json=body) as resp:
                     if resp.status_code >= 400:
+                        snippet = await _read_stream_err(resp)
                         err = classify_http_error(resp.status_code)
                         if err.retryable and attempt < MAX_RETRIES:
                             _LOG.warning(
                                 "llm stream http retry",
-                                extra={"status": resp.status_code, "attempt": attempt + 1},
+                                extra={
+                                    "status": resp.status_code,
+                                    "attempt": attempt + 1,
+                                    "error_snippet": snippet,
+                                },
                             )
                             await asyncio.sleep(backoff_delay(attempt, self._retry_base))
                             continue
+                        _LOG.warning(
+                            "llm stream http error",
+                            extra={"status": resp.status_code, "error_snippet": snippet},
+                        )
                         raise err
                     async for chunk in _consume_stream(resp.aiter_lines()):
                         emitted = True
@@ -156,6 +190,37 @@ def _network_err(exc: httpx.HTTPError) -> ProviderError:
         code="5021" if is_timeout else "5023",
         retryable=True,
     )
+
+
+async def _read_stream_err(resp: httpx.Response) -> str:
+    try:
+        raw = await resp.aread()
+    except httpx.HTTPError:
+        return ""
+    return _extract_error_snippet(raw)
+
+
+def _extract_error_snippet(raw: bytes) -> str:
+    if not raw:
+        return ""
+    text = raw[:_MAX_ERR_BODY].decode("utf-8", errors="replace").strip()
+    if not text:
+        return ""
+    candidate = text
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        parsed = None
+    if isinstance(parsed, dict):
+        err_obj = parsed.get("error")
+        if isinstance(err_obj, dict) and err_obj.get("message"):
+            candidate = str(err_obj["message"])
+        elif isinstance(err_obj, str) and err_obj.strip():
+            candidate = err_obj
+        elif parsed.get("message"):
+            candidate = str(parsed["message"])
+    cleaned = _SECRET_RE.sub("[REDACTED]", _WS_RE.sub(" ", candidate)).strip()
+    return cleaned[:_MAX_ERR_SNIPPET]
 
 
 def _serialize_msg(msg: ChatMsg) -> dict[str, Any]:

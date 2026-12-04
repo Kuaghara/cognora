@@ -22,11 +22,13 @@ def build_provider(
         raise ProviderConfigError(f"unknown LLM provider: {name}")
     model = entry.pro_model if use_pro and entry.pro_model else entry.model
     if entry.protocol is ProviderProtocol.OPENAI_COMPATIBLE:
+        effort = entry.reasoning_effort.value if entry.reasoning_effort else None
         return OpenAiCompatProvider(
             base_url=entry.base_url,
             api_key=entry.api_key,
             model=model,
             timeout_seconds=cfg.timeout_seconds,
+            reasoning_effort=effort,
         )
     if entry.protocol is ProviderProtocol.ANTHROPIC:
         return AnthropicProvider(
