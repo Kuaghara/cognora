@@ -1,214 +1,99 @@
-// Package ai owns the business-api client boundary to ai-service.
 package ai
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
+	"errors"
 	"fmt"
-	"os"
 	"strings"
-	"time"
 
-	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
-	"github.com/Kuaghara/complection/business-api/internal/security"
-	"github.com/Kuaghara/complection/business-api/internal/util"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
+
+	cognorav1 "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/config"
+	"github.com/Kuaghara/cognora/business-api/internal/security"
 )
 
-// Client exposes the minimal M1-06 ai-service RPCs over one gRPC connection.
-type Client struct {
-	connection     *grpc.ClientConn
-	assistant      zhijianv1.AssistantHarnessServiceClient
-	inference      zhijianv1.InferenceServiceClient
-	internalSecret []byte
-	internalTTL    time.Duration
+var _ Service = (*Client)(nil)
+
+// Config 控制指向无状态 ai-service 的单一 gRPC 连接配置。
+type Config struct {
+	Target          string
+	Creds           credentials.TransportCredentials
+	DelegatedAuth   *security.DelegatedAuth
+	MaxRecvMsgBytes int
+	MaxSendMsgBytes int
+	DialOptions     []grpc.DialOption
 }
 
-// NewClient creates a lazy gRPC connection. Unreachable ai-service does not
-// prevent business-api startup. Production composition can inject mTLS
-// credentials and auth interceptors through options.
-func NewClient(address string, options ...grpc.DialOption) (*Client, error) {
-	address = strings.TrimSpace(address)
-	if address == "" {
-		return nil, fmt.Errorf("ai-service gRPC address is required")
+// Client 复用单个 gRPC 连接调用 AssistantHarnessService、InferenceService 与 HealthService。
+type Client struct {
+	conn      *grpc.ClientConn
+	health    cognorav1.HealthServiceClient
+	harness   cognorav1.AssistantHarnessServiceClient
+	inference cognorav1.InferenceServiceClient
+}
+
+// NewClient 创建单一复用的 gRPC 客户端；未显式传入 TransportCredentials 时强制失败，严禁静默明文。
+func NewClient(cfg Config) (*Client, error) {
+	target := strings.TrimSpace(cfg.Target)
+	if target == "" {
+		return nil, errors.New("ai-service gRPC target is required")
 	}
-	if len(options) == 0 {
-		options = []grpc.DialOption{
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-		}
+	if cfg.Creds == nil {
+		return nil, errors.New("gRPC transport credentials are required (insecure fallback forbidden)")
+	}
+	maxRecv := cfg.MaxRecvMsgBytes
+	if maxRecv <= 0 {
+		maxRecv = config.DefaultGRPCMaxBytes
+	}
+	maxSend := cfg.MaxSendMsgBytes
+	if maxSend <= 0 {
+		maxSend = config.DefaultGRPCMaxBytes
 	}
 
-	connection, err := grpc.NewClient(address, options...)
+	opts := make([]grpc.DialOption, 0, len(cfg.DialOptions)+4)
+	opts = append(opts,
+		grpc.WithTransportCredentials(cfg.Creds),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(maxRecv),
+			grpc.MaxCallSendMsgSize(maxSend),
+		),
+		grpc.WithChainUnaryInterceptor(unaryAuthInterceptor(cfg.DelegatedAuth)),
+		grpc.WithChainStreamInterceptor(streamAuthInterceptor(cfg.DelegatedAuth)),
+	)
+	opts = append(opts, cfg.DialOptions...)
+
+	conn, err := grpc.NewClient(target, opts...)
 	if err != nil {
-		return nil, fmt.Errorf("create ai-service gRPC client for %q: %w", address, err)
+		return nil, fmt.Errorf("dial ai-service: %w", err)
 	}
-
 	return &Client{
-		connection: connection,
-		assistant:  zhijianv1.NewAssistantHarnessServiceClient(connection),
-		inference:  zhijianv1.NewInferenceServiceClient(connection),
+		conn:      conn,
+		health:    cognorav1.NewHealthServiceClient(conn),
+		harness:   cognorav1.NewAssistantHarnessServiceClient(conn),
+		inference: cognorav1.NewInferenceServiceClient(conn),
 	}, nil
 }
 
-// ConfigureInternalAuth enables delegated HS256 metadata on every ai-service RPC.
-func (c *Client) ConfigureInternalAuth(secret []byte, ttl time.Duration) error {
-	if len(secret) < security.MinimumJWTSecretBytes {
-		return fmt.Errorf(
-			"internal auth secret must contain at least %d bytes",
-			security.MinimumJWTSecretBytes,
-		)
-	}
-	if ttl <= 0 {
-		return fmt.Errorf("internal auth TTL must be positive")
-	}
-	c.internalSecret = append([]byte(nil), secret...)
-	c.internalTTL = ttl
-	return nil
-}
-
-// NewMTLSDialOption loads a client certificate, validates its configured
-// identity, verifies the peer certificate against the private CA and requires
-// the peer leaf identity to match the configured service name.
-func NewMTLSDialOption(
-	certPath string,
-	keyPath string,
-	caPath string,
-	serverName string,
-	ownIdentity string,
-	peerIdentity string,
-) (grpc.DialOption, error) {
-	certificate, err := security.LoadTLSCertificateWithIdentity(
-		certPath,
-		keyPath,
-		ownIdentity,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("load client certificate: %w", err)
-	}
-	serverName = strings.TrimSpace(serverName)
-	if serverName == "" {
-		return nil, fmt.Errorf("peer server name is required")
-	}
-	caBytes, err := os.ReadFile(caPath)
-	if err != nil {
-		return nil, fmt.Errorf("read CA certificate: %w", err)
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(caBytes) {
-		return nil, fmt.Errorf("CA certificate contains no valid certificates")
-	}
-	if certificate.Leaf == nil || certificate.Leaf.Subject.CommonName != ownIdentity {
-		return nil, fmt.Errorf("loaded client certificate identity is invalid")
-	}
-	config := &tls.Config{
-		MinVersion:   tls.VersionTLS12,
-		Certificates: []tls.Certificate{certificate},
-		RootCAs:      roots,
-		ServerName:   serverName,
-		VerifyConnection: func(state tls.ConnectionState) error {
-			if len(state.PeerCertificates) == 0 {
-				return fmt.Errorf("ai-service TLS peer certificate is missing")
-			}
-			if len(state.VerifiedChains) == 0 {
-				return fmt.Errorf("ai-service TLS peer certificate chain is unverified")
-			}
-			return security.VerifyVerifiedPeerIdentity(state.VerifiedChains, peerIdentity)
-		},
-	}
-	return grpc.WithTransportCredentials(credentials.NewTLS(config)), nil
-}
-
-// PingAssistantHarness checks the AssistantHarnessService scaffold endpoint.
-func (c *Client) PingAssistantHarness(
-	ctx context.Context,
-	requestID string,
-) (*zhijianv1.PingAssistantHarnessResponse, error) {
-	ctx, err := c.withInternalAuth(ctx, nil, "assistant:ping", requestID)
-	if err != nil {
-		return nil, err
-	}
-	response, err := c.assistant.PingAssistantHarness(
-		ctx,
-		&zhijianv1.PingAssistantHarnessRequest{RequestId: requestIDOrContext(ctx, requestID)},
-	)
-	if err != nil {
-		return nil, fmt.Errorf("ping ai-service assistant harness: %w", err)
-	}
-	return response, nil
-}
-
-// PingInference checks the InferenceService scaffold endpoint.
-func (c *Client) PingInference(
-	ctx context.Context,
-	requestID string,
-) (*zhijianv1.PingInferenceResponse, error) {
-	ctx, err := c.withInternalAuth(ctx, nil, "inference:ping", requestID)
-	if err != nil {
-		return nil, err
-	}
-	response, err := c.inference.PingInference(
-		ctx,
-		&zhijianv1.PingInferenceRequest{RequestId: requestIDOrContext(ctx, requestID)},
-	)
-	if err != nil {
-		return nil, fmt.Errorf("ping ai-service inference: %w", err)
-	}
-	return response, nil
-}
-
-// Close releases the shared ai-service connection.
+// Close 关闭底层复用的 gRPC 连接。
 func (c *Client) Close() error {
-	if c == nil || c.connection == nil {
+	if c == nil || c.conn == nil {
 		return nil
 	}
-	return c.connection.Close()
+	return c.conn.Close()
 }
 
-func requestIDOrContext(ctx context.Context, requestID string) string {
-	if requestID != "" {
-		return requestID
-	}
-	if fromContext, ok := util.RequestIDFromContext(ctx); ok {
-		return fromContext
-	}
-	return util.NewRequestID()
-}
-
-func (c *Client) withInternalAuth(
-	ctx context.Context,
-	lease *zhijianv1.RunLease,
-	scope string,
-	requestID string,
-) (context.Context, error) {
-	if len(c.internalSecret) == 0 {
-		return ctx, nil
-	}
-	claims := security.InternalClaims{
-		Issuer:    "business-api",
-		Audience:  "ai-service",
-		Subject:   "business-api",
-		Scope:     scope,
-		RequestID: requestIDOrContext(ctx, requestID),
-	}
-	if lease != nil {
-		claims.Subject = lease.GetUserId()
-		claims.UserID = lease.GetUserId()
-		claims.SpaceID = lease.GetSpaceId()
-		claims.ConversationID = lease.GetConversationId()
-		claims.RunID = lease.GetRunId()
-		claims.LeaseID = lease.GetLeaseId()
-		claims.Generation = lease.GetLeaseGeneration()
-		if len(lease.GetAllowedTools()) > 0 {
-			claims.AllowedTools = append([]string(nil), lease.GetAllowedTools()...)
-		}
-	}
-	token, err := security.SignInternalToken(c.internalSecret, claims, c.internalTTL)
+// CheckHealth 探测 ai-service 内部 gRPC 健康状态。
+func (c *Client) CheckHealth(ctx context.Context) error {
+	resp, err := c.health.Check(ctx, &cognorav1.CheckRequest{Service: "ai-service"})
 	if err != nil {
-		return nil, err
+		return mapRPCError(err)
 	}
-	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token), nil
+	if resp.GetStatus() != cognorav1.HealthStatus_HEALTH_STATUS_SERVING {
+		return apperr.UpstreamDown("AI 服务未就绪", nil)
+	}
+	return nil
 }

@@ -9,165 +9,119 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/config"
 )
 
 const (
-	// DefaultAccessTokenTTL is the approved access token lifetime.
-	DefaultAccessTokenTTL = 15 * time.Minute
-	// MinimumJWTSecretBytes is the minimum HMAC-SHA256 key size.
-	MinimumJWTSecretBytes = 32
-	accessTokenIDBytes    = 16
+	accessTokenIssuer  = "cognora-business-api"
+	refreshRandomBytes = 32
 )
 
-var (
-	// ErrInvalidAccessToken means an access token failed structural,
-	// cryptographic, temporal, issuer, audience, or claim validation.
-	ErrInvalidAccessToken = errors.New("invalid access token")
-)
-
-// AccessTokenConfig configures access token issuance and validation.
-type AccessTokenConfig struct {
-	Secret   []byte
-	Issuer   string
-	Audience string
-	TTL      time.Duration
-}
-
-// AccessTokenClaims is the authenticated identity carried by an access token.
-type AccessTokenClaims struct {
-	UserPublicID string `json:"userPublicId"`
-	Username     string `json:"username"`
-	jwt.RegisteredClaims
-}
-
-// IssuedAccessToken is the serialized token and its expiration time.
-type IssuedAccessToken struct {
-	Token     string
+// AccessClaims 表示已验证的用户无状态访问令牌载荷。
+type AccessClaims struct {
+	UserID    string
+	TokenID   string
+	IssuedAt  time.Time
 	ExpiresAt time.Time
 }
 
-// AccessTokenService issues and validates HS256 access tokens.
-type AccessTokenService struct {
-	secret   []byte
-	issuer   string
-	audience string
-	ttl      time.Duration
-	clock    Clock
+// AccessVerifier 抽象用户访问令牌验证接口，便于 HTTP 中间件单测替换。
+type AccessVerifier interface {
+	VerifyAccess(raw string) (AccessClaims, error)
 }
 
-// NewAccessTokenService validates configuration and creates a token service.
-func NewAccessTokenService(config AccessTokenConfig, clock Clock) (*AccessTokenService, error) {
-	if len(config.Secret) < MinimumJWTSecretBytes {
-		return nil, fmt.Errorf("jwt secret must contain at least %d bytes", MinimumJWTSecretBytes)
-	}
-	if strings.TrimSpace(config.Issuer) == "" {
-		return nil, errors.New("jwt issuer is required")
-	}
-	if strings.TrimSpace(config.Audience) == "" {
-		return nil, errors.New("jwt audience is required")
-	}
-	if config.TTL <= 0 {
-		return nil, errors.New("jwt ttl must be positive")
-	}
+// AccessSigner 签发并校验用户 HS256 访问 JWT。
+type AccessSigner struct {
+	secret []byte
+	ttl    time.Duration
+	clock  cognorautil.Clock
+}
 
-	return &AccessTokenService{
-		secret:   append([]byte(nil), config.Secret...),
-		issuer:   strings.TrimSpace(config.Issuer),
-		audience: strings.TrimSpace(config.Audience),
-		ttl:      config.TTL,
-		clock:    clockOrDefault(clock),
+var _ AccessVerifier = (*AccessSigner)(nil)
+
+// NewAccessSigner 创建用户访问令牌签发校验器，密钥不足 32 字节时快速失败。
+func NewAccessSigner(
+	secret []byte,
+	ttl time.Duration,
+	clock cognorautil.Clock,
+) (*AccessSigner, error) {
+	if len(secret) < config.MinSigningKeyBytes {
+		return nil, fmt.Errorf("jwt secret must be at least %d bytes", config.MinSigningKeyBytes)
+	}
+	if ttl <= 0 {
+		return nil, errors.New("access token TTL must be positive")
+	}
+	if clock == nil {
+		clock = cognorautil.RealClock{}
+	}
+	copied := append([]byte(nil), secret...)
+	return &AccessSigner{secret: copied, ttl: ttl, clock: clock}, nil
+}
+
+// SignAccess 为指定用户 publicId 签发短期访问 JWT。
+func (s *AccessSigner) SignAccess(userID string) (string, error) {
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return "", apperr.Invalid("userID is required")
+	}
+	now := s.clock.Now().UTC()
+	claims := jwt.RegisteredClaims{
+		Issuer:    accessTokenIssuer,
+		Subject:   uid,
+		ID:        cognorautil.NewPublicID(),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.ttl)),
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := tok.SignedString(s.secret)
+	if err != nil {
+		return "", fmt.Errorf("sign access token: %w", err)
+	}
+	return signed, nil
+}
+
+// VerifyAccess 严格校验 HS256 签名、签发方与有效期，失败统一返回 4010。
+func (s *AccessSigner) VerifyAccess(raw string) (AccessClaims, error) {
+	tokenStr := strings.TrimSpace(raw)
+	if tokenStr == "" {
+		return AccessClaims{}, apperr.ErrUnauthenticated
+	}
+	var claims jwt.RegisteredClaims
+	parser := jwt.NewParser(
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(accessTokenIssuer),
+		jwt.WithTimeFunc(s.clock.Now),
+	)
+	parsed, err := parser.ParseWithClaims(tokenStr, &claims, func(*jwt.Token) (any, error) {
+		return s.secret, nil
+	})
+	if err != nil || !parsed.Valid || strings.TrimSpace(claims.Subject) == "" {
+		return AccessClaims{}, apperr.ErrUnauthenticated
+	}
+	var iat, exp time.Time
+	if claims.IssuedAt != nil {
+		iat = claims.IssuedAt.UTC()
+	}
+	if claims.ExpiresAt != nil {
+		exp = claims.ExpiresAt.UTC()
+	}
+	return AccessClaims{
+		UserID:    claims.Subject,
+		TokenID:   claims.ID,
+		IssuedAt:  iat,
+		ExpiresAt: exp,
 	}, nil
 }
 
-// IssueAccessToken creates a signed access token for the supplied identity.
-func (s *AccessTokenService) IssueAccessToken(userPublicID, username string) (IssuedAccessToken, error) {
-	userPublicID = strings.TrimSpace(userPublicID)
-	username = strings.TrimSpace(username)
-	if userPublicID == "" {
-		return IssuedAccessToken{}, errors.New("user public id is required")
+// GenerateRefreshToken 生成高熵明文刷新令牌及其落库 SHA-256 哈希。
+func GenerateRefreshToken() (string, string, error) {
+	buf := make([]byte, refreshRandomBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", fmt.Errorf("generate refresh token: %w", err)
 	}
-	if username == "" {
-		return IssuedAccessToken{}, errors.New("username is required")
-	}
-
-	now := s.clock.Now()
-	expiresAt := now.Add(s.ttl)
-	jti, err := randomURLToken(accessTokenIDBytes)
-	if err != nil {
-		return IssuedAccessToken{}, fmt.Errorf("generate access token id: %w", err)
-	}
-
-	claims := AccessTokenClaims{
-		UserPublicID: userPublicID,
-		Username:     username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    s.issuer,
-			Subject:   userPublicID,
-			Audience:  jwt.ClaimStrings{s.audience},
-			ExpiresAt: jwt.NewNumericDate(expiresAt),
-			IssuedAt:  jwt.NewNumericDate(now),
-			ID:        jti,
-		},
-	}
-
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, err := token.SignedString(s.secret)
-	if err != nil {
-		return IssuedAccessToken{}, fmt.Errorf("sign access token: %w", err)
-	}
-
-	return IssuedAccessToken{Token: signed, ExpiresAt: expiresAt}, nil
-}
-
-// VerifyAccessToken validates signature, algorithm, expiration, issuer,
-// audience, issued-at, jti, and required identity claims.
-func (s *AccessTokenService) VerifyAccessToken(raw string) (AccessTokenClaims, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return AccessTokenClaims{}, fmt.Errorf("%w: token is empty", ErrInvalidAccessToken)
-	}
-
-	parser := jwt.NewParser(
-		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		jwt.WithIssuer(s.issuer),
-		jwt.WithAudience(s.audience),
-		jwt.WithExpirationRequired(),
-		jwt.WithIssuedAt(),
-		jwt.WithTimeFunc(s.clock.Now),
-	)
-
-	var claims AccessTokenClaims
-	token, err := parser.ParseWithClaims(raw, &claims, func(token *jwt.Token) (any, error) {
-		if token.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("unexpected signing method %q", token.Method.Alg())
-		}
-		return s.secret, nil
-	})
-	if err != nil {
-		return AccessTokenClaims{}, fmt.Errorf("%w: %v", ErrInvalidAccessToken, err)
-	}
-	if token == nil || !token.Valid {
-		return AccessTokenClaims{}, fmt.Errorf("%w: token is not valid", ErrInvalidAccessToken)
-	}
-	if strings.TrimSpace(claims.UserPublicID) == "" ||
-		strings.TrimSpace(claims.Username) == "" ||
-		strings.TrimSpace(claims.Subject) == "" ||
-		strings.TrimSpace(claims.ID) == "" ||
-		claims.IssuedAt == nil ||
-		claims.ExpiresAt == nil {
-		return AccessTokenClaims{}, fmt.Errorf("%w: required claim is missing", ErrInvalidAccessToken)
-	}
-	if claims.Subject != claims.UserPublicID {
-		return AccessTokenClaims{}, fmt.Errorf("%w: subject does not match user public id", ErrInvalidAccessToken)
-	}
-
-	return claims, nil
-}
-
-func randomURLToken(size int) (string, error) {
-	randomBytes := make([]byte, size)
-	if _, err := rand.Read(randomBytes); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(randomBytes), nil
+	raw := base64.RawURLEncoding.EncodeToString(buf)
+	return raw, cognorautil.SHA256Hex(raw), nil
 }

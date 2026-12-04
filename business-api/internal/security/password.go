@@ -1,3 +1,4 @@
+// Package security 提供密码哈希、用户访问/刷新令牌、mTLS 证书加载与内部委托 JWT 鉴权。
 package security
 
 import (
@@ -8,47 +9,29 @@ import (
 )
 
 const (
-	// DefaultBcryptCost is the default cost for new password hashes.
-	DefaultBcryptCost = 12
+	bcryptCost       = 10
+	maxPasswordBytes = 72
 )
 
-var (
-	// ErrInvalidBcryptCost indicates a bcrypt cost outside the supported range.
-	ErrInvalidBcryptCost = errors.New("invalid bcrypt cost")
-)
-
-// PasswordHasher hashes and verifies passwords without exposing their
-// plaintext representation.
-type PasswordHasher interface {
-	HashPassword(password string) (string, error)
-	VerifyPassword(password, encodedHash string) bool
-}
-
-// BcryptPasswordHasher implements PasswordHasher with bcrypt.
-type BcryptPasswordHasher struct {
-	cost int
-}
-
-// NewBcryptPasswordHasher creates a bcrypt password hasher with the requested
-// cost. Use bcrypt.MinCost in tests and DefaultBcryptCost outside tests.
-func NewBcryptPasswordHasher(cost int) (*BcryptPasswordHasher, error) {
-	if cost < bcrypt.MinCost || cost > bcrypt.MaxCost {
-		return nil, fmt.Errorf("%w: %d", ErrInvalidBcryptCost, cost)
+// HashPassword 使用 BCrypt 计算密码哈希，拒绝空密码与超过 72 字节的输入。
+func HashPassword(plain string) (string, error) {
+	if plain == "" {
+		return "", errors.New("password is required")
 	}
-	return &BcryptPasswordHasher{cost: cost}, nil
-}
-
-// HashPassword returns a salted bcrypt hash.
-func (h *BcryptPasswordHasher) HashPassword(password string) (string, error) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), h.cost)
+	if len(plain) > maxPasswordBytes {
+		return "", fmt.Errorf("password exceeds %d bytes", maxPasswordBytes)
+	}
+	raw, err := bcrypt.GenerateFromPassword([]byte(plain), bcryptCost)
 	if err != nil {
 		return "", fmt.Errorf("hash password: %w", err)
 	}
-	return string(hash), nil
+	return string(raw), nil
 }
 
-// VerifyPassword compares a plaintext password with a bcrypt hash. Malformed
-// hashes and mismatched passwords both return false.
-func (h *BcryptPasswordHasher) VerifyPassword(password, encodedHash string) bool {
-	return bcrypt.CompareHashAndPassword([]byte(encodedHash), []byte(password)) == nil
+// CheckPassword 恒定时间比对明文密码与 BCrypt 哈希。
+func CheckPassword(hash, plain string) error {
+	if hash == "" || plain == "" {
+		return errors.New("password hash and plain password are required")
+	}
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(plain))
 }

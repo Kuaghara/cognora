@@ -1,239 +1,132 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-const validConfig = `app_profile: local
-profiles:
-  local:
-    business_api:
-      http_addr: "127.0.0.1:8080"
-      grpc_addr: "127.0.0.1:9092"
-      ai_service_grpc_url: "127.0.0.1:9090"
-      database_dsn_env: "BUSINESS_DB_DSN"
-      heartbeat:
-        websocket_ping_interval: "25s"
-        websocket_pong_timeout: "45s"
-        sse_interval: "15s"
-        client_timeout: "45s"
-  docker:
-    business_api:
-      http_addr: "0.0.0.0:8080"
-      grpc_addr: "0.0.0.0:9092"
-      ai_service_grpc_url: "ai-service:9090"
-      database_dsn_env: "BUSINESS_DB_DSN"
-      heartbeat:
-        websocket_ping_interval: "25s"
-        websocket_pong_timeout: "45s"
-        sse_interval: "15s"
-        client_timeout: "45s"
-shared:
-  request_timeout: "30s"
-  stream_idle_timeout: "45s"
-  rate_limit_rps: 20
-  auth:
-    access_token_ttl: "15m"
-    refresh_token_ttl: "30d"
-    websocket_ticket_ttl: "60s"
-    websocket_ticket_max_uses: 1
-    rate_limit_rps: 5
-  internal_auth:
-    run_lease_ttl: "10m"
-    clock_skew: "30s"
-  pending_actions:
-    ttl: "15m"
-  assistant:
-    waiting_input_ttl: "30m"
-    waiting_approval_ttl: "15m"
-    transition_retention: "90d"
-`
-
-func TestLoadUsesConfigDefaultProfile(t *testing.T) {
-	path := writeConfig(t, validConfig)
-	cfg, err := Load(Options{
-		Path:      path,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-
-	if cfg.Profile != "local" {
-		t.Fatalf("profile = %q, want local", cfg.Profile)
-	}
-	if cfg.BusinessAPI.HTTPAddr != "127.0.0.1:8080" {
-		t.Fatalf("HTTP address = %q", cfg.BusinessAPI.HTTPAddr)
-	}
-	if cfg.Shared.RequestTimeout.AsDuration().Seconds() != 30 {
-		t.Fatalf("request timeout = %s, want 30s", cfg.Shared.RequestTimeout)
-	}
-	if cfg.BusinessAPI.Heartbeat.WebSocketPingInterval.AsDuration() != 25*time.Second {
-		t.Fatalf("websocket ping interval = %s, want 25s", cfg.BusinessAPI.Heartbeat.WebSocketPingInterval)
-	}
-	if cfg.BusinessAPI.Heartbeat.WebSocketPongTimeout.AsDuration() != 45*time.Second {
-		t.Fatalf("websocket pong timeout = %s, want 45s", cfg.BusinessAPI.Heartbeat.WebSocketPongTimeout)
-	}
-	if cfg.Shared.Auth.AccessTokenTTL.AsDuration().Minutes() != 15 {
-		t.Fatalf("access token TTL = %s, want 15m", cfg.Shared.Auth.AccessTokenTTL)
-	}
-	if cfg.Shared.Auth.RateLimitRPS != 5 {
-		t.Fatalf("auth rate limit = %d, want 5", cfg.Shared.Auth.RateLimitRPS)
-	}
-	if cfg.Shared.InternalAuth.ClockSkew.AsDuration() != 30*time.Second {
-		t.Fatalf("clock skew = %s, want 30s", cfg.Shared.InternalAuth.ClockSkew)
-	}
-	if cfg.Shared.PendingActions.TTL.AsDuration() != 15*time.Minute {
-		t.Fatalf("pending action TTL = %s, want 15m", cfg.Shared.PendingActions.TTL)
-	}
-	if cfg.Shared.Assistant.WaitingInputTTL.AsDuration() != 30*time.Minute {
-		t.Fatalf("waiting input TTL = %s, want 30m", cfg.Shared.Assistant.WaitingInputTTL)
-	}
-	if cfg.Shared.Assistant.WaitingApprovalTTL.AsDuration() != 15*time.Minute {
-		t.Fatalf("waiting approval TTL = %s, want 15m", cfg.Shared.Assistant.WaitingApprovalTTL)
+func baseEnv() map[string]string {
+	return map[string]string{
+		"BUSINESS_DB_DSN":           "cognora:pass@tcp(127.0.0.1:3306)/cognora?parseTime=true&charset=utf8mb4&loc=UTC",
+		"JWT_SIGNING_KEY":           "0123456789abcdef0123456789abcdef",
+		"INTERNAL_AUTH_SIGNING_KEY": "fedcba9876543210fedcba9876543210",
+		"MTLS_CERT_PATH":            "/certs/business-api.crt",
+		"MTLS_KEY_PATH":             "/certs/business-api.key",
+		"MTLS_CA_CERT_PATH":         "/certs/dev-ca.crt",
 	}
 }
 
-func TestLoadEnvironmentProfileOverridesFile(t *testing.T) {
-	path := writeConfig(t, validConfig)
-	cfg, err := Load(Options{
-		Path: path,
-		LookupEnv: func(key string) (string, bool) {
-			if key == envProfile {
-				return "docker", true
-			}
-			return "", false
+func mapLookup(env map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		val, ok := env[key]
+		return val, ok
+	}
+}
+
+func TestLoadAppYAMLProfiles(t *testing.T) {
+	yamlPath := filepath.Join("..", "..", "..", "config", "app.yaml")
+
+	tests := []struct {
+		name         string
+		profile      string
+		wantHTTPAddr string
+		wantRedisURL string
+	}{
+		{
+			name:         "local profile",
+			profile:      "local",
+			wantHTTPAddr: "127.0.0.1:8080",
+			wantRedisURL: "redis://127.0.0.1:6379/0",
 		},
-	})
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-
-	if cfg.Profile != "docker" {
-		t.Fatalf("profile = %q, want docker", cfg.Profile)
-	}
-	if cfg.BusinessAPI.AIServiceGRPCURL != "ai-service:9090" {
-		t.Fatalf("AI service address = %q", cfg.BusinessAPI.AIServiceGRPCURL)
-	}
-}
-
-func TestLoadUsesEnvironmentConfigPath(t *testing.T) {
-	path := writeConfig(t, validConfig)
-	cfg, err := Load(Options{
-		LookupEnv: func(key string) (string, bool) {
-			if key == envConfigFile {
-				return path, true
-			}
-			return "", false
+		{
+			name:         "docker profile",
+			profile:      "docker",
+			wantHTTPAddr: "0.0.0.0:8080",
+			wantRedisURL: "redis://redis:6379/0",
 		},
-	})
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
 	}
-	if cfg.SourcePath != path {
-		t.Fatalf("source path = %q, want %q", cfg.SourcePath, path)
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			env := baseEnv()
+			env["APP_PROFILE"] = tc.profile
+			cfg, err := LoadWithEnv(yamlPath, mapLookup(env))
+			if err != nil {
+				t.Fatalf("LoadWithEnv() error = %v", err)
+			}
+			if cfg.BusinessAPI.HTTPAddr != tc.wantHTTPAddr {
+				t.Fatalf("HTTPAddr = %q, want %q", cfg.BusinessAPI.HTTPAddr, tc.wantHTTPAddr)
+			}
+			if cfg.BusinessAPI.RedisURL != tc.wantRedisURL {
+				t.Fatalf("RedisURL = %q, want %q", cfg.BusinessAPI.RedisURL, tc.wantRedisURL)
+			}
+			if cfg.BusinessAPI.Redis.KeyPrefix != "cognora:" {
+				t.Fatalf("KeyPrefix = %q, want cognora:", cfg.BusinessAPI.Redis.KeyPrefix)
+			}
+			if cfg.BusinessAPI.Redis.PhotoReferenceTTL.Std() != 30*time.Minute {
+				t.Fatalf("PhotoReferenceTTL = %v, want 30m", cfg.BusinessAPI.Redis.PhotoReferenceTTL.Std())
+			}
+			if cfg.Shared.GRPC.MaxRecvMsgBytes != 12<<20 || cfg.Shared.GRPC.MaxSendMsgBytes != 12<<20 {
+				t.Fatalf("unexpected gRPC caps: %+v", cfg.Shared.GRPC)
+			}
+			if cfg.Shared.Auth.RefreshTokenTTL.Std() != 30*24*time.Hour {
+				t.Fatalf("RefreshTokenTTL = %v, want 30d", cfg.Shared.Auth.RefreshTokenTTL.Std())
+			}
+			if cfg.Shared.Assistant.TransitionRetention.Std() != 90*24*time.Hour {
+				t.Fatalf("TransitionRetention = %v, want 90d", cfg.Shared.Assistant.TransitionRetention.Std())
+			}
+			if cfg.Shared.InternalAuth.CertPath != "/certs/business-api.crt" {
+				t.Fatalf("CertPath = %q", cfg.Shared.InternalAuth.CertPath)
+			}
+		})
 	}
 }
 
-func TestLoadRejectsUnknownProfile(t *testing.T) {
-	path := writeConfig(t, validConfig)
-	_, err := Load(Options{
-		Path:      path,
-		Profile:   "missing",
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err == nil || !strings.Contains(err.Error(), "does not exist") {
-		t.Fatalf("error = %v, want missing profile error", err)
-	}
-}
+func TestLoadValidationFailures(t *testing.T) {
+	yamlPath := filepath.Join("..", "..", "..", "config", "app.yaml")
 
-func TestLoadRejectsInvalidAddress(t *testing.T) {
-	invalid := strings.Replace(validConfig, `http_addr: "127.0.0.1:8080"`, `http_addr: "http://127.0.0.1:8080"`, 1)
-	path := writeConfig(t, invalid)
-	_, err := Load(Options{
-		Path:      path,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err == nil || !strings.Contains(err.Error(), "URL scheme") {
-		t.Fatalf("error = %v, want invalid address error", err)
-	}
-}
-
-func TestLoadRejectsInvalidDuration(t *testing.T) {
-	invalid := strings.Replace(validConfig, `request_timeout: "30s"`, `request_timeout: "later"`, 1)
-	path := writeConfig(t, invalid)
-	_, err := Load(Options{
-		Path:      path,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err == nil || !strings.Contains(err.Error(), "parse duration") {
-		t.Fatalf("error = %v, want duration parse error", err)
-	}
-}
-
-func TestLoadRejectsMissingFile(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing.yaml")
-	_, err := Load(Options{
-		Path:      missing,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err == nil || !strings.Contains(err.Error(), "read config") {
-		t.Fatalf("error = %v, want read error", err)
-	}
-}
-
-func TestLoadReadsRepositoryConfiguration(t *testing.T) {
-	cfg, err := Load(Options{
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err != nil {
-		t.Fatalf("Load repository config: %v", err)
-	}
-	if cfg.Profile != "docker" {
-		t.Fatalf("repository profile = %q, want docker", cfg.Profile)
-	}
-}
-
-func TestLoadRequiresServiceMTLSIdentity(t *testing.T) {
-	mtlsConfig := strings.Replace(validConfig, `database_dsn_env: "BUSINESS_DB_DSN"`, `database_dsn_env: "BUSINESS_DB_DSN"
-      internal_auth:
-        identity: "business-api"
-        peer_identity: "ai-service"
-        peer_server_name: "ai-service"`, 1)
-	mtlsConfig = strings.Replace(mtlsConfig, `internal_auth:
-    run_lease_ttl: "10m"`, `internal_auth:
-    mtls_enabled: true
-    cert_path: "${MTLS_CERT_PATH}"
-    key_path: "${MTLS_KEY_PATH}"
-    ca_cert_path: "${MTLS_CA_CERT_PATH}"
-    run_lease_ttl: "10m"`, 1)
-	path := writeConfig(t, mtlsConfig)
-	if _, err := Load(Options{
-		Path:      path,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	}); err != nil {
-		t.Fatalf("Load valid mTLS config: %v", err)
+	tests := []struct {
+		name    string
+		mutate  func(map[string]string)
+		wantErr string
+	}{
+		{
+			name:    "unknown profile",
+			mutate:  func(e map[string]string) { e["APP_PROFILE"] = "staging" },
+			wantErr: "unknown app profile",
+		},
+		{
+			name:    "missing dsn",
+			mutate:  func(e map[string]string) { delete(e, "BUSINESS_DB_DSN") },
+			wantErr: "BUSINESS_DB_DSN",
+		},
+		{
+			name:    "short jwt key",
+			mutate:  func(e map[string]string) { e["JWT_SIGNING_KEY"] = "too-short" },
+			wantErr: "JWT_SIGNING_KEY",
+		},
+		{
+			name:    "short internal key",
+			mutate:  func(e map[string]string) { e["INTERNAL_AUTH_SIGNING_KEY"] = "short" },
+			wantErr: "INTERNAL_AUTH_SIGNING_KEY",
+		},
+		{
+			name:    "missing mtls cert",
+			mutate:  func(e map[string]string) { delete(e, "MTLS_CERT_PATH") },
+			wantErr: "MTLS_CERT_PATH",
+		},
 	}
 
-	invalid := strings.Replace(mtlsConfig, `peer_server_name: "ai-service"`, `peer_server_name: "ai-service:9090"`, 1)
-	path = writeConfig(t, invalid)
-	_, err := Load(Options{
-		Path:      path,
-		LookupEnv: func(string) (string, bool) { return "", false },
-	})
-	if err == nil || !strings.Contains(err.Error(), "peer_server_name") {
-		t.Fatalf("error = %v, want invalid peer server name", err)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			env := baseEnv()
+			tc.mutate(env)
+			_, err := LoadWithEnv(yamlPath, mapLookup(env))
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("LoadWithEnv() error = %v, want containing %q", err, tc.wantErr)
+			}
+		})
 	}
-}
-func writeConfig(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "app.yaml")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-	return path
 }

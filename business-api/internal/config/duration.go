@@ -1,3 +1,4 @@
+// Package config 是全仓唯一允许读取 app.yaml 与环境变量的配置入口。
 package config
 
 import (
@@ -9,43 +10,41 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Duration is a YAML duration string represented as a Go duration.
+// Duration 扩展 time.Duration，支持配置中的天单位（如 "30d"、"90d"）。
 type Duration time.Duration
 
-// AsDuration returns the standard library duration value.
-func (d Duration) AsDuration() time.Duration {
-	return time.Duration(d)
-}
+// Std 转换为标准库 time.Duration。
+func (d Duration) Std() time.Duration { return time.Duration(d) }
 
-// UnmarshalYAML parses values such as "30s", "15m", and "30d".
-func (d *Duration) UnmarshalYAML(value *yaml.Node) error {
-	if value.Kind != yaml.ScalarNode {
-		return fmt.Errorf("duration must be a scalar")
+// UnmarshalYAML 解析 YAML 字符串时长。
+func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	var raw string
+	if err := node.Decode(&raw); err != nil {
+		return err
 	}
-
-	raw := strings.TrimSpace(value.Value)
-	var parsed time.Duration
-	var err error
-	if strings.HasSuffix(raw, "d") {
-		days, parseErr := strconv.ParseFloat(strings.TrimSuffix(raw, "d"), 64)
-		if parseErr != nil {
-			return fmt.Errorf("parse duration %q: %w", value.Value, parseErr)
-		}
-		parsed = time.Duration(days * float64(24*time.Hour))
-	} else {
-		parsed, err = time.ParseDuration(raw)
-		if err != nil {
-			return fmt.Errorf("parse duration %q: %w", value.Value, err)
-		}
+	parsed, err := parseDuration(raw)
+	if err != nil {
+		return err
 	}
-	if parsed <= 0 {
-		return fmt.Errorf("duration %q must be positive", value.Value)
-	}
-
 	*d = Duration(parsed)
 	return nil
 }
 
-func (d Duration) String() string {
-	return time.Duration(d).String()
+func parseDuration(raw string) (time.Duration, error) {
+	val := strings.TrimSpace(raw)
+	if val == "" {
+		return 0, fmt.Errorf("empty duration")
+	}
+	if strings.HasSuffix(val, "d") {
+		days, err := strconv.Atoi(strings.TrimSuffix(val, "d"))
+		if err != nil {
+			return 0, fmt.Errorf("parse day duration %q: %w", raw, err)
+		}
+		return time.Duration(days) * 24 * time.Hour, nil
+	}
+	parsed, err := time.ParseDuration(val)
+	if err != nil {
+		return 0, fmt.Errorf("parse duration %q: %w", raw, err)
+	}
+	return parsed, nil
 }
