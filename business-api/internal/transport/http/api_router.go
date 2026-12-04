@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/assistant"
 	"github.com/Kuaghara/cognora/business-api/internal/auth"
 	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
 	"github.com/Kuaghara/cognora/business-api/internal/photo"
@@ -41,7 +42,7 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// RoutesDeps 汇总 10 个核心业务域 HTTP 路由装配所需的服务与运行参数。
+// RoutesDeps 汇总 11 个核心业务域 HTTP 路由装配所需的服务与运行参数。
 type RoutesDeps struct {
 	Auth                 *auth.Service
 	User                 *user.Service
@@ -53,6 +54,7 @@ type RoutesDeps struct {
 	Recommend            *recommendation.Service
 	Report               *report.Service
 	Reading              *reading.Service
+	Assistant            *assistant.Service
 	Verifier             security.AccessVerifier
 	Redis                redis.Store
 	DBPing               Pinger
@@ -79,7 +81,7 @@ type routeEnv struct {
 	logger     *slog.Logger
 }
 
-// MountBusinessRoutes 将 /healthz、/readyz 与 docs/03 §3.1-3.3 全部 10 个业务域路由挂载到路由器。
+// MountBusinessRoutes 将 /healthz、/readyz 与 docs/03 §3.1-3.4 全部 11 个业务域路由挂载到路由器。
 func (a *API) MountBusinessRoutes(d RoutesDeps) {
 	reqTimeout := d.RequestTimeout
 	if reqTimeout <= 0 {
@@ -136,6 +138,7 @@ func (a *API) MountBusinessRoutes(d RoutesDeps) {
 		env.mountRecommendRoutes(apiRouter)
 		env.mountReportRoutes(apiRouter)
 		env.mountReadingRoutes(apiRouter)
+		env.mountAssistantRoutes(apiRouter)
 	})
 }
 
