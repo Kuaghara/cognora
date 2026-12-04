@@ -1,28 +1,29 @@
 [project]
-name = "zhijian-ai-service"
+name = "cognora-ai-service"
 version = "0.1.0"
-description = "Zhijian AI service skeleton"
+description = "Cognora stateless AI runtime and local inference service"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "cognora-proto>=0.1.0",
     "cryptography>=44.0.0,<51.0.0",
     "grpcio>=1.68.0,<2.0.0",
     "grpcio-health-checking>=1.68.0,<2.0.0",
+    "httpx>=0.28.0,<1.0.0",
     "langchain-anthropic>=0.3.0,<2.0.0",
     "langchain-core>=0.3.0,<2.0.0",
     "langchain-openai>=0.3.0,<2.0.0",
     "langgraph>=0.3.0,<2.0.0",
     "pydantic>=2.10.0,<3.0.0",
-    "PyMySQL>=1.1.1,<2.0.0",
     "PyYAML>=6.0.2,<7.0.0",
-    "redis[hiredis]>=5.2.0,<7.0.0",
-    "zhijian-proto>=0.1.0",
 ]
 
 [project.optional-dependencies]
 inference = [
     "funasr>=1.2.0,<2.0.0",
     "numpy>=1.26.0,<3.0.0",
+    "onnxruntime>=1.20.0,<2.0.0",
     "opencv-python-headless>=4.10.0,<5.0.0",
+    "pillow>=11.0.0,<14.0.0",
     "rapidocr-onnxruntime>=1.4.0,<2.0.0",
     "soundfile>=0.12.0,<1.0.0",
     "tokenizers>=0.20.0,<1.0.0",
@@ -32,7 +33,10 @@ inference = [
 
 [dependency-groups]
 dev = [
+    "pyright>=1.1.390",
     "pytest>=8.3.0,<9.0.0",
+    "pytest-asyncio>=0.24.0,<2.0.0",
+    "pytest-cov>=6.0.0,<8.0.0",
     "ruff>=0.8.0,<1.0.0",
 ]
 
@@ -45,18 +49,20 @@ url = "https://mirrors.nju.edu.cn/pytorch/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
-zhijian-proto = { path = "../api/proto/gen/python", editable = true }
+cognora-proto = { path = "../api/proto/gen/python", editable = true }
 torch = { index = "pytorch-cpu" }
 torchaudio = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 addopts = "-ra"
+asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = [".", "../api/proto/gen/python"]
 
 [tool.ruff]
 line-length = 100
-src = ["app", "tests", "../api/proto/gen/python"]
+src = ["app", "tests"]
+exclude = ["../api/proto/gen/python"]
 target-version = "py312"
 
 [tool.ruff.format]
@@ -65,5 +71,42 @@ line-ending = "lf"
 quote-style = "double"
 
 [tool.ruff.lint]
-select = ["ASYNC", "B", "E", "F", "I", "SIM", "UP"]
+select = [
+    "ASYNC",
+    "B",
+    "BLE",
+    "C90",
+    "E",
+    "F",
+    "I",
+    "N",
+    "PLR0915",
+    "RUF",
+    "S",
+    "SIM",
+    "T20",
+    "TRY",
+    "UP",
+]
+ignore = ["TRY003"]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 45
+
+[tool.ruff.lint.per-file-ignores]
+# gRPC servicer methods must match protobuf generated base class names (PascalCase).
+"app/transport/grpc/*.py" = ["N802"]
+# Tests may use assert and longer test functions.
+"tests/**/*.py" = ["S101", "PLR0915"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+include = ["app", "tests", "scripts"]
+exclude = ["../api/proto/gen/python"]
+typeCheckingMode = "standard"
+reportUnusedImport = "error"
+reportOptionalMemberAccess = "error"
+reportMissingTypeStubs = false

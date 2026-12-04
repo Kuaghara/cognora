@@ -19,11 +19,10 @@ RUN pip install --no-cache-dir ${UV_INDEX_URL:+-i "${UV_INDEX_URL}"} "uv>=0.5,<1
 WORKDIR /app
 
 COPY --chown=app:app ai-service/pyproject.toml ai-service/uv.lock ./
-COPY api/proto/gen/python /api/proto/gen/python
+COPY --chown=app:app api/proto/gen/python /api/proto/gen/python
 RUN UV_INDEX_URL="${UV_INDEX_URL}" uv sync --no-dev --extra inference --no-install-project
 
 COPY --chown=app:app ai-service/app ./app
-COPY --chown=app:app ai-service/migrations ./migrations
 
 ENV PATH="/app/.venv/bin:$PATH"
 
