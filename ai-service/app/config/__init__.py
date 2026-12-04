@@ -1,13 +1,38 @@
-"""Configuration loading for the AI service."""
+"""Typed Pydantic configuration loader for Cognora ai-service."""
 
-from app.config.loader import ConfigError, default_config_path, load_settings
-from app.config.models import AiServiceSettings, Settings, SharedSettings
+from app.config.loader import ConfigError, load_settings
+from app.config.models import (
+    AiServiceConfig,
+    AppSettings,
+    AsrSettings,
+    HarnessConfig,
+    InferencePoolConfig,
+    InternalAuthPeer,
+    LlmBudgetConfig,
+    LlmConfig,
+    OcrSettings,
+    ProviderConfig,
+    ProviderProtocol,
+    SharedConfig,
+    SharedGrpcConfig,
+    SharedInternalAuth,
+)
 
 __all__ = [
-    "AiServiceSettings",
+    "AiServiceConfig",
+    "AppSettings",
+    "AsrSettings",
     "ConfigError",
-    "Settings",
-    "SharedSettings",
-    "default_config_path",
+    "HarnessConfig",
+    "InferencePoolConfig",
+    "InternalAuthPeer",
+    "LlmBudgetConfig",
+    "LlmConfig",
+    "OcrSettings",
+    "ProviderConfig",
+    "ProviderProtocol",
+    "SharedConfig",
+    "SharedGrpcConfig",
+    "SharedInternalAuth",
     "load_settings",
 ]

@@ -1,1 +1,1 @@
-"""Transport adapters for the AI service."""
+"""Async gRPC transport layer for Cognora ai-service."""

@@ -1,106 +1,99 @@
-"""gRPC server with health and M1-06 scaffold services enabled."""
+"""Native grpc.aio.server factory with explicit 12 MB message caps and mTLS."""
 
 from __future__ import annotations
 
-import logging
-from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from typing import Any
 
 import grpc
-from grpc_health.v1 import health, health_pb2, health_pb2_grpc
+from cognora.v1 import assistant_harness_pb2_grpc, health_pb2_grpc, inference_pb2_grpc
 
-from app.transport.grpc.assistant_service import AssistantHarnessServicer
-from app.transport.grpc.inference_service import InferenceServiceServicer
-from app.transport.grpc.services import AssistantHarnessPingServicer
-from zhijian.v1 import (
-    assistant_harness_pb2_grpc,
-    inference_pb2_grpc,
-)
-
-logger = logging.getLogger(__name__)
-_GRPC_WORKERS = 32
-_ASSISTANT_SERVICE_NAME = "zhijian.v1.AssistantHarnessService"
-_INFERENCE_SERVICE_NAME = "zhijian.v1.InferenceService"
+from app.auth.mtls import TlsMaterial, load_tls_material
+from app.config.models import DEFAULT_GRPC_MAX_BYTES
+from app.transport.grpc.assistant_servicer import AssistantServicer
+from app.transport.grpc.health_servicer import HealthServicer
+from app.transport.grpc.interceptors import AuthInterceptor, LoggingInterceptor
 
 
-class GrpcHealthServer:
-    def __init__(
-        self,
-        address: str,
-        *,
-        grace_period: timedelta,
-        server_credentials: grpc.ServerCredentials | None = None,
-        interceptors: tuple[grpc.ServerInterceptor, ...] = (),
-        inference_servicer: InferenceServiceServicer | None = None,
-        assistant_servicer: AssistantHarnessServicer | None = None,
-    ) -> None:
-        if grace_period.total_seconds() <= 0:
-            raise ValueError("gRPC grace period must be greater than zero")
-        self._address = address
-        self._grace_period = grace_period
-        self._server_credentials = server_credentials
-        self._executor = ThreadPoolExecutor(
-            max_workers=_GRPC_WORKERS,
-            thread_name_prefix="ai-service-grpc",
+def build_server_options(
+    *,
+    max_recv_bytes: int = DEFAULT_GRPC_MAX_BYTES,
+    max_send_bytes: int = DEFAULT_GRPC_MAX_BYTES,
+) -> tuple[tuple[str, int], ...]:
+    """Return explicit gRPC server options enforcing 12 MB send/receive limits."""
+    return (
+        ("grpc.max_receive_message_length", max_recv_bytes),
+        ("grpc.max_send_message_length", max_send_bytes),
+    )
+
+
+def _bind_port(
+    server: grpc.aio.Server,
+    bind_addr: str,
+    *,
+    mtls_enabled: bool,
+    tls_material: TlsMaterial | None,
+    cert_path: str,
+    key_path: str,
+    ca_cert_path: str,
+) -> int:
+    if not mtls_enabled:
+        return server.add_insecure_port(bind_addr)
+    mat = tls_material or load_tls_material(cert_path, key_path, ca_cert_path)
+    creds = grpc.ssl_server_credentials(
+        [(mat.key_pem, mat.cert_pem)],
+        root_certificates=mat.ca_pem,
+        require_client_auth=True,
+    )
+    return server.add_secure_port(bind_addr, creds)
+
+
+def create_grpc_server(
+    *,
+    bind_addr: str,
+    health_servicer: HealthServicer,
+    assistant_servicer: AssistantServicer,
+    inference_servicer: inference_pb2_grpc.InferenceServiceServicer | None = None,
+    auth_secret: bytes | None = None,
+    expected_issuer: str = "business-api",
+    expected_audience: str = "ai-service",
+    peer_identity: str = "business-api",
+    clock_skew_seconds: int = 30,
+    mtls_enabled: bool = True,
+    tls_material: TlsMaterial | None = None,
+    cert_path: str = "",
+    key_path: str = "",
+    ca_cert_path: str = "",
+    max_recv_bytes: int = DEFAULT_GRPC_MAX_BYTES,
+    max_send_bytes: int = DEFAULT_GRPC_MAX_BYTES,
+) -> tuple[grpc.aio.Server, int]:
+    """Create and bind a native grpc.aio.server() with interceptors and 12 MB limits."""
+    interceptors: list[Any] = [LoggingInterceptor()]
+    if auth_secret is not None:
+        interceptors.append(
+            AuthInterceptor(
+                secret=auth_secret,
+                expected_issuer=expected_issuer,
+                expected_audience=expected_audience,
+                peer_identity=peer_identity,
+                clock_skew_seconds=clock_skew_seconds,
+                mtls_enabled=mtls_enabled,
+            )
         )
-        self._server = grpc.server(self._executor, interceptors=interceptors)
-        self._health = health.HealthServicer()
-        health_pb2_grpc.add_HealthServicer_to_server(self._health, self._server)
-        assistant_harness_pb2_grpc.add_AssistantHarnessServiceServicer_to_server(
-            assistant_servicer or AssistantHarnessPingServicer(),
-            self._server,
-        )
-        inference_pb2_grpc.add_InferenceServiceServicer_to_server(
-            inference_servicer or InferenceServiceServicer(),
-            self._server,
-        )
-        self._set_serving_status(health_pb2.HealthCheckResponse.NOT_SERVING)
-        self._bound_port: int | None = None
-        self._started = False
-
-    @property
-    def address(self) -> str:
-        return self._address
-
-    @property
-    def bound_port(self) -> int:
-        if self._bound_port is None:
-            raise RuntimeError("gRPC server has not been started")
-        return self._bound_port
-
-    def start(self) -> None:
-        if self._started:
-            raise RuntimeError("gRPC server is already running")
-
-        self._bound_port = (
-            self._server.add_secure_port(self._address, self._server_credentials)
-            if self._server_credentials is not None
-            else self._server.add_insecure_port(self._address)
-        )
-        if self._bound_port == 0:
-            raise RuntimeError(f"cannot bind gRPC server to {self._address}")
-
-        self._server.start()
-        self._started = True
-        self._set_serving_status(health_pb2.HealthCheckResponse.SERVING)
-        logger.info("grpc_started address=%s port=%s", self._address, self._bound_port)
-
-    def set_not_serving(self) -> None:
-        self._set_serving_status(health_pb2.HealthCheckResponse.NOT_SERVING)
-
-    def _set_serving_status(self, status: int) -> None:
-        for service_name in ("", _ASSISTANT_SERVICE_NAME, _INFERENCE_SERVICE_NAME):
-            self._health.set(service_name, status)
-
-    def stop(self, grace_period: timedelta | None = None) -> None:
-        grace = self._grace_period if grace_period is None else grace_period
-        if grace.total_seconds() < 0:
-            raise ValueError("gRPC grace period cannot be negative")
-
-        if self._started:
-            self.set_not_serving()
-            stopped = self._server.stop(grace.total_seconds())
-            stopped.wait(timeout=grace.total_seconds() + 5)
-            self._started = False
-            logger.info("grpc_stopped")
-        self._executor.shutdown(wait=True, cancel_futures=True)
+    options = build_server_options(max_recv_bytes=max_recv_bytes, max_send_bytes=max_send_bytes)
+    server = grpc.aio.server(interceptors=interceptors, options=options)
+    health_pb2_grpc.add_HealthServiceServicer_to_server(health_servicer, server)
+    assistant_harness_pb2_grpc.add_AssistantHarnessServiceServicer_to_server(
+        assistant_servicer, server
+    )
+    if inference_servicer is not None:
+        inference_pb2_grpc.add_InferenceServiceServicer_to_server(inference_servicer, server)
+    port = _bind_port(
+        server,
+        bind_addr,
+        mtls_enabled=mtls_enabled,
+        tls_material=tls_material,
+        cert_path=cert_path,
+        key_path=key_path,
+        ca_cert_path=ca_cert_path,
+    )
+    return server, port

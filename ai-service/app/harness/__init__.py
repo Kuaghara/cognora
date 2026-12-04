@@ -1,33 +1,41 @@
-"""Reusable LangGraph Harness foundation without Assistant business logic."""
+"""Pure generic AI harness engine (zero business, inference, or transport imports)."""
 
 from app.harness.context import (
     ContextAssembler,
-    ContextAssemblyInput,
-    ContextBudget,
-    HarnessContext,
+    ExecutionCtx,
+    FeatureCtx,
+    HarnessCtx,
+    SpaceProfile,
+    SystemCtx,
+    TaskGoal,
+    ToolResultItem,
+    WorkflowStage,
+    estimate_tokens,
 )
-from app.harness.errors import ContextBudgetExceeded, HarnessExecutionError
-from app.harness.events import EventBus, HarnessEvent, HarnessEventType
-from app.harness.prompt import PromptBuilder, PromptBundle, PromptMessage
-from app.harness.runner import HarnessRequest, HarnessRunner, HarnessWorkflow
-from app.harness.schema import TextOutput, validate_model_output
+from app.harness.errors import BudgetExceededError, HarnessError, SchemaOutputError
+from app.harness.events import DEFAULT_BUS_SIZE, EventBus, EventKind, HarnessEvent
+from app.harness.json_output import extract_json_text, generate_structured
+from app.harness.runner import HarnessRunner
 
 __all__ = [
+    "DEFAULT_BUS_SIZE",
+    "BudgetExceededError",
     "ContextAssembler",
-    "ContextAssemblyInput",
-    "ContextBudget",
-    "ContextBudgetExceeded",
     "EventBus",
-    "HarnessContext",
+    "EventKind",
+    "ExecutionCtx",
+    "FeatureCtx",
+    "HarnessCtx",
+    "HarnessError",
     "HarnessEvent",
-    "HarnessEventType",
-    "HarnessExecutionError",
-    "HarnessRequest",
     "HarnessRunner",
-    "HarnessWorkflow",
-    "PromptBuilder",
-    "PromptBundle",
-    "PromptMessage",
-    "TextOutput",
-    "validate_model_output",
+    "SchemaOutputError",
+    "SpaceProfile",
+    "SystemCtx",
+    "TaskGoal",
+    "ToolResultItem",
+    "WorkflowStage",
+    "estimate_tokens",
+    "extract_json_text",
+    "generate_structured",
 ]

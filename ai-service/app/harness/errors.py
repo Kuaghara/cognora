@@ -1,15 +1,25 @@
-"""Harness failures mapped into stable public error codes."""
+"""Typed harness errors with user-safe contract codes."""
 
 from __future__ import annotations
 
 
-class HarnessExecutionError(RuntimeError):
-    def __init__(self, code: str, message: str) -> None:
+class HarnessError(RuntimeError):
+    """Base error raised inside the generic AI harness engine."""
+
+    def __init__(self, message: str, *, code: str = "5000") -> None:
         super().__init__(message)
         self.code = code
-        self.public_message = message
 
 
-class ContextBudgetExceeded(HarnessExecutionError):
+class SchemaOutputError(HarnessError):
+    """Model output failed JSON extraction or Pydantic schema validation."""
+
     def __init__(self, message: str) -> None:
-        super().__init__("CONTEXT_BUDGET_EXCEEDED", message)
+        super().__init__(message, code="4220")
+
+
+class BudgetExceededError(HarnessError):
+    """Prompt context exceeded hard token budget even after trimming."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code="4000")

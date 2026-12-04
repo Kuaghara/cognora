@@ -1,4 +1,4 @@
-"""Environment references used by the YAML configuration."""
+"""Centralized environment variable lookup and placeholder resolution."""
 
 from __future__ import annotations
 
@@ -6,58 +6,50 @@ import os
 import re
 from collections.abc import Mapping
 
-ENV_NAME_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
-ENV_REFERENCE_PATTERN = re.compile(r"^\$\{(?P<name>[A-Z][A-Z0-9_]*)\}$")
+_ENV_REF_RE = re.compile(r"\$\{([A-Z0-9_]+)\}")
 
 
-class EnvironmentVariableError(RuntimeError):
-    """An explicitly required runtime secret is absent or invalid."""
+class EnvError(RuntimeError):
+    """Raised when a required environment variable is missing or invalid."""
 
 
-def validate_env_name(value: object) -> str:
-    if not isinstance(value, str) or ENV_NAME_PATTERN.fullmatch(value) is None:
-        raise ValueError(
-            "environment variable name must use uppercase letters, digits and underscores"
-        )
-    return value
-
-
-def env_reference_name(value: object) -> str:
-    if not isinstance(value, str):
-        raise ValueError("environment reference must be a string")
-    match = ENV_REFERENCE_PATTERN.fullmatch(value.strip())
-    if match is None:
-        raise ValueError("value must use the ${ENV_VAR} form")
-    return match.group("name")
-
-
-def require_environment_variable(
+def get_env(
     name: str,
-    *,
-    environ: Mapping[str, str] | None = None,
-) -> str:
-    """Resolve a secret only when a concrete component needs it."""
-
-    validate_env_name(name)
-    source = os.environ if environ is None else environ
-    value = source.get(name)
-    if value is None or not value.strip():
-        raise EnvironmentVariableError(f"required environment variable {name} is not set")
-    return value
-
-
-def resolve_optional_environment_reference(
-    value: str | None,
-    *,
-    environ: Mapping[str, str] | None = None,
+    default: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str | None:
-    """Resolve an optional literal or ${ENV_VAR} path/value reference."""
+    """Read an optional environment variable safely."""
+    source = os.environ if env is None else env
+    raw = source.get(name)
+    if raw is None:
+        return default
+    return raw
 
-    if value is None or not value.strip():
-        return None
-    match = ENV_REFERENCE_PATTERN.fullmatch(value.strip())
-    if match is None:
-        return value.strip()
-    source = os.environ if environ is None else environ
-    resolved = source.get(match.group("name"))
-    return resolved.strip() if resolved is not None and resolved.strip() else None
+
+def require_env(name: str, env: Mapping[str, str] | None = None) -> str:
+    """Read a required non-empty environment variable."""
+    raw = get_env(name, env=env)
+    if raw is None or not raw.strip():
+        raise EnvError(f"missing required environment variable: {name}")
+    return raw.strip()
+
+
+def resolve_env_refs(
+    value: str,
+    env: Mapping[str, str] | None = None,
+    *,
+    strict: bool = False,
+) -> str:
+    """Replace ${VAR} placeholders in a string from env."""
+    source = os.environ if env is None else env
+
+    def _replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        resolved = source.get(key)
+        if resolved is None:
+            if strict:
+                raise EnvError(f"missing environment variable referenced by config: {key}")
+            return ""
+        return resolved
+
+    return _ENV_REF_RE.sub(_replace, value)

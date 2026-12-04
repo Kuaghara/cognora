@@ -1,235 +1,218 @@
-"""Validated settings owned by ai-service."""
+"""Strongly typed Pydantic v2 configuration models for ai-service."""
 
 from __future__ import annotations
 
-from datetime import timedelta
-from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from pydantic.functional_validators import AfterValidator, BeforeValidator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.util.address import split_host_port
-from app.util.duration import parse_duration
-from app.util.env import env_reference_name, validate_env_name
+from app.util.clock import parse_duration
 
-Duration = Annotated[timedelta, BeforeValidator(parse_duration)]
-EnvName = Annotated[str, BeforeValidator(validate_env_name)]
-EnvReference = Annotated[str, BeforeValidator(env_reference_name)]
-OptionalEnvReference = Annotated[
-    str | None,
-    BeforeValidator(lambda value: None if value is None else env_reference_name(value)),
-]
+DEFAULT_GRPC_MAX_BYTES = 12 * 1024 * 1024
 
 
-def _validate_host_port(value: str) -> str:
-    split_host_port(value)
-    return value
+class ProviderProtocol(StrEnum):
+    """Supported upstream LLM wire protocols."""
+
+    OPENAI_COMPATIBLE = "openai_compatible"
+    ANTHROPIC = "anthropic"
 
 
-def _validate_http_url(value: str) -> str:
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("URL must use http or https and include a host")
-    if parsed.username is not None or parsed.password is not None:
-        raise ValueError(
-            "URL must not contain credentials; inject secrets through environment variables"
-        )
-    return value
+class InternalAuthPeer(BaseModel):
+    """Service-to-service identity expectations for ai-service."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    identity: str = Field(min_length=1)
+    peer_identity: str = Field(min_length=1)
+    peer_server_name: str = Field(min_length=1)
 
 
-def _validate_redis_url(value: str) -> str:
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"redis", "rediss"} or not parsed.netloc:
-        raise ValueError("Redis URL must use redis:// or rediss:// and include a host")
-    return value
+class HarnessConfig(BaseModel):
+    """Harness runtime limits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_bus_max_size: int = Field(default=256, ge=16, le=4096)
 
 
-HostPort = Annotated[str, AfterValidator(_validate_host_port)]
-HttpUrl = Annotated[str, AfterValidator(_validate_http_url)]
-RedisUrl = Annotated[str, AfterValidator(_validate_redis_url)]
-NonEmptyString = Annotated[str, Field(min_length=1)]
-PositiveInt = Annotated[int, Field(gt=0)]
+class LlmBudgetConfig(BaseModel):
+    """Token budgeting and tool-loop constraints for ContextAssembler."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context_window_tokens: int = Field(default=32768, ge=1024)
+    input_token_budget: int = Field(default=24576, ge=512)
+    output_token_reserve: int = Field(default=4096, ge=256)
+    safety_headroom: int = Field(default=4096, ge=0)
+    tool_result_single_max_tokens: int = Field(default=2048, ge=128)
+    tool_results_total_max_tokens: int = Field(default=7168, ge=256)
+    recent_messages_max_tokens: int = Field(default=4800, ge=256)
+    summary_max_tokens: int = Field(default=1024, ge=128)
+    summary_trigger_message_count: int = Field(default=20, ge=2)
+    summary_trigger_input_ratio: float = Field(default=0.60, gt=0.0, lt=1.0)
+    summary_keep_recent_messages: int = Field(default=10, ge=1)
+    max_tool_loops: int = Field(default=4, ge=1, le=8)
+    system_rules_tokens: int = Field(default=3600, ge=256)
+    task_tokens: int = Field(default=4800, ge=256)
+    remaining_tokens: int = Field(default=3184, ge=0)
 
 
-class StrictModel(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        populate_by_name=True,
-        str_strip_whitespace=True,
-    )
+class ProviderConfig(BaseModel):
+    """Configuration for a single LLM provider."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    protocol: ProviderProtocol
+    base_url: str = Field(min_length=1)
+    api_key: str = ""
+    model: str = Field(min_length=1)
+    pro_model: str | None = None
 
 
-class LlmProviderSettings(StrictModel):
-    protocol: Literal["openai_compatible", "anthropic"]
-    base_url: HttpUrl
-    api_key_env: EnvReference = Field(alias="api_key")
-    model: NonEmptyString
+class LlmConfig(BaseModel):
+    """LLM selection, timeout, budget, and provider registry."""
 
+    model_config = ConfigDict(extra="forbid")
 
-class LlmBudgetSettings(StrictModel):
-    context_window_tokens: PositiveInt
-    input_token_budget: PositiveInt
-    output_token_reserve: PositiveInt
-    safety_headroom: PositiveInt
-    tool_result_single_max_tokens: PositiveInt
-    tool_results_total_max_tokens: PositiveInt
-    recent_messages_max_tokens: PositiveInt
-    summary_max_tokens: PositiveInt
-    summary_trigger_message_count: PositiveInt
-    summary_trigger_input_ratio: Annotated[float, Field(gt=0, le=1)]
-    summary_keep_recent_messages: PositiveInt
-    max_tool_loops: Annotated[int, Field(ge=1, le=16)]
-    system_rules_tokens: PositiveInt
-    task_tokens: PositiveInt
-    remaining_tokens: PositiveInt
+    active_provider: str = Field(min_length=1)
+    timeout: str = "60s"
+    budget: LlmBudgetConfig = Field(default_factory=LlmBudgetConfig)
+    providers: dict[str, ProviderConfig]
 
-    @model_validator(mode="after")
-    def validate_context_budget(self) -> LlmBudgetSettings:
-        reserved = self.input_token_budget + self.output_token_reserve + self.safety_headroom
-        if reserved > self.context_window_tokens:
-            raise ValueError("input, output and safety token budgets exceed the context window")
-        if self.summary_keep_recent_messages >= self.summary_trigger_message_count:
-            raise ValueError("summary_keep_recent_messages must be below the trigger count")
-        if self.tool_result_single_max_tokens > self.tool_results_total_max_tokens:
-            raise ValueError("single tool result budget cannot exceed the total tool result budget")
-        return self
-
-
-class LlmSettings(StrictModel):
-    active_provider: NonEmptyString
-    timeout: Duration
-    budget: LlmBudgetSettings
-    providers: Annotated[dict[str, LlmProviderSettings], Field(min_length=1)]
+    @property
+    def timeout_seconds(self) -> float:
+        """Return parsed timeout in seconds."""
+        return parse_duration(self.timeout)
 
     @model_validator(mode="after")
-    def validate_active_provider(self) -> LlmSettings:
+    def _validate_provider(self) -> LlmConfig:
         if self.active_provider not in self.providers:
-            raise ValueError("llm.active_provider is not present in llm.providers")
+            raise ValueError(f"active_provider '{self.active_provider}' is not defined")
+        parse_duration(self.timeout)
         return self
 
 
-class RedisSettings(StrictModel):
-    key_prefix: NonEmptyString
-    run_ttl: Duration
-    judge_session_ttl: Duration
-    stream_buffer_ttl: Duration
-    quick_reader_session_ttl: Duration
-    tool_cache_ttl: Duration
+class InferencePoolConfig(BaseModel):
+    """Dedicated local inference thread pool and operator thread caps."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    worker_pool_max_workers: int = Field(default=2, ge=1, le=8)
+    max_operator_threads: int = Field(default=4, ge=1, le=16)
 
 
-class OcrSettings(StrictModel):
-    provider: NonEmptyString
-    device: NonEmptyString
-    math_model_dir: str | None = None
+class OcrSettings(BaseModel):
+    """OCR engine and concurrency guard settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "rapidocr"
+    device: str = "auto"
+    math_model_dir: str = ""
+    max_image_bytes: int = Field(default=5 * 1024 * 1024, ge=1024)
+    max_image_dimension: int = Field(default=2048, ge=128)
+    max_concurrency: int = Field(default=2, ge=1, le=4)
+    max_queue_size: int = Field(default=4, ge=1, le=32)
+    queue_timeout: str = "5s"
+
+    @property
+    def queue_timeout_seconds(self) -> float:
+        """Return queue wait timeout in seconds."""
+        return parse_duration(self.queue_timeout)
 
 
-class AsrSettings(StrictModel):
-    provider: NonEmptyString
-    device: NonEmptyString
-    model_path: str | None = None
+class AsrSettings(BaseModel):
+    """ASR engine and concurrency guard settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = "sensevoice"
+    device: str = "cpu"
+    model_path: str = ""
+    max_audio_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    max_audio_seconds: int = Field(default=120, ge=1)
+    max_concurrency: int = Field(default=1, ge=1, le=4)
+    max_queue_size: int = Field(default=4, ge=1, le=32)
+    queue_timeout: str = "5s"
+
+    @property
+    def queue_timeout_seconds(self) -> float:
+        """Return queue wait timeout in seconds."""
+        return parse_duration(self.queue_timeout)
 
 
-class ServiceMTLSIdentitySettings(StrictModel):
-    identity: NonEmptyString
-    peer_identity: NonEmptyString
-    peer_server_name: NonEmptyString
+class AiServiceConfig(BaseModel):
+    """Profile-scoped ai_service configuration section."""
 
-    @model_validator(mode="after")
-    def validate_identity_pair(self) -> ServiceMTLSIdentitySettings:
-        if self.identity == self.peer_identity:
-            raise ValueError("identity and peer_identity must differ")
-        for field_name, value in (
-            ("identity", self.identity),
-            ("peer_identity", self.peer_identity),
-            ("peer_server_name", self.peer_server_name),
-        ):
-            if any(character.isspace() or character in "/:" for character in value):
-                raise ValueError(f"{field_name} must be a single identity or DNS name")
-        return self
+    model_config = ConfigDict(extra="forbid")
+
+    grpc_addr: str = Field(min_length=1)
+    health_addr: str = Field(min_length=1)
+    business_api_grpc_url: str = Field(min_length=1)
+    internal_auth: InternalAuthPeer
+    harness: HarnessConfig = Field(default_factory=HarnessConfig)
+    llm: LlmConfig
+    inference: InferencePoolConfig = Field(default_factory=InferencePoolConfig)
+    ocr: OcrSettings = Field(default_factory=OcrSettings)
+    asr: AsrSettings = Field(default_factory=AsrSettings)
 
 
-class AiServiceSettings(StrictModel):
-    grpc_addr: HostPort
-    health_addr: HostPort
-    business_api_grpc_url: HostPort
-    database_dsn_env: EnvName
-    internal_auth: ServiceMTLSIdentitySettings
-    redis_url: RedisUrl
-    redis: RedisSettings
-    llm: LlmSettings
-    ocr: OcrSettings
-    asr: AsrSettings
+class SharedGrpcConfig(BaseModel):
+    """Shared gRPC message limits."""
 
-    @model_validator(mode="after")
-    def validate_listener_ports(self) -> AiServiceSettings:
-        grpc = split_host_port(self.grpc_addr)
-        health = split_host_port(self.health_addr)
-        if grpc.port == health.port:
-            raise ValueError("grpc_addr and health_addr must use different ports")
-        return self
+    model_config = ConfigDict(extra="forbid")
+
+    max_recv_msg_bytes: int = Field(default=DEFAULT_GRPC_MAX_BYTES, ge=DEFAULT_GRPC_MAX_BYTES)
+    max_send_msg_bytes: int = Field(default=DEFAULT_GRPC_MAX_BYTES, ge=DEFAULT_GRPC_MAX_BYTES)
 
 
-class AuthSettings(StrictModel):
-    access_token_ttl: Duration
-    refresh_token_ttl: Duration
-    websocket_ticket_ttl: Duration
-    websocket_ticket_max_uses: Annotated[int, Field(ge=1, le=1)]
-    rate_limit_rps: PositiveInt
+class SharedInternalAuth(BaseModel):
+    """Shared mTLS and delegated JWT settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mtls_enabled: bool = True
+    delegated_token_ttl: str = Field(default="5m")
+    clock_skew: str = "30s"
+    cert_path: str = ""
+    key_path: str = ""
+    ca_cert_path: str = ""
+
+    @property
+    def delegated_ttl_seconds(self) -> int:
+        """Return delegated JWT TTL in whole seconds."""
+        return max(1, int(parse_duration(self.delegated_token_ttl)))
+
+    @property
+    def clock_skew_seconds(self) -> int:
+        """Return JWT clock skew tolerance in whole seconds."""
+        return max(0, int(parse_duration(self.clock_skew)))
 
 
-class InternalAuthSettings(StrictModel):
-    mtls_enabled: bool
-    run_lease_ttl: Duration
-    clock_skew: Duration
-    cert_path_env: OptionalEnvReference = Field(default=None, alias="cert_path")
-    key_path_env: OptionalEnvReference = Field(default=None, alias="key_path")
-    ca_cert_path_env: OptionalEnvReference = Field(default=None, alias="ca_cert_path")
+class SharedConfig(BaseModel):
+    """Subset of shared app.yaml settings consumed by ai-service."""
 
-    @model_validator(mode="after")
-    def validate_mtls_material(self) -> InternalAuthSettings:
-        if self.mtls_enabled and not all(
-            (self.cert_path_env, self.key_path_env, self.ca_cert_path_env)
-        ):
-            raise ValueError("mTLS requires cert_path, key_path and ca_cert_path references")
-        return self
+    model_config = ConfigDict(extra="forbid")
 
+    request_timeout: str = "30s"
+    stream_idle_timeout: str = "45s"
+    grpc: SharedGrpcConfig = Field(default_factory=SharedGrpcConfig)
+    internal_auth: SharedInternalAuth = Field(default_factory=SharedInternalAuth)
 
-class LockSettings(StrictModel):
-    conversation_run_ttl: Duration
-    summary_ttl: Duration
+    @property
+    def request_timeout_seconds(self) -> float:
+        """Return default RPC request timeout in seconds."""
+        return parse_duration(self.request_timeout)
 
 
-class PendingActionsSettings(StrictModel):
-    ttl: Duration
+class AppSettings(BaseModel):
+    """Resolved runtime configuration for stateless Cognora ai-service."""
 
+    model_config = ConfigDict(extra="forbid")
 
-class AssistantSettings(StrictModel):
-    waiting_input_ttl: Duration
-    waiting_approval_ttl: Duration
-    transition_retention: Duration
-
-
-class SharedSettings(StrictModel):
-    request_timeout: Duration
-    stream_idle_timeout: Duration
-    rate_limit_rps: PositiveInt
-    auth: AuthSettings
-    internal_auth: InternalAuthSettings
-    locks: LockSettings
-    pending_actions: PendingActionsSettings
-    assistant: AssistantSettings
-
-
-class Settings(StrictModel):
-    profile: NonEmptyString
-    ai_service: AiServiceSettings
-    shared: SharedSettings
-
-    @field_validator("profile")
-    @classmethod
-    def validate_profile(cls, value: str) -> str:
-        if value != value.strip() or any(character.isspace() for character in value):
-            raise ValueError("profile must not contain whitespace")
-        return value
+    profile: str = Field(min_length=1)
+    ai_service: AiServiceConfig
+    shared: SharedConfig
+    internal_auth_secret: str = ""
+    fake_mode: bool = False

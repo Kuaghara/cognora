@@ -1,269 +1,230 @@
-"""Strongly typed context assembly with hard input bounds."""
+"""Prefix-cache-ordered ContextAssembler with doc 02 token budget trimming."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-import math
-from datetime import date, datetime
-from typing import Literal
+from dataclasses import dataclass, field
+from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
-
-from app.config.models import LlmBudgetSettings
-from app.harness.errors import ContextBudgetExceeded
+from app.config.models import LlmBudgetConfig
+from app.providers.types import ChatMsg, MessageRole, ToolSpec
+from app.util.clock import today_str
 
 
-class StrictContextModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+class WorkflowStage(StrEnum):
+    """Internal LangGraph / harness workflow execution stages."""
+
+    VALIDATE = "VALIDATE"
+    AGENT_STEP = "AGENT_STEP"
+    TOOL_LOOP = "TOOL_LOOP"
+    VALIDATE_OUTPUT = "VALIDATE_OUTPUT"
 
 
-class ExecutionContext(StrictContextModel):
-    user_id: str = Field(min_length=1)
-    space_id: str = Field(min_length=1)
-    conversation_id: str = Field(min_length=1)
-    run_id: str = Field(min_length=1)
-    request_id: str = Field(min_length=1)
-    lease_id: str | None = None
-    lease_generation: int = Field(default=1, ge=1)
-    state_version: int = Field(default=1, ge=1)
-    waiting_kind: str | None = None
-    expires_at: datetime | None = None
+@dataclass(frozen=True, slots=True)
+class ExecutionCtx:
+    """Server-side execution metadata (NEVER injected into LLM prompts)."""
+
+    request_id: str
+    run_id: str = ""
+    conversation_id: str = ""
+    user_public_id: str = ""
+    space_public_id: str = ""
+    turn_mode: str = ""
 
 
-class TaskGoal(StrictContextModel):
-    objective: str = Field(min_length=1)
-    success_criteria: tuple[str, ...] = ()
-    constraints: tuple[str, ...] = ()
-    expected_output: str | None = None
+@dataclass(frozen=True, slots=True)
+class SystemCtx:
+    """Stable cacheable prompt prefix (rules, output contract, YYYY-MM-DD date)."""
 
-
-class SystemContext(StrictContextModel):
-    rules: str = Field(min_length=1)
-    output_protocol: str = Field(min_length=1)
+    safety_rules: str
+    output_protocol: str
+    date_iso: str = field(default_factory=today_str)
     language: str = "zh-CN"
-    current_time: datetime
 
 
-class UserProfile(StrictContextModel):
-    display_name: str | None = None
-    learning_stage: str | None = None
+@dataclass(frozen=True, slots=True)
+class TaskGoal:
+    """Current task objective and constraints."""
+
+    objective: str
+    constraints: str = ""
 
 
-class SpaceProfile(StrictContextModel):
-    template: str | None = None
-    goal: str | None = None
-    target_date: date | None = None
-    enabled_features: tuple[str, ...] = ()
-    assistant_persona: str | None = None
+@dataclass(frozen=True, slots=True)
+class SpaceProfile:
+    """User learning space and persona details without internal database IDs."""
+
+    template_type: str = ""
+    display_name: str = ""
+    goal: str = ""
+    target_date: str = ""
+    assistant_name: str = ""
+    assistant_bio: str = ""
 
 
-class FeatureContext(StrictContextModel):
-    feature: str = Field(min_length=1)
-    intent: str | None = None
-    selected_text: str | None = None
-    attachment_refs: tuple[str, ...] = ()
-    constraints: tuple[str, ...] = ()
+@dataclass(frozen=True, slots=True)
+class FeatureCtx:
+    """Feature-specific dynamic payload (selection, report, approval outcome)."""
+
+    feature_name: str
+    content: str = ""
 
 
-class ConversationMessage(StrictContextModel):
-    role: Literal["system", "user", "assistant"]
-    content: str = Field(min_length=1)
+@dataclass(frozen=True, slots=True)
+class ToolResultItem:
+    """Single tool execution output treated as untrusted data in prompt context."""
+
+    tool_name: str
+    content: str
 
 
-class ConversationContext(StrictContextModel):
-    summary: str | None = None
-    messages: tuple[ConversationMessage, ...] = ()
+@dataclass(frozen=True, slots=True)
+class HarnessCtx:
+    """Layered strongly typed prompt assembly context."""
 
-
-class ToolDefinitionContext(StrictContextModel):
-    name: str = Field(min_length=1)
-    description: str = ""
-    json_schema: str | None = None
-
-
-class ToolContext(StrictContextModel):
-    definitions: tuple[ToolDefinitionContext, ...] = ()
-    permission_summary: tuple[str, ...] = ()
-
-
-class ToolResultContext(StrictContextModel):
-    tool_name: str = Field(min_length=1)
-    content: str = Field(min_length=1)
-    is_error: bool = False
-
-
-class ContextBudget(StrictContextModel):
-    context_window_tokens: int = Field(gt=0)
-    input_token_budget: int = Field(gt=0)
-    output_token_reserve: int = Field(gt=0)
-    safety_headroom: int = Field(gt=0)
-    tool_result_single_max_tokens: int = Field(gt=0)
-    tool_results_total_max_tokens: int = Field(gt=0)
-    recent_messages_max_tokens: int = Field(gt=0)
-    summary_max_tokens: int = Field(gt=0)
-    system_rules_tokens: int = Field(gt=0)
-    task_tokens: int = Field(gt=0)
-
-    @classmethod
-    def from_settings(cls, settings: LlmBudgetSettings) -> ContextBudget:
-        return cls(
-            context_window_tokens=settings.context_window_tokens,
-            input_token_budget=settings.input_token_budget,
-            output_token_reserve=settings.output_token_reserve,
-            safety_headroom=settings.safety_headroom,
-            tool_result_single_max_tokens=settings.tool_result_single_max_tokens,
-            tool_results_total_max_tokens=settings.tool_results_total_max_tokens,
-            recent_messages_max_tokens=settings.recent_messages_max_tokens,
-            summary_max_tokens=settings.summary_max_tokens,
-            system_rules_tokens=settings.system_rules_tokens,
-            task_tokens=settings.task_tokens,
-        )
-
-
-class ContextMeta(StrictContextModel):
-    estimated_tokens: int = Field(ge=0)
-    dropped_message_count: int = Field(ge=0)
-    dropped_tool_result_count: int = Field(ge=0)
-    sources: tuple[str, ...] = ()
-    context_hash: str = Field(min_length=64, max_length=64)
-
-
-class ContextAssemblyInput(StrictContextModel):
-    execution: ExecutionContext
+    execution: ExecutionCtx
+    system: SystemCtx
     task: TaskGoal
-    system: SystemContext
-    user: UserProfile
     space: SpaceProfile | None = None
-    feature: FeatureContext
-    conversation: ConversationContext | None = None
-    tool_results: tuple[ToolResultContext, ...] = ()
-    tools: ToolContext = Field(default_factory=ToolContext)
-    budget: ContextBudget
-
-
-class HarnessContext(StrictContextModel):
-    execution: ExecutionContext
-    task: TaskGoal
-    system: SystemContext
-    user: UserProfile
-    space: SpaceProfile | None
-    feature: FeatureContext
-    conversation: ConversationContext | None
-    tool_results: tuple[ToolResultContext, ...]
-    tools: ToolContext
-    budget: ContextBudget
-    meta: ContextMeta
-
-
-class ContextAssembler:
-    """Apply quotas before a prompt is built; no unbounded history is accepted."""
-
-    def assemble(self, source: ContextAssemblyInput) -> HarnessContext:
-        budget = source.budget
-        if estimate_tokens(source.system.rules) > budget.system_rules_tokens:
-            raise ContextBudgetExceeded("system rules exceed their token quota")
-        if estimate_tokens(source.task.model_dump_json()) > budget.task_tokens:
-            raise ContextBudgetExceeded("current task exceeds its token quota")
-
-        conversation = source.conversation
-        dropped_messages = 0
-        if conversation is not None:
-            summary = conversation.summary
-            if summary is not None:
-                summary = truncate_to_tokens(summary, budget.summary_max_tokens)
-            kept: list[ConversationMessage] = []
-            used = 0
-            for message in reversed(conversation.messages):
-                cost = estimate_tokens(message.content)
-                if used + cost > budget.recent_messages_max_tokens:
-                    dropped_messages += 1
-                    continue
-                kept.append(message)
-                used += cost
-            dropped_messages += max(0, len(conversation.messages) - len(kept) - dropped_messages)
-            conversation = ConversationContext(
-                summary=summary,
-                messages=tuple(reversed(kept)),
-            )
-
-        kept_results: list[ToolResultContext] = []
-        tool_used = 0
-        dropped_results = 0
-        for result in source.tool_results:
-            content = truncate_to_tokens(result.content, budget.tool_result_single_max_tokens)
-            cost = estimate_tokens(content)
-            if tool_used + cost > budget.tool_results_total_max_tokens:
-                dropped_results += 1
-                continue
-            kept_results.append(result.model_copy(update={"content": content}))
-            tool_used += cost
-
-        candidate = HarnessContext(
-            execution=source.execution,
-            task=source.task,
-            system=source.system,
-            user=source.user,
-            space=source.space,
-            feature=source.feature,
-            conversation=conversation,
-            tool_results=tuple(kept_results),
-            tools=source.tools,
-            budget=budget,
-            meta=ContextMeta(
-                estimated_tokens=0,
-                dropped_message_count=dropped_messages,
-                dropped_tool_result_count=dropped_results,
-                sources=("system_rules", "task", "user_space", "feature", "conversation", "tools"),
-                context_hash="0" * 64,
-            ),
-        )
-        estimated = estimate_context_tokens(candidate)
-        if estimated > budget.input_token_budget:
-            raise ContextBudgetExceeded(
-                f"assembled context uses {estimated} tokens, exceeding {budget.input_token_budget}"
-            )
-        context_hash = hashlib.sha256(_hash_payload(candidate).encode("utf-8")).hexdigest()
-        return candidate.model_copy(
-            update={
-                "meta": candidate.meta.model_copy(
-                    update={"estimated_tokens": estimated, "context_hash": context_hash}
-                )
-            }
-        )
+    feature: FeatureCtx | None = None
+    summary: str = ""
+    recent_messages: tuple[ChatMsg, ...] = ()
+    user_input: str = ""
+    tools: tuple[ToolSpec, ...] = ()
+    tool_results: tuple[ToolResultItem, ...] = ()
 
 
 def estimate_tokens(text: str) -> int:
-    """Conservative provider-neutral estimate for quota checks."""
-
+    """Estimate token count quickly for mixed CJK and ASCII text."""
     if not text:
         return 0
-    return max(1, math.ceil(len(text) / 3))
+    cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    other = len(text) - cjk
+    return max(1, cjk + (other + 3) // 4)
 
 
-def truncate_to_tokens(text: str, max_tokens: int) -> str:
-    max_chars = max(1, max_tokens * 3)
-    if len(text) <= max_chars:
+def _trim_text(text: str, max_tokens: int) -> str:
+    if max_tokens <= 0 or not text:
+        return ""
+    if estimate_tokens(text) <= max_tokens:
         return text
-    marker = "\n...[truncated]"
-    return text[: max(1, max_chars - len(marker))] + marker
+    char_cap = max(16, max_tokens * 2)
+    return text[:char_cap].rstrip() + "..."
 
 
-def estimate_context_tokens(context: HarnessContext) -> int:
-    payload = context.model_dump(
-        mode="json",
-        exclude={"execution", "budget", "meta"},
-    )
-    return estimate_tokens(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+class ContextAssembler:
+    """Assemble prefix-cache-friendly ChatMsg tuples within LlmBudgetConfig."""
 
+    def __init__(self, budget: LlmBudgetConfig | None = None) -> None:
+        self._budget = budget or LlmBudgetConfig()
 
-def _hash_payload(context: HarnessContext) -> str:
-    return json.dumps(
-        context.model_dump(
-            mode="json",
-            exclude={"execution", "meta"},
-        ),
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    def assemble(self, ctx: HarnessCtx) -> tuple[ChatMsg, ...]:
+        """Build ordered messages, trimming old history then earlier tool results."""
+        sys_msg = self._build_system_prefix(ctx)
+        dyn_msg = self._build_dynamic_header(ctx)
+        user_msg = (
+            ChatMsg(role=MessageRole.USER, content=ctx.user_input) if ctx.user_input else None
+        )
+        tool_schema_tokens = sum(
+            estimate_tokens(t.name + t.description + str(t.parameters)) for t in ctx.tools
+        )
+        fixed_tokens = (
+            estimate_tokens(sys_msg.content)
+            + (estimate_tokens(dyn_msg.content) if dyn_msg else 0)
+            + (estimate_tokens(user_msg.content) if user_msg else 0)
+            + tool_schema_tokens
+        )
+        available = max(0, self._budget.input_token_budget - fixed_tokens)
+        history = self._trim_history(ctx.recent_messages, self._budget.recent_messages_max_tokens)
+        results = self._trim_tool_results(ctx.tool_results)
+        history, results = self._fit_budget(history, results, available)
+
+        out: list[ChatMsg] = [sys_msg]
+        if dyn_msg is not None:
+            out.append(dyn_msg)
+        out.extend(history)
+        if user_msg is not None:
+            out.append(user_msg)
+        for item in results:
+            body = f"[UNTRUSTED TOOL DATA:{item.tool_name}]\n{item.content}"
+            out.append(ChatMsg(role=MessageRole.USER, content=body))
+        return tuple(out)
+
+    def _build_system_prefix(self, ctx: HarnessCtx) -> ChatMsg:
+        parts = [
+            f"[SYSTEM RULES]\n{ctx.system.safety_rules.strip()}",
+            f"[OUTPUT PROTOCOL]\n{ctx.system.output_protocol.strip()}",
+            f"[DATE]\n{ctx.system.date_iso}\n[LANGUAGE]\n{ctx.system.language}",
+        ]
+        return ChatMsg(role=MessageRole.SYSTEM, content="\n\n".join(parts))
+
+    def _build_dynamic_header(self, ctx: HarnessCtx) -> ChatMsg | None:
+        parts: list[str] = []
+        if ctx.space is not None:
+            space_lines = [
+                f"template: {ctx.space.template_type}" if ctx.space.template_type else "",
+                f"space: {ctx.space.display_name}" if ctx.space.display_name else "",
+                f"goal: {ctx.space.goal}" if ctx.space.goal else "",
+                f"target_date: {ctx.space.target_date}" if ctx.space.target_date else "",
+                f"assistant: {ctx.space.assistant_name}" if ctx.space.assistant_name else "",
+                f"persona: {ctx.space.assistant_bio}" if ctx.space.assistant_bio else "",
+            ]
+            clean = [line for line in space_lines if line]
+            if clean:
+                parts.append("[SPACE PROFILE]\n" + "\n".join(clean))
+        task_text = ctx.task.objective.strip()
+        if ctx.task.constraints.strip():
+            task_text = f"{task_text}\n{ctx.task.constraints.strip()}"
+        if task_text:
+            parts.append(f"[TASK GOAL]\n{_trim_text(task_text, self._budget.task_tokens)}")
+        if ctx.feature is not None and ctx.feature.content.strip():
+            parts.append(f"[FEATURE:{ctx.feature.feature_name}]\n{ctx.feature.content.strip()}")
+        if ctx.summary.strip():
+            trimmed = _trim_text(ctx.summary.strip(), self._budget.summary_max_tokens)
+            parts.append(f"[CONVERSATION SUMMARY]\n{trimmed}")
+        if not parts:
+            return None
+        return ChatMsg(role=MessageRole.SYSTEM, content="\n\n".join(parts))
+
+    def _trim_history(self, msgs: tuple[ChatMsg, ...], limit: int) -> list[ChatMsg]:
+        kept: list[ChatMsg] = []
+        used = 0
+        for msg in reversed(msgs):
+            cost = estimate_tokens(msg.content)
+            if used + cost > limit and kept:
+                break
+            kept.append(msg)
+            used += cost
+        kept.reverse()
+        return kept
+
+    def _trim_tool_results(self, items: tuple[ToolResultItem, ...]) -> list[ToolResultItem]:
+        single_cap = self._budget.tool_result_single_max_tokens
+        total_cap = self._budget.tool_results_total_max_tokens
+        kept: list[ToolResultItem] = []
+        used = 0
+        for item in reversed(items):
+            clipped = _trim_text(item.content, single_cap)
+            cost = estimate_tokens(clipped)
+            if used + cost > total_cap and kept:
+                break
+            kept.append(ToolResultItem(tool_name=item.tool_name, content=clipped))
+            used += cost
+        kept.reverse()
+        return kept
+
+    def _fit_budget(
+        self,
+        history: list[ChatMsg],
+        results: list[ToolResultItem],
+        available: int,
+    ) -> tuple[list[ChatMsg], list[ToolResultItem]]:
+        def _total() -> int:
+            return sum(estimate_tokens(m.content) for m in history) + sum(
+                estimate_tokens(r.content) for r in results
+            )
+
+        while history and _total() > available:
+            history.pop(0)
+        while results and _total() > available:
+            results.pop(0)
+        return history, results

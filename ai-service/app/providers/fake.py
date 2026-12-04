@@ -1,47 +1,69 @@
-"""Deterministic chat-model doubles used by Harness tests and local wiring."""
+"""Deterministic fake ChatProvider for tests and explicit fake mode only."""
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass, field
-from typing import Any
+from collections.abc import AsyncIterator, Callable
+
+from app.providers.types import ChatChunk, ChatRequest, ChatResponse, TokenUsage
 
 
-class FakeModelError(RuntimeError):
-    """A deliberate model failure used to exercise error paths."""
+class FakeChatProvider:
+    """Scripted ChatProvider implementation for unit tests and local fake mode."""
 
+    def __init__(
+        self,
+        *,
+        responses: list[ChatResponse | Exception] | None = None,
+        stream_scripts: list[list[ChatChunk]] | None = None,
+        handler: Callable[[ChatRequest], ChatResponse] | None = None,
+        model: str = "fake-deepseek-flash",
+    ) -> None:
+        self._responses = list(responses or [])
+        self._streams = list(stream_scripts or [])
+        self._handler = handler
+        self._model = model
+        self.requests: list[ChatRequest] = []
+        self.closed = False
 
-@dataclass(frozen=True, slots=True)
-class FakeChatChunk:
-    content: str
+    @property
+    def model_name(self) -> str:
+        """Return fake model identifier."""
+        return self._model
 
-
-@dataclass(slots=True)
-class FakeChatModel:
-    chunks: Sequence[str]
-    delay_seconds: float = 0
-    fail_after_chunks: int | None = None
-    seen_messages: list[Sequence[Any]] = field(default_factory=list)
-
-    async def astream(self, messages: Sequence[Any], **_: Any) -> AsyncIterator[FakeChatChunk]:
-        self.seen_messages.append(messages)
-        for index, content in enumerate(self.chunks):
-            if self.delay_seconds > 0:
-                await asyncio.sleep(self.delay_seconds)
-            if self.fail_after_chunks is not None and index >= self.fail_after_chunks:
-                raise FakeModelError("fake model stream failed")
-            yield FakeChatChunk(content=content)
-
-    async def ainvoke(self, messages: Sequence[Any], **kwargs: Any) -> FakeChatChunk:
-        return FakeChatChunk(
-            content="".join([chunk.content async for chunk in self.astream(messages, **kwargs)])
+    async def generate(self, req: ChatRequest) -> ChatResponse:
+        """Return the next scripted ChatResponse or raise scripted exception."""
+        self.requests.append(req)
+        if self._handler is not None:
+            return self._handler(req)
+        if self._responses:
+            nxt = self._responses.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
+        return ChatResponse(
+            content='{"ok": true}',
+            model=req.model or self._model,
+            usage=TokenUsage(input_tokens=16, output_tokens=8, cache_hit_tokens=8),
         )
 
+    async def stream(self, req: ChatRequest) -> AsyncIterator[ChatChunk]:
+        """Yield scripted ChatChunks or synthesize chunks from generate()."""
+        if self._streams:
+            self.requests.append(req)
+            for chunk in self._streams.pop(0):
+                yield chunk
+            return
+        resp = await self.generate(req)
+        if resp.reasoning_content:
+            yield ChatChunk(reasoning_delta=resp.reasoning_content)
+        if resp.content:
+            yield ChatChunk(delta=resp.content)
+        yield ChatChunk(
+            tool_calls=resp.tool_calls,
+            usage=resp.usage,
+            finish_reason=resp.finish_reason,
+        )
 
-@dataclass(frozen=True, slots=True)
-class FakeChatModelProvider:
-    model: FakeChatModel
-
-    def create(self, provider_name: str | None = None) -> FakeChatModel:
-        return self.model
+    async def close(self) -> None:
+        """Mark provider as closed."""
+        self.closed = True
