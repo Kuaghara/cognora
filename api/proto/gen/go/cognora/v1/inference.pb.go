@@ -2,9 +2,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: zhijian/v1/inference.proto
+// source: cognora/v1/inference.proto
 
-package zhijianv1
+package cognorav1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -30,7 +30,7 @@ type PingInferenceRequest struct {
 
 func (x *PingInferenceRequest) Reset() {
 	*x = PingInferenceRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[0]
+	mi := &file_cognora_v1_inference_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +42,7 @@ func (x *PingInferenceRequest) String() string {
 func (*PingInferenceRequest) ProtoMessage() {}
 
 func (x *PingInferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[0]
+	mi := &file_cognora_v1_inference_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +55,7 @@ func (x *PingInferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingInferenceRequest.ProtoReflect.Descriptor instead.
 func (*PingInferenceRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{0}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *PingInferenceRequest) GetRequestId() string {
@@ -76,7 +76,7 @@ type PingInferenceResponse struct {
 
 func (x *PingInferenceResponse) Reset() {
 	*x = PingInferenceResponse{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[1]
+	mi := &file_cognora_v1_inference_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -88,7 +88,7 @@ func (x *PingInferenceResponse) String() string {
 func (*PingInferenceResponse) ProtoMessage() {}
 
 func (x *PingInferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[1]
+	mi := &file_cognora_v1_inference_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -101,7 +101,7 @@ func (x *PingInferenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingInferenceResponse.ProtoReflect.Descriptor instead.
 func (*PingInferenceResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{1}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PingInferenceResponse) GetRequestId() string {
@@ -125,109 +125,6 @@ func (x *PingInferenceResponse) GetStatus() string {
 	return ""
 }
 
-// RunLease is the short-lived internal execution capability issued by
-// business-api. Authentication/fencing is enforced before the RPC reaches the
-// inference handler; the handler only consumes the ownership scope.
-type RunLease struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RunId           string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	LeaseId         string                 `protobuf:"bytes,2,opt,name=lease_id,json=leaseId,proto3" json:"lease_id,omitempty"`
-	LeaseGeneration int64                  `protobuf:"varint,3,opt,name=lease_generation,json=leaseGeneration,proto3" json:"lease_generation,omitempty"`
-	UserId          string                 `protobuf:"bytes,4,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	SpaceId         string                 `protobuf:"bytes,5,opt,name=space_id,json=spaceId,proto3" json:"space_id,omitempty"`
-	ConversationId  string                 `protobuf:"bytes,6,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
-	AllowedTools    []string               `protobuf:"bytes,7,rep,name=allowed_tools,json=allowedTools,proto3" json:"allowed_tools,omitempty"`
-	ExpiresAtUnix   int64                  `protobuf:"varint,8,opt,name=expires_at_unix,json=expiresAtUnix,proto3" json:"expires_at_unix,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *RunLease) Reset() {
-	*x = RunLease{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RunLease) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RunLease) ProtoMessage() {}
-
-func (x *RunLease) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RunLease.ProtoReflect.Descriptor instead.
-func (*RunLease) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *RunLease) GetRunId() string {
-	if x != nil {
-		return x.RunId
-	}
-	return ""
-}
-
-func (x *RunLease) GetLeaseId() string {
-	if x != nil {
-		return x.LeaseId
-	}
-	return ""
-}
-
-func (x *RunLease) GetLeaseGeneration() int64 {
-	if x != nil {
-		return x.LeaseGeneration
-	}
-	return 0
-}
-
-func (x *RunLease) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *RunLease) GetSpaceId() string {
-	if x != nil {
-		return x.SpaceId
-	}
-	return ""
-}
-
-func (x *RunLease) GetConversationId() string {
-	if x != nil {
-		return x.ConversationId
-	}
-	return ""
-}
-
-func (x *RunLease) GetAllowedTools() []string {
-	if x != nil {
-		return x.AllowedTools
-	}
-	return nil
-}
-
-func (x *RunLease) GetExpiresAtUnix() int64 {
-	if x != nil {
-		return x.ExpiresAtUnix
-	}
-	return 0
-}
-
 type OcrPoint struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	X             float64                `protobuf:"fixed64,1,opt,name=x,proto3" json:"x,omitempty"`
@@ -238,7 +135,7 @@ type OcrPoint struct {
 
 func (x *OcrPoint) Reset() {
 	*x = OcrPoint{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[3]
+	mi := &file_cognora_v1_inference_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -250,7 +147,7 @@ func (x *OcrPoint) String() string {
 func (*OcrPoint) ProtoMessage() {}
 
 func (x *OcrPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[3]
+	mi := &file_cognora_v1_inference_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -263,7 +160,7 @@ func (x *OcrPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OcrPoint.ProtoReflect.Descriptor instead.
 func (*OcrPoint) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{3}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *OcrPoint) GetX() float64 {
@@ -289,7 +186,7 @@ type OcrPolygon struct {
 
 func (x *OcrPolygon) Reset() {
 	*x = OcrPolygon{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[4]
+	mi := &file_cognora_v1_inference_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -301,7 +198,7 @@ func (x *OcrPolygon) String() string {
 func (*OcrPolygon) ProtoMessage() {}
 
 func (x *OcrPolygon) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[4]
+	mi := &file_cognora_v1_inference_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -314,7 +211,7 @@ func (x *OcrPolygon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OcrPolygon.ProtoReflect.Descriptor instead.
 func (*OcrPolygon) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{4}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OcrPolygon) GetPoints() []*OcrPoint {
@@ -335,7 +232,7 @@ type OcrLine struct {
 
 func (x *OcrLine) Reset() {
 	*x = OcrLine{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[5]
+	mi := &file_cognora_v1_inference_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +244,7 @@ func (x *OcrLine) String() string {
 func (*OcrLine) ProtoMessage() {}
 
 func (x *OcrLine) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[5]
+	mi := &file_cognora_v1_inference_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +257,7 @@ func (x *OcrLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OcrLine.ProtoReflect.Descriptor instead.
 func (*OcrLine) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{5}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OcrLine) GetText() string {
@@ -389,14 +286,13 @@ type RecognizeOcrRequest struct {
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	ImageBytes    []byte                 `protobuf:"bytes,2,opt,name=image_bytes,json=imageBytes,proto3" json:"image_bytes,omitempty"`
 	MimeType      string                 `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	Lease         *RunLease              `protobuf:"bytes,4,opt,name=lease,proto3" json:"lease,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RecognizeOcrRequest) Reset() {
 	*x = RecognizeOcrRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[6]
+	mi := &file_cognora_v1_inference_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -408,7 +304,7 @@ func (x *RecognizeOcrRequest) String() string {
 func (*RecognizeOcrRequest) ProtoMessage() {}
 
 func (x *RecognizeOcrRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[6]
+	mi := &file_cognora_v1_inference_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -421,7 +317,7 @@ func (x *RecognizeOcrRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecognizeOcrRequest.ProtoReflect.Descriptor instead.
 func (*RecognizeOcrRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{6}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RecognizeOcrRequest) GetRequestId() string {
@@ -445,13 +341,6 @@ func (x *RecognizeOcrRequest) GetMimeType() string {
 	return ""
 }
 
-func (x *RecognizeOcrRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
 type RecognizeOcrResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -469,7 +358,7 @@ type RecognizeOcrResponse struct {
 
 func (x *RecognizeOcrResponse) Reset() {
 	*x = RecognizeOcrResponse{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[7]
+	mi := &file_cognora_v1_inference_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -481,7 +370,7 @@ func (x *RecognizeOcrResponse) String() string {
 func (*RecognizeOcrResponse) ProtoMessage() {}
 
 func (x *RecognizeOcrResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[7]
+	mi := &file_cognora_v1_inference_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -494,7 +383,7 @@ func (x *RecognizeOcrResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecognizeOcrResponse.ProtoReflect.Descriptor instead.
 func (*RecognizeOcrResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{7}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RecognizeOcrResponse) GetRequestId() string {
@@ -572,7 +461,7 @@ type AsrSegment struct {
 
 func (x *AsrSegment) Reset() {
 	*x = AsrSegment{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[8]
+	mi := &file_cognora_v1_inference_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -584,7 +473,7 @@ func (x *AsrSegment) String() string {
 func (*AsrSegment) ProtoMessage() {}
 
 func (x *AsrSegment) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[8]
+	mi := &file_cognora_v1_inference_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -597,7 +486,7 @@ func (x *AsrSegment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AsrSegment.ProtoReflect.Descriptor instead.
 func (*AsrSegment) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{8}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AsrSegment) GetText() string {
@@ -642,7 +531,7 @@ type AsrChunk struct {
 
 func (x *AsrChunk) Reset() {
 	*x = AsrChunk{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[9]
+	mi := &file_cognora_v1_inference_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -654,7 +543,7 @@ func (x *AsrChunk) String() string {
 func (*AsrChunk) ProtoMessage() {}
 
 func (x *AsrChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[9]
+	mi := &file_cognora_v1_inference_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -667,7 +556,7 @@ func (x *AsrChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AsrChunk.ProtoReflect.Descriptor instead.
 func (*AsrChunk) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{9}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AsrChunk) GetSequence() int64 {
@@ -721,7 +610,7 @@ type TranscribeAsrStreamResponse struct {
 
 func (x *TranscribeAsrStreamResponse) Reset() {
 	*x = TranscribeAsrStreamResponse{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[10]
+	mi := &file_cognora_v1_inference_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +622,7 @@ func (x *TranscribeAsrStreamResponse) String() string {
 func (*TranscribeAsrStreamResponse) ProtoMessage() {}
 
 func (x *TranscribeAsrStreamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[10]
+	mi := &file_cognora_v1_inference_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +635,7 @@ func (x *TranscribeAsrStreamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscribeAsrStreamResponse.ProtoReflect.Descriptor instead.
 func (*TranscribeAsrStreamResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{10}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TranscribeAsrStreamResponse) GetResult() *AsrChunk {
@@ -764,14 +653,13 @@ type TranscribeAsrRequest struct {
 	Language      string                 `protobuf:"bytes,4,opt,name=language,proto3" json:"language,omitempty"`
 	SampleRateHz  *int32                 `protobuf:"varint,5,opt,name=sample_rate_hz,json=sampleRateHz,proto3,oneof" json:"sample_rate_hz,omitempty"`
 	Channels      *int32                 `protobuf:"varint,6,opt,name=channels,proto3,oneof" json:"channels,omitempty"`
-	Lease         *RunLease              `protobuf:"bytes,7,opt,name=lease,proto3" json:"lease,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TranscribeAsrRequest) Reset() {
 	*x = TranscribeAsrRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[11]
+	mi := &file_cognora_v1_inference_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -783,7 +671,7 @@ func (x *TranscribeAsrRequest) String() string {
 func (*TranscribeAsrRequest) ProtoMessage() {}
 
 func (x *TranscribeAsrRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[11]
+	mi := &file_cognora_v1_inference_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -796,7 +684,7 @@ func (x *TranscribeAsrRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscribeAsrRequest.ProtoReflect.Descriptor instead.
 func (*TranscribeAsrRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{11}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TranscribeAsrRequest) GetRequestId() string {
@@ -841,13 +729,6 @@ func (x *TranscribeAsrRequest) GetChannels() int32 {
 	return 0
 }
 
-func (x *TranscribeAsrRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
 type TranscribeAsrResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -867,7 +748,7 @@ type TranscribeAsrResponse struct {
 
 func (x *TranscribeAsrResponse) Reset() {
 	*x = TranscribeAsrResponse{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[12]
+	mi := &file_cognora_v1_inference_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -879,7 +760,7 @@ func (x *TranscribeAsrResponse) String() string {
 func (*TranscribeAsrResponse) ProtoMessage() {}
 
 func (x *TranscribeAsrResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[12]
+	mi := &file_cognora_v1_inference_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -892,7 +773,7 @@ func (x *TranscribeAsrResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscribeAsrResponse.ProtoReflect.Descriptor instead.
 func (*TranscribeAsrResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{12}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TranscribeAsrResponse) GetRequestId() string {
@@ -978,14 +859,13 @@ type AsrStreamStart struct {
 	Language      string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
 	SampleRateHz  *int32                 `protobuf:"varint,3,opt,name=sample_rate_hz,json=sampleRateHz,proto3,oneof" json:"sample_rate_hz,omitempty"`
 	Channels      *int32                 `protobuf:"varint,4,opt,name=channels,proto3,oneof" json:"channels,omitempty"`
-	Lease         *RunLease              `protobuf:"bytes,5,opt,name=lease,proto3" json:"lease,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AsrStreamStart) Reset() {
 	*x = AsrStreamStart{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[13]
+	mi := &file_cognora_v1_inference_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -997,7 +877,7 @@ func (x *AsrStreamStart) String() string {
 func (*AsrStreamStart) ProtoMessage() {}
 
 func (x *AsrStreamStart) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[13]
+	mi := &file_cognora_v1_inference_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1010,7 +890,7 @@ func (x *AsrStreamStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AsrStreamStart.ProtoReflect.Descriptor instead.
 func (*AsrStreamStart) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{13}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AsrStreamStart) GetMimeType() string {
@@ -1041,13 +921,6 @@ func (x *AsrStreamStart) GetChannels() int32 {
 	return 0
 }
 
-func (x *AsrStreamStart) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
 type TranscribeAsrStreamRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	RequestId string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -1063,7 +936,7 @@ type TranscribeAsrStreamRequest struct {
 
 func (x *TranscribeAsrStreamRequest) Reset() {
 	*x = TranscribeAsrStreamRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[14]
+	mi := &file_cognora_v1_inference_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1075,7 +948,7 @@ func (x *TranscribeAsrStreamRequest) String() string {
 func (*TranscribeAsrStreamRequest) ProtoMessage() {}
 
 func (x *TranscribeAsrStreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[14]
+	mi := &file_cognora_v1_inference_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1088,7 +961,7 @@ func (x *TranscribeAsrStreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscribeAsrStreamRequest.ProtoReflect.Descriptor instead.
 func (*TranscribeAsrStreamRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{14}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TranscribeAsrStreamRequest) GetRequestId() string {
@@ -1161,15 +1034,14 @@ type PhotoSolveRequest struct {
 	ImageBytes      []byte                 `protobuf:"bytes,3,opt,name=image_bytes,json=imageBytes,proto3" json:"image_bytes,omitempty"`
 	MimeType        string                 `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
 	ClientOcrText   string                 `protobuf:"bytes,5,opt,name=client_ocr_text,json=clientOcrText,proto3" json:"client_ocr_text,omitempty"`
-	Lease           *RunLease              `protobuf:"bytes,6,opt,name=lease,proto3" json:"lease,omitempty"`
-	JudgeSessionId  string                 `protobuf:"bytes,7,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
+	JudgeSessionId  string                 `protobuf:"bytes,6,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PhotoSolveRequest) Reset() {
 	*x = PhotoSolveRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[15]
+	mi := &file_cognora_v1_inference_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1181,7 +1053,7 @@ func (x *PhotoSolveRequest) String() string {
 func (*PhotoSolveRequest) ProtoMessage() {}
 
 func (x *PhotoSolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[15]
+	mi := &file_cognora_v1_inference_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1194,7 +1066,7 @@ func (x *PhotoSolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotoSolveRequest.ProtoReflect.Descriptor instead.
 func (*PhotoSolveRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{15}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PhotoSolveRequest) GetRequestId() string {
@@ -1232,13 +1104,6 @@ func (x *PhotoSolveRequest) GetClientOcrText() string {
 	return ""
 }
 
-func (x *PhotoSolveRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
 func (x *PhotoSolveRequest) GetJudgeSessionId() string {
 	if x != nil {
 		return x.JudgeSessionId
@@ -1246,22 +1111,27 @@ func (x *PhotoSolveRequest) GetJudgeSessionId() string {
 	return ""
 }
 
+// PhotoJudgeRequest carries the reference solution read from Go-owned Redis (30m TTL)
+// so stateless ai-service never accesses Redis.
 type PhotoJudgeRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	ProblemRecordId string                 `protobuf:"bytes,2,opt,name=problem_record_id,json=problemRecordId,proto3" json:"problem_record_id,omitempty"`
-	JudgeSessionId  string                 `protobuf:"bytes,3,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
-	ImageBytes      []byte                 `protobuf:"bytes,4,opt,name=image_bytes,json=imageBytes,proto3" json:"image_bytes,omitempty"`
-	MimeType        string                 `protobuf:"bytes,5,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	ClientOcrText   string                 `protobuf:"bytes,6,opt,name=client_ocr_text,json=clientOcrText,proto3" json:"client_ocr_text,omitempty"`
-	Lease           *RunLease              `protobuf:"bytes,7,opt,name=lease,proto3" json:"lease,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	RequestId              string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	ProblemRecordId        string                 `protobuf:"bytes,2,opt,name=problem_record_id,json=problemRecordId,proto3" json:"problem_record_id,omitempty"`
+	JudgeSessionId         string                 `protobuf:"bytes,3,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
+	ImageBytes             []byte                 `protobuf:"bytes,4,opt,name=image_bytes,json=imageBytes,proto3" json:"image_bytes,omitempty"`
+	MimeType               string                 `protobuf:"bytes,5,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	ClientOcrText          string                 `protobuf:"bytes,6,opt,name=client_ocr_text,json=clientOcrText,proto3" json:"client_ocr_text,omitempty"`
+	QuestionText           string                 `protobuf:"bytes,7,opt,name=question_text,json=questionText,proto3" json:"question_text,omitempty"`
+	ReferenceAnswer        string                 `protobuf:"bytes,8,opt,name=reference_answer,json=referenceAnswer,proto3" json:"reference_answer,omitempty"`
+	ReferenceAnalysis      string                 `protobuf:"bytes,9,opt,name=reference_analysis,json=referenceAnalysis,proto3" json:"reference_analysis,omitempty"`
+	ReferenceKnowledgeTags []string               `protobuf:"bytes,10,rep,name=reference_knowledge_tags,json=referenceKnowledgeTags,proto3" json:"reference_knowledge_tags,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PhotoJudgeRequest) Reset() {
 	*x = PhotoJudgeRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[16]
+	mi := &file_cognora_v1_inference_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1273,7 +1143,7 @@ func (x *PhotoJudgeRequest) String() string {
 func (*PhotoJudgeRequest) ProtoMessage() {}
 
 func (x *PhotoJudgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[16]
+	mi := &file_cognora_v1_inference_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1286,7 +1156,7 @@ func (x *PhotoJudgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotoJudgeRequest.ProtoReflect.Descriptor instead.
 func (*PhotoJudgeRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{16}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PhotoJudgeRequest) GetRequestId() string {
@@ -1331,9 +1201,30 @@ func (x *PhotoJudgeRequest) GetClientOcrText() string {
 	return ""
 }
 
-func (x *PhotoJudgeRequest) GetLease() *RunLease {
+func (x *PhotoJudgeRequest) GetQuestionText() string {
 	if x != nil {
-		return x.Lease
+		return x.QuestionText
+	}
+	return ""
+}
+
+func (x *PhotoJudgeRequest) GetReferenceAnswer() string {
+	if x != nil {
+		return x.ReferenceAnswer
+	}
+	return ""
+}
+
+func (x *PhotoJudgeRequest) GetReferenceAnalysis() string {
+	if x != nil {
+		return x.ReferenceAnalysis
+	}
+	return ""
+}
+
+func (x *PhotoJudgeRequest) GetReferenceKnowledgeTags() []string {
+	if x != nil {
+		return x.ReferenceKnowledgeTags
 	}
 	return nil
 }
@@ -1353,7 +1244,7 @@ type PhotoSolveResult struct {
 
 func (x *PhotoSolveResult) Reset() {
 	*x = PhotoSolveResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[17]
+	mi := &file_cognora_v1_inference_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1365,7 +1256,7 @@ func (x *PhotoSolveResult) String() string {
 func (*PhotoSolveResult) ProtoMessage() {}
 
 func (x *PhotoSolveResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[17]
+	mi := &file_cognora_v1_inference_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1378,7 +1269,7 @@ func (x *PhotoSolveResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotoSolveResult.ProtoReflect.Descriptor instead.
 func (*PhotoSolveResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{17}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PhotoSolveResult) GetQuestionText() string {
@@ -1430,334 +1321,6 @@ func (x *PhotoSolveResult) GetResultSource() string {
 	return ""
 }
 
-type GetPhotoReferenceRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	ProblemRecordId string                 `protobuf:"bytes,2,opt,name=problem_record_id,json=problemRecordId,proto3" json:"problem_record_id,omitempty"`
-	JudgeSessionId  string                 `protobuf:"bytes,3,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
-	Lease           *RunLease              `protobuf:"bytes,4,opt,name=lease,proto3" json:"lease,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *GetPhotoReferenceRequest) Reset() {
-	*x = GetPhotoReferenceRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetPhotoReferenceRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetPhotoReferenceRequest) ProtoMessage() {}
-
-func (x *GetPhotoReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetPhotoReferenceRequest.ProtoReflect.Descriptor instead.
-func (*GetPhotoReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *GetPhotoReferenceRequest) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *GetPhotoReferenceRequest) GetProblemRecordId() string {
-	if x != nil {
-		return x.ProblemRecordId
-	}
-	return ""
-}
-
-func (x *GetPhotoReferenceRequest) GetJudgeSessionId() string {
-	if x != nil {
-		return x.JudgeSessionId
-	}
-	return ""
-}
-
-func (x *GetPhotoReferenceRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
-type PhotoReferenceResult struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	RequestId      string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	JudgeSessionId string                 `protobuf:"bytes,2,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
-	QuestionText   string                 `protobuf:"bytes,3,opt,name=question_text,json=questionText,proto3" json:"question_text,omitempty"`
-	Answer         string                 `protobuf:"bytes,4,opt,name=answer,proto3" json:"answer,omitempty"`
-	Analysis       string                 `protobuf:"bytes,5,opt,name=analysis,proto3" json:"analysis,omitempty"`
-	KnowledgeTags  []string               `protobuf:"bytes,6,rep,name=knowledge_tags,json=knowledgeTags,proto3" json:"knowledge_tags,omitempty"`
-	ResultSource   string                 `protobuf:"bytes,7,opt,name=result_source,json=resultSource,proto3" json:"result_source,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *PhotoReferenceResult) Reset() {
-	*x = PhotoReferenceResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PhotoReferenceResult) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PhotoReferenceResult) ProtoMessage() {}
-
-func (x *PhotoReferenceResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PhotoReferenceResult.ProtoReflect.Descriptor instead.
-func (*PhotoReferenceResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *PhotoReferenceResult) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *PhotoReferenceResult) GetJudgeSessionId() string {
-	if x != nil {
-		return x.JudgeSessionId
-	}
-	return ""
-}
-
-func (x *PhotoReferenceResult) GetQuestionText() string {
-	if x != nil {
-		return x.QuestionText
-	}
-	return ""
-}
-
-func (x *PhotoReferenceResult) GetAnswer() string {
-	if x != nil {
-		return x.Answer
-	}
-	return ""
-}
-
-func (x *PhotoReferenceResult) GetAnalysis() string {
-	if x != nil {
-		return x.Analysis
-	}
-	return ""
-}
-
-func (x *PhotoReferenceResult) GetKnowledgeTags() []string {
-	if x != nil {
-		return x.KnowledgeTags
-	}
-	return nil
-}
-
-func (x *PhotoReferenceResult) GetResultSource() string {
-	if x != nil {
-		return x.ResultSource
-	}
-	return ""
-}
-
-type RestorePhotoReferenceRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	RequestId       string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	ProblemRecordId string                 `protobuf:"bytes,2,opt,name=problem_record_id,json=problemRecordId,proto3" json:"problem_record_id,omitempty"`
-	JudgeSessionId  string                 `protobuf:"bytes,3,opt,name=judge_session_id,json=judgeSessionId,proto3" json:"judge_session_id,omitempty"`
-	QuestionText    string                 `protobuf:"bytes,4,opt,name=question_text,json=questionText,proto3" json:"question_text,omitempty"`
-	Answer          string                 `protobuf:"bytes,5,opt,name=answer,proto3" json:"answer,omitempty"`
-	Analysis        string                 `protobuf:"bytes,6,opt,name=analysis,proto3" json:"analysis,omitempty"`
-	KnowledgeTags   []string               `protobuf:"bytes,7,rep,name=knowledge_tags,json=knowledgeTags,proto3" json:"knowledge_tags,omitempty"`
-	ResultSource    string                 `protobuf:"bytes,8,opt,name=result_source,json=resultSource,proto3" json:"result_source,omitempty"`
-	ExpiresAtUnix   int64                  `protobuf:"varint,9,opt,name=expires_at_unix,json=expiresAtUnix,proto3" json:"expires_at_unix,omitempty"`
-	Lease           *RunLease              `protobuf:"bytes,10,opt,name=lease,proto3" json:"lease,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *RestorePhotoReferenceRequest) Reset() {
-	*x = RestorePhotoReferenceRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RestorePhotoReferenceRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RestorePhotoReferenceRequest) ProtoMessage() {}
-
-func (x *RestorePhotoReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RestorePhotoReferenceRequest.ProtoReflect.Descriptor instead.
-func (*RestorePhotoReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *RestorePhotoReferenceRequest) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetProblemRecordId() string {
-	if x != nil {
-		return x.ProblemRecordId
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetJudgeSessionId() string {
-	if x != nil {
-		return x.JudgeSessionId
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetQuestionText() string {
-	if x != nil {
-		return x.QuestionText
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetAnswer() string {
-	if x != nil {
-		return x.Answer
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetAnalysis() string {
-	if x != nil {
-		return x.Analysis
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetKnowledgeTags() []string {
-	if x != nil {
-		return x.KnowledgeTags
-	}
-	return nil
-}
-
-func (x *RestorePhotoReferenceRequest) GetResultSource() string {
-	if x != nil {
-		return x.ResultSource
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceRequest) GetExpiresAtUnix() int64 {
-	if x != nil {
-		return x.ExpiresAtUnix
-	}
-	return 0
-}
-
-func (x *RestorePhotoReferenceRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
-type RestorePhotoReferenceResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Restored      bool                   `protobuf:"varint,2,opt,name=restored,proto3" json:"restored,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RestorePhotoReferenceResponse) Reset() {
-	*x = RestorePhotoReferenceResponse{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RestorePhotoReferenceResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RestorePhotoReferenceResponse) ProtoMessage() {}
-
-func (x *RestorePhotoReferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RestorePhotoReferenceResponse.ProtoReflect.Descriptor instead.
-func (*RestorePhotoReferenceResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{21}
-}
-
-func (x *RestorePhotoReferenceResponse) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
-}
-
-func (x *RestorePhotoReferenceResponse) GetRestored() bool {
-	if x != nil {
-		return x.Restored
-	}
-	return false
-}
-
 type PhotoJudgeResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IsCorrect     bool                   `protobuf:"varint,1,opt,name=is_correct,json=isCorrect,proto3" json:"is_correct,omitempty"`
@@ -1773,7 +1336,7 @@ type PhotoJudgeResult struct {
 
 func (x *PhotoJudgeResult) Reset() {
 	*x = PhotoJudgeResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
+	mi := &file_cognora_v1_inference_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1785,7 +1348,7 @@ func (x *PhotoJudgeResult) String() string {
 func (*PhotoJudgeResult) ProtoMessage() {}
 
 func (x *PhotoJudgeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[22]
+	mi := &file_cognora_v1_inference_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1798,7 +1361,7 @@ func (x *PhotoJudgeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotoJudgeResult.ProtoReflect.Descriptor instead.
 func (*PhotoJudgeResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{22}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PhotoJudgeResult) GetIsCorrect() bool {
@@ -1859,14 +1422,13 @@ type ReciteReviewRequest struct {
 	AsrConfidence      float64                `protobuf:"fixed64,5,opt,name=asr_confidence,json=asrConfidence,proto3" json:"asr_confidence,omitempty"`
 	DeterministicScore float64                `protobuf:"fixed64,6,opt,name=deterministic_score,json=deterministicScore,proto3" json:"deterministic_score,omitempty"`
 	ComparisonJson     string                 `protobuf:"bytes,7,opt,name=comparison_json,json=comparisonJson,proto3" json:"comparison_json,omitempty"`
-	Lease              *RunLease              `protobuf:"bytes,8,opt,name=lease,proto3" json:"lease,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ReciteReviewRequest) Reset() {
 	*x = ReciteReviewRequest{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
+	mi := &file_cognora_v1_inference_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1878,7 +1440,7 @@ func (x *ReciteReviewRequest) String() string {
 func (*ReciteReviewRequest) ProtoMessage() {}
 
 func (x *ReciteReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[23]
+	mi := &file_cognora_v1_inference_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1891,7 +1453,7 @@ func (x *ReciteReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReciteReviewRequest.ProtoReflect.Descriptor instead.
 func (*ReciteReviewRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{23}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ReciteReviewRequest) GetRequestId() string {
@@ -1943,13 +1505,6 @@ func (x *ReciteReviewRequest) GetComparisonJson() string {
 	return ""
 }
 
-func (x *ReciteReviewRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
 type ReciteReviewResult struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Suggestion         string                 `protobuf:"bytes,1,opt,name=suggestion,proto3" json:"suggestion,omitempty"`
@@ -1963,7 +1518,7 @@ type ReciteReviewResult struct {
 
 func (x *ReciteReviewResult) Reset() {
 	*x = ReciteReviewResult{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[24]
+	mi := &file_cognora_v1_inference_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1975,7 +1530,7 @@ func (x *ReciteReviewResult) String() string {
 func (*ReciteReviewResult) ProtoMessage() {}
 
 func (x *ReciteReviewResult) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[24]
+	mi := &file_cognora_v1_inference_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1988,7 +1543,7 @@ func (x *ReciteReviewResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReciteReviewResult.ProtoReflect.Descriptor instead.
 func (*ReciteReviewResult) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{24}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ReciteReviewResult) GetSuggestion() string {
@@ -2043,7 +1598,7 @@ type FeatureEvent struct {
 
 func (x *FeatureEvent) Reset() {
 	*x = FeatureEvent{}
-	mi := &file_zhijian_v1_inference_proto_msgTypes[25]
+	mi := &file_cognora_v1_inference_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2055,7 +1610,7 @@ func (x *FeatureEvent) String() string {
 func (*FeatureEvent) ProtoMessage() {}
 
 func (x *FeatureEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_inference_proto_msgTypes[25]
+	mi := &file_cognora_v1_inference_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2068,7 +1623,7 @@ func (x *FeatureEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeatureEvent.ProtoReflect.Descriptor instead.
 func (*FeatureEvent) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_inference_proto_rawDescGZIP(), []int{25}
+	return file_cognora_v1_inference_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *FeatureEvent) GetEvent() string {
@@ -2134,12 +1689,12 @@ func (x *FeatureEvent) GetErrorMessage() string {
 	return ""
 }
 
-var File_zhijian_v1_inference_proto protoreflect.FileDescriptor
+var File_cognora_v1_inference_proto protoreflect.FileDescriptor
 
-const file_zhijian_v1_inference_proto_rawDesc = "" +
+const file_cognora_v1_inference_proto_rawDesc = "" +
 	"\n" +
-	"\x1azhijian/v1/inference.proto\x12\n" +
-	"zhijian.v1\"5\n" +
+	"\x1acognora/v1/inference.proto\x12\n" +
+	"cognora.v1\"5\n" +
 	"\x14PingInferenceRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"h\n" +
@@ -2147,35 +1702,25 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x12\x16\n" +
-	"\x06status\x18\x03 \x01(\tR\x06status\"\x91\x02\n" +
-	"\bRunLease\x12\x15\n" +
-	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x19\n" +
-	"\blease_id\x18\x02 \x01(\tR\aleaseId\x12)\n" +
-	"\x10lease_generation\x18\x03 \x01(\x03R\x0fleaseGeneration\x12\x17\n" +
-	"\auser_id\x18\x04 \x01(\tR\x06userId\x12\x19\n" +
-	"\bspace_id\x18\x05 \x01(\tR\aspaceId\x12'\n" +
-	"\x0fconversation_id\x18\x06 \x01(\tR\x0econversationId\x12#\n" +
-	"\rallowed_tools\x18\a \x03(\tR\fallowedTools\x12&\n" +
-	"\x0fexpires_at_unix\x18\b \x01(\x03R\rexpiresAtUnix\"&\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\"&\n" +
 	"\bOcrPoint\x12\f\n" +
 	"\x01x\x18\x01 \x01(\x01R\x01x\x12\f\n" +
 	"\x01y\x18\x02 \x01(\x01R\x01y\":\n" +
 	"\n" +
 	"OcrPolygon\x12,\n" +
-	"\x06points\x18\x01 \x03(\v2\x14.zhijian.v1.OcrPointR\x06points\"g\n" +
+	"\x06points\x18\x01 \x03(\v2\x14.cognora.v1.OcrPointR\x06points\"g\n" +
 	"\aOcrLine\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1e\n" +
 	"\n" +
 	"confidence\x18\x02 \x01(\x01R\n" +
 	"confidence\x12(\n" +
-	"\x03box\x18\x03 \x01(\v2\x16.zhijian.v1.OcrPolygonR\x03box\"\x9e\x01\n" +
+	"\x03box\x18\x03 \x01(\v2\x16.cognora.v1.OcrPolygonR\x03box\"r\n" +
 	"\x13RecognizeOcrRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +
 	"\vimage_bytes\x18\x02 \x01(\fR\n" +
 	"imageBytes\x12\x1b\n" +
-	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12*\n" +
-	"\x05lease\x18\x04 \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"\xc3\x02\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\"\xc3\x02\n" +
 	"\x14RecognizeOcrResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
@@ -2187,7 +1732,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"confidence\x18\x06 \x01(\x01R\n" +
 	"confidence\x12%\n" +
 	"\x0emin_confidence\x18\a \x01(\x01R\rminConfidence\x12)\n" +
-	"\x05lines\x18\b \x03(\v2\x13.zhijian.v1.OcrLineR\x05lines\x12!\n" +
+	"\x05lines\x18\b \x03(\v2\x13.cognora.v1.OcrLineR\x05lines\x12!\n" +
 	"\finference_ms\x18\t \x01(\x01R\vinferenceMsB\b\n" +
 	"\x06_modelB\t\n" +
 	"\a_device\"\x86\x01\n" +
@@ -2211,7 +1756,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\bis_final\x18\x06 \x01(\bR\aisFinalB\r\n" +
 	"\v_confidence\"K\n" +
 	"\x1bTranscribeAsrStreamResponse\x12,\n" +
-	"\x06result\x18\x01 \x01(\v2\x14.zhijian.v1.AsrChunkR\x06result\"\xa7\x02\n" +
+	"\x06result\x18\x01 \x01(\v2\x14.cognora.v1.AsrChunkR\x06result\"\xfb\x01\n" +
 	"\x14TranscribeAsrRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +
@@ -2220,8 +1765,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\blanguage\x18\x04 \x01(\tR\blanguage\x12)\n" +
 	"\x0esample_rate_hz\x18\x05 \x01(\x05H\x00R\fsampleRateHz\x88\x01\x01\x12\x1f\n" +
-	"\bchannels\x18\x06 \x01(\x05H\x01R\bchannels\x88\x01\x01\x12*\n" +
-	"\x05lease\x18\a \x01(\v2\x14.zhijian.v1.RunLeaseR\x05leaseB\x11\n" +
+	"\bchannels\x18\x06 \x01(\x05H\x01R\bchannels\x88\x01\x01B\x11\n" +
 	"\x0f_sample_rate_hzB\v\n" +
 	"\t_channels\"\xd8\x03\n" +
 	"\x15TranscribeAsrResponse\x12\x1d\n" +
@@ -2235,31 +1779,30 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\n" +
 	"confidence\x18\a \x01(\x01H\x02R\n" +
 	"confidence\x88\x01\x01\x122\n" +
-	"\bsegments\x18\b \x03(\v2\x16.zhijian.v1.AsrSegmentR\bsegments\x129\n" +
-	"\rchunk_results\x18\t \x03(\v2\x14.zhijian.v1.AsrChunkR\fchunkResults\x12/\n" +
+	"\bsegments\x18\b \x03(\v2\x16.cognora.v1.AsrSegmentR\bsegments\x129\n" +
+	"\rchunk_results\x18\t \x03(\v2\x14.cognora.v1.AsrChunkR\fchunkResults\x12/\n" +
 	"\x11audio_duration_ms\x18\n" +
 	" \x01(\x01H\x03R\x0faudioDurationMs\x88\x01\x01\x12!\n" +
 	"\finference_ms\x18\v \x01(\x01R\vinferenceMsB\b\n" +
 	"\x06_modelB\t\n" +
 	"\a_deviceB\r\n" +
 	"\v_confidenceB\x14\n" +
-	"\x12_audio_duration_ms\"\xe1\x01\n" +
+	"\x12_audio_duration_ms\"\xb5\x01\n" +
 	"\x0eAsrStreamStart\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12)\n" +
 	"\x0esample_rate_hz\x18\x03 \x01(\x05H\x00R\fsampleRateHz\x88\x01\x01\x12\x1f\n" +
-	"\bchannels\x18\x04 \x01(\x05H\x01R\bchannels\x88\x01\x01\x12*\n" +
-	"\x05lease\x18\x05 \x01(\v2\x14.zhijian.v1.RunLeaseR\x05leaseB\x11\n" +
+	"\bchannels\x18\x04 \x01(\x05H\x01R\bchannels\x88\x01\x01B\x11\n" +
 	"\x0f_sample_rate_hzB\v\n" +
 	"\t_channels\"\xb7\x01\n" +
 	"\x1aTranscribeAsrStreamRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x122\n" +
-	"\x05start\x18\x02 \x01(\v2\x1a.zhijian.v1.AsrStreamStartH\x00R\x05start\x12!\n" +
+	"\x05start\x18\x02 \x01(\v2\x1a.cognora.v1.AsrStreamStartH\x00R\x05start\x12!\n" +
 	"\vaudio_chunk\x18\x03 \x01(\fH\x00R\n" +
 	"audioChunk\x12\x18\n" +
 	"\x06finish\x18\x04 \x01(\bH\x00R\x06finishB\t\n" +
-	"\apayload\"\x9a\x02\n" +
+	"\apayload\"\xee\x01\n" +
 	"\x11PhotoSolveRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
@@ -2267,9 +1810,8 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\vimage_bytes\x18\x03 \x01(\fR\n" +
 	"imageBytes\x12\x1b\n" +
 	"\tmime_type\x18\x04 \x01(\tR\bmimeType\x12&\n" +
-	"\x0fclient_ocr_text\x18\x05 \x01(\tR\rclientOcrText\x12*\n" +
-	"\x05lease\x18\x06 \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\x12(\n" +
-	"\x10judge_session_id\x18\a \x01(\tR\x0ejudgeSessionId\"\x9a\x02\n" +
+	"\x0fclient_ocr_text\x18\x05 \x01(\tR\rclientOcrText\x12(\n" +
+	"\x10judge_session_id\x18\x06 \x01(\tR\x0ejudgeSessionId\"\xa7\x03\n" +
 	"\x11PhotoJudgeRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
@@ -2278,8 +1820,12 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\vimage_bytes\x18\x04 \x01(\fR\n" +
 	"imageBytes\x12\x1b\n" +
 	"\tmime_type\x18\x05 \x01(\tR\bmimeType\x12&\n" +
-	"\x0fclient_ocr_text\x18\x06 \x01(\tR\rclientOcrText\x12*\n" +
-	"\x05lease\x18\a \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"\x80\x02\n" +
+	"\x0fclient_ocr_text\x18\x06 \x01(\tR\rclientOcrText\x12#\n" +
+	"\rquestion_text\x18\a \x01(\tR\fquestionText\x12)\n" +
+	"\x10reference_answer\x18\b \x01(\tR\x0freferenceAnswer\x12-\n" +
+	"\x12reference_analysis\x18\t \x01(\tR\x11referenceAnalysis\x128\n" +
+	"\x18reference_knowledge_tags\x18\n" +
+	" \x03(\tR\x16referenceKnowledgeTags\"\x80\x02\n" +
 	"\x10PhotoSolveResult\x12#\n" +
 	"\rquestion_text\x18\x01 \x01(\tR\fquestionText\x12\x16\n" +
 	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x1a\n" +
@@ -2288,39 +1834,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\x10judge_session_id\x18\x05 \x01(\tR\x0ejudgeSessionId\x12\x1d\n" +
 	"\n" +
 	"expires_at\x18\x06 \x01(\tR\texpiresAt\x12#\n" +
-	"\rresult_source\x18\a \x01(\tR\fresultSource\"\xbb\x01\n" +
-	"\x18GetPhotoReferenceRequest\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
-	"\x11problem_record_id\x18\x02 \x01(\tR\x0fproblemRecordId\x12(\n" +
-	"\x10judge_session_id\x18\x03 \x01(\tR\x0ejudgeSessionId\x12*\n" +
-	"\x05lease\x18\x04 \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"\x84\x02\n" +
-	"\x14PhotoReferenceResult\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12(\n" +
-	"\x10judge_session_id\x18\x02 \x01(\tR\x0ejudgeSessionId\x12#\n" +
-	"\rquestion_text\x18\x03 \x01(\tR\fquestionText\x12\x16\n" +
-	"\x06answer\x18\x04 \x01(\tR\x06answer\x12\x1a\n" +
-	"\banalysis\x18\x05 \x01(\tR\banalysis\x12%\n" +
-	"\x0eknowledge_tags\x18\x06 \x03(\tR\rknowledgeTags\x12#\n" +
-	"\rresult_source\x18\a \x01(\tR\fresultSource\"\x8c\x03\n" +
-	"\x1cRestorePhotoReferenceRequest\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12*\n" +
-	"\x11problem_record_id\x18\x02 \x01(\tR\x0fproblemRecordId\x12(\n" +
-	"\x10judge_session_id\x18\x03 \x01(\tR\x0ejudgeSessionId\x12#\n" +
-	"\rquestion_text\x18\x04 \x01(\tR\fquestionText\x12\x16\n" +
-	"\x06answer\x18\x05 \x01(\tR\x06answer\x12\x1a\n" +
-	"\banalysis\x18\x06 \x01(\tR\banalysis\x12%\n" +
-	"\x0eknowledge_tags\x18\a \x03(\tR\rknowledgeTags\x12#\n" +
-	"\rresult_source\x18\b \x01(\tR\fresultSource\x12&\n" +
-	"\x0fexpires_at_unix\x18\t \x01(\x03R\rexpiresAtUnix\x12*\n" +
-	"\x05lease\x18\n" +
-	" \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"Z\n" +
-	"\x1dRestorePhotoReferenceResponse\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1a\n" +
-	"\brestored\x18\x02 \x01(\bR\brestored\"\xf0\x01\n" +
+	"\rresult_source\x18\a \x01(\tR\fresultSource\"\xf0\x01\n" +
 	"\x10PhotoJudgeResult\x12\x1d\n" +
 	"\n" +
 	"is_correct\x18\x01 \x01(\bR\tisCorrect\x12\x14\n" +
@@ -2330,7 +1844,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\vexplanation\x18\x04 \x01(\tR\vexplanation\x12\x1a\n" +
 	"\banalysis\x18\x05 \x01(\tR\banalysis\x12%\n" +
 	"\x0eknowledge_tags\x18\x06 \x03(\tR\rknowledgeTags\x12#\n" +
-	"\rresult_source\x18\a \x01(\tR\fresultSource\"\xc7\x02\n" +
+	"\rresult_source\x18\a \x01(\tR\fresultSource\"\x9b\x02\n" +
 	"\x13ReciteReviewRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12(\n" +
@@ -2340,8 +1854,7 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"\basr_text\x18\x04 \x01(\tR\aasrText\x12%\n" +
 	"\x0easr_confidence\x18\x05 \x01(\x01R\rasrConfidence\x12/\n" +
 	"\x13deterministic_score\x18\x06 \x01(\x01R\x12deterministicScore\x12'\n" +
-	"\x0fcomparison_json\x18\a \x01(\tR\x0ecomparisonJson\x12*\n" +
-	"\x05lease\x18\b \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\"\xd9\x01\n" +
+	"\x0fcomparison_json\x18\a \x01(\tR\x0ecomparisonJson\"\xd9\x01\n" +
 	"\x12ReciteReviewResult\x12\x1e\n" +
 	"\n" +
 	"suggestion\x18\x01 \x01(\tR\n" +
@@ -2363,114 +1876,95 @@ const file_zhijian_v1_inference_proto_rawDesc = "" +
 	"resultJson\x12\x1d\n" +
 	"\n" +
 	"error_code\x18\b \x01(\tR\terrorCode\x12#\n" +
-	"\rerror_message\x18\t \x01(\tR\ferrorMessage2\xa7\x06\n" +
+	"\rerror_message\x18\t \x01(\tR\ferrorMessage2\xdc\x04\n" +
 	"\x10InferenceService\x12T\n" +
-	"\rPingInference\x12 .zhijian.v1.PingInferenceRequest\x1a!.zhijian.v1.PingInferenceResponse\x12Q\n" +
-	"\fRecognizeOcr\x12\x1f.zhijian.v1.RecognizeOcrRequest\x1a .zhijian.v1.RecognizeOcrResponse\x12T\n" +
-	"\rTranscribeAsr\x12 .zhijian.v1.TranscribeAsrRequest\x1a!.zhijian.v1.TranscribeAsrResponse\x12j\n" +
-	"\x13TranscribeAsrStream\x12&.zhijian.v1.TranscribeAsrStreamRequest\x1a'.zhijian.v1.TranscribeAsrStreamResponse(\x010\x01\x12G\n" +
+	"\rPingInference\x12 .cognora.v1.PingInferenceRequest\x1a!.cognora.v1.PingInferenceResponse\x12Q\n" +
+	"\fRecognizeOcr\x12\x1f.cognora.v1.RecognizeOcrRequest\x1a .cognora.v1.RecognizeOcrResponse\x12T\n" +
+	"\rTranscribeAsr\x12 .cognora.v1.TranscribeAsrRequest\x1a!.cognora.v1.TranscribeAsrResponse\x12j\n" +
+	"\x13TranscribeAsrStream\x12&.cognora.v1.TranscribeAsrStreamRequest\x1a'.cognora.v1.TranscribeAsrStreamResponse(\x010\x01\x12G\n" +
 	"\n" +
-	"PhotoSolve\x12\x1d.zhijian.v1.PhotoSolveRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01\x12G\n" +
+	"PhotoSolve\x12\x1d.cognora.v1.PhotoSolveRequest\x1a\x18.cognora.v1.FeatureEvent0\x01\x12G\n" +
 	"\n" +
-	"PhotoJudge\x12\x1d.zhijian.v1.PhotoJudgeRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01\x12[\n" +
-	"\x11GetPhotoReference\x12$.zhijian.v1.GetPhotoReferenceRequest\x1a .zhijian.v1.PhotoReferenceResult\x12l\n" +
-	"\x15RestorePhotoReference\x12(.zhijian.v1.RestorePhotoReferenceRequest\x1a).zhijian.v1.RestorePhotoReferenceResponse\x12K\n" +
-	"\fReciteReview\x12\x1f.zhijian.v1.ReciteReviewRequest\x1a\x18.zhijian.v1.FeatureEvent0\x01BJZEgithub.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1\x90\x01\x00b\x06proto3"
+	"PhotoJudge\x12\x1d.cognora.v1.PhotoJudgeRequest\x1a\x18.cognora.v1.FeatureEvent0\x01\x12K\n" +
+	"\fReciteReview\x12\x1f.cognora.v1.ReciteReviewRequest\x1a\x18.cognora.v1.FeatureEvent0\x01BFZAgithub.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1\x90\x01\x00b\x06proto3"
 
 var (
-	file_zhijian_v1_inference_proto_rawDescOnce sync.Once
-	file_zhijian_v1_inference_proto_rawDescData []byte
+	file_cognora_v1_inference_proto_rawDescOnce sync.Once
+	file_cognora_v1_inference_proto_rawDescData []byte
 )
 
-func file_zhijian_v1_inference_proto_rawDescGZIP() []byte {
-	file_zhijian_v1_inference_proto_rawDescOnce.Do(func() {
-		file_zhijian_v1_inference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zhijian_v1_inference_proto_rawDesc), len(file_zhijian_v1_inference_proto_rawDesc)))
+func file_cognora_v1_inference_proto_rawDescGZIP() []byte {
+	file_cognora_v1_inference_proto_rawDescOnce.Do(func() {
+		file_cognora_v1_inference_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_cognora_v1_inference_proto_rawDesc), len(file_cognora_v1_inference_proto_rawDesc)))
 	})
-	return file_zhijian_v1_inference_proto_rawDescData
+	return file_cognora_v1_inference_proto_rawDescData
 }
 
-var file_zhijian_v1_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
-var file_zhijian_v1_inference_proto_goTypes = []any{
-	(*PingInferenceRequest)(nil),          // 0: zhijian.v1.PingInferenceRequest
-	(*PingInferenceResponse)(nil),         // 1: zhijian.v1.PingInferenceResponse
-	(*RunLease)(nil),                      // 2: zhijian.v1.RunLease
-	(*OcrPoint)(nil),                      // 3: zhijian.v1.OcrPoint
-	(*OcrPolygon)(nil),                    // 4: zhijian.v1.OcrPolygon
-	(*OcrLine)(nil),                       // 5: zhijian.v1.OcrLine
-	(*RecognizeOcrRequest)(nil),           // 6: zhijian.v1.RecognizeOcrRequest
-	(*RecognizeOcrResponse)(nil),          // 7: zhijian.v1.RecognizeOcrResponse
-	(*AsrSegment)(nil),                    // 8: zhijian.v1.AsrSegment
-	(*AsrChunk)(nil),                      // 9: zhijian.v1.AsrChunk
-	(*TranscribeAsrStreamResponse)(nil),   // 10: zhijian.v1.TranscribeAsrStreamResponse
-	(*TranscribeAsrRequest)(nil),          // 11: zhijian.v1.TranscribeAsrRequest
-	(*TranscribeAsrResponse)(nil),         // 12: zhijian.v1.TranscribeAsrResponse
-	(*AsrStreamStart)(nil),                // 13: zhijian.v1.AsrStreamStart
-	(*TranscribeAsrStreamRequest)(nil),    // 14: zhijian.v1.TranscribeAsrStreamRequest
-	(*PhotoSolveRequest)(nil),             // 15: zhijian.v1.PhotoSolveRequest
-	(*PhotoJudgeRequest)(nil),             // 16: zhijian.v1.PhotoJudgeRequest
-	(*PhotoSolveResult)(nil),              // 17: zhijian.v1.PhotoSolveResult
-	(*GetPhotoReferenceRequest)(nil),      // 18: zhijian.v1.GetPhotoReferenceRequest
-	(*PhotoReferenceResult)(nil),          // 19: zhijian.v1.PhotoReferenceResult
-	(*RestorePhotoReferenceRequest)(nil),  // 20: zhijian.v1.RestorePhotoReferenceRequest
-	(*RestorePhotoReferenceResponse)(nil), // 21: zhijian.v1.RestorePhotoReferenceResponse
-	(*PhotoJudgeResult)(nil),              // 22: zhijian.v1.PhotoJudgeResult
-	(*ReciteReviewRequest)(nil),           // 23: zhijian.v1.ReciteReviewRequest
-	(*ReciteReviewResult)(nil),            // 24: zhijian.v1.ReciteReviewResult
-	(*FeatureEvent)(nil),                  // 25: zhijian.v1.FeatureEvent
+var file_cognora_v1_inference_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_cognora_v1_inference_proto_goTypes = []any{
+	(*PingInferenceRequest)(nil),        // 0: cognora.v1.PingInferenceRequest
+	(*PingInferenceResponse)(nil),       // 1: cognora.v1.PingInferenceResponse
+	(*OcrPoint)(nil),                    // 2: cognora.v1.OcrPoint
+	(*OcrPolygon)(nil),                  // 3: cognora.v1.OcrPolygon
+	(*OcrLine)(nil),                     // 4: cognora.v1.OcrLine
+	(*RecognizeOcrRequest)(nil),         // 5: cognora.v1.RecognizeOcrRequest
+	(*RecognizeOcrResponse)(nil),        // 6: cognora.v1.RecognizeOcrResponse
+	(*AsrSegment)(nil),                  // 7: cognora.v1.AsrSegment
+	(*AsrChunk)(nil),                    // 8: cognora.v1.AsrChunk
+	(*TranscribeAsrStreamResponse)(nil), // 9: cognora.v1.TranscribeAsrStreamResponse
+	(*TranscribeAsrRequest)(nil),        // 10: cognora.v1.TranscribeAsrRequest
+	(*TranscribeAsrResponse)(nil),       // 11: cognora.v1.TranscribeAsrResponse
+	(*AsrStreamStart)(nil),              // 12: cognora.v1.AsrStreamStart
+	(*TranscribeAsrStreamRequest)(nil),  // 13: cognora.v1.TranscribeAsrStreamRequest
+	(*PhotoSolveRequest)(nil),           // 14: cognora.v1.PhotoSolveRequest
+	(*PhotoJudgeRequest)(nil),           // 15: cognora.v1.PhotoJudgeRequest
+	(*PhotoSolveResult)(nil),            // 16: cognora.v1.PhotoSolveResult
+	(*PhotoJudgeResult)(nil),            // 17: cognora.v1.PhotoJudgeResult
+	(*ReciteReviewRequest)(nil),         // 18: cognora.v1.ReciteReviewRequest
+	(*ReciteReviewResult)(nil),          // 19: cognora.v1.ReciteReviewResult
+	(*FeatureEvent)(nil),                // 20: cognora.v1.FeatureEvent
 }
-var file_zhijian_v1_inference_proto_depIdxs = []int32{
-	3,  // 0: zhijian.v1.OcrPolygon.points:type_name -> zhijian.v1.OcrPoint
-	4,  // 1: zhijian.v1.OcrLine.box:type_name -> zhijian.v1.OcrPolygon
-	2,  // 2: zhijian.v1.RecognizeOcrRequest.lease:type_name -> zhijian.v1.RunLease
-	5,  // 3: zhijian.v1.RecognizeOcrResponse.lines:type_name -> zhijian.v1.OcrLine
-	9,  // 4: zhijian.v1.TranscribeAsrStreamResponse.result:type_name -> zhijian.v1.AsrChunk
-	2,  // 5: zhijian.v1.TranscribeAsrRequest.lease:type_name -> zhijian.v1.RunLease
-	8,  // 6: zhijian.v1.TranscribeAsrResponse.segments:type_name -> zhijian.v1.AsrSegment
-	9,  // 7: zhijian.v1.TranscribeAsrResponse.chunk_results:type_name -> zhijian.v1.AsrChunk
-	2,  // 8: zhijian.v1.AsrStreamStart.lease:type_name -> zhijian.v1.RunLease
-	13, // 9: zhijian.v1.TranscribeAsrStreamRequest.start:type_name -> zhijian.v1.AsrStreamStart
-	2,  // 10: zhijian.v1.PhotoSolveRequest.lease:type_name -> zhijian.v1.RunLease
-	2,  // 11: zhijian.v1.PhotoJudgeRequest.lease:type_name -> zhijian.v1.RunLease
-	2,  // 12: zhijian.v1.GetPhotoReferenceRequest.lease:type_name -> zhijian.v1.RunLease
-	2,  // 13: zhijian.v1.RestorePhotoReferenceRequest.lease:type_name -> zhijian.v1.RunLease
-	2,  // 14: zhijian.v1.ReciteReviewRequest.lease:type_name -> zhijian.v1.RunLease
-	0,  // 15: zhijian.v1.InferenceService.PingInference:input_type -> zhijian.v1.PingInferenceRequest
-	6,  // 16: zhijian.v1.InferenceService.RecognizeOcr:input_type -> zhijian.v1.RecognizeOcrRequest
-	11, // 17: zhijian.v1.InferenceService.TranscribeAsr:input_type -> zhijian.v1.TranscribeAsrRequest
-	14, // 18: zhijian.v1.InferenceService.TranscribeAsrStream:input_type -> zhijian.v1.TranscribeAsrStreamRequest
-	15, // 19: zhijian.v1.InferenceService.PhotoSolve:input_type -> zhijian.v1.PhotoSolveRequest
-	16, // 20: zhijian.v1.InferenceService.PhotoJudge:input_type -> zhijian.v1.PhotoJudgeRequest
-	18, // 21: zhijian.v1.InferenceService.GetPhotoReference:input_type -> zhijian.v1.GetPhotoReferenceRequest
-	20, // 22: zhijian.v1.InferenceService.RestorePhotoReference:input_type -> zhijian.v1.RestorePhotoReferenceRequest
-	23, // 23: zhijian.v1.InferenceService.ReciteReview:input_type -> zhijian.v1.ReciteReviewRequest
-	1,  // 24: zhijian.v1.InferenceService.PingInference:output_type -> zhijian.v1.PingInferenceResponse
-	7,  // 25: zhijian.v1.InferenceService.RecognizeOcr:output_type -> zhijian.v1.RecognizeOcrResponse
-	12, // 26: zhijian.v1.InferenceService.TranscribeAsr:output_type -> zhijian.v1.TranscribeAsrResponse
-	10, // 27: zhijian.v1.InferenceService.TranscribeAsrStream:output_type -> zhijian.v1.TranscribeAsrStreamResponse
-	25, // 28: zhijian.v1.InferenceService.PhotoSolve:output_type -> zhijian.v1.FeatureEvent
-	25, // 29: zhijian.v1.InferenceService.PhotoJudge:output_type -> zhijian.v1.FeatureEvent
-	19, // 30: zhijian.v1.InferenceService.GetPhotoReference:output_type -> zhijian.v1.PhotoReferenceResult
-	21, // 31: zhijian.v1.InferenceService.RestorePhotoReference:output_type -> zhijian.v1.RestorePhotoReferenceResponse
-	25, // 32: zhijian.v1.InferenceService.ReciteReview:output_type -> zhijian.v1.FeatureEvent
-	24, // [24:33] is the sub-list for method output_type
-	15, // [15:24] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+var file_cognora_v1_inference_proto_depIdxs = []int32{
+	2,  // 0: cognora.v1.OcrPolygon.points:type_name -> cognora.v1.OcrPoint
+	3,  // 1: cognora.v1.OcrLine.box:type_name -> cognora.v1.OcrPolygon
+	4,  // 2: cognora.v1.RecognizeOcrResponse.lines:type_name -> cognora.v1.OcrLine
+	8,  // 3: cognora.v1.TranscribeAsrStreamResponse.result:type_name -> cognora.v1.AsrChunk
+	7,  // 4: cognora.v1.TranscribeAsrResponse.segments:type_name -> cognora.v1.AsrSegment
+	8,  // 5: cognora.v1.TranscribeAsrResponse.chunk_results:type_name -> cognora.v1.AsrChunk
+	12, // 6: cognora.v1.TranscribeAsrStreamRequest.start:type_name -> cognora.v1.AsrStreamStart
+	0,  // 7: cognora.v1.InferenceService.PingInference:input_type -> cognora.v1.PingInferenceRequest
+	5,  // 8: cognora.v1.InferenceService.RecognizeOcr:input_type -> cognora.v1.RecognizeOcrRequest
+	10, // 9: cognora.v1.InferenceService.TranscribeAsr:input_type -> cognora.v1.TranscribeAsrRequest
+	13, // 10: cognora.v1.InferenceService.TranscribeAsrStream:input_type -> cognora.v1.TranscribeAsrStreamRequest
+	14, // 11: cognora.v1.InferenceService.PhotoSolve:input_type -> cognora.v1.PhotoSolveRequest
+	15, // 12: cognora.v1.InferenceService.PhotoJudge:input_type -> cognora.v1.PhotoJudgeRequest
+	18, // 13: cognora.v1.InferenceService.ReciteReview:input_type -> cognora.v1.ReciteReviewRequest
+	1,  // 14: cognora.v1.InferenceService.PingInference:output_type -> cognora.v1.PingInferenceResponse
+	6,  // 15: cognora.v1.InferenceService.RecognizeOcr:output_type -> cognora.v1.RecognizeOcrResponse
+	11, // 16: cognora.v1.InferenceService.TranscribeAsr:output_type -> cognora.v1.TranscribeAsrResponse
+	9,  // 17: cognora.v1.InferenceService.TranscribeAsrStream:output_type -> cognora.v1.TranscribeAsrStreamResponse
+	20, // 18: cognora.v1.InferenceService.PhotoSolve:output_type -> cognora.v1.FeatureEvent
+	20, // 19: cognora.v1.InferenceService.PhotoJudge:output_type -> cognora.v1.FeatureEvent
+	20, // 20: cognora.v1.InferenceService.ReciteReview:output_type -> cognora.v1.FeatureEvent
+	14, // [14:21] is the sub-list for method output_type
+	7,  // [7:14] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
-func init() { file_zhijian_v1_inference_proto_init() }
-func file_zhijian_v1_inference_proto_init() {
-	if File_zhijian_v1_inference_proto != nil {
+func init() { file_cognora_v1_inference_proto_init() }
+func file_cognora_v1_inference_proto_init() {
+	if File_cognora_v1_inference_proto != nil {
 		return
 	}
-	file_zhijian_v1_inference_proto_msgTypes[7].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[8].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[9].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[11].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[12].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[13].OneofWrappers = []any{}
-	file_zhijian_v1_inference_proto_msgTypes[14].OneofWrappers = []any{
+	file_cognora_v1_inference_proto_msgTypes[6].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[7].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[8].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[10].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[11].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[12].OneofWrappers = []any{}
+	file_cognora_v1_inference_proto_msgTypes[13].OneofWrappers = []any{
 		(*TranscribeAsrStreamRequest_Start)(nil),
 		(*TranscribeAsrStreamRequest_AudioChunk)(nil),
 		(*TranscribeAsrStreamRequest_Finish)(nil),
@@ -2479,17 +1973,17 @@ func file_zhijian_v1_inference_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zhijian_v1_inference_proto_rawDesc), len(file_zhijian_v1_inference_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cognora_v1_inference_proto_rawDesc), len(file_cognora_v1_inference_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_zhijian_v1_inference_proto_goTypes,
-		DependencyIndexes: file_zhijian_v1_inference_proto_depIdxs,
-		MessageInfos:      file_zhijian_v1_inference_proto_msgTypes,
+		GoTypes:           file_cognora_v1_inference_proto_goTypes,
+		DependencyIndexes: file_cognora_v1_inference_proto_depIdxs,
+		MessageInfos:      file_cognora_v1_inference_proto_msgTypes,
 	}.Build()
-	File_zhijian_v1_inference_proto = out.File
-	file_zhijian_v1_inference_proto_goTypes = nil
-	file_zhijian_v1_inference_proto_depIdxs = nil
+	File_cognora_v1_inference_proto = out.File
+	file_cognora_v1_inference_proto_goTypes = nil
+	file_cognora_v1_inference_proto_depIdxs = nil
 }

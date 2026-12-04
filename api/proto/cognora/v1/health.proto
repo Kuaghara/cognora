@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package zhijian.v1;
+package cognora.v1;
 
-option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option go_package = "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1";
 option py_generic_services = false;
 
 message CheckRequest {
@@ -21,7 +21,7 @@ message CheckResponse {
   string service = 2;
 }
 
-// M1-01 scaffold only. Full health metadata is deferred to the service skeleton tasks.
-service HealthCheck {
+// HealthService exposes lightweight internal gRPC readiness checks.
+service HealthService {
   rpc Check(CheckRequest) returns (CheckResponse);
 }

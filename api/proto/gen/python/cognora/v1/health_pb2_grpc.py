@@ -2,11 +2,11 @@
 """Client and server classes corresponding to protobuf-defined services."""
 import grpc
 
-from zhijian.v1 import health_pb2 as zhijian_dot_v1_dot_health__pb2
+from cognora.v1 import health_pb2 as cognora_dot_v1_dot_health__pb2
 
 
-class HealthCheckStub:
-    """M1-01 scaffold only. Full health metadata is deferred to the service skeleton tasks.
+class HealthServiceStub:
+    """HealthService exposes lightweight internal gRPC readiness checks.
     """
 
     def __init__(self, channel):
@@ -16,14 +16,14 @@ class HealthCheckStub:
             channel: A grpc.Channel.
         """
         self.Check = channel.unary_unary(
-                '/zhijian.v1.HealthCheck/Check',
-                request_serializer=zhijian_dot_v1_dot_health__pb2.CheckRequest.SerializeToString,
-                response_deserializer=zhijian_dot_v1_dot_health__pb2.CheckResponse.FromString,
+                '/cognora.v1.HealthService/Check',
+                request_serializer=cognora_dot_v1_dot_health__pb2.CheckRequest.SerializeToString,
+                response_deserializer=cognora_dot_v1_dot_health__pb2.CheckResponse.FromString,
                 _registered_method=True)
 
 
-class HealthCheckServicer:
-    """M1-01 scaffold only. Full health metadata is deferred to the service skeleton tasks.
+class HealthServiceServicer:
+    """HealthService exposes lightweight internal gRPC readiness checks.
     """
 
     def Check(self, request, context):
@@ -33,23 +33,23 @@ class HealthCheckServicer:
         raise NotImplementedError('Method not implemented!')
 
 
-def add_HealthCheckServicer_to_server(servicer, server):
+def add_HealthServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'Check': grpc.unary_unary_rpc_method_handler(
                     servicer.Check,
-                    request_deserializer=zhijian_dot_v1_dot_health__pb2.CheckRequest.FromString,
-                    response_serializer=zhijian_dot_v1_dot_health__pb2.CheckResponse.SerializeToString,
+                    request_deserializer=cognora_dot_v1_dot_health__pb2.CheckRequest.FromString,
+                    response_serializer=cognora_dot_v1_dot_health__pb2.CheckResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'zhijian.v1.HealthCheck', rpc_method_handlers)
+            'cognora.v1.HealthService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('zhijian.v1.HealthCheck', rpc_method_handlers)
+    server.add_registered_method_handlers('cognora.v1.HealthService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
-class HealthCheck:
-    """M1-01 scaffold only. Full health metadata is deferred to the service skeleton tasks.
+class HealthService:
+    """HealthService exposes lightweight internal gRPC readiness checks.
     """
 
     @staticmethod
@@ -66,9 +66,9 @@ class HealthCheck:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/zhijian.v1.HealthCheck/Check',
-            zhijian_dot_v1_dot_health__pb2.CheckRequest.SerializeToString,
-            zhijian_dot_v1_dot_health__pb2.CheckResponse.FromString,
+            '/cognora.v1.HealthService/Check',
+            cognora_dot_v1_dot_health__pb2.CheckRequest.SerializeToString,
+            cognora_dot_v1_dot_health__pb2.CheckResponse.FromString,
             options,
             channel_credentials,
             insecure,

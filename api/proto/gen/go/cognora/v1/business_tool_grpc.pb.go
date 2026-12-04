@@ -2,9 +2,9 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             (unknown)
-// source: zhijian/v1/business_tool.proto
+// source: cognora/v1/business_tool.proto
 
-package zhijianv1
+package cognorav1
 
 import (
 	context "context"
@@ -19,13 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	BusinessToolService_PingBusinessTool_FullMethodName    = "/zhijian.v1.BusinessToolService/PingBusinessTool"
-	BusinessToolService_ExecuteBusinessTool_FullMethodName = "/zhijian.v1.BusinessToolService/ExecuteBusinessTool"
+	BusinessToolService_PingBusinessTool_FullMethodName    = "/cognora.v1.BusinessToolService/PingBusinessTool"
+	BusinessToolService_ExecuteBusinessTool_FullMethodName = "/cognora.v1.BusinessToolService/ExecuteBusinessTool"
 )
 
 // BusinessToolServiceClient is the client API for BusinessToolService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// BusinessToolService is the Python -> Go reverse callback contract.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
 type BusinessToolServiceClient interface {
 	PingBusinessTool(ctx context.Context, in *PingBusinessToolRequest, opts ...grpc.CallOption) (*PingBusinessToolResponse, error)
 	ExecuteBusinessTool(ctx context.Context, in *ExecuteBusinessToolRequest, opts ...grpc.CallOption) (*ExecuteBusinessToolResponse, error)
@@ -62,6 +65,9 @@ func (c *businessToolServiceClient) ExecuteBusinessTool(ctx context.Context, in 
 // BusinessToolServiceServer is the server API for BusinessToolService service.
 // All implementations must embed UnimplementedBusinessToolServiceServer
 // for forward compatibility.
+//
+// BusinessToolService is the Python -> Go reverse callback contract.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
 type BusinessToolServiceServer interface {
 	PingBusinessTool(context.Context, *PingBusinessToolRequest) (*PingBusinessToolResponse, error)
 	ExecuteBusinessTool(context.Context, *ExecuteBusinessToolRequest) (*ExecuteBusinessToolResponse, error)
@@ -142,7 +148,7 @@ func _BusinessToolService_ExecuteBusinessTool_Handler(srv interface{}, ctx conte
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var BusinessToolService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "zhijian.v1.BusinessToolService",
+	ServiceName: "cognora.v1.BusinessToolService",
 	HandlerType: (*BusinessToolServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
@@ -155,5 +161,5 @@ var BusinessToolService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "zhijian/v1/business_tool.proto",
+	Metadata: "cognora/v1/business_tool.proto",
 }

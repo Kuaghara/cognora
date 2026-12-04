@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package cognora.v1;
+
+option go_package = "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1";
+option py_generic_services = false;
+
+message PingBusinessToolRequest {
+  string request_id = 1;
+}
+
+message PingBusinessToolResponse {
+  string request_id = 1;
+  string service = 2;
+  string status = 3;
+}
+
+// ExecuteBusinessToolRequest invokes one of the 7 permitted reverse business tools:
+// - Read-only queries (3): plan_query, wrongbook_query, report_query
+// - Low-risk AUTO writes (4): plan_update, target_date_update,
+//   recite_article_create, recommendation_generate
+// High-risk approval writes (plan_create, plan_delete_confirm) are forbidden here
+// and executed exclusively inside business-api's local MySQL transaction.
+message ExecuteBusinessToolRequest {
+  string request_id = 1;
+  string run_id = 2;
+  string tool_name = 3;
+  string arguments_json = 4;
+  string idempotency_key = 5;
+  string arguments_hash = 6;
+}
+
+// ExecuteBusinessToolResponse returns tool output.
+// Transport/auth/system failures use gRPC status errors; business rejections set
+// is_error=true with error_code/error_message and return an OK gRPC status.
+message ExecuteBusinessToolResponse {
+  string request_id = 1;
+  string result_json = 2;
+  bool is_error = 3;
+  string error_code = 4;
+  string error_message = 5;
+}
+
+// BusinessToolService is the Python -> Go reverse callback contract.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
+service BusinessToolService {
+  rpc PingBusinessTool(PingBusinessToolRequest) returns (PingBusinessToolResponse);
+  rpc ExecuteBusinessTool(ExecuteBusinessToolRequest) returns (ExecuteBusinessToolResponse);
+}

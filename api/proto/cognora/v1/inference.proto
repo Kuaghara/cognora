@@ -1,8 +1,8 @@
 syntax = "proto3";
 
-package zhijian.v1;
+package cognora.v1;
 
-option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option go_package = "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1";
 option py_generic_services = false;
 
 message PingInferenceRequest {
@@ -13,20 +13,6 @@ message PingInferenceResponse {
   string request_id = 1;
   string service = 2;
   string status = 3;
-}
-
-// RunLease is the short-lived internal execution capability issued by
-// business-api. Authentication/fencing is enforced before the RPC reaches the
-// inference handler; the handler only consumes the ownership scope.
-message RunLease {
-  string run_id = 1;
-  string lease_id = 2;
-  int64 lease_generation = 3;
-  string user_id = 4;
-  string space_id = 5;
-  string conversation_id = 6;
-  repeated string allowed_tools = 7;
-  int64 expires_at_unix = 8;
 }
 
 message OcrPoint {
@@ -48,7 +34,6 @@ message RecognizeOcrRequest {
   string request_id = 1;
   bytes image_bytes = 2;
   string mime_type = 3;
-  RunLease lease = 4;
 }
 
 message RecognizeOcrResponse {
@@ -90,7 +75,6 @@ message TranscribeAsrRequest {
   string language = 4;
   optional int32 sample_rate_hz = 5;
   optional int32 channels = 6;
-  RunLease lease = 7;
 }
 
 message TranscribeAsrResponse {
@@ -112,7 +96,6 @@ message AsrStreamStart {
   string language = 2;
   optional int32 sample_rate_hz = 3;
   optional int32 channels = 4;
-  RunLease lease = 5;
 }
 
 message TranscribeAsrStreamRequest {
@@ -130,10 +113,11 @@ message PhotoSolveRequest {
   bytes image_bytes = 3;
   string mime_type = 4;
   string client_ocr_text = 5;
-  RunLease lease = 6;
-  string judge_session_id = 7;
+  string judge_session_id = 6;
 }
 
+// PhotoJudgeRequest carries the reference solution read from Go-owned Redis (30m TTL)
+// so stateless ai-service never accesses Redis.
 message PhotoJudgeRequest {
   string request_id = 1;
   string problem_record_id = 2;
@@ -141,7 +125,10 @@ message PhotoJudgeRequest {
   bytes image_bytes = 4;
   string mime_type = 5;
   string client_ocr_text = 6;
-  RunLease lease = 7;
+  string question_text = 7;
+  string reference_answer = 8;
+  string reference_analysis = 9;
+  repeated string reference_knowledge_tags = 10;
 }
 
 message PhotoSolveResult {
@@ -154,40 +141,6 @@ message PhotoSolveResult {
   string result_source = 7;
 }
 
-message GetPhotoReferenceRequest {
-  string request_id = 1;
-  string problem_record_id = 2;
-  string judge_session_id = 3;
-  RunLease lease = 4;
-}
-
-message PhotoReferenceResult {
-  string request_id = 1;
-  string judge_session_id = 2;
-  string question_text = 3;
-  string answer = 4;
-  string analysis = 5;
-  repeated string knowledge_tags = 6;
-  string result_source = 7;
-}
-
-message RestorePhotoReferenceRequest {
-  string request_id = 1;
-  string problem_record_id = 2;
-  string judge_session_id = 3;
-  string question_text = 4;
-  string answer = 5;
-  string analysis = 6;
-  repeated string knowledge_tags = 7;
-  string result_source = 8;
-  int64 expires_at_unix = 9;
-  RunLease lease = 10;
-}
-
-message RestorePhotoReferenceResponse {
-  string request_id = 1;
-  bool restored = 2;
-}
 message PhotoJudgeResult {
   bool is_correct = 1;
   double score = 2;
@@ -206,7 +159,6 @@ message ReciteReviewRequest {
   double asr_confidence = 5;
   double deterministic_score = 6;
   string comparison_json = 7;
-  RunLease lease = 8;
 }
 
 message ReciteReviewResult {
@@ -229,6 +181,8 @@ message FeatureEvent {
   string error_message = 9;
 }
 
+// InferenceService exposes stateless OCR, ASR, photo solve/judge, and recite semantic review.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
 service InferenceService {
   rpc PingInference(PingInferenceRequest) returns (PingInferenceResponse);
   rpc RecognizeOcr(RecognizeOcrRequest) returns (RecognizeOcrResponse);
@@ -241,13 +195,6 @@ service InferenceService {
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc PhotoJudge(PhotoJudgeRequest) returns (stream FeatureEvent);
-  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-  rpc GetPhotoReference(GetPhotoReferenceRequest) returns (PhotoReferenceResult);
-  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-  rpc RestorePhotoReference(RestorePhotoReferenceRequest)
-      returns (RestorePhotoReferenceResponse);
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   rpc ReciteReview(ReciteReviewRequest) returns (stream FeatureEvent);

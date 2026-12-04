@@ -2,9 +2,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: zhijian/v1/health.proto
+// source: cognora/v1/health.proto
 
-package zhijianv1
+package cognorav1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -57,11 +57,11 @@ func (x HealthStatus) String() string {
 }
 
 func (HealthStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_zhijian_v1_health_proto_enumTypes[0].Descriptor()
+	return file_cognora_v1_health_proto_enumTypes[0].Descriptor()
 }
 
 func (HealthStatus) Type() protoreflect.EnumType {
-	return &file_zhijian_v1_health_proto_enumTypes[0]
+	return &file_cognora_v1_health_proto_enumTypes[0]
 }
 
 func (x HealthStatus) Number() protoreflect.EnumNumber {
@@ -70,7 +70,7 @@ func (x HealthStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use HealthStatus.Descriptor instead.
 func (HealthStatus) EnumDescriptor() ([]byte, []int) {
-	return file_zhijian_v1_health_proto_rawDescGZIP(), []int{0}
+	return file_cognora_v1_health_proto_rawDescGZIP(), []int{0}
 }
 
 type CheckRequest struct {
@@ -82,7 +82,7 @@ type CheckRequest struct {
 
 func (x *CheckRequest) Reset() {
 	*x = CheckRequest{}
-	mi := &file_zhijian_v1_health_proto_msgTypes[0]
+	mi := &file_cognora_v1_health_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -94,7 +94,7 @@ func (x *CheckRequest) String() string {
 func (*CheckRequest) ProtoMessage() {}
 
 func (x *CheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_health_proto_msgTypes[0]
+	mi := &file_cognora_v1_health_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -107,7 +107,7 @@ func (x *CheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckRequest.ProtoReflect.Descriptor instead.
 func (*CheckRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_health_proto_rawDescGZIP(), []int{0}
+	return file_cognora_v1_health_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *CheckRequest) GetService() string {
@@ -119,7 +119,7 @@ func (x *CheckRequest) GetService() string {
 
 type CheckResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        HealthStatus           `protobuf:"varint,1,opt,name=status,proto3,enum=zhijian.v1.HealthStatus" json:"status,omitempty"`
+	Status        HealthStatus           `protobuf:"varint,1,opt,name=status,proto3,enum=cognora.v1.HealthStatus" json:"status,omitempty"`
 	Service       string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -127,7 +127,7 @@ type CheckResponse struct {
 
 func (x *CheckResponse) Reset() {
 	*x = CheckResponse{}
-	mi := &file_zhijian_v1_health_proto_msgTypes[1]
+	mi := &file_cognora_v1_health_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -139,7 +139,7 @@ func (x *CheckResponse) String() string {
 func (*CheckResponse) ProtoMessage() {}
 
 func (x *CheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_health_proto_msgTypes[1]
+	mi := &file_cognora_v1_health_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -152,7 +152,7 @@ func (x *CheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckResponse.ProtoReflect.Descriptor instead.
 func (*CheckResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_health_proto_rawDescGZIP(), []int{1}
+	return file_cognora_v1_health_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *CheckResponse) GetStatus() HealthStatus {
@@ -169,48 +169,48 @@ func (x *CheckResponse) GetService() string {
 	return ""
 }
 
-var File_zhijian_v1_health_proto protoreflect.FileDescriptor
+var File_cognora_v1_health_proto protoreflect.FileDescriptor
 
-const file_zhijian_v1_health_proto_rawDesc = "" +
+const file_cognora_v1_health_proto_rawDesc = "" +
 	"\n" +
-	"\x17zhijian/v1/health.proto\x12\n" +
-	"zhijian.v1\"(\n" +
+	"\x17cognora/v1/health.proto\x12\n" +
+	"cognora.v1\"(\n" +
 	"\fCheckRequest\x12\x18\n" +
 	"\aservice\x18\x01 \x01(\tR\aservice\"[\n" +
 	"\rCheckResponse\x120\n" +
-	"\x06status\x18\x01 \x01(\x0e2\x18.zhijian.v1.HealthStatusR\x06status\x12\x18\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x18.cognora.v1.HealthStatusR\x06status\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice*\x82\x01\n" +
 	"\fHealthStatus\x12\x1d\n" +
 	"\x19HEALTH_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15HEALTH_STATUS_SERVING\x10\x01\x12\x1d\n" +
 	"\x19HEALTH_STATUS_NOT_SERVING\x10\x02\x12\x19\n" +
-	"\x15HEALTH_STATUS_UNKNOWN\x10\x032K\n" +
-	"\vHealthCheck\x12<\n" +
-	"\x05Check\x12\x18.zhijian.v1.CheckRequest\x1a\x19.zhijian.v1.CheckResponseBJZEgithub.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1\x90\x01\x00b\x06proto3"
+	"\x15HEALTH_STATUS_UNKNOWN\x10\x032M\n" +
+	"\rHealthService\x12<\n" +
+	"\x05Check\x12\x18.cognora.v1.CheckRequest\x1a\x19.cognora.v1.CheckResponseBFZAgithub.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1\x90\x01\x00b\x06proto3"
 
 var (
-	file_zhijian_v1_health_proto_rawDescOnce sync.Once
-	file_zhijian_v1_health_proto_rawDescData []byte
+	file_cognora_v1_health_proto_rawDescOnce sync.Once
+	file_cognora_v1_health_proto_rawDescData []byte
 )
 
-func file_zhijian_v1_health_proto_rawDescGZIP() []byte {
-	file_zhijian_v1_health_proto_rawDescOnce.Do(func() {
-		file_zhijian_v1_health_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zhijian_v1_health_proto_rawDesc), len(file_zhijian_v1_health_proto_rawDesc)))
+func file_cognora_v1_health_proto_rawDescGZIP() []byte {
+	file_cognora_v1_health_proto_rawDescOnce.Do(func() {
+		file_cognora_v1_health_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_cognora_v1_health_proto_rawDesc), len(file_cognora_v1_health_proto_rawDesc)))
 	})
-	return file_zhijian_v1_health_proto_rawDescData
+	return file_cognora_v1_health_proto_rawDescData
 }
 
-var file_zhijian_v1_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_zhijian_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
-var file_zhijian_v1_health_proto_goTypes = []any{
-	(HealthStatus)(0),     // 0: zhijian.v1.HealthStatus
-	(*CheckRequest)(nil),  // 1: zhijian.v1.CheckRequest
-	(*CheckResponse)(nil), // 2: zhijian.v1.CheckResponse
+var file_cognora_v1_health_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_cognora_v1_health_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_cognora_v1_health_proto_goTypes = []any{
+	(HealthStatus)(0),     // 0: cognora.v1.HealthStatus
+	(*CheckRequest)(nil),  // 1: cognora.v1.CheckRequest
+	(*CheckResponse)(nil), // 2: cognora.v1.CheckResponse
 }
-var file_zhijian_v1_health_proto_depIdxs = []int32{
-	0, // 0: zhijian.v1.CheckResponse.status:type_name -> zhijian.v1.HealthStatus
-	1, // 1: zhijian.v1.HealthCheck.Check:input_type -> zhijian.v1.CheckRequest
-	2, // 2: zhijian.v1.HealthCheck.Check:output_type -> zhijian.v1.CheckResponse
+var file_cognora_v1_health_proto_depIdxs = []int32{
+	0, // 0: cognora.v1.CheckResponse.status:type_name -> cognora.v1.HealthStatus
+	1, // 1: cognora.v1.HealthService.Check:input_type -> cognora.v1.CheckRequest
+	2, // 2: cognora.v1.HealthService.Check:output_type -> cognora.v1.CheckResponse
 	2, // [2:3] is the sub-list for method output_type
 	1, // [1:2] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -218,27 +218,27 @@ var file_zhijian_v1_health_proto_depIdxs = []int32{
 	0, // [0:1] is the sub-list for field type_name
 }
 
-func init() { file_zhijian_v1_health_proto_init() }
-func file_zhijian_v1_health_proto_init() {
-	if File_zhijian_v1_health_proto != nil {
+func init() { file_cognora_v1_health_proto_init() }
+func file_cognora_v1_health_proto_init() {
+	if File_cognora_v1_health_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zhijian_v1_health_proto_rawDesc), len(file_zhijian_v1_health_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cognora_v1_health_proto_rawDesc), len(file_cognora_v1_health_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_zhijian_v1_health_proto_goTypes,
-		DependencyIndexes: file_zhijian_v1_health_proto_depIdxs,
-		EnumInfos:         file_zhijian_v1_health_proto_enumTypes,
-		MessageInfos:      file_zhijian_v1_health_proto_msgTypes,
+		GoTypes:           file_cognora_v1_health_proto_goTypes,
+		DependencyIndexes: file_cognora_v1_health_proto_depIdxs,
+		EnumInfos:         file_cognora_v1_health_proto_enumTypes,
+		MessageInfos:      file_cognora_v1_health_proto_msgTypes,
 	}.Build()
-	File_zhijian_v1_health_proto = out.File
-	file_zhijian_v1_health_proto_goTypes = nil
-	file_zhijian_v1_health_proto_depIdxs = nil
+	File_cognora_v1_health_proto = out.File
+	file_cognora_v1_health_proto_goTypes = nil
+	file_cognora_v1_health_proto_depIdxs = nil
 }

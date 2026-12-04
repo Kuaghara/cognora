@@ -2,9 +2,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: zhijian/v1/business_tool.proto
+// source: cognora/v1/business_tool.proto
 
-package zhijianv1
+package cognorav1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -30,7 +30,7 @@ type PingBusinessToolRequest struct {
 
 func (x *PingBusinessToolRequest) Reset() {
 	*x = PingBusinessToolRequest{}
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[0]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +42,7 @@ func (x *PingBusinessToolRequest) String() string {
 func (*PingBusinessToolRequest) ProtoMessage() {}
 
 func (x *PingBusinessToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[0]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +55,7 @@ func (x *PingBusinessToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingBusinessToolRequest.ProtoReflect.Descriptor instead.
 func (*PingBusinessToolRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_business_tool_proto_rawDescGZIP(), []int{0}
+	return file_cognora_v1_business_tool_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *PingBusinessToolRequest) GetRequestId() string {
@@ -76,7 +76,7 @@ type PingBusinessToolResponse struct {
 
 func (x *PingBusinessToolResponse) Reset() {
 	*x = PingBusinessToolResponse{}
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[1]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -88,7 +88,7 @@ func (x *PingBusinessToolResponse) String() string {
 func (*PingBusinessToolResponse) ProtoMessage() {}
 
 func (x *PingBusinessToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[1]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -101,7 +101,7 @@ func (x *PingBusinessToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PingBusinessToolResponse.ProtoReflect.Descriptor instead.
 func (*PingBusinessToolResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_business_tool_proto_rawDescGZIP(), []int{1}
+	return file_cognora_v1_business_tool_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *PingBusinessToolResponse) GetRequestId() string {
@@ -125,22 +125,28 @@ func (x *PingBusinessToolResponse) GetStatus() string {
 	return ""
 }
 
+// ExecuteBusinessToolRequest invokes one of the 7 permitted reverse business tools:
+//   - Read-only queries (3): plan_query, wrongbook_query, report_query
+//   - Low-risk AUTO writes (4): plan_update, target_date_update,
+//     recite_article_create, recommendation_generate
+//
+// High-risk approval writes (plan_create, plan_delete_confirm) are forbidden here
+// and executed exclusively inside business-api's local MySQL transaction.
 type ExecuteBusinessToolRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	RequestId        string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	ToolName         string                 `protobuf:"bytes,2,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
-	ArgumentsJson    string                 `protobuf:"bytes,3,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
-	Lease            *RunLease              `protobuf:"bytes,4,opt,name=lease,proto3" json:"lease,omitempty"`
-	ApprovalSequence int32                  `protobuf:"varint,5,opt,name=approval_sequence,json=approvalSequence,proto3" json:"approval_sequence,omitempty"`
-	IdempotencyKey   string                 `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	ArgumentsHash    string                 `protobuf:"bytes,7,opt,name=arguments_hash,json=argumentsHash,proto3" json:"arguments_hash,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	RequestId      string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RunId          string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	ToolName       string                 `protobuf:"bytes,3,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
+	ArgumentsJson  string                 `protobuf:"bytes,4,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	ArgumentsHash  string                 `protobuf:"bytes,6,opt,name=arguments_hash,json=argumentsHash,proto3" json:"arguments_hash,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ExecuteBusinessToolRequest) Reset() {
 	*x = ExecuteBusinessToolRequest{}
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[2]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -152,7 +158,7 @@ func (x *ExecuteBusinessToolRequest) String() string {
 func (*ExecuteBusinessToolRequest) ProtoMessage() {}
 
 func (x *ExecuteBusinessToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[2]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -165,12 +171,19 @@ func (x *ExecuteBusinessToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteBusinessToolRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteBusinessToolRequest) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_business_tool_proto_rawDescGZIP(), []int{2}
+	return file_cognora_v1_business_tool_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ExecuteBusinessToolRequest) GetRequestId() string {
 	if x != nil {
 		return x.RequestId
+	}
+	return ""
+}
+
+func (x *ExecuteBusinessToolRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
 	}
 	return ""
 }
@@ -189,20 +202,6 @@ func (x *ExecuteBusinessToolRequest) GetArgumentsJson() string {
 	return ""
 }
 
-func (x *ExecuteBusinessToolRequest) GetLease() *RunLease {
-	if x != nil {
-		return x.Lease
-	}
-	return nil
-}
-
-func (x *ExecuteBusinessToolRequest) GetApprovalSequence() int32 {
-	if x != nil {
-		return x.ApprovalSequence
-	}
-	return 0
-}
-
 func (x *ExecuteBusinessToolRequest) GetIdempotencyKey() string {
 	if x != nil {
 		return x.IdempotencyKey
@@ -217,6 +216,9 @@ func (x *ExecuteBusinessToolRequest) GetArgumentsHash() string {
 	return ""
 }
 
+// ExecuteBusinessToolResponse returns tool output.
+// Transport/auth/system failures use gRPC status errors; business rejections set
+// is_error=true with error_code/error_message and return an OK gRPC status.
 type ExecuteBusinessToolResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
@@ -230,7 +232,7 @@ type ExecuteBusinessToolResponse struct {
 
 func (x *ExecuteBusinessToolResponse) Reset() {
 	*x = ExecuteBusinessToolResponse{}
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[3]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -242,7 +244,7 @@ func (x *ExecuteBusinessToolResponse) String() string {
 func (*ExecuteBusinessToolResponse) ProtoMessage() {}
 
 func (x *ExecuteBusinessToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zhijian_v1_business_tool_proto_msgTypes[3]
+	mi := &file_cognora_v1_business_tool_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -255,7 +257,7 @@ func (x *ExecuteBusinessToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteBusinessToolResponse.ProtoReflect.Descriptor instead.
 func (*ExecuteBusinessToolResponse) Descriptor() ([]byte, []int) {
-	return file_zhijian_v1_business_tool_proto_rawDescGZIP(), []int{3}
+	return file_cognora_v1_business_tool_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ExecuteBusinessToolResponse) GetRequestId() string {
@@ -293,12 +295,12 @@ func (x *ExecuteBusinessToolResponse) GetErrorMessage() string {
 	return ""
 }
 
-var File_zhijian_v1_business_tool_proto protoreflect.FileDescriptor
+var File_cognora_v1_business_tool_proto protoreflect.FileDescriptor
 
-const file_zhijian_v1_business_tool_proto_rawDesc = "" +
+const file_cognora_v1_business_tool_proto_rawDesc = "" +
 	"\n" +
-	"\x1ezhijian/v1/business_tool.proto\x12\n" +
-	"zhijian.v1\x1a\x1azhijian/v1/inference.proto\"8\n" +
+	"\x1ecognora/v1/business_tool.proto\x12\n" +
+	"cognora.v1\"8\n" +
 	"\x17PingBusinessToolRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"k\n" +
@@ -306,16 +308,15 @@ const file_zhijian_v1_business_tool_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x12\x16\n" +
-	"\x06status\x18\x03 \x01(\tR\x06status\"\xa8\x02\n" +
+	"\x06status\x18\x03 \x01(\tR\x06status\"\xe6\x01\n" +
 	"\x1aExecuteBusinessToolRequest\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
-	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12%\n" +
-	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\x12*\n" +
-	"\x05lease\x18\x04 \x01(\v2\x14.zhijian.v1.RunLeaseR\x05lease\x12+\n" +
-	"\x11approval_sequence\x18\x05 \x01(\x05R\x10approvalSequence\x12'\n" +
-	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\x12%\n" +
-	"\x0earguments_hash\x18\a \x01(\tR\rargumentsHash\"\xbc\x01\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x15\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x1b\n" +
+	"\ttool_name\x18\x03 \x01(\tR\btoolName\x12%\n" +
+	"\x0earguments_json\x18\x04 \x01(\tR\rargumentsJson\x12'\n" +
+	"\x0fidempotency_key\x18\x05 \x01(\tR\x0eidempotencyKey\x12%\n" +
+	"\x0earguments_hash\x18\x06 \x01(\tR\rargumentsHash\"\xbc\x01\n" +
 	"\x1bExecuteBusinessToolResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1f\n" +
@@ -326,63 +327,60 @@ const file_zhijian_v1_business_tool_proto_rawDesc = "" +
 	"error_code\x18\x04 \x01(\tR\terrorCode\x12#\n" +
 	"\rerror_message\x18\x05 \x01(\tR\ferrorMessage2\xdc\x01\n" +
 	"\x13BusinessToolService\x12]\n" +
-	"\x10PingBusinessTool\x12#.zhijian.v1.PingBusinessToolRequest\x1a$.zhijian.v1.PingBusinessToolResponse\x12f\n" +
-	"\x13ExecuteBusinessTool\x12&.zhijian.v1.ExecuteBusinessToolRequest\x1a'.zhijian.v1.ExecuteBusinessToolResponseBJZEgithub.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1\x90\x01\x00b\x06proto3"
+	"\x10PingBusinessTool\x12#.cognora.v1.PingBusinessToolRequest\x1a$.cognora.v1.PingBusinessToolResponse\x12f\n" +
+	"\x13ExecuteBusinessTool\x12&.cognora.v1.ExecuteBusinessToolRequest\x1a'.cognora.v1.ExecuteBusinessToolResponseBFZAgithub.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1\x90\x01\x00b\x06proto3"
 
 var (
-	file_zhijian_v1_business_tool_proto_rawDescOnce sync.Once
-	file_zhijian_v1_business_tool_proto_rawDescData []byte
+	file_cognora_v1_business_tool_proto_rawDescOnce sync.Once
+	file_cognora_v1_business_tool_proto_rawDescData []byte
 )
 
-func file_zhijian_v1_business_tool_proto_rawDescGZIP() []byte {
-	file_zhijian_v1_business_tool_proto_rawDescOnce.Do(func() {
-		file_zhijian_v1_business_tool_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_zhijian_v1_business_tool_proto_rawDesc), len(file_zhijian_v1_business_tool_proto_rawDesc)))
+func file_cognora_v1_business_tool_proto_rawDescGZIP() []byte {
+	file_cognora_v1_business_tool_proto_rawDescOnce.Do(func() {
+		file_cognora_v1_business_tool_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_cognora_v1_business_tool_proto_rawDesc), len(file_cognora_v1_business_tool_proto_rawDesc)))
 	})
-	return file_zhijian_v1_business_tool_proto_rawDescData
+	return file_cognora_v1_business_tool_proto_rawDescData
 }
 
-var file_zhijian_v1_business_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
-var file_zhijian_v1_business_tool_proto_goTypes = []any{
-	(*PingBusinessToolRequest)(nil),     // 0: zhijian.v1.PingBusinessToolRequest
-	(*PingBusinessToolResponse)(nil),    // 1: zhijian.v1.PingBusinessToolResponse
-	(*ExecuteBusinessToolRequest)(nil),  // 2: zhijian.v1.ExecuteBusinessToolRequest
-	(*ExecuteBusinessToolResponse)(nil), // 3: zhijian.v1.ExecuteBusinessToolResponse
-	(*RunLease)(nil),                    // 4: zhijian.v1.RunLease
+var file_cognora_v1_business_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_cognora_v1_business_tool_proto_goTypes = []any{
+	(*PingBusinessToolRequest)(nil),     // 0: cognora.v1.PingBusinessToolRequest
+	(*PingBusinessToolResponse)(nil),    // 1: cognora.v1.PingBusinessToolResponse
+	(*ExecuteBusinessToolRequest)(nil),  // 2: cognora.v1.ExecuteBusinessToolRequest
+	(*ExecuteBusinessToolResponse)(nil), // 3: cognora.v1.ExecuteBusinessToolResponse
 }
-var file_zhijian_v1_business_tool_proto_depIdxs = []int32{
-	4, // 0: zhijian.v1.ExecuteBusinessToolRequest.lease:type_name -> zhijian.v1.RunLease
-	0, // 1: zhijian.v1.BusinessToolService.PingBusinessTool:input_type -> zhijian.v1.PingBusinessToolRequest
-	2, // 2: zhijian.v1.BusinessToolService.ExecuteBusinessTool:input_type -> zhijian.v1.ExecuteBusinessToolRequest
-	1, // 3: zhijian.v1.BusinessToolService.PingBusinessTool:output_type -> zhijian.v1.PingBusinessToolResponse
-	3, // 4: zhijian.v1.BusinessToolService.ExecuteBusinessTool:output_type -> zhijian.v1.ExecuteBusinessToolResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+var file_cognora_v1_business_tool_proto_depIdxs = []int32{
+	0, // 0: cognora.v1.BusinessToolService.PingBusinessTool:input_type -> cognora.v1.PingBusinessToolRequest
+	2, // 1: cognora.v1.BusinessToolService.ExecuteBusinessTool:input_type -> cognora.v1.ExecuteBusinessToolRequest
+	1, // 2: cognora.v1.BusinessToolService.PingBusinessTool:output_type -> cognora.v1.PingBusinessToolResponse
+	3, // 3: cognora.v1.BusinessToolService.ExecuteBusinessTool:output_type -> cognora.v1.ExecuteBusinessToolResponse
+	2, // [2:4] is the sub-list for method output_type
+	0, // [0:2] is the sub-list for method input_type
+	0, // [0:0] is the sub-list for extension type_name
+	0, // [0:0] is the sub-list for extension extendee
+	0, // [0:0] is the sub-list for field type_name
 }
 
-func init() { file_zhijian_v1_business_tool_proto_init() }
-func file_zhijian_v1_business_tool_proto_init() {
-	if File_zhijian_v1_business_tool_proto != nil {
+func init() { file_cognora_v1_business_tool_proto_init() }
+func file_cognora_v1_business_tool_proto_init() {
+	if File_cognora_v1_business_tool_proto != nil {
 		return
 	}
-	file_zhijian_v1_inference_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zhijian_v1_business_tool_proto_rawDesc), len(file_zhijian_v1_business_tool_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cognora_v1_business_tool_proto_rawDesc), len(file_cognora_v1_business_tool_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_zhijian_v1_business_tool_proto_goTypes,
-		DependencyIndexes: file_zhijian_v1_business_tool_proto_depIdxs,
-		MessageInfos:      file_zhijian_v1_business_tool_proto_msgTypes,
+		GoTypes:           file_cognora_v1_business_tool_proto_goTypes,
+		DependencyIndexes: file_cognora_v1_business_tool_proto_depIdxs,
+		MessageInfos:      file_cognora_v1_business_tool_proto_msgTypes,
 	}.Build()
-	File_zhijian_v1_business_tool_proto = out.File
-	file_zhijian_v1_business_tool_proto_goTypes = nil
-	file_zhijian_v1_business_tool_proto_depIdxs = nil
+	File_cognora_v1_business_tool_proto = out.File
+	file_cognora_v1_business_tool_proto_goTypes = nil
+	file_cognora_v1_business_tool_proto_depIdxs = nil
 }

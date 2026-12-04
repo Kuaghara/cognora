@@ -2,11 +2,13 @@
 """Client and server classes corresponding to protobuf-defined services."""
 import grpc
 
-from zhijian.v1 import business_tool_pb2 as zhijian_dot_v1_dot_business__tool__pb2
+from cognora.v1 import business_tool_pb2 as cognora_dot_v1_dot_business__tool__pb2
 
 
 class BusinessToolServiceStub:
-    """Missing associated documentation comment in .proto file."""
+    """BusinessToolService is the Python -> Go reverse callback contract.
+    Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
+    """
 
     def __init__(self, channel):
         """Constructor.
@@ -15,19 +17,21 @@ class BusinessToolServiceStub:
             channel: A grpc.Channel.
         """
         self.PingBusinessTool = channel.unary_unary(
-                '/zhijian.v1.BusinessToolService/PingBusinessTool',
-                request_serializer=zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.SerializeToString,
-                response_deserializer=zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.FromString,
+                '/cognora.v1.BusinessToolService/PingBusinessTool',
+                request_serializer=cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.SerializeToString,
+                response_deserializer=cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.FromString,
                 _registered_method=True)
         self.ExecuteBusinessTool = channel.unary_unary(
-                '/zhijian.v1.BusinessToolService/ExecuteBusinessTool',
-                request_serializer=zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.SerializeToString,
-                response_deserializer=zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.FromString,
+                '/cognora.v1.BusinessToolService/ExecuteBusinessTool',
+                request_serializer=cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.SerializeToString,
+                response_deserializer=cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.FromString,
                 _registered_method=True)
 
 
 class BusinessToolServiceServicer:
-    """Missing associated documentation comment in .proto file."""
+    """BusinessToolService is the Python -> Go reverse callback contract.
+    Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
+    """
 
     def PingBusinessTool(self, request, context):
         """Missing associated documentation comment in .proto file."""
@@ -46,24 +50,26 @@ def add_BusinessToolServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'PingBusinessTool': grpc.unary_unary_rpc_method_handler(
                     servicer.PingBusinessTool,
-                    request_deserializer=zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.FromString,
-                    response_serializer=zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.SerializeToString,
+                    request_deserializer=cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.FromString,
+                    response_serializer=cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.SerializeToString,
             ),
             'ExecuteBusinessTool': grpc.unary_unary_rpc_method_handler(
                     servicer.ExecuteBusinessTool,
-                    request_deserializer=zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.FromString,
-                    response_serializer=zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.SerializeToString,
+                    request_deserializer=cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.FromString,
+                    response_serializer=cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
-            'zhijian.v1.BusinessToolService', rpc_method_handlers)
+            'cognora.v1.BusinessToolService', rpc_method_handlers)
     server.add_generic_rpc_handlers((generic_handler,))
-    server.add_registered_method_handlers('zhijian.v1.BusinessToolService', rpc_method_handlers)
+    server.add_registered_method_handlers('cognora.v1.BusinessToolService', rpc_method_handlers)
 
 
  # This class is part of an EXPERIMENTAL API.
 class BusinessToolService:
-    """Missing associated documentation comment in .proto file."""
+    """BusinessToolService is the Python -> Go reverse callback contract.
+    Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
+    """
 
     @staticmethod
     def PingBusinessTool(request,
@@ -79,9 +85,9 @@ class BusinessToolService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/zhijian.v1.BusinessToolService/PingBusinessTool',
-            zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.SerializeToString,
-            zhijian_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.FromString,
+            '/cognora.v1.BusinessToolService/PingBusinessTool',
+            cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolRequest.SerializeToString,
+            cognora_dot_v1_dot_business__tool__pb2.PingBusinessToolResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -106,9 +112,9 @@ class BusinessToolService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/zhijian.v1.BusinessToolService/ExecuteBusinessTool',
-            zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.SerializeToString,
-            zhijian_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.FromString,
+            '/cognora.v1.BusinessToolService/ExecuteBusinessTool',
+            cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolRequest.SerializeToString,
+            cognora_dot_v1_dot_business__tool__pb2.ExecuteBusinessToolResponse.FromString,
             options,
             channel_credentials,
             insecure,

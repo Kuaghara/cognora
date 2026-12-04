@@ -2,9 +2,9 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             (unknown)
-// source: zhijian/v1/inference.proto
+// source: cognora/v1/inference.proto
 
-package zhijianv1
+package cognorav1
 
 import (
 	context "context"
@@ -19,20 +19,21 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InferenceService_PingInference_FullMethodName         = "/zhijian.v1.InferenceService/PingInference"
-	InferenceService_RecognizeOcr_FullMethodName          = "/zhijian.v1.InferenceService/RecognizeOcr"
-	InferenceService_TranscribeAsr_FullMethodName         = "/zhijian.v1.InferenceService/TranscribeAsr"
-	InferenceService_TranscribeAsrStream_FullMethodName   = "/zhijian.v1.InferenceService/TranscribeAsrStream"
-	InferenceService_PhotoSolve_FullMethodName            = "/zhijian.v1.InferenceService/PhotoSolve"
-	InferenceService_PhotoJudge_FullMethodName            = "/zhijian.v1.InferenceService/PhotoJudge"
-	InferenceService_GetPhotoReference_FullMethodName     = "/zhijian.v1.InferenceService/GetPhotoReference"
-	InferenceService_RestorePhotoReference_FullMethodName = "/zhijian.v1.InferenceService/RestorePhotoReference"
-	InferenceService_ReciteReview_FullMethodName          = "/zhijian.v1.InferenceService/ReciteReview"
+	InferenceService_PingInference_FullMethodName       = "/cognora.v1.InferenceService/PingInference"
+	InferenceService_RecognizeOcr_FullMethodName        = "/cognora.v1.InferenceService/RecognizeOcr"
+	InferenceService_TranscribeAsr_FullMethodName       = "/cognora.v1.InferenceService/TranscribeAsr"
+	InferenceService_TranscribeAsrStream_FullMethodName = "/cognora.v1.InferenceService/TranscribeAsrStream"
+	InferenceService_PhotoSolve_FullMethodName          = "/cognora.v1.InferenceService/PhotoSolve"
+	InferenceService_PhotoJudge_FullMethodName          = "/cognora.v1.InferenceService/PhotoJudge"
+	InferenceService_ReciteReview_FullMethodName        = "/cognora.v1.InferenceService/ReciteReview"
 )
 
 // InferenceServiceClient is the client API for InferenceService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// InferenceService exposes stateless OCR, ASR, photo solve/judge, and recite semantic review.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
 type InferenceServiceClient interface {
 	PingInference(ctx context.Context, in *PingInferenceRequest, opts ...grpc.CallOption) (*PingInferenceResponse, error)
 	RecognizeOcr(ctx context.Context, in *RecognizeOcrRequest, opts ...grpc.CallOption) (*RecognizeOcrResponse, error)
@@ -44,12 +45,6 @@ type InferenceServiceClient interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	PhotoJudge(ctx context.Context, in *PhotoJudgeRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FeatureEvent], error)
-	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-	GetPhotoReference(ctx context.Context, in *GetPhotoReferenceRequest, opts ...grpc.CallOption) (*PhotoReferenceResult, error)
-	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-	RestorePhotoReference(ctx context.Context, in *RestorePhotoReferenceRequest, opts ...grpc.CallOption) (*RestorePhotoReferenceResponse, error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	ReciteReview(ctx context.Context, in *ReciteReviewRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FeatureEvent], error)
@@ -144,26 +139,6 @@ func (c *inferenceServiceClient) PhotoJudge(ctx context.Context, in *PhotoJudgeR
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InferenceService_PhotoJudgeClient = grpc.ServerStreamingClient[FeatureEvent]
 
-func (c *inferenceServiceClient) GetPhotoReference(ctx context.Context, in *GetPhotoReferenceRequest, opts ...grpc.CallOption) (*PhotoReferenceResult, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PhotoReferenceResult)
-	err := c.cc.Invoke(ctx, InferenceService_GetPhotoReference_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *inferenceServiceClient) RestorePhotoReference(ctx context.Context, in *RestorePhotoReferenceRequest, opts ...grpc.CallOption) (*RestorePhotoReferenceResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RestorePhotoReferenceResponse)
-	err := c.cc.Invoke(ctx, InferenceService_RestorePhotoReference_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *inferenceServiceClient) ReciteReview(ctx context.Context, in *ReciteReviewRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FeatureEvent], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &InferenceService_ServiceDesc.Streams[3], InferenceService_ReciteReview_FullMethodName, cOpts...)
@@ -186,6 +161,9 @@ type InferenceService_ReciteReviewClient = grpc.ServerStreamingClient[FeatureEve
 // InferenceServiceServer is the server API for InferenceService service.
 // All implementations must embed UnimplementedInferenceServiceServer
 // for forward compatibility.
+//
+// InferenceService exposes stateless OCR, ASR, photo solve/judge, and recite semantic review.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
 type InferenceServiceServer interface {
 	PingInference(context.Context, *PingInferenceRequest) (*PingInferenceResponse, error)
 	RecognizeOcr(context.Context, *RecognizeOcrRequest) (*RecognizeOcrResponse, error)
@@ -197,12 +175,6 @@ type InferenceServiceServer interface {
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	PhotoJudge(*PhotoJudgeRequest, grpc.ServerStreamingServer[FeatureEvent]) error
-	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-	GetPhotoReference(context.Context, *GetPhotoReferenceRequest) (*PhotoReferenceResult, error)
-	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
-	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
-	RestorePhotoReference(context.Context, *RestorePhotoReferenceRequest) (*RestorePhotoReferenceResponse, error)
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	ReciteReview(*ReciteReviewRequest, grpc.ServerStreamingServer[FeatureEvent]) error
@@ -233,12 +205,6 @@ func (UnimplementedInferenceServiceServer) PhotoSolve(*PhotoSolveRequest, grpc.S
 }
 func (UnimplementedInferenceServiceServer) PhotoJudge(*PhotoJudgeRequest, grpc.ServerStreamingServer[FeatureEvent]) error {
 	return status.Error(codes.Unimplemented, "method PhotoJudge not implemented")
-}
-func (UnimplementedInferenceServiceServer) GetPhotoReference(context.Context, *GetPhotoReferenceRequest) (*PhotoReferenceResult, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetPhotoReference not implemented")
-}
-func (UnimplementedInferenceServiceServer) RestorePhotoReference(context.Context, *RestorePhotoReferenceRequest) (*RestorePhotoReferenceResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method RestorePhotoReference not implemented")
 }
 func (UnimplementedInferenceServiceServer) ReciteReview(*ReciteReviewRequest, grpc.ServerStreamingServer[FeatureEvent]) error {
 	return status.Error(codes.Unimplemented, "method ReciteReview not implemented")
@@ -347,42 +313,6 @@ func _InferenceService_PhotoJudge_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InferenceService_PhotoJudgeServer = grpc.ServerStreamingServer[FeatureEvent]
 
-func _InferenceService_GetPhotoReference_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetPhotoReferenceRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(InferenceServiceServer).GetPhotoReference(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: InferenceService_GetPhotoReference_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(InferenceServiceServer).GetPhotoReference(ctx, req.(*GetPhotoReferenceRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _InferenceService_RestorePhotoReference_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RestorePhotoReferenceRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(InferenceServiceServer).RestorePhotoReference(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: InferenceService_RestorePhotoReference_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(InferenceServiceServer).RestorePhotoReference(ctx, req.(*RestorePhotoReferenceRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _InferenceService_ReciteReview_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ReciteReviewRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -398,7 +328,7 @@ type InferenceService_ReciteReviewServer = grpc.ServerStreamingServer[FeatureEve
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var InferenceService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "zhijian.v1.InferenceService",
+	ServiceName: "cognora.v1.InferenceService",
 	HandlerType: (*InferenceServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
@@ -412,14 +342,6 @@ var InferenceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TranscribeAsr",
 			Handler:    _InferenceService_TranscribeAsr_Handler,
-		},
-		{
-			MethodName: "GetPhotoReference",
-			Handler:    _InferenceService_GetPhotoReference_Handler,
-		},
-		{
-			MethodName: "RestorePhotoReference",
-			Handler:    _InferenceService_RestorePhotoReference_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
@@ -445,5 +367,5 @@ var InferenceService_ServiceDesc = grpc.ServiceDesc{
 			ServerStreams: true,
 		},
 	},
-	Metadata: "zhijian/v1/inference.proto",
+	Metadata: "cognora/v1/inference.proto",
 }
