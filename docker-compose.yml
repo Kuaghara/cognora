@@ -1,20 +1,20 @@
-name: "${COMPOSE_PROJECT_NAME:-zhijian}"
+name: "${COMPOSE_PROJECT_NAME:-cognora}"
 
 services:
-  business-mysql:
+  mysql:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: "${BUSINESS_DB_NAME:?BUSINESS_DB_NAME is required}"
-      MYSQL_USER: "${BUSINESS_DB_USER:?BUSINESS_DB_USER is required}"
-      MYSQL_PASSWORD: "${BUSINESS_DB_PASSWORD:?BUSINESS_DB_PASSWORD is required}"
-      MYSQL_ROOT_PASSWORD: "${BUSINESS_DB_ROOT_PASSWORD:?BUSINESS_DB_ROOT_PASSWORD is required}"
+      MYSQL_DATABASE: "${MYSQL_DATABASE:-${BUSINESS_DB_NAME:-cognora}}"
+      MYSQL_USER: "${MYSQL_USER:-${BUSINESS_DB_USER:?MYSQL_USER is required}}"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:-${BUSINESS_DB_PASSWORD:?MYSQL_PASSWORD is required}}"
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:-${BUSINESS_DB_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}}"
       TZ: "${TZ:-Asia/Shanghai}"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
     volumes:
-      - business-mysql-data:/var/lib/mysql
+      - mysql-data:/var/lib/mysql
     networks:
       - business-db-net
     healthcheck:
@@ -27,47 +27,25 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  ai-mysql:
-    image: mysql:8.4
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: "${AI_DB_NAME:?AI_DB_NAME is required}"
-      MYSQL_USER: "${AI_DB_USER:?AI_DB_USER is required}"
-      MYSQL_PASSWORD: "${AI_DB_PASSWORD:?AI_DB_PASSWORD is required}"
-      MYSQL_ROOT_PASSWORD: "${AI_DB_ROOT_PASSWORD:?AI_DB_ROOT_PASSWORD is required}"
-      TZ: "${TZ:-Asia/Shanghai}"
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
-    volumes:
-      - ai-mysql-data:/var/lib/mysql
-    networks:
-      - ai-db-net
-    healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -u \"$${MYSQL_USER}\" --silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-    stop_grace_period: 30s
-    security_opt:
-      - no-new-privileges:true
-
-  ai-redis:
+  redis:
     image: redis:7.4-alpine
     restart: unless-stopped
     command:
       - redis-server
-      - --save
-      - ""
       - --appendonly
-      - "no"
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --aof-use-rdb-preamble
+      - "yes"
+      - --maxmemory
+      - 256mb
       - --maxmemory-policy
-      - noeviction
+      - volatile-lru
     volumes:
-      - ai-redis-data:/data
+      - redis-data:/data
     networks:
-      - ai-cache-net
+      - business-cache-net
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
@@ -88,7 +66,7 @@ services:
       TZ: "${TZ:-Asia/Shanghai}"
       APP_PROFILE: docker
       APP_CONFIG_FILE: /app/config/app.yaml
-      BUSINESS_DB_DSN: "${BUSINESS_DB_USER}:${BUSINESS_DB_PASSWORD}@tcp(business-mysql:3306)/${BUSINESS_DB_NAME}?parseTime=true&charset=utf8mb4&loc=UTC"
+      BUSINESS_DB_DSN: "${MYSQL_USER:-${BUSINESS_DB_USER:?MYSQL_USER is required}}:${MYSQL_PASSWORD:-${BUSINESS_DB_PASSWORD:?MYSQL_PASSWORD is required}}@tcp(mysql:3306)/${MYSQL_DATABASE:-${BUSINESS_DB_NAME:-cognora}}?parseTime=true&charset=utf8mb4&loc=UTC"
       JWT_SIGNING_KEY: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}"
       INTERNAL_AUTH_SIGNING_KEY: "${INTERNAL_AUTH_SIGNING_KEY:?INTERNAL_AUTH_SIGNING_KEY is required}"
       MTLS_CERT_PATH: /app/config/certs/business-api.crt
@@ -106,9 +84,12 @@ services:
       - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
     networks:
       - business-db-net
+      - business-cache-net
       - service-net
     depends_on:
-      business-mysql:
+      mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     stop_grace_period: 20s
     security_opt:
@@ -158,9 +139,8 @@ services:
     environment:
       TZ: "${TZ:-Asia/Shanghai}"
       APP_PROFILE: docker
-      APP_CONFIG_FILE: /config/app.yaml
+      APP_CONFIG_FILE: /app/config/app.yaml
       AI_SERVICE_READY_URL: "${AI_SERVICE_READY_URL:-http://127.0.0.1:9091/health/ready}"
-      AI_DB_DSN: "${AI_DB_USER}:${AI_DB_PASSWORD}@tcp(ai-mysql:3306)/${AI_DB_NAME}?parseTime=true&charset=utf8mb4&loc=UTC"
       DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
@@ -172,20 +152,13 @@ services:
       - "${AI_SERVICE_INTERNAL_GRPC_PORT:-9090}"
       - "${AI_SERVICE_INTERNAL_HEALTH_PORT:-9091}"
     volumes:
-      - ./config/app.yaml:/config/app.yaml:ro
+      - ./config/app.yaml:/app/config/app.yaml:ro
       - ./config/certs/ai-service.crt:/app/config/certs/ai-service.crt:ro
       - ./config/certs/ai-service.key:/app/config/certs/ai-service.key:ro
       - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
       - ./models:/models:ro
     networks:
       - service-net
-      - ai-db-net
-      - ai-cache-net
-    depends_on:
-      ai-mysql:
-        condition: service_healthy
-      ai-redis:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os, urllib.request; urllib.request.urlopen(os.environ['AI_SERVICE_READY_URL'], timeout=3).read()\""]
       interval: 10s
@@ -197,20 +170,16 @@ services:
       - no-new-privileges:true
 
 networks:
-  # Only business-api can reach the business database network.
+  # Only business-api can reach the single cognora MySQL network.
   business-db-net:
     internal: true
-  # Only ai-service can reach the AI database network.
-  ai-db-net:
+  # Only business-api can reach the persistent Redis network.
+  business-cache-net:
     internal: true
-  # Only ai-service can reach the ephemeral Redis network.
-  ai-cache-net:
-    internal: true
-  # Shared service network for business-api <-> ai-service gRPC and AI provider egress.
+  # Shared service network for business-api <-> ai-service gRPC and LLM provider egress.
   service-net:
     internal: false
 
 volumes:
-  business-mysql-data:
-  ai-mysql-data:
-  ai-redis-data:
+  mysql-data:
+  redis-data:

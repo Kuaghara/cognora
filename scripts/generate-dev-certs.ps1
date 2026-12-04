@@ -60,7 +60,7 @@ foreach ($file in $existingFiles) {
 }
 
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
-$tempDirectory = Join-Path $tempRoot ("zhijian-mtls-" + [Guid]::NewGuid().ToString("N"))
+$tempDirectory = Join-Path $tempRoot ("cognora-mtls-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempDirectory | Out-Null
 
 function Invoke-OpenSsl {
@@ -126,7 +126,7 @@ try {
     Invoke-OpenSsl @(
         "req", "-x509", "-new", "-sha256", "-days", "3650", "-nodes",
         "-key", $caKey,
-        "-subj", "/CN=Zhijian Development Internal CA",
+        "-subj", "/CN=Cognora Development Internal CA",
         "-out", $caCert
     )
 

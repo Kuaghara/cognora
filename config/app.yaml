@@ -1,5 +1,5 @@
-# 知间后端统一配置。密钥字段只允许使用 ${ENV_VAR} 引用，不提交真实值。
-# BUSINESS_DB_DSN 与 AI_DB_DSN 必须指向两个独立 MySQL 实例。
+# 知间（Cognora）后端统一配置。密钥字段只允许使用 ${ENV_VAR} 引用，不提交真实值。
+# 单 MySQL 8.4 实例（单库 cognora）与持久化 Redis 7.4 仅由 business-api 访问；ai-service 完全无状态。
 app_profile: docker
 
 profiles:
@@ -9,6 +9,30 @@ profiles:
       grpc_addr: "127.0.0.1:9092"
       ai_service_grpc_url: "127.0.0.1:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      redis_url: "redis://127.0.0.1:6379/0"
+      redis:
+        key_prefix: "cognora:"
+        # 1. 活跃对话上下文缓存 (cognora:conv_ctx:{convId}, 30-60m)
+        conversation_context_ttl: "45m"
+        # 2. 拍照判题临时参考解 (cognora:photo_ref:{judgeSessionId}, 30m)
+        photo_reference_ttl: "30m"
+        # 3. 背诵 WS 一次性票据 (cognora:ws_ticket:{hash}, 60s GETDEL)
+        ws_ticket_ttl: "60s"
+        # 4. 当前空间与助教人设热缓存 (cognora:user_space:{userId}, 15-30m)
+        user_space_ttl: "20m"
+        # 5. AI / OCR / ASR 成本限流窗口 (cognora:rl:{bucket}:{userId}:{win})
+        rate_limit:
+          minute_window: "60s"
+          day_window: "24h"
+          ai_per_minute: 30
+          ocr_per_minute: 10
+          asr_per_minute: 10
+          ai_per_day: 300
+        # 6. 普通写接口防重复提交 (cognora:dedup:{userId}:{key}, SET NX EX 60 + Lua 释放)
+        dedup_ttl: "60s"
+      http:
+        read_header_timeout: "5s"
+        idle_timeout: "60s"
       internal_auth:
         identity: "business-api"
         peer_identity: "ai-service"
@@ -23,23 +47,17 @@ profiles:
       grpc_addr: "127.0.0.1:9090"
       health_addr: "127.0.0.1:9091"
       business_api_grpc_url: "127.0.0.1:9092"
-      database_dsn_env: "AI_DB_DSN"
       internal_auth:
         identity: "ai-service"
         peer_identity: "business-api"
         peer_server_name: "business-api"
-      redis_url: "redis://127.0.0.1:6379/0"
-      redis:
-        key_prefix: "zhijian:ai:"
-        run_ttl: "60m"
-        judge_session_ttl: "30m"
-        stream_buffer_ttl: "10m"
-        quick_reader_session_ttl: "15m"
-        tool_cache_ttl: "10m"
+      harness:
+        event_bus_max_size: 256
       llm:
         active_provider: "deepseek"
         timeout: "60s"
         budget:
+          # 成本控制预算上限（DeepSeek V4 实际上下文窗口支持 1M，按 32K 控制单次调用成本）
           context_window_tokens: 32768
           input_token_budget: 24576
           output_token_reserve: 4096
@@ -60,7 +78,8 @@ profiles:
             protocol: "openai_compatible"
             base_url: "https://api.deepseek.com"
             api_key: "${DEEPSEEK_API_KEY}"
-            model: "deepseek-chat"
+            model: "deepseek-flash"
+            pro_model: "deepseek-v4-pro"
           openai:
             protocol: "openai_compatible"
             base_url: "https://api.openai.com/v1"
@@ -71,14 +90,27 @@ profiles:
             base_url: "https://api.anthropic.com"
             api_key: "${ANTHROPIC_API_KEY}"
             model: "claude-sonnet-4-5"
+      inference:
+        worker_pool_max_workers: 2
+        max_operator_threads: 4
       ocr:
         provider: "rapidocr"
         device: "auto"
         math_model_dir: "${MATH_OCR_MODEL_DIR}"
+        max_image_bytes: 5242880
+        max_image_dimension: 2048
+        max_concurrency: 2
+        max_queue_size: 4
+        queue_timeout: "5s"
       asr:
         provider: "sensevoice"
         device: "cpu"
         model_path: "${SENSEVOICE_MODEL_PATH}"
+        max_audio_bytes: 10485760
+        max_audio_seconds: 120
+        max_concurrency: 1
+        max_queue_size: 4
+        queue_timeout: "5s"
 
   docker:
     business_api:
@@ -86,6 +118,30 @@ profiles:
       grpc_addr: "0.0.0.0:9092"
       ai_service_grpc_url: "ai-service:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      redis_url: "redis://redis:6379/0"
+      redis:
+        key_prefix: "cognora:"
+        # 1. 活跃对话上下文缓存 (cognora:conv_ctx:{convId}, 30-60m)
+        conversation_context_ttl: "45m"
+        # 2. 拍照判题临时参考解 (cognora:photo_ref:{judgeSessionId}, 30m)
+        photo_reference_ttl: "30m"
+        # 3. 背诵 WS 一次性票据 (cognora:ws_ticket:{hash}, 60s GETDEL)
+        ws_ticket_ttl: "60s"
+        # 4. 当前空间与助教人设热缓存 (cognora:user_space:{userId}, 15-30m)
+        user_space_ttl: "20m"
+        # 5. AI / OCR / ASR 成本限流窗口 (cognora:rl:{bucket}:{userId}:{win})
+        rate_limit:
+          minute_window: "60s"
+          day_window: "24h"
+          ai_per_minute: 30
+          ocr_per_minute: 10
+          asr_per_minute: 10
+          ai_per_day: 300
+        # 6. 普通写接口防重复提交 (cognora:dedup:{userId}:{key}, SET NX EX 60 + Lua 释放)
+        dedup_ttl: "60s"
+      http:
+        read_header_timeout: "5s"
+        idle_timeout: "60s"
       internal_auth:
         identity: "business-api"
         peer_identity: "ai-service"
@@ -100,23 +156,17 @@ profiles:
       grpc_addr: "0.0.0.0:9090"
       health_addr: "0.0.0.0:9091"
       business_api_grpc_url: "business-api:9092"
-      database_dsn_env: "AI_DB_DSN"
       internal_auth:
         identity: "ai-service"
         peer_identity: "business-api"
         peer_server_name: "business-api"
-      redis_url: "redis://ai-redis:6379/0"
-      redis:
-        key_prefix: "zhijian:ai:"
-        run_ttl: "60m"
-        judge_session_ttl: "30m"
-        stream_buffer_ttl: "10m"
-        quick_reader_session_ttl: "15m"
-        tool_cache_ttl: "10m"
+      harness:
+        event_bus_max_size: 256
       llm:
         active_provider: "deepseek"
         timeout: "60s"
         budget:
+          # 成本控制预算上限（DeepSeek V4 实际上下文窗口支持 1M，按 32K 控制单次调用成本）
           context_window_tokens: 32768
           input_token_budget: 24576
           output_token_reserve: 4096
@@ -137,7 +187,8 @@ profiles:
             protocol: "openai_compatible"
             base_url: "https://api.deepseek.com"
             api_key: "${DEEPSEEK_API_KEY}"
-            model: "deepseek-chat"
+            model: "deepseek-flash"
+            pro_model: "deepseek-v4-pro"
           openai:
             protocol: "openai_compatible"
             base_url: "https://api.openai.com/v1"
@@ -148,19 +199,36 @@ profiles:
             base_url: "https://api.anthropic.com"
             api_key: "${ANTHROPIC_API_KEY}"
             model: "claude-sonnet-4-5"
+      inference:
+        worker_pool_max_workers: 2
+        max_operator_threads: 4
       ocr:
         provider: "rapidocr"
         device: "auto"
         math_model_dir: "/models/math_ocr"
+        max_image_bytes: 5242880
+        max_image_dimension: 2048
+        max_concurrency: 2
+        max_queue_size: 4
+        queue_timeout: "5s"
       asr:
         provider: "sensevoice"
         device: "cpu"
         model_path: "/models/SenseVoiceSmall"
+        max_audio_bytes: 10485760
+        max_audio_seconds: 120
+        max_concurrency: 1
+        max_queue_size: 4
+        queue_timeout: "5s"
 
 shared:
   request_timeout: "30s"
   stream_idle_timeout: "45s"
   rate_limit_rps: 20
+  grpc:
+    # 双端显式 12 MB 收发上限（12 * 1024 * 1024），覆盖 5 MB 题图与 10 MB 音频
+    max_recv_msg_bytes: 12582912
+    max_send_msg_bytes: 12582912
   auth:
     access_token_ttl: "15m"
     refresh_token_ttl: "30d"
@@ -169,17 +237,23 @@ shared:
     rate_limit_rps: 5
   internal_auth:
     mtls_enabled: true
-    run_lease_ttl: "10m"
+    delegated_token_ttl: "5m"
     clock_skew: "30s"
     cert_path: "${MTLS_CERT_PATH}"
     key_path: "${MTLS_KEY_PATH}"
     ca_cert_path: "${MTLS_CA_CERT_PATH}"
-  locks:
-    conversation_run_ttl: "60s"
-    summary_ttl: "120s"
   pending_actions:
     ttl: "15m"
   assistant:
     waiting_input_ttl: "30m"
     waiting_approval_ttl: "15m"
     transition_retention: "90d"
+    run_stream:
+      merge_interval: "40ms"
+      max_buffer_bytes: 262144
+      max_concurrent_runs: 50
+      retained_runs_max: 50
+      retained_ttl: "60s"
+      sse_write_timeout: "10s"
+      run_max_duration: "120s"
+      db_commit_timeout: "5s"
