@@ -21,6 +21,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import org.example.front.core.network.ApiErrorMapper
+import org.example.front.core.network.isDedupConflict
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RecommendationGenerateRequest
@@ -835,13 +837,24 @@ internal class ReciteViewModel(
                 }
                 showMessage("已加入错题本。")
             }.onFailure { error ->
+                val message = if (error.isDedupConflict()) {
+                    ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                } else {
+                    "加入错题本失败：${error.message.orEmpty()}"
+                }
                 _state.update {
                     it.copy(
                         isAddingWrongBook = false,
-                        candidateActionMessage = "加入错题本失败：${error.message.orEmpty()}",
+                        candidateActionMessage = message,
                     )
                 }
-                showMessage("加入错题本失败，请重试。")
+                showMessage(
+                    if (error.isDedupConflict()) {
+                        ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                    } else {
+                        "加入错题本失败，请重试。"
+                    }
+                )
             }
         }
     }
@@ -871,13 +884,24 @@ internal class ReciteViewModel(
                 }
                 showMessage("推荐练习已生成。")
             }.onFailure { error ->
+                val message = if (error.isDedupConflict()) {
+                    ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                } else {
+                    "生成推荐失败：${error.message.orEmpty()}"
+                }
                 _state.update {
                     it.copy(
                         isGeneratingRecommendation = false,
-                        candidateActionMessage = "生成推荐失败：${error.message.orEmpty()}",
+                        candidateActionMessage = message,
                     )
                 }
-                showMessage("生成推荐练习失败，请重试。")
+                showMessage(
+                    if (error.isDedupConflict()) {
+                        ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                    } else {
+                        "生成推荐练习失败，请重试。"
+                    }
+                )
             }
         }
     }

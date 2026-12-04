@@ -7,6 +7,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import org.example.front.core.network.ApiErrorMapper
+import org.example.front.core.network.ApiException
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceWorkspaceConfig
@@ -98,16 +102,24 @@ class LearningSpaceViewModelTest {
     }
 
     @Test
-    fun `quick ai resource id replaces client session id`() = runBlocking {
+    fun `stateless quick reader sends local messages history on follow up and applies final reply`() = runBlocking {
+        val json = Json { ignoreUnknownKeys = true }
         val repository = FakeLearningSpaceRepository(
-            streamHandler = { _, onEvent ->
+            streamHandler = { call, onEvent ->
+                val reply = if (call.messages.isEmpty()) "第一轮完整回答" else "第二轮结合上下文回答"
                 onEvent(
                     SseStreamEvent(
                         event = "delta",
-                        resourceId = "server-quick-session",
-                        delta = "回答"
+                        delta = "增量"
                     )
                 )
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        payload = json.parseToJsonElement("""{"reply":"$reply","anchor":"${call.anchor}"}""")
+                    )
+                )
+                onEvent(SseStreamEvent(event = "done", done = true))
                 Result.success(Unit)
             }
         )
@@ -121,18 +133,64 @@ class LearningSpaceViewModelTest {
                 selectionEnd = 5
             )
         )
+
         viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("总结这一页的核心观点"))
+        val firstState = viewModel.awaitState {
+            it.reader.answer == "第一轮完整回答" && !it.reader.isStreaming
+        }
+        assertEquals(2, firstState.reader.quickMessages.size)
+        val firstCall = repository.quickStreamCalls[0]
+        assertEquals("正文第一段", firstCall.selectedText)
+        assertEquals("section-1-paragraph-1", firstCall.anchor)
+        assertEquals(emptyList(), firstCall.messages)
+
+        viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("能再举个例子吗？"))
+        val secondState = viewModel.awaitState {
+            it.reader.answer == "第二轮结合上下文回答" && !it.reader.isStreaming
+        }
+        val secondCall = repository.quickStreamCalls[1]
+        assertEquals(
+            listOf(
+                QuickReaderMessage(role = "user", content = "总结这一页的核心观点"),
+                QuickReaderMessage(role = "assistant", content = "第一轮完整回答")
+            ),
+            secondCall.messages
+        )
+        assertEquals(4, secondState.reader.quickMessages.size)
+
+        viewModel.dispatch(LearningSpaceUiIntent.DismissQuickAi)
+        val dismissed = viewModel.awaitState { !it.reader.showQuickAi }
+        assertEquals(emptyList(), dismissed.reader.quickMessages)
+    }
+
+    @Test
+    fun `write dedup 4092 surfaces friendly message once without automatic retry`() = runBlocking {
+        var saveAttempts = 0
+        val repository = FakeLearningSpaceRepository(
+            workspaceConfigResult = {
+                saveAttempts += 1
+                Result.failure(
+                    ApiException(
+                        ApiErrorMapper.fromEnvelope(
+                            httpStatus = 409,
+                            code = 4092,
+                            serverMessage = "duplicate",
+                            requestId = "req-dup"
+                        )
+                    )
+                )
+            }
+        )
+        val viewModel = createViewModel(repository)
+        viewModel.initialize()
+        viewModel.dispatch(LearningSpaceUiIntent.OpenFeatureArrange)
+        viewModel.dispatch(LearningSpaceUiIntent.SaveFeatureConfig)
 
         val state = viewModel.awaitState {
-            it.reader.quickSessionId == "server-quick-session" &&
-                it.reader.answer == "回答" &&
-                !it.reader.isStreaming
+            !it.isSavingFeatureConfig && it.errorMessage == "请勿重复提交"
         }
-        assertEquals("server-quick-session", state.reader.quickSessionId)
-        val call = repository.quickStreamCalls.single()
-        assertEquals("正文第一段", call.selectedText)
-        assertEquals("正文第二段", call.contextAfter)
-        assertEquals("section-1-paragraph-1", call.anchor)
+        assertEquals("请勿重复提交", state.errorMessage)
+        assertEquals(1, saveAttempts)
     }
 
     @Test
@@ -216,12 +274,11 @@ private data class ProgressCall(
 
 private data class QuickStreamCall(
     val materialId: Long,
-    val quickSessionId: String,
     val selectedText: String,
-    val contextBefore: String,
-    val contextAfter: String,
     val anchor: String,
-    val question: String
+    val question: String,
+    val action: String,
+    val messages: List<QuickReaderMessage>
 )
 
 private class FakeLearningSpaceRepository(
@@ -273,32 +330,24 @@ private class FakeLearningSpaceRepository(
 
     override suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
-        contextBefore: String,
-        contextAfter: String,
         anchor: String,
         question: String,
         action: String,
+        messages: List<QuickReaderMessage>,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val call = QuickStreamCall(
             materialId = materialId,
-            quickSessionId = quickSessionId,
             selectedText = selectedText,
-            contextBefore = contextBefore,
-            contextAfter = contextAfter,
             anchor = anchor,
-            question = question
+            question = question,
+            action = action,
+            messages = messages
         )
         quickStreamCalls += call
         return streamHandler(call, onEvent)
     }
-
-    override suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String?
-    ): Result<String> = Result.success("conversation-1")
 }
 
 private class FakeLearningSpaceMutationUseCase(

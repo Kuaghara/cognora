@@ -19,10 +19,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.example.front.core.edge.EdgeTextFallback
 import org.example.front.core.edge.EdgeTextOutcome
 import org.example.front.core.edge.UnavailableEdgeTextFallback
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SseStreamEvent
 import org.example.front.pages.common.stream.StreamSessionState
-import kotlin.time.Clock
 
 internal class LearningSpaceViewModel(
     userId: Long,
@@ -108,7 +108,6 @@ internal class LearningSpaceViewModel(
             }
             LearningSpaceUiIntent.CancelQuickAi -> cancelQuickAi(closeDialog = false)
             LearningSpaceUiIntent.DismissQuickAi -> cancelQuickAi(closeDialog = true)
-            LearningSpaceUiIntent.SaveQuickAiConversation -> saveQuickAiConversation()
             LearningSpaceUiIntent.ClearError -> {
                 _state.update { it.copy(errorMessage = null) }
             }
@@ -259,8 +258,7 @@ internal class LearningSpaceViewModel(
                 reader = LearningSpaceReaderUiState(
                     item = item,
                     selectedText = "",
-                    anchor = item.anchor,
-                    quickSessionId = "reader-${item.id}-${Clock.System.now().toEpochMilliseconds()}"
+                    anchor = item.anchor
                 )
             )
         }
@@ -399,14 +397,17 @@ internal class LearningSpaceViewModel(
             ?.let { body.substring(it.first, it.last + 1) }
             .orEmpty()
         _state.update { current ->
+            val trimmedSelection = selected.take(12_000)
+            val selectionChanged = trimmedSelection != current.reader.selectedText
             current.copy(
                 reader = current.reader.copy(
-                    selectedText = selected.take(12_000),
+                    selectedText = trimmedSelection,
                     selectionStart = start,
                     selectionEnd = end,
                     contextBefore = before.take(2_000),
                     contextAfter = after.take(2_000),
                     anchor = "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
+                    quickMessages = if (selectionChanged) emptyList() else current.reader.quickMessages,
                     error = null
                 )
             )
@@ -481,9 +482,7 @@ internal class LearningSpaceViewModel(
         }
         val normalized = prompt.trim()
         if (normalized.isBlank() || snapshot.reader.isStreaming) return
-        val sessionId = snapshot.reader.quickSessionId.ifBlank {
-            "reader-${item.id}-${Clock.System.now().toEpochMilliseconds()}"
-        }
+        val historyMessages = snapshot.reader.quickMessages.takeLast(20)
 
         _state.update {
             it.copy(
@@ -494,12 +493,9 @@ internal class LearningSpaceViewModel(
                     question = normalized,
                     answer = "",
                     error = null,
-                    saveError = null,
-                    savedConversationId = null,
                     isStreaming = true,
                     streamState = StreamSessionState.Connecting,
-                    streamStatus = "正在连接 AI 伴读…",
-                    quickSessionId = sessionId
+                    streamStatus = "正在连接 AI 伴读…"
                 )
             )
         }
@@ -508,13 +504,11 @@ internal class LearningSpaceViewModel(
             val result = try {
                 useCases.streamQuickReaderChat(
                     materialId = item.id,
-                    quickSessionId = sessionId,
                     selectedText = selectedText,
-                    contextBefore = snapshot.reader.contextBefore,
-                    contextAfter = snapshot.reader.contextAfter,
                     anchor = anchor,
                     question = normalized,
                     action = action,
+                    messages = historyMessages,
                     onEvent = ::handleQuickAiEvent
                 )
             } catch (cancelled: CancellationException) {
@@ -536,8 +530,15 @@ internal class LearningSpaceViewModel(
                     if (current.reader.item?.id != item.id) {
                         current
                     } else {
+                        val completedAnswer = current.reader.answer.trim()
+                        val updatedMessages = appendQuickTurn(
+                            existing = historyMessages,
+                            question = normalized,
+                            answer = completedAnswer
+                        )
                         current.copy(
                             reader = current.reader.copy(
+                                quickMessages = updatedMessages,
                                 isStreaming = false,
                                 streamState = StreamSessionState.Done,
                                 streamStatus = null
@@ -576,6 +577,11 @@ internal class LearningSpaceViewModel(
                         when (edgeOutcome) {
                             is EdgeTextOutcome.Success -> current.copy(
                                 reader = current.reader.copy(
+                                    quickMessages = appendQuickTurn(
+                                        existing = historyMessages,
+                                        question = normalized,
+                                        answer = edgeOutcome.text.trim()
+                                    ),
                                     answer = edgeOutcome.text,
                                     isStreaming = false,
                                     streamState = StreamSessionState.Done,
@@ -621,9 +627,6 @@ internal class LearningSpaceViewModel(
     private suspend fun handleQuickAiEvent(event: SseStreamEvent) {
         _state.update { current ->
             val reader = current.reader.copy(
-                quickSessionId = event.resourceId
-                    ?.takeIf { it.isNotBlank() }
-                    ?: current.reader.quickSessionId,
                 answer = event.delta
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { current.reader.answer + it }
@@ -641,7 +644,8 @@ internal class LearningSpaceViewModel(
             )
             val payloadObj = event.payload as? JsonObject
             val resultObj = (payloadObj?.get("result") as? JsonObject) ?: payloadObj
-            val finalContent = (resultObj?.get("content") as? JsonPrimitive)?.content
+            val finalContent = (resultObj?.get("reply") as? JsonPrimitive)?.content
+                ?: (resultObj?.get("content") as? JsonPrimitive)?.content
                 ?: (resultObj?.get("text") as? JsonPrimitive)?.content
             val citations = (resultObj?.get("citations") as? kotlinx.serialization.json.JsonArray)
                 ?.mapNotNull { entry ->
@@ -661,6 +665,23 @@ internal class LearningSpaceViewModel(
         }
     }
 
+    private fun appendQuickTurn(
+        existing: List<QuickReaderMessage>,
+        question: String,
+        answer: String
+    ): List<QuickReaderMessage> {
+        val updated = existing.toMutableList()
+        val trimmedQuestion = question.trim().take(4_000)
+        if (trimmedQuestion.isNotBlank()) {
+            updated += QuickReaderMessage(role = "user", content = trimmedQuestion)
+        }
+        val trimmedAnswer = answer.trim().take(4_000)
+        if (trimmedAnswer.isNotBlank()) {
+            updated += QuickReaderMessage(role = "assistant", content = trimmedAnswer)
+        }
+        return updated.takeLast(20)
+    }
+
     private fun cancelQuickAi(closeDialog: Boolean) {
         quickAiJob?.cancel()
         quickAiJob = null
@@ -668,6 +689,7 @@ internal class LearningSpaceViewModel(
             it.copy(
                 reader = it.reader.copy(
                     showQuickAi = if (closeDialog) false else it.reader.showQuickAi,
+                    quickMessages = if (closeDialog) emptyList() else it.reader.quickMessages,
                     isStreaming = false,
                     streamState = if (it.reader.isStreaming) {
                         StreamSessionState.Cancelled
@@ -677,47 +699,6 @@ internal class LearningSpaceViewModel(
                     streamStatus = if (it.reader.isStreaming) "已取消本次 AI 伴读" else it.reader.streamStatus
                 )
             )
-        }
-    }
-
-    private fun saveQuickAiConversation() {
-        val snapshot = _state.value
-        val item = snapshot.reader.item ?: return
-        val sessionId = snapshot.reader.quickSessionId
-        if (
-            snapshot.reader.isSavingConversation ||
-            snapshot.reader.savedConversationId != null ||
-            sessionId.isBlank()
-        ) {
-            return
-        }
-        _state.update {
-            it.copy(
-                reader = it.reader.copy(
-                    isSavingConversation = true,
-                    saveError = null
-                )
-            )
-        }
-        viewModelScope.launch(dispatcher) {
-            val result = useCases.saveQuickReaderConversation(
-                quickSessionId = sessionId,
-                title = item.title
-            )
-            _state.update { current ->
-                if (current.reader.item?.id != item.id) {
-                    current
-                } else {
-                    current.copy(
-                        reader = current.reader.copy(
-                            isSavingConversation = false,
-                            savedConversationId = result.getOrNull(),
-                            saveError = result.exceptionOrNull()?.message
-                                ?: if (result.isFailure) "保存为对话失败" else null
-                        )
-                    )
-                }
-            }
         }
     }
 

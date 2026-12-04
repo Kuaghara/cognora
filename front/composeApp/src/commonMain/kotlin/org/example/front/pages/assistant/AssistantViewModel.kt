@@ -17,6 +17,8 @@ import kotlinx.serialization.json.JsonObject
 import org.example.front.core.edge.EdgeTextFallback
 import org.example.front.core.edge.EdgeTextOutcome
 import org.example.front.core.edge.UnavailableEdgeTextFallback
+import org.example.front.core.network.ApiErrorKind
+import org.example.front.core.network.ApiException
 import org.example.front.model.AgentTraceItem
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantAction
@@ -57,6 +59,7 @@ class AssistantViewModel(
     private var lastStageKey: String? = null
     private var consumedSpaceRefreshToken: Long = 0L
     private var notifiedToolMutationMessageId: Long? = null
+    private var activeStreamingMessageId: Long? = null
     private var streamJob: Job? = null
     private val streamJson = Json { ignoreUnknownKeys = true }
 
@@ -99,7 +102,11 @@ class AssistantViewModel(
                 if (consumeSpaceRefreshToken(intent.refreshToken)) {
                     resetForSpaceChange()
                 }
+                val wasLoaded = historyLoaded
                 loadHistoryIfNeeded()
+                if (wasLoaded && !uiState.isSending) {
+                    resumeActiveRunIfNeeded()
+                }
             }
 
             is AssistantUiIntent.UpdateInput -> onInputChange(intent.text)
@@ -107,6 +114,8 @@ class AssistantViewModel(
             is AssistantUiIntent.ToggleMessageTrace -> toggleMessageTraceExpanded(intent.messageId)
             AssistantUiIntent.Send -> launchStreamingOperation { send() }
             AssistantUiIntent.Cancel -> cancelActiveStreamingOperation()
+            AssistantUiIntent.DetachStream -> detachActiveStreamingOperation()
+            AssistantUiIntent.ResumeActiveRun -> launchIntent { resumeActiveRunIfNeeded() }
             is AssistantUiIntent.ResolveApproval -> launchStreamingOperation {
                 resolveApproval(intent.approved)
             }
@@ -168,9 +177,27 @@ class AssistantViewModel(
     }
 
     private fun cancelActiveStreamingOperation() {
+        val runIdToCancel = uiState.activeRunId?.takeIf { it.isNotBlank() }
         streamJob?.cancel()
         streamJob = null
         cancelStreaming()
+        if (runIdToCancel != null) {
+            viewModelScope.launch(Dispatchers.Default) {
+                chatUseCases.cancelRun(runIdToCancel)
+            }
+        }
+    }
+
+    private fun detachActiveStreamingOperation() {
+        streamJob?.cancel()
+        streamJob = null
+        streamSessionId += 1L
+        if (!uiState.isSending) return
+        uiState = uiState.copy(
+            isSending = false,
+            isResolvingApproval = false,
+            flowState = AssistantFlowState.Idle
+        )
     }
 
     private suspend fun notifyToolMutationIfNeeded() {
@@ -302,10 +329,16 @@ class AssistantViewModel(
     /** 切换到指定会话并加载最近一页消息。 */
     private suspend fun switchConversation(conversationId: String) {
         if (conversationId.isBlank() || conversationId == uiState.activeConversationId) return
-        cancelStreaming()
+        streamJob?.cancel()
+        streamJob = null
+        streamSessionId += 1L
+        activeStreamingMessageId = null
         uiState = uiState.copy(
             activeConversationId = conversationId,
+            activeRunId = null,
+            lastEventSeq = 0L,
             isSending = false,
+            isResolvingApproval = false,
             statusMessage = "正在切换会话..."
         )
         conversationUseCases.loadHistoryPage(
@@ -338,6 +371,14 @@ class AssistantViewModel(
             ?: return
         val normalizedState = summary.state.trim().uppercase()
         when (normalizedState) {
+            "RUNNING" -> {
+                val runId = summary.activeRunId?.trim().orEmpty()
+                if (runId.isNotBlank()) {
+                    val afterSeq = if (uiState.activeRunId == runId) uiState.lastEventSeq else 0L
+                    startRunReconnect(runId = runId, afterSeq = afterSeq)
+                }
+            }
+
             "WAITING_INPUT" -> {
                 val prompt = summary.pendingInputPrompt?.takeIf { it.isNotBlank() }
                     ?: "当前会话正在等待你补充信息，请继续回复以恢复处理。"
@@ -507,14 +548,307 @@ class AssistantViewModel(
     /** 取消当前流式生成。 */
     private fun cancelStreaming() {
         streamSessionId += 1L
-        if (!uiState.isSending) return
+        activeStreamingMessageId = null
+        if (!uiState.isSending) {
+            if (uiState.activeRunId != null || uiState.lastEventSeq != 0L) {
+                uiState = uiState.copy(activeRunId = null, lastEventSeq = 0L)
+            }
+            return
+        }
         uiState = uiState.copy(
             isSending = false,
             isResolvingApproval = false,
+            activeRunId = null,
+            lastEventSeq = 0L,
             flowState = AssistantFlowState.Idle,
             streamState = StreamSessionState.Cancelled,
             statusMessage = "已取消本次协作"
         )
+    }
+
+    private suspend fun resumeActiveRunIfNeeded() {
+        if (uiState.isSending) return
+        val trackedRunId = uiState.activeRunId?.takeIf { it.isNotBlank() }
+        if (trackedRunId != null) {
+            startRunReconnect(runId = trackedRunId, afterSeq = uiState.lastEventSeq)
+            return
+        }
+        val activeId = uiState.activeConversationId?.takeIf { it.isNotBlank() } ?: return
+        restorePendingConversationState(
+            conversationId = activeId,
+            fallbackSummary = uiState.conversations.firstOrNull { it.id == activeId }
+        )
+    }
+
+    private fun startRunReconnect(runId: String, afterSeq: Long) {
+        launchStreamingOperation {
+            resumeRunStream(runId = runId, afterSeq = afterSeq)
+        }
+    }
+
+    private suspend fun resumeRunStream(runId: String, afterSeq: Long) {
+        val safeAfterSeq = afterSeq.coerceAtLeast(0L)
+        val reusableId = activeStreamingMessageId?.takeIf { id ->
+            uiState.activeRunId == runId && uiState.messages.any { it.id == id }
+        }
+        val assistantMessageId: Long
+        val initialPrefix: String
+        if (reusableId != null) {
+            assistantMessageId = reusableId
+            initialPrefix = assistantMessageContent(reusableId)
+        } else {
+            assistantMessageId = nextId()
+            initialPrefix = ""
+            activeStreamingMessageId = assistantMessageId
+            uiState = uiState.copy(
+                messages = uiState.messages + AssistantUiMessage(
+                    id = assistantMessageId,
+                    role = AssistantRole.Assistant,
+                    content = ""
+                )
+            )
+        }
+
+        val sessionId = ++streamSessionId
+        sendStartedAtMs = nowMs()
+        lastStageKey = null
+        uiState = uiState.copy(
+            activeRunId = runId,
+            lastEventSeq = safeAfterSeq,
+            isSending = true,
+            flowState = AssistantFlowState.Streaming,
+            streamState = StreamSessionState.Connecting,
+            pendingInputPrompt = null,
+            approvalPrompt = null,
+            statusMessage = "正在重新连接助学团…"
+        )
+        addTimeline("恢复连接", "正在从序号 $safeAfterSeq 续连运行中的回复", force = true)
+
+        val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
+        var finalReceived = false
+        var finalFromFallback = false
+        var doneWithoutFinal = false
+        var approvalRequired = false
+        var inputRequired = false
+        var cancelledReceived = false
+        var resyncing = false
+
+        val streamResult = chatUseCases.streamRun(
+            runId = runId,
+            afterSeq = safeAfterSeq
+        ) eventHandler@{ event ->
+            if (sessionId != streamSessionId) return@eventHandler
+            recordStreamProgress(event)
+            if (event.event.trim().equals("heartbeat", ignoreCase = true)) {
+                return@eventHandler
+            }
+            handleLifecycleEvent(event)
+            if (event.isCancelled) {
+                cancelledReceived = true
+                activeStreamingMessageId = null
+                uiState = uiState.copy(
+                    isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    flowState = AssistantFlowState.Idle,
+                    streamState = StreamSessionState.Cancelled,
+                    statusMessage = "已取消本次协作"
+                )
+                return@eventHandler
+            }
+            if (event.stage.equals("resyncing", ignoreCase = true)) {
+                resyncing = true
+                return@eventHandler
+            }
+            approvalPromptFromEvent(event)?.let { prompt ->
+                approvalRequired = true
+                activeStreamingMessageId = null
+                uiState = uiState.copy(
+                    isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    flowState = AssistantFlowState.Idle,
+                    approvalPrompt = prompt,
+                    statusMessage = prompt.prompt
+                )
+                addTimeline("等待用户确认", prompt.prompt, force = true)
+                return@eventHandler
+            }
+            inputPromptFromEvent(event)?.let { prompt ->
+                inputRequired = true
+                activeStreamingMessageId = null
+                uiState = uiState.copy(
+                    isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    flowState = AssistantFlowState.Idle,
+                    pendingInputPrompt = prompt,
+                    statusMessage = prompt
+                )
+                addTimeline("等待补充信息", prompt, force = true)
+                return@eventHandler
+            }
+            val isAgentEvent = isAssistantAgentChannel(event)
+            if (isAgentEvent) {
+                appendAgentDialogDelta(event)
+            }
+            val eventForSession = if (isAgentEvent) {
+                event.copy(delta = null, payload = null)
+            } else {
+                event
+            }
+            val update = streamSession.consume(eventForSession)
+            if (update?.state == StreamSessionState.Error) {
+                throw IllegalStateException(update.errorMessage ?: "流式生成失败")
+            }
+            if (update?.state != null && update.state != uiState.streamState) {
+                uiState = uiState.copy(streamState = update.state)
+            }
+
+            if (!resyncing && !finalReceived) {
+                val deltaContent = streamSession.assistantReplyText()
+                if (deltaContent.isNotBlank()) {
+                    replaceAssistantMessage(assistantMessageId, initialPrefix + deltaContent)
+                }
+            }
+
+            val final = decodeAssistantFinalPayload(event.payload, streamJson)
+            if (final != null) {
+                replaceAssistantMessage(
+                    messageId = assistantMessageId,
+                    content = final.reply.trim().ifBlank {
+                        "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
+                    },
+                    actions = final.actions,
+                    agentsTrace = final.agentsTrace,
+                    traceExpanded = false
+                )
+                mergeAgentDialogWithTrace(final.agentsTrace)
+                finalReceived = true
+                finalFromFallback = final.fromFallback
+                if (final.fromFallback) {
+                    uiState = uiState.copy(
+                        flowState = AssistantFlowState.Fallback,
+                        fallbackNotice = "当前结果来自兜底链路"
+                    )
+                }
+            }
+
+            if (!resyncing) {
+                val progressText = when {
+                    !event.message.isNullOrBlank() -> event.message
+                    !event.progress.isNullOrBlank() -> event.progress
+                    else -> assistantStateMessage(update?.state)
+                }
+                if (!progressText.isNullOrBlank() && !event.done) {
+                    uiState = uiState.copy(statusMessage = progressText)
+                }
+            }
+
+            if (update?.doneWithoutFinal == true) {
+                doneWithoutFinal = true
+            }
+        }
+
+        if (sessionId != streamSessionId) return
+
+        if (streamResult.isFailure) {
+            val error = streamResult.exceptionOrNull()
+            val apiKind = (error as? ApiException)?.error?.kind
+            if (apiKind == ApiErrorKind.NOT_FOUND || apiKind == ApiErrorKind.INVALID_STATE) {
+                activeStreamingMessageId = null
+                uiState = uiState.copy(
+                    isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    flowState = AssistantFlowState.Idle,
+                    streamState = StreamSessionState.Done,
+                    statusMessage = null
+                )
+                val convId = uiState.activeConversationId
+                if (!convId.isNullOrBlank()) {
+                    conversationUseCases.loadHistoryPage(
+                        userId = userId,
+                        conversationId = convId,
+                        before = null,
+                        limit = 20
+                    ).onSuccess { page ->
+                        applyHistoryPage(page)
+                    }
+                }
+            } else {
+                uiState = uiState.copy(
+                    isSending = false,
+                    flowState = AssistantFlowState.Failed,
+                    streamState = StreamSessionState.Error,
+                    statusMessage = "续连中断：${error?.message ?: "请重新进入会话同步结果"}"
+                )
+            }
+            return
+        }
+
+        if (approvalRequired || inputRequired || cancelledReceived) {
+            return
+        }
+
+        streamSession.flushPending()
+        if (!finalReceived && !resyncing) {
+            val flushedContent = streamSession.assistantReplyText()
+            if (flushedContent.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, initialPrefix + flushedContent)
+            }
+        }
+
+        activeStreamingMessageId = null
+        val finalState = if (finalFromFallback) {
+            AssistantFlowState.Fallback
+        } else {
+            AssistantFlowState.Completed
+        }
+        uiState = uiState.copy(
+            isSending = false,
+            activeRunId = null,
+            lastEventSeq = 0L,
+            flowState = finalState,
+            streamState = StreamSessionState.Done,
+            statusMessage = when {
+                finalFromFallback -> "已完成（兜底结果）"
+                doneWithoutFinal && !finalReceived -> "流式已结束，本次无最终结构化结果"
+                else -> "协作完成"
+            }
+        )
+        addTimeline(
+            title = if (finalFromFallback) "协作完成（兜底）" else "协作完成",
+            detail = if (doneWithoutFinal && !finalReceived) "无最终结构化结果，按增量文本收尾" else null,
+            force = true
+        )
+    }
+
+    private fun recordStreamProgress(event: SseStreamEvent) {
+        val incomingRunId = event.runId?.trim()?.takeIf { it.isNotBlank() }
+        val currentRunId = uiState.activeRunId
+        var nextRunId = currentRunId
+        var nextSeq = uiState.lastEventSeq
+        if (incomingRunId != null && incomingRunId != currentRunId) {
+            nextRunId = incomingRunId
+            nextSeq = 0L
+        }
+        if (!event.event.trim().equals("heartbeat", ignoreCase = true)) {
+            val seq = event.seq
+            if (seq != null && seq > nextSeq) {
+                nextSeq = seq
+            }
+        }
+        if (nextRunId != currentRunId || nextSeq != uiState.lastEventSeq) {
+            uiState = uiState.copy(
+                activeRunId = nextRunId,
+                lastEventSeq = nextSeq
+            )
+        }
+    }
+
+    private fun StreamSession.assistantReplyText(): String {
+        return fieldText("reply").ifBlank { fieldText("content") }
     }
 
     /** 消费空间刷新令牌，防止重复触发刷新。返回 true 表示该令牌是新的。 */
@@ -527,7 +861,10 @@ class AssistantViewModel(
 
     /** 切换学习空间时重置全部状态。 */
     private fun resetForSpaceChange() {
+        streamJob?.cancel()
+        streamJob = null
         streamSessionId += 1L
+        activeStreamingMessageId = null
         historyLoaded = false
         historyLoading = false
         historyNextCursor = null
@@ -584,10 +921,13 @@ class AssistantViewModel(
         val sessionId = ++streamSessionId
         sendStartedAtMs = nowMs()
         lastStageKey = null
+        activeStreamingMessageId = assistantMessageId
         uiState = uiState.copy(
             messages = uiState.messages + userMessage + placeholderAssistant,
             inputText = "",
             isSending = true,
+            activeRunId = null,
+            lastEventSeq = 0L,
             flowState = AssistantFlowState.Streaming,
             streamState = StreamSessionState.Connecting,
             stageTimeline = emptyList(),
@@ -688,9 +1028,12 @@ class AssistantViewModel(
             ?.id
             ?: return
         val sessionId = ++streamSessionId
+        activeStreamingMessageId = assistantMessageId
         uiState = uiState.copy(
             isResolvingApproval = true,
             isSending = true,
+            activeRunId = prompt.runId,
+            lastEventSeq = 0L,
             flowState = AssistantFlowState.Streaming,
             statusMessage = if (approved) "正在执行已确认操作..." else "正在记录拒绝决定..."
         )
@@ -705,6 +1048,10 @@ class AssistantViewModel(
             approved
         ) { event ->
             if (sessionId != streamSessionId) return@streamApproval
+            recordStreamProgress(event)
+            if (event.event.trim().equals("heartbeat", ignoreCase = true)) {
+                return@streamApproval
+            }
             handleLifecycleEvent(event)
             approvalPromptFromEvent(event)?.let { next ->
                 nextApprovalPrompt = next
@@ -725,9 +1072,11 @@ class AssistantViewModel(
                 return@streamApproval
             }
             streamSession.consume(event)
-            val content = streamSession.fieldText("content")
-            if (content.isNotBlank()) {
-                replaceAssistantMessage(assistantMessageId, content)
+            if (!finalReceived) {
+                val content = streamSession.assistantReplyText()
+                if (content.isNotBlank()) {
+                    replaceAssistantMessage(assistantMessageId, content)
+                }
             }
             decodeAssistantFinalPayload(event.payload, streamJson)?.let { final ->
                 val resolved = ensureAssistantActions(final, uiState.inputText)
@@ -743,18 +1092,21 @@ class AssistantViewModel(
         if (sessionId != streamSessionId) return
         streamSession.flushPending()
         if (!finalReceived) {
-            val content = streamSession.fieldText("content")
+            val content = streamSession.assistantReplyText()
             if (content.isNotBlank()) {
                 replaceAssistantMessage(assistantMessageId, content)
             }
         }
         result.fold(
             onSuccess = {
+                activeStreamingMessageId = null
                 when {
                     nextApprovalPrompt != null -> {
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            activeRunId = null,
+                            lastEventSeq = 0L,
                             flowState = AssistantFlowState.Idle,
                             streamState = StreamSessionState.Done,
                             approvalPrompt = nextApprovalPrompt,
@@ -767,6 +1119,8 @@ class AssistantViewModel(
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            activeRunId = null,
+                            lastEventSeq = 0L,
                             flowState = AssistantFlowState.Idle,
                             streamState = StreamSessionState.Done,
                             approvalPrompt = null,
@@ -779,6 +1133,8 @@ class AssistantViewModel(
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            activeRunId = null,
+                            lastEventSeq = 0L,
                             approvalPrompt = null,
                             pendingInputPrompt = null,
                             flowState = AssistantFlowState.Completed,
@@ -815,6 +1171,8 @@ class AssistantViewModel(
         var doneWithoutFinal = false
         var approvalRequired = false
         var inputRequired = false
+        var cancelledReceived = false
+        var resyncing = false
 
         val streamResult = chatUseCases.streamReply(
             AssistantChatRequest(
@@ -824,11 +1182,35 @@ class AssistantViewModel(
             ),
             eventHandler@{ event ->
             if (sessionId != streamSessionId) return@eventHandler
+            recordStreamProgress(event)
+            if (event.event.trim().equals("heartbeat", ignoreCase = true)) {
+                return@eventHandler
+            }
             handleLifecycleEvent(event)
-            approvalPromptFromEvent(event)?.let { prompt ->
-                approvalRequired = true
+            if (event.isCancelled) {
+                cancelledReceived = true
+                activeStreamingMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    flowState = AssistantFlowState.Idle,
+                    streamState = StreamSessionState.Cancelled,
+                    statusMessage = "已取消本次协作"
+                )
+                return@eventHandler
+            }
+            if (event.stage.equals("resyncing", ignoreCase = true)) {
+                resyncing = true
+                return@eventHandler
+            }
+            approvalPromptFromEvent(event)?.let { prompt ->
+                approvalRequired = true
+                activeStreamingMessageId = null
+                uiState = uiState.copy(
+                    isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
                     approvalPrompt = prompt,
                     statusMessage = prompt.prompt
@@ -838,8 +1220,11 @@ class AssistantViewModel(
             }
             inputPromptFromEvent(event)?.let { prompt ->
                 inputRequired = true
+                activeStreamingMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
                     pendingInputPrompt = prompt,
                     statusMessage = prompt
@@ -865,9 +1250,11 @@ class AssistantViewModel(
                 uiState = uiState.copy(streamState = update.state)
             }
 
-            val routedContent = streamSession.fieldText("content")
-            if (routedContent.isNotBlank()) {
-                replaceAssistantMessage(assistantMessageId, routedContent)
+            if (!resyncing && !finalReceived) {
+                val routedContent = streamSession.assistantReplyText()
+                if (routedContent.isNotBlank()) {
+                    replaceAssistantMessage(assistantMessageId, routedContent)
+                }
             }
 
             val final = decodeAssistantFinalPayload(event.payload, streamJson)?.let {
@@ -894,13 +1281,15 @@ class AssistantViewModel(
                 }
             }
 
-            val progressText = when {
-                !event.message.isNullOrBlank() -> event.message
-                !event.progress.isNullOrBlank() -> event.progress
-                else -> assistantStateMessage(update?.state)
-            }
-            if (!progressText.isNullOrBlank() && !event.done) {
-                uiState = uiState.copy(statusMessage = progressText)
+            if (!resyncing) {
+                val progressText = when {
+                    !event.message.isNullOrBlank() -> event.message
+                    !event.progress.isNullOrBlank() -> event.progress
+                    else -> assistantStateMessage(update?.state)
+                }
+                if (!progressText.isNullOrBlank() && !event.done) {
+                    uiState = uiState.copy(statusMessage = progressText)
+                }
             }
 
             if (update?.doneWithoutFinal == true) {
@@ -911,14 +1300,16 @@ class AssistantViewModel(
         if (streamResult.isFailure) {
             return Result.failure(streamResult.exceptionOrNull() ?: IllegalStateException("流式接口失败"))
         }
-        if (approvalRequired || inputRequired) {
+        if (approvalRequired || inputRequired || cancelledReceived) {
             return Result.success(Unit)
         }
 
         streamSession.flushPending()
-        val flushedContent = streamSession.fieldText("content")
-        if (flushedContent.isNotBlank()) {
-            replaceAssistantMessage(assistantMessageId, flushedContent)
+        if (!finalReceived && !resyncing) {
+            val flushedContent = streamSession.assistantReplyText()
+            if (flushedContent.isNotBlank()) {
+                replaceAssistantMessage(assistantMessageId, flushedContent)
+            }
         }
 
         if (assistantMessageContent(assistantMessageId).isBlank()) {
@@ -933,6 +1324,7 @@ class AssistantViewModel(
             outgoing = outgoing
         )
 
+        activeStreamingMessageId = null
         val finalState = if (finalFromFallback) {
             AssistantFlowState.Fallback
         } else {
@@ -941,6 +1333,8 @@ class AssistantViewModel(
 
         uiState = uiState.copy(
             isSending = false,
+            activeRunId = null,
+            lastEventSeq = 0L,
             flowState = finalState,
             streamState = StreamSessionState.Done,
             fallbackNotice = if (finalFromFallback) {
@@ -1030,6 +1424,8 @@ class AssistantViewModel(
     private fun handleLifecycleEvent(event: SseStreamEvent) {
         val normalized = normalizeAssistantStreamEvent(event)
         when (normalized) {
+            "heartbeat" -> Unit
+
             "start" -> {
                 addTimeline(
                     title = "开始协作",
@@ -1039,6 +1435,18 @@ class AssistantViewModel(
             }
 
             "stage" -> {
+                if (event.stage.equals("resyncing", ignoreCase = true)) {
+                    val stageKey = "resyncing"
+                    if (stageKey != lastStageKey) {
+                        addTimeline("正在同步结果", "部分增量已过期，等待完整结果")
+                        lastStageKey = stageKey
+                    }
+                    uiState = uiState.copy(
+                        flowState = AssistantFlowState.Streaming,
+                        statusMessage = "正在同步最新生成结果…"
+                    )
+                    return
+                }
                 val stageTitle = event.stage ?: event.progress ?: event.message ?: "阶段推进"
                 val stageDetail = when {
                     !event.message.isNullOrBlank() && event.message != stageTitle -> event.message
@@ -1051,6 +1459,14 @@ class AssistantViewModel(
                     lastStageKey = stageKey
                 }
                 uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
+            }
+
+            "cancelled" -> {
+                addTimeline(
+                    title = "协作已取消",
+                    detail = event.message ?: "已停止生成",
+                    force = true
+                )
             }
 
             "error" -> {

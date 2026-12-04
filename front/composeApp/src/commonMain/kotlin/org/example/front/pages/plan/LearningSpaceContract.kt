@@ -1,5 +1,6 @@
 package org.example.front.pages.plan
 
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceWorkspaceConfig
@@ -31,19 +32,16 @@ internal data class LearningSpaceReaderUiState(
     val contextBefore: String = "",
     val contextAfter: String = "",
     val anchor: String? = null,
-    val quickSessionId: String = "",
     val showQuickAi: Boolean = false,
     val isQuickAiMinimized: Boolean = false,
     val citations: List<String> = emptyList(),
+    val quickMessages: List<QuickReaderMessage> = emptyList(),
     val question: String = "",
     val answer: String = "",
     val isStreaming: Boolean = false,
     val streamState: StreamSessionState? = null,
     val streamStatus: String? = null,
     val error: String? = null,
-    val isSavingConversation: Boolean = false,
-    val saveError: String? = null,
-    val savedConversationId: String? = null,
     val isSavingProgress: Boolean = false,
     val progressError: String? = null
 )
@@ -117,7 +115,6 @@ internal sealed interface LearningSpaceUiIntent {
     data object ToggleMinimizeQuickAi : LearningSpaceUiIntent
     data object CancelQuickAi : LearningSpaceUiIntent
     data object DismissQuickAi : LearningSpaceUiIntent
-    data object SaveQuickAiConversation : LearningSpaceUiIntent
     data object ClearError : LearningSpaceUiIntent
 }
 

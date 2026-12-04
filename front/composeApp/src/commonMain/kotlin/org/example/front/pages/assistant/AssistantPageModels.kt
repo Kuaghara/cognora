@@ -71,6 +71,8 @@ data class AssistantPageUiState(
     val isResolvingApproval: Boolean = false,
     val conversations: List<AssistantConversationSummary> = emptyList(),
     val activeConversationId: String? = null,
+    val activeRunId: String? = null,
+    val lastEventSeq: Long = 0L,
     val conversationsLoading: Boolean = false,
     val conversationsHasNext: Boolean = false,
     val conversationsLoadingMore: Boolean = false,

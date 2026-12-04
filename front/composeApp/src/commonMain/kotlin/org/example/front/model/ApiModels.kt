@@ -181,6 +181,12 @@ data class SpaceCuratedContentPage(
     val hasNext: Boolean
 )
 
+@Serializable
+data class QuickReaderMessage(
+    val role: String,
+    val content: String
+)
+
 data class AssistantPendingApproval(
     val runId: String,
     val sequenceNo: Int,

@@ -17,12 +17,15 @@ import org.example.front.pages.common.stream.StreamSessionState
 
 internal fun normalizeAssistantStreamEvent(event: SseStreamEvent): String {
     if (event.isError) return "error"
+    if (event.isCancelled) return "cancelled"
+    if (event.event.trim().equals("heartbeat", ignoreCase = true)) return "heartbeat"
     if (event.done) return "done"
     return when (event.event.trim().lowercase()) {
         "start" -> "start"
         "stage", "progress", "meta" -> "stage"
         "delta", "chunk", "message" -> if (!event.delta.isNullOrBlank()) "delta" else "stage"
         "error" -> "error"
+        "cancelled", "canceled" -> "cancelled"
         "done", "final", "complete", "completed" -> "done"
         else -> if (!event.delta.isNullOrBlank()) "delta" else "stage"
     }
@@ -49,14 +52,16 @@ private fun collectAssistantFinalPayloadCandidates(payload: JsonElement): List<J
         candidates += element
     }
 
-    add(payload)
-    val root = payload as? JsonObject ?: return candidates
-    add(root["result"])
-    add(root["final"])
+    val root = payload as? JsonObject
+    if (root != null) {
+        add(root["result"])
+        add(root["final"])
 
-    val rootData = root["data"] as? JsonObject
-    add(rootData?.get("result"))
-    add(rootData?.get("final"))
+        val rootData = root["data"] as? JsonObject
+        add(rootData?.get("result"))
+        add(rootData?.get("final"))
+    }
+    add(payload)
 
     return candidates
 }

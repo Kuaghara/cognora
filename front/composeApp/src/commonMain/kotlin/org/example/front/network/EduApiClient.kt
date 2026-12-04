@@ -53,6 +53,7 @@ import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.PhotoJudgeRequest
 import org.example.front.model.PhotoOcrResult
 import org.example.front.model.ProfileUpdateRequest
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.ReciteArticleCreateRequest
@@ -295,6 +296,42 @@ class EduApiClient(
             if (error is CancellationException) throw error
             Result.failure(error)
         }
+    }
+
+    /** 断线或切回前台时，通过 after_seq / Last-Event-ID 续连运行中的 Assistant Run SSE 流。 */
+    suspend fun streamAssistantRun(
+        runId: String,
+        afterSeq: Long = 0L,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val normalized = runId.trim()
+        if (normalized.isBlank()) {
+            return Result.failure(IllegalArgumentException("runId 不能为空"))
+        }
+        val safeAfterSeq = afterSeq.coerceAtLeast(0L)
+        return try {
+            authenticated.sseClient.stream(
+                "assistant/runs/$normalized/stream?after_seq=$safeAfterSeq",
+                requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS
+            ) {
+                method = HttpMethod.Get
+                headers.append("Last-Event-ID", safeAfterSeq.toString())
+            }.collect { event ->
+                onEvent(event.toLegacyStreamEvent())
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** 显式停止后台正在运行的 Assistant Run。 */
+    suspend fun cancelAssistantRun(runId: String): Result<Unit> = backendUnit {
+        val normalized = runId.trim()
+        require(normalized.isNotBlank()) { "runId 不能为空" }
+        backendHttp.post(backendUrls.api("assistant/runs/$normalized/cancel"))
+            .requireApiData<JsonObject>()
     }
 
     /** 调用不落 Assistant 会话的一次性文本生成接口。 */
@@ -1064,21 +1101,30 @@ class EduApiClient(
     }
 
     /**
-     * 阅读器快捷 AI。上下文只存在 ai-redis 的短期会话中，不创建正式 Assistant 会话。
+     * 无状态阅读器快捷 AI：追问直接携带浮窗本地 messages 历史，不创建服务端会话。
      */
     suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
         anchor: String,
-        contextBefore: String,
-        contextAfter: String,
         question: String,
         action: String = "EXPLAIN",
+        messages: List<QuickReaderMessage> = emptyList(),
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val backendMaterialId = curatedContentPublicIds[materialId]
             ?: return Result.failure(IllegalStateException("阅读资料尚未加载"))
+        val sanitizedMessages = messages
+            .mapNotNull { msg ->
+                val role = msg.role.trim().lowercase()
+                val content = msg.content.trim().take(4_000)
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    QuickReaderMessage(role = role, content = content)
+                } else {
+                    null
+                }
+            }
+            .takeLast(20)
         return try {
             authenticated.sseClient.stream(
                 "reading/materials/$backendMaterialId/quick-ai/stream",
@@ -1088,14 +1134,11 @@ class EduApiClient(
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendQuickReaderRequest(
-                        quickSessionId = quickSessionId,
-                        clientRequestId = quickSessionId,
                         selectedText = selectedText,
                         anchor = anchor,
                         action = action,
-                        contextBefore = contextBefore,
-                        contextAfter = contextAfter,
-                        question = question
+                        question = question,
+                        messages = sanitizedMessages
                     )
                 )
             }.collect { onEvent(it.toLegacyStreamEvent()) }
@@ -1104,18 +1147,6 @@ class EduApiClient(
             if (error is CancellationException) throw error
             Result.failure(error)
         }
-    }
-
-    suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String? = null
-    ): Result<String> = backendRequest {
-        backendHttp.post(
-            backendUrls.api("reading/quick-ai/$quickSessionId/save-to-assistant")
-        ) {
-            contentType(ContentType.Application.Json)
-            setBody(BackendSaveQuickReaderRequest(title = title))
-        }.requireApiData<BackendSaveQuickReaderResponse>().conversationId
     }
 
     /** 获取指定空间的工作区配置。 */
@@ -2513,24 +2544,11 @@ private data class BackendFeatureTextRequest(
 
 @Serializable
 private data class BackendQuickReaderRequest(
-    val quickSessionId: String,
-    val clientRequestId: String,
     val selectedText: String,
     val anchor: String,
     val action: String,
-    val contextBefore: String,
-    val contextAfter: String,
-    val question: String
-)
-
-@Serializable
-private data class BackendSaveQuickReaderRequest(
-    val title: String? = null
-)
-
-@Serializable
-private data class BackendSaveQuickReaderResponse(
-    val conversationId: String
+    val question: String,
+    val messages: List<QuickReaderMessage> = emptyList()
 )
 
 @Serializable

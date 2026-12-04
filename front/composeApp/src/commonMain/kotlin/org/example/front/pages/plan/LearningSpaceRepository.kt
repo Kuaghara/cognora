@@ -3,6 +3,7 @@ package org.example.front.pages.plan
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceUpdateRequest
 import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
@@ -97,20 +98,13 @@ internal interface LearningSpaceRepository {
 
     suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
-        contextBefore: String,
-        contextAfter: String,
         anchor: String,
         question: String,
         action: String = "EXPLAIN",
+        messages: List<QuickReaderMessage> = emptyList(),
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit>
-
-    suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String?
-    ): Result<String>
 }
 
 internal class DefaultLearningSpaceRepository(
@@ -144,35 +138,21 @@ internal class DefaultLearningSpaceRepository(
 
     override suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
-        contextBefore: String,
-        contextAfter: String,
         anchor: String,
         question: String,
         action: String,
+        messages: List<QuickReaderMessage>,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         return apiClient.streamQuickReaderChat(
             materialId = materialId,
-            quickSessionId = quickSessionId,
             selectedText = selectedText,
             anchor = anchor,
-            contextBefore = contextBefore,
-            contextAfter = contextAfter,
             question = question,
             action = action,
+            messages = messages,
             onEvent = onEvent
-        )
-    }
-
-    override suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String?
-    ): Result<String> {
-        return apiClient.saveQuickReaderConversation(
-            quickSessionId = quickSessionId,
-            title = title
         )
     }
 }
@@ -198,32 +178,22 @@ internal class LearningSpaceUseCases(
 
     suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
-        contextBefore: String,
-        contextAfter: String,
         anchor: String,
         question: String,
         action: String = "EXPLAIN",
+        messages: List<QuickReaderMessage> = emptyList(),
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> =
         repository.streamQuickReaderChat(
             materialId = materialId,
-            quickSessionId = quickSessionId,
             selectedText = selectedText,
-            contextBefore = contextBefore,
-            contextAfter = contextAfter,
             anchor = anchor,
             question = question,
             action = action,
+            messages = messages,
             onEvent = onEvent
         )
-
-    suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String?
-    ): Result<String> =
-        repository.saveQuickReaderConversation(quickSessionId, title)
 
     suspend fun updateWorkspaceConfig(
         userId: Long,

@@ -761,7 +761,7 @@ private fun CuratedReaderPage(
                                     Triple("解释", "解释这段内容的重点", "EXPLAIN"),
                                     Triple("总结", "总结这一页的核心观点", "SUMMARY"),
                                     Triple("翻译", "翻译当前选中内容", "TRANSLATE"),
-                                    Triple("提取知识点", "提取当前资料的关键知识点", "KEY_POINTS"),
+                                    Triple("提取知识点", "提取当前资料的关键知识点", "EXTRACT_POINTS"),
                                 )
                             ) { (label, prompt, action) ->
                                 OutlinedButton(
@@ -823,13 +823,6 @@ private fun CuratedReaderPage(
                                 color = UiTokens.Colors.error,
                             )
                         }
-                        state.saveError?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = UiTokens.Colors.error,
-                            )
-                        }
                         OutlinedTextField(
                             value = state.question,
                             onValueChange = {
@@ -846,22 +839,6 @@ private fun CuratedReaderPage(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                         ) {
-                            if (state.answer.isNotBlank()) {
-                                V10PrimaryButton(
-                                    text = when {
-                                        state.isSavingConversation -> "保存中…"
-                                        state.savedConversationId != null -> "已保存"
-                                        else -> "保存对话"
-                                    },
-                                    enabled = !state.isSavingConversation &&
-                                        state.savedConversationId == null,
-                                    onClick = {
-                                        onIntent(LearningSpaceUiIntent.SaveQuickAiConversation)
-                                    },
-                                    variant = AppButtonVariant.SECONDARY,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
                             V10PrimaryButton(
                                 text = if (state.isStreaming) "停止" else "发送",
                                 onClick = {

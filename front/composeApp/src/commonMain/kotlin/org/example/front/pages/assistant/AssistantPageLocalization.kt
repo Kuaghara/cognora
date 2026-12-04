@@ -94,6 +94,7 @@ private val assistantStatusMap = mapOf(
     "ERROR" to "失败",
     "FALLBACK" to "兜底",
     "RUNNING" to "进行中",
+    "RESYNCING" to "同步中",
     "STREAMING" to "进行中",
     "IN_PROGRESS" to "进行中",
     "PROCESSING" to "进行中",

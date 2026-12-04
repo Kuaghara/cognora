@@ -157,7 +157,8 @@ private fun pcm16Mono16kLittleEndian(
     for (frame in 0 until frames) {
         var sum = 0f
         for (channel in 0 until channels) {
-            sum += channelData[channel][frame]
+            val samples = channelData[channel] ?: continue
+            sum += samples[frame]
         }
         mono[frame] = (sum / channels.toFloat()).coerceIn(-1f, 1f)
     }
