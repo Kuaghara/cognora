@@ -1,85 +1,37 @@
-# ai-service
+# ai-service（Cognora 无状态 AI 运行时）
 
-`ai-service` 是知间的 Python 3.12 AI 服务，负责 LangChain/LangGraph Harness、工具循环、OCR/ASR 推理和 `ai_db`/TTL Redis 状态：
+> 关联文档：[Python 编码规范](../docs/05-python-coding-standard.md) ｜ [架构与 AI 工作流](../docs/02-architecture-and-ai-workflows.md) ｜ [执行计划](../docs/07-refactor-execution-plan.md)
 
-- 读取仓库根目录 `config/app.yaml` 中的 `ai_service` 和 `shared`。
-- 通过 `APP_PROFILE` 选择 `local` 或 `docker` profile。
-- 启动标准 gRPC Health Service、AssistantHarnessService Ping 和 InferenceService Ping。
-- 通过惰性 gRPC client 调用 business-api 的 BusinessToolService Ping。
-- 通过 `zhijian-proto` 本地包引用 `api/proto/gen/python` 生成物。
-- 启动轻量 HTTP 健康端点。
-- 支持 SIGINT/SIGTERM 触发的优雅关闭。
-- 不访问 `business_db`，不拥有业务数据。
+## 目标职责
 
-## 配置
+`ai-service` 是知间（Cognora）的 Python 3.12 **彻底无状态** AI 运行与推理服务：
 
-默认配置路径由代码根据仓库结构解析到根目录 `config/app.yaml`。例如：
+- **不连接 MySQL，也不连接 Redis**（全部持久化与 TTL 状态由 Go `business-api` 维护）。
+- 通过原生 **`grpc.aio.server()`** 暴露无状态 `AssistantHarnessService` 与 `InferenceService`；仅保留 mTLS + 短期委托 JWT 鉴权。
+- 内部包含受信号量/有界队列/专用 `ThreadPoolExecutor(max_workers=2)` 隔离保护的本地 RapidOCR、MathOCR 与 FunASR（SenseVoiceSmall）推理适配器。
+- LLM 层默认对接 DeepSeek V4（日常 `deepseek-flash`、复杂推理 `deepseek-v4-pro`），兼容 OpenAI-compatible 与 Anthropic Messages API。
+- 需要查询业务上下文或执行 4 个低风险 `AUTO` 写工具时，通过 `BusinessToolService` 反向 gRPC 回调 `business-api`。
 
-```powershell
-$env:APP_PROFILE = "local"
-uv run python -m app.main
-```
+## 常用开发与检查命令
 
-配置缺失、profile 不存在、监听地址非法、预算不一致或密钥未使用 `${ENV_VAR}` 引用时，进程会以非零状态退出并输出明确错误。Provider API Key、DSN、mTLS 证书路径和私钥路径不会在启动日志中打印；具体组件需要时才通过 `app.util.env.require_environment_variable` 解析。
-
-## 健康检查
-
-- gRPC：配置项 `ai_service.grpc_addr`，服务名为空字符串的标准 `grpc.health.v1.Health`。
-- HTTP：配置项 `ai_service.health_addr`。
-  - `/health/live`：进程存活；进入 shutdown 后返回 `503`。
-  - `/health/ready`：依赖初始化完成且未进入 shutdown 时返回 `200`。
-  - `/health`：与 readiness 相同。
-
-容器健康检查执行：
-
-```powershell
-python -m app.health.check
-```
-
-## 本地验收
+> 注：当前分支正准备按 [执行计划](../docs/07-refactor-execution-plan.md) 从零重写本目录；重写后全部静态检查零白名单通过：
 
 ```powershell
 cd ai-service
-uv sync --extra inference
+$env:APP_PROFILE = "local"
+uv sync --dev --extra inference
+uv run ruff check .
+uv run ruff format --check .
+uv run pyright
+uv run python scripts/archcheck.py
+uv run pytest
 uv run python -m app.main
 ```
 
-运行单元测试可只安装开发依赖：
+## 本地模型准备
+
+本地仅通过只读卷挂载或环境变量引用模型，严禁运行期隐式下载或将权重提交到 Git：
 
 ```powershell
-uv sync --dev
-uv run pytest
-uv run ruff check .
-uv run ruff format --check .
-```
-
-`uv sync` 会安装 `../api/proto/gen/python` 的 editable 本地包，并维护 `uv.lock`。生成物升级后必须同步更新该锁文件。
-
-## OCR / ASR 模型
-
-RapidOCR 的 ONNX 模型随 `rapidocr-onnxruntime` 包提供。SenseVoiceSmall 必须在本地显式准备，运行时不会自动下载：
-
-```powershell
-cd D:\code\complection
 .\scripts\fetch-ai-models.ps1
 ```
-
-脚本把模型下载到 D 盘仓库的 `models/SenseVoiceSmall`。本地 profile 通过
-`SENSEVOICE_MODEL_PATH` 指向该目录；Docker profile 使用 `/models/SenseVoiceSmall`
-和只读 `./models` 卷。
-
-## Docker
-
-Docker build 需要仓库根目录作为构建上下文，以便带入 `api/proto/gen/python`：
-
-```powershell
-cd D:\code\complection
-docker build -f ai-service/Dockerfile -t zhijian-ai-service .
-docker run --rm `
-  -v "${PWD}\config\app.yaml:/config/app.yaml:ro" `
-  -e APP_PROFILE=docker `
-  -p 9090:9090 -p 9091:9091 `
-  zhijian-ai-service
-```
-
-容器不访问 `business_db`，也不包含任何模型权重或 Provider 凭据。模型通过只读卷挂载。
