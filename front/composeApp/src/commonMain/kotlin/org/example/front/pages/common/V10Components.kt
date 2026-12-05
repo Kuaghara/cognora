@@ -2,6 +2,7 @@ package org.example.front.pages.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,11 +27,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +47,16 @@ import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+
+object V10CardDefaults {
+    val ContentPadding: PaddingValues = PaddingValues(UiTokens.Spacing.space16)
+}
+
+internal object V10ComponentContract {
+    val segmentedItemMinHeight: Dp = UiTokens.Sizes.segmentedItemMinHeight
+    val skeletonDefaultHeight: Dp = UiTokens.Spacing.space14
+    fun textButtonHasBorder(variant: AppButtonVariant): Boolean = variant != AppButtonVariant.TEXT
+}
 
 /**
  * Compose translation of the frozen v10 component layer.
@@ -65,6 +82,8 @@ fun V10AppBar(
             .fillMaxWidth()
             .background(UiTokens.Colors.background),
     ) {
+        val hasNavigation = navigationIcon != null && onNavigationClick != null
+        val hasTrailing = actions != null || (actionIcon != null && onActionClick != null)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -72,20 +91,21 @@ fun V10AppBar(
                 .padding(horizontal = UiTokens.Spacing.appBarHorizontal),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (navigationIcon != null && onNavigationClick != null) {
+            if (hasNavigation) {
                 V10IconButton(
                     icon = navigationIcon,
                     contentDescription = navigationDescription,
                     onClick = onNavigationClick,
                 )
-            } else {
-                Spacer(modifier = Modifier.width(UiTokens.Sizes.iconButton))
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = UiTokens.Spacing.space4),
+                    .padding(
+                        start = if (hasNavigation) UiTokens.Spacing.space4 else UiTokens.Spacing.space6,
+                        end = if (hasTrailing) UiTokens.Spacing.space4 else UiTokens.Spacing.space6,
+                    ),
                 horizontalAlignment = Alignment.Start,
             ) {
                 Text(
@@ -114,7 +134,6 @@ fun V10AppBar(
                     contentDescription = actionDescription,
                     onClick = onActionClick,
                 )
-                else -> Spacer(modifier = Modifier.width(UiTokens.Sizes.iconButton))
             }
         }
         HorizontalDivider(
@@ -154,19 +173,23 @@ fun V10Card(
     borderColor: Color = UiTokens.Colors.borderCard,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    fillWidth: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val cardShape = RoundedCornerShape(UiTokens.Radius.card)
     Card(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(onClick = onClick)
+                    Modifier
+                        .clip(cardShape)
+                        .clickable(onClick = onClick)
                 } else {
                     Modifier
                 }
             ),
-        shape = RoundedCornerShape(UiTokens.Radius.card),
+        shape = cardShape,
         colors = CardDefaults.cardColors(containerColor = color),
         border = BorderStroke(UiTokens.Sizes.hairline, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none),
@@ -367,9 +390,9 @@ fun V10PrimaryButton(
             disabledContentColor = UiTokens.Colors.hint,
         )
         AppButtonVariant.TEXT -> ButtonDefaults.buttonColors(
-            containerColor = UiTokens.Colors.background,
+            containerColor = Color.Transparent,
             contentColor = UiTokens.Colors.primaryStrong,
-            disabledContainerColor = UiTokens.Colors.surfaceMuted,
+            disabledContainerColor = Color.Transparent,
             disabledContentColor = UiTokens.Colors.hint,
         )
         AppButtonVariant.DANGER -> ButtonDefaults.buttonColors(
@@ -379,11 +402,17 @@ fun V10PrimaryButton(
             disabledContentColor = UiTokens.Colors.onPrimary.copy(alpha = UiTokens.Alpha.disabled),
         )
     }
-    val borderColor = when (variant) {
-        AppButtonVariant.PRIMARY -> UiTokens.Colors.primary
-        AppButtonVariant.SECONDARY, AppButtonVariant.TEXT -> UiTokens.Colors.borderStrong
-        AppButtonVariant.SOFT -> UiTokens.Colors.primarySoft
-        AppButtonVariant.DANGER -> UiTokens.Colors.error
+    val borderStroke = when (variant) {
+        AppButtonVariant.PRIMARY -> BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.primary)
+        AppButtonVariant.SECONDARY -> BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderStrong)
+        AppButtonVariant.SOFT -> BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.primarySoft)
+        AppButtonVariant.TEXT -> null
+        AppButtonVariant.DANGER -> BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.error)
+    }
+    val horizontalPadding = if (variant == AppButtonVariant.TEXT) {
+        UiTokens.Spacing.space12
+    } else {
+        UiTokens.Spacing.space18
     }
     Button(
         onClick = onClick,
@@ -391,9 +420,16 @@ fun V10PrimaryButton(
         enabled = enabled,
         shape = RoundedCornerShape(UiTokens.Radius.control),
         colors = colors,
-        border = BorderStroke(UiTokens.Sizes.hairline, borderColor),
+        border = borderStroke,
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = UiTokens.Elevation.none,
+            pressedElevation = UiTokens.Elevation.none,
+            focusedElevation = UiTokens.Elevation.none,
+            hoveredElevation = UiTokens.Elevation.none,
+            disabledElevation = UiTokens.Elevation.none,
+        ),
         contentPadding = PaddingValues(
-            horizontal = UiTokens.Spacing.space18,
+            horizontal = horizontalPadding,
             vertical = UiTokens.Spacing.space10,
         ),
     ) {
@@ -435,4 +471,153 @@ fun V10HorizontalDivider(modifier: Modifier = Modifier) {
         color = UiTokens.Colors.border,
         thickness = UiTokens.Sizes.hairline,
     )
+}
+
+/**
+ * Connected single-line segmented control matching v10 `.segmented` spec.
+ * Each segment keeps >= 44dp touch height and single-line ellipsized label.
+ */
+@Composable
+fun <T> V10SegmentedControl(
+    options: List<Pair<T, String>>,
+    selectedOption: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (options.isEmpty()) return
+    val trackShape = RoundedCornerShape(UiTokens.Radius.control)
+    val itemShape = RoundedCornerShape(UiTokens.Radius.radius10)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(trackShape)
+            .background(UiTokens.Colors.surfaceMuted)
+            .border(UiTokens.Sizes.hairline, UiTokens.Colors.border, trackShape)
+            .padding(UiTokens.Spacing.space4),
+        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { (option, label) ->
+            val isSelected = option == selectedOption
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = V10ComponentContract.segmentedItemMinHeight)
+                    .clip(itemShape)
+                    .semantics {
+                        role = Role.Tab
+                        selected = isSelected
+                    }
+                    .clickable(enabled = enabled) { onSelect(option) },
+                shape = itemShape,
+                color = if (isSelected) UiTokens.Colors.background else Color.Transparent,
+                shadowElevation = if (isSelected) UiTokens.Elevation.card else UiTokens.Elevation.none,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = UiTokens.Spacing.space8,
+                            vertical = UiTokens.Spacing.space8,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            !enabled -> UiTokens.Colors.hint
+                            isSelected -> UiTokens.Colors.primaryStrong
+                            else -> UiTokens.Colors.textSecondary
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Static v10 skeleton bar (zero infinite shimmer/blinking per docs/06 §1).
+ */
+@Composable
+fun V10SkeletonBlock(
+    modifier: Modifier = Modifier,
+    height: Dp = V10ComponentContract.skeletonDefaultHeight,
+    widthFraction: Float? = 1f,
+    cornerRadius: Dp = UiTokens.Radius.pill,
+) {
+    Box(
+        modifier = modifier
+            .then(
+                if (widthFraction != null) {
+                    Modifier.fillMaxWidth(widthFraction.coerceIn(0.05f, 1f))
+                } else {
+                    Modifier
+                }
+            )
+            .height(height)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(UiTokens.Colors.surfaceMuted),
+    )
+}
+
+/**
+ * Static v10 skeleton placeholder card replacing raw CircularProgressIndicator walls.
+ */
+@Composable
+fun V10SkeletonCard(
+    modifier: Modifier = Modifier,
+    lineCount: Int = 3,
+    showLeadingBlock: Boolean = false,
+    contentPadding: PaddingValues = V10CardDefaults.ContentPadding,
+) {
+    val widths = listOf(0.58f, 0.92f, 0.74f, 0.85f)
+    val clampedLines = lineCount.coerceIn(1, 6)
+    V10Card(
+        modifier = modifier,
+        contentPadding = contentPadding,
+    ) {
+        if (showLeadingBlock) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+                verticalAlignment = Alignment.Top,
+            ) {
+                V10SkeletonBlock(
+                    modifier = Modifier.size(UiTokens.Sizes.iconButton),
+                    height = UiTokens.Sizes.iconButton,
+                    widthFraction = null,
+                    cornerRadius = UiTokens.Radius.radius12,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+                ) {
+                    repeat(clampedLines) { index ->
+                        V10SkeletonBlock(
+                            height = if (index == 0) UiTokens.Spacing.space16 else UiTokens.Spacing.space14,
+                            widthFraction = widths[index % widths.size],
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+            ) {
+                repeat(clampedLines) { index ->
+                    V10SkeletonBlock(
+                        height = if (index == 0) UiTokens.Spacing.space16 else UiTokens.Spacing.space14,
+                        widthFraction = widths[index % widths.size],
+                    )
+                }
+            }
+        }
+    }
 }

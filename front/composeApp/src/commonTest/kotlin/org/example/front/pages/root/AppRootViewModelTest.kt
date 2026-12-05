@@ -171,6 +171,46 @@ class AppRootViewModelTest {
         assertTrue(viewModel.state.value.showBottomBar)
     }
 
+    @Test
+    fun `assistant hides root bottom bar and disables root tab swipe`() = runBlocking {
+        val viewModel = createAuthenticatedViewModel()
+
+        assertTrue(viewModel.state.value.showBottomBar)
+        assertTrue(viewModel.state.value.canSwipeRootTabs)
+
+        val assistantEffect = async(start = CoroutineStart.UNDISPATCHED) {
+            viewModel.awaitEffect {
+                it is AppRootEffect.Navigate &&
+                    it.destination == AppDestination.Assistant &&
+                    it.mode == AppNavigationMode.Push
+            }
+        }
+        viewModel.dispatch(AppRootIntent.OpenAssistant)
+
+        assertIs<AppRootEffect.Navigate>(assistantEffect.await())
+        assertEquals(AppDestination.Assistant, viewModel.state.value.destination)
+        assertNull(viewModel.state.value.currentTab)
+        assertFalse(viewModel.state.value.showBottomBar)
+        assertFalse(viewModel.state.value.canSwipeRootTabs)
+
+        viewModel.dispatch(AppRootIntent.SwipeNext)
+        viewModel.dispatch(AppRootIntent.SwipePrevious)
+        assertEquals(AppDestination.Assistant, viewModel.state.value.destination)
+
+        val rootTabs = listOf(
+            RootTab.Learning to AppDestination.LearningHome,
+            RootTab.Plan to AppDestination.Plan,
+            RootTab.Reading to AppDestination.Reading,
+            RootTab.Profile to AppDestination.Profile,
+        )
+        rootTabs.forEach { (tab, expectedDestination) ->
+            viewModel.dispatch(AppRootIntent.TabSelected(tab))
+            assertEquals(expectedDestination, viewModel.state.value.destination)
+            assertTrue(viewModel.state.value.showBottomBar)
+            assertTrue(viewModel.state.value.canSwipeRootTabs)
+        }
+    }
+
     private suspend fun createAuthenticatedViewModel(): AppRootViewModel {
         val viewModel = AppRootViewModel(
             sessionGateway = FakeSessionGateway(restoredUser = user),

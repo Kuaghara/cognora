@@ -2,13 +2,18 @@ package org.example.front.pages.assistant
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -34,8 +40,18 @@ internal sealed interface MarkdownBlock {
     data class NumberedItem(val index: String, val text: String) : MarkdownBlock
     data class Quote(val text: String) : MarkdownBlock
     data class Table(val headers: List<String>, val rows: List<List<String>>) : MarkdownBlock
+    data class CodeBlock(val language: String?, val code: String) : MarkdownBlock
+    data object Divider : MarkdownBlock
     data class Paragraph(val text: String) : MarkdownBlock
 }
+
+private val HtmlLineBreakRegex = Regex("[ \\t]*<br\\s*/?>[ \\t]*", RegexOption.IGNORE_CASE)
+private val CodeFenceOpenRegex = Regex("^```([^`]*)\\s*$")
+private val CodeFenceCloseRegex = Regex("^```\\s*$")
+private val HorizontalRuleRegex = Regex("^([-*_])(\\s*\\1){2,}$")
+
+internal fun normalizeHtmlLineBreaks(text: String): String =
+    text.replace(HtmlLineBreakRegex, "\n")
 
 /**
  * Normalizes line breaks and repairs legacy glued Chinese markdown lists
@@ -56,7 +72,7 @@ private fun parseMarkdownTableRow(line: String): List<String>? {
     val trimmed = line.trim()
     if (!trimmed.contains('|')) return null
     val unwrapped = trimmed.removePrefix("|").removeSuffix("|")
-    val cells = unwrapped.split('|').map { it.trim() }
+    val cells = unwrapped.split('|').map { normalizeHtmlLineBreaks(it.trim()).trim() }
     return cells.takeIf { it.size >= 2 }
 }
 
@@ -76,12 +92,14 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
 
     fun flushParagraph() {
         if (paragraphBuffer.isNotEmpty()) {
-            blocks += MarkdownBlock.Paragraph(paragraphBuffer.joinToString("\n"))
+            blocks += MarkdownBlock.Paragraph(
+                normalizeHtmlLineBreaks(paragraphBuffer.joinToString("\n"))
+            )
             paragraphBuffer.clear()
         }
     }
 
-    val headingRegex = Regex("^(#{1,3})\\s+(.+)$")
+    val headingRegex = Regex("^(#{1,6})\\s+(.+)$")
     val bulletRegex = Regex("^[-*•]\\s+(.+)$")
     val orderedRegex = Regex("^(\\d+)[\\.、)]\\s+(.+)$")
     val quoteRegex = Regex("^>\\s?(.*)$")
@@ -89,10 +107,33 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
     val lines = normalized.lines()
     var index = 0
     while (index < lines.size) {
-        val trimmed = lines[index].trim()
+        val rawLine = lines[index]
+        val trimmed = rawLine.trim()
         if (trimmed.isEmpty()) {
             flushParagraph()
             index += 1
+            continue
+        }
+
+        val codeFence = CodeFenceOpenRegex.matchEntire(trimmed)
+        if (codeFence != null) {
+            flushParagraph()
+            val language = codeFence.groupValues[1].trim().takeIf { it.isNotEmpty() }
+            val codeLines = mutableListOf<String>()
+            var cursor = index + 1
+            while (cursor < lines.size) {
+                if (CodeFenceCloseRegex.matches(lines[cursor].trim())) {
+                    cursor += 1
+                    break
+                }
+                codeLines += lines[cursor]
+                cursor += 1
+            }
+            blocks += MarkdownBlock.CodeBlock(
+                language = language,
+                code = codeLines.joinToString("\n"),
+            )
+            index = cursor
             continue
         }
 
@@ -117,12 +158,19 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
             continue
         }
 
+        if (HorizontalRuleRegex.matches(trimmed)) {
+            flushParagraph()
+            blocks += MarkdownBlock.Divider
+            index += 1
+            continue
+        }
+
         val heading = headingRegex.matchEntire(trimmed)
         if (heading != null) {
             flushParagraph()
             blocks += MarkdownBlock.Heading(
                 level = heading.groupValues[1].length,
-                text = heading.groupValues[2].trim()
+                text = normalizeHtmlLineBreaks(heading.groupValues[2].trim()),
             )
             index += 1
             continue
@@ -130,7 +178,9 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
         val bullet = bulletRegex.matchEntire(trimmed)
         if (bullet != null) {
             flushParagraph()
-            blocks += MarkdownBlock.BulletItem(bullet.groupValues[1].trim())
+            blocks += MarkdownBlock.BulletItem(
+                normalizeHtmlLineBreaks(bullet.groupValues[1].trim())
+            )
             index += 1
             continue
         }
@@ -139,7 +189,7 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
             flushParagraph()
             blocks += MarkdownBlock.NumberedItem(
                 index = ordered.groupValues[1],
-                text = ordered.groupValues[2].trim()
+                text = normalizeHtmlLineBreaks(ordered.groupValues[2].trim()),
             )
             index += 1
             continue
@@ -147,7 +197,9 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
         val quote = quoteRegex.matchEntire(trimmed)
         if (quote != null) {
             flushParagraph()
-            blocks += MarkdownBlock.Quote(quote.groupValues[1].trim())
+            blocks += MarkdownBlock.Quote(
+                normalizeHtmlLineBreaks(quote.groupValues[1].trim())
+            )
             index += 1
             continue
         }
@@ -158,21 +210,77 @@ internal fun parseAssistantMarkdownBlocks(raw: String): List<MarkdownBlock> {
     return blocks
 }
 
+private fun isAsciiDigit(ch: Char): Boolean = ch in '0'..'9'
+
+private fun isAsciiLetterOrDigit(ch: Char): Boolean =
+    ch in '0'..'9' || ch in 'a'..'z' || ch in 'A'..'Z'
+
+private fun canOpenSingleItalic(text: String, starIndex: Int): Boolean {
+    if (starIndex + 1 >= text.length) return false
+    val next = text[starIndex + 1]
+    if (next == '*' || next.isWhitespace()) return false
+    val prev = text.getOrNull(starIndex - 1) ?: return true
+    if (isAsciiLetterOrDigit(prev) && isAsciiLetterOrDigit(next)) return false
+    return true
+}
+
+private fun findClosingSingleItalic(text: String, openStarIndex: Int): Int {
+    var i = openStarIndex + 1
+    while (i < text.length) {
+        val ch = text[i]
+        if (ch == '\n') return -1
+        if (ch == '*') {
+            if (i + 1 < text.length && text[i + 1] == '*') {
+                while (i < text.length && text[i] == '*') i += 1
+                continue
+            }
+            val prev = text[i - 1]
+            val next = text.getOrNull(i + 1)
+            val isMathOrIntraword = isAsciiDigit(prev) && next != null && isAsciiLetterOrDigit(next)
+            if (i > openStarIndex + 1 && !prev.isWhitespace() && !isMathOrIntraword) {
+                return i
+            }
+        }
+        i += 1
+    }
+    return -1
+}
+
 internal fun parseInlineMarkdown(
     text: String,
     strongColor: Color,
     codeColor: Color,
     codeBackground: Color,
 ): AnnotatedString = buildAnnotatedString {
+    val source = normalizeHtmlLineBreaks(text)
     var cursor = 0
-    val length = text.length
+    val length = source.length
     while (cursor < length) {
         when {
-            text.startsWith("**", cursor) -> {
-                val close = text.indexOf("**", cursor + 2)
+            source.startsWith("***", cursor) -> {
+                val close = source.indexOf("***", cursor + 3)
+                if (close > cursor + 3) {
+                    withStyle(
+                        SpanStyle(
+                            fontWeight = FontWeight.SemiBold,
+                            fontStyle = FontStyle.Italic,
+                            color = strongColor,
+                        )
+                    ) {
+                        append(source.substring(cursor + 3, close))
+                    }
+                    cursor = close + 3
+                } else {
+                    append("***")
+                    cursor += 3
+                }
+            }
+
+            source.startsWith("**", cursor) -> {
+                val close = source.indexOf("**", cursor + 2)
                 if (close > cursor + 2) {
                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = strongColor)) {
-                        append(text.substring(cursor + 2, close))
+                        append(source.substring(cursor + 2, close))
                     }
                     cursor = close + 2
                 } else {
@@ -181,8 +289,25 @@ internal fun parseInlineMarkdown(
                 }
             }
 
-            text[cursor] == '`' -> {
-                val close = text.indexOf('`', cursor + 1)
+            source[cursor] == '*' -> {
+                val close = if (canOpenSingleItalic(source, cursor)) {
+                    findClosingSingleItalic(source, cursor)
+                } else {
+                    -1
+                }
+                if (close > cursor + 1) {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        append(source.substring(cursor + 1, close))
+                    }
+                    cursor = close + 1
+                } else {
+                    append('*')
+                    cursor += 1
+                }
+            }
+
+            source[cursor] == '`' -> {
+                val close = source.indexOf('`', cursor + 1)
                 if (close > cursor + 1) {
                     withStyle(
                         SpanStyle(
@@ -191,7 +316,7 @@ internal fun parseInlineMarkdown(
                             background = codeBackground,
                         )
                     ) {
-                        append(" ${text.substring(cursor + 1, close)} ")
+                        append(" ${source.substring(cursor + 1, close)} ")
                     }
                     cursor = close + 1
                 } else {
@@ -201,10 +326,10 @@ internal fun parseInlineMarkdown(
             }
 
             else -> {
-                val nextBold = text.indexOf("**", cursor).takeIf { it >= 0 } ?: length
-                val nextCode = text.indexOf('`', cursor).takeIf { it >= 0 } ?: length
-                val nextSpecial = minOf(nextBold, nextCode).coerceAtLeast(cursor + 1)
-                append(text.substring(cursor, nextSpecial))
+                val nextStar = source.indexOf('*', cursor).takeIf { it >= 0 } ?: length
+                val nextCode = source.indexOf('`', cursor).takeIf { it >= 0 } ?: length
+                val nextSpecial = minOf(nextStar, nextCode).coerceAtLeast(cursor + 1)
+                append(source.substring(cursor, nextSpecial))
                 cursor = nextSpecial
             }
         }
@@ -212,7 +337,7 @@ internal fun parseInlineMarkdown(
 }
 
 @Composable
-internal fun AssistantMarkdownText(
+fun AssistantMarkdownText(
     markdown: String,
     textColor: Color,
     strongColor: Color = UiTokens.Colors.text,
@@ -234,10 +359,11 @@ internal fun AssistantMarkdownText(
                     } else {
                         MaterialTheme.typography.bodyMedium
                     }
+                    val weight = if (block.level <= 3) FontWeight.Bold else FontWeight.SemiBold
                     Text(
                         text = parseInlineMarkdown(block.text, strongColor, codeColor, codeBackground),
                         style = style,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = weight,
                         color = strongColor,
                     )
                 }
@@ -288,6 +414,7 @@ internal fun AssistantMarkdownText(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                             .clip(RoundedCornerShape(UiTokens.Radius.radius8))
                             .background(UiTokens.Colors.background)
                             .padding(horizontal = UiTokens.Spacing.space10, vertical = UiTokens.Spacing.space8),
@@ -296,6 +423,7 @@ internal fun AssistantMarkdownText(
                         Box(
                             modifier = Modifier
                                 .width(3.dp)
+                                .fillMaxHeight()
                                 .background(accentColor, RoundedCornerShape(UiTokens.Radius.pill))
                         )
                         Text(
@@ -305,6 +433,20 @@ internal fun AssistantMarkdownText(
                             modifier = Modifier.weight(1f),
                         )
                     }
+                }
+
+                is MarkdownBlock.CodeBlock -> {
+                    AssistantMarkdownCodeBlock(block = block)
+                }
+
+                MarkdownBlock.Divider -> {
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = UiTokens.Spacing.space4),
+                        thickness = UiTokens.Sizes.hairline,
+                        color = UiTokens.Colors.border,
+                    )
                 }
 
                 is MarkdownBlock.Paragraph -> {
@@ -325,6 +467,46 @@ internal fun AssistantMarkdownText(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AssistantMarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
+    val shape = RoundedCornerShape(UiTokens.Radius.radius12)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(UiTokens.Colors.surface, shape)
+            .border(UiTokens.Sizes.hairline, UiTokens.Colors.border, shape),
+    ) {
+        block.language?.let { lang ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(UiTokens.Colors.surfaceMuted)
+                    .padding(horizontal = UiTokens.Spacing.space12, vertical = UiTokens.Spacing.space6),
+            ) {
+                Text(
+                    text = lang,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UiTokens.Colors.hint,
+                )
+            }
+            HorizontalDivider(thickness = UiTokens.Sizes.hairline, color = UiTokens.Colors.border)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = UiTokens.Spacing.space12, vertical = UiTokens.Spacing.space10),
+        ) {
+            Text(
+                text = block.code,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = UiTokens.Colors.text,
+            )
         }
     }
 }

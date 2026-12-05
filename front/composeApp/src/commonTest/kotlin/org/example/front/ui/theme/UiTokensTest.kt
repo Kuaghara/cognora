@@ -53,6 +53,7 @@ class UiTokensTest {
         assertEquals(66.dp, UiTokens.Sizes.tabBarHeight)
         assertEquals(600.dp, UiTokens.Sizes.readerMaxMeasure)
         assertTrue(UiTokens.Sizes.touchTarget.value >= 48f)
+        assertTrue(UiTokens.Sizes.segmentedItemMinHeight.value >= 44f)
     }
 
     @Test
@@ -63,9 +64,26 @@ class UiTokensTest {
         assertEquals(UiTokens.Typography.font18, V10Typography.titleMedium.fontSize)
         assertEquals(UiTokens.Typography.font15, V10Typography.bodyMedium.fontSize)
         assertEquals(UiTokens.Typography.font16, V10Typography.bodyLarge.fontSize)
-        assertTrue(V10Typography.bodySmall.fontSize >= 13.sp)
-        assertTrue(V10Typography.labelMedium.fontSize >= 13.sp)
-        assertTrue(V10Typography.labelSmall.fontSize >= 13.sp)
+        val allStyles = listOf(
+            V10Typography.displayLarge,
+            V10Typography.displayMedium,
+            V10Typography.displaySmall,
+            V10Typography.headlineLarge,
+            V10Typography.headlineMedium,
+            V10Typography.headlineSmall,
+            V10Typography.titleLarge,
+            V10Typography.titleMedium,
+            V10Typography.titleSmall,
+            V10Typography.bodyLarge,
+            V10Typography.bodyMedium,
+            V10Typography.bodySmall,
+            V10Typography.labelLarge,
+            V10Typography.labelMedium,
+            V10Typography.labelSmall,
+        )
+        allStyles.forEach { style ->
+            assertTrue(style.fontSize >= 13.sp, "Expected >= 13.sp but got ${style.fontSize}")
+        }
         assertEquals("tnum", V10Typography.labelMedium.tabularNums().fontFeatureSettings)
         assertEquals(RoundedCornerShape(UiTokens.Radius.card), V10Shapes.large)
     }

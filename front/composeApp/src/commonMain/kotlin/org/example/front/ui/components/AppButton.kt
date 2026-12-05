@@ -31,7 +31,7 @@ internal object AppButtonContract {
 private data class AppButtonPalette(
     val container: Color,
     val content: Color,
-    val border: Color,
+    val border: Color?,
 )
 
 private fun paletteFor(variant: AppButtonVariant): AppButtonPalette = when (variant) {
@@ -54,9 +54,9 @@ private fun paletteFor(variant: AppButtonVariant): AppButtonPalette = when (vari
     )
 
     AppButtonVariant.TEXT -> AppButtonPalette(
-        container = UiTokens.Colors.background,
+        container = Color.Transparent,
         content = UiTokens.Colors.primaryStrong,
-        border = UiTokens.Colors.border,
+        border = null,
     )
 
     AppButtonVariant.DANGER -> AppButtonPalette(
@@ -82,6 +82,11 @@ fun AppButton(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val palette = paletteFor(variant)
+    val disabledContainer = if (variant == AppButtonVariant.TEXT) {
+        Color.Transparent
+    } else {
+        palette.container.copy(alpha = UiTokens.Alpha.disabled)
+    }
     Button(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = AppButtonContract.minHeight),
@@ -90,13 +95,15 @@ fun AppButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = palette.container,
             contentColor = palette.content,
-            disabledContainerColor = palette.container.copy(alpha = UiTokens.Alpha.disabled),
+            disabledContainerColor = disabledContainer,
             disabledContentColor = palette.content.copy(alpha = UiTokens.Alpha.disabled),
         ),
-        border = BorderStroke(
-            width = UiTokens.Sizes.hairline,
-            color = palette.border,
-        ),
+        border = palette.border?.let { borderColor ->
+            BorderStroke(
+                width = UiTokens.Sizes.hairline,
+                color = borderColor,
+            )
+        },
         contentPadding = PaddingValues(
             horizontal = UiTokens.Spacing.space18,
             vertical = UiTokens.Spacing.space10,

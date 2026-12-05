@@ -242,6 +242,7 @@ object UiTokens {
         val hairline = 1.dp
         val pillMinHeight = 26.dp
         val iconButton = 44.dp
+        val segmentedItemMinHeight = 44.dp
         val selectionActionMinHeight = 44.dp
         val touchTarget = 48.dp
         val inputHeight = 50.dp

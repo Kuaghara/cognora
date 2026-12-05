@@ -103,7 +103,6 @@ data class AppRootUiState(
             AppDestination.LearningHome,
             AppDestination.Plan,
             AppDestination.Reading,
-            AppDestination.Assistant,
             AppDestination.Profile
         ) && !(destination == AppDestination.Reading && isReadingDetailOpen)
 
@@ -241,7 +240,7 @@ class AppRootViewModel(
             AppRootIntent.OpenAssistant -> openProtectedDestination(
                 PendingAction.OpenAssistant,
                 AppDestination.Assistant,
-                AppNavigationMode.Tab
+                AppNavigationMode.Push
             )
             AppRootIntent.OpenReport -> openProtectedDestination(
                 PendingAction.OpenReport,
