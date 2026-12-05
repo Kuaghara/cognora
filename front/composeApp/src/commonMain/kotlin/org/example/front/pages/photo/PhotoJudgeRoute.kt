@@ -76,13 +76,6 @@ fun PhotoJudgeRoute(
         }
     }
 
-    // 首次进入时自动拉起相机；同一页面只触发一次。
-    LaunchedEffect(stateHolder, uiState.step) {
-        if (uiState.step == PhotoJudgeStep.CaptureQuestion) {
-            stateHolder.dispatch(PhotoJudgeIntent.AutoCaptureQuestion)
-        }
-    }
-
     PhotoJudgeScreen(
         userId = userId,
         uiState = uiState,

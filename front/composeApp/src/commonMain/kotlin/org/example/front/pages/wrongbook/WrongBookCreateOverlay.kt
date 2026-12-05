@@ -1,20 +1,17 @@
 package org.example.front.pages.wrongbook
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,18 +19,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_back
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SegmentedControl
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun ManualAddRecordOverlay(
@@ -61,6 +59,7 @@ internal fun ManualAddRecordOverlay(
                 .background(UiTokens.Colors.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
             V10AppBar(
                 title = "手工新增错题",
@@ -133,13 +132,15 @@ internal fun ManualAddRecordOverlay(
                         placeholder = { Text("例如：求矩阵 A 的特征值") },
                         supportingText = {
                             Text(
-                                form.errors.questionText
-                                    ?: "${form.questionText.length} / $WRONG_BOOK_TEXT_MAX_LENGTH"
+                                text = form.errors.questionText
+                                    ?: "${form.questionText.length} / $WRONG_BOOK_TEXT_MAX_LENGTH",
+                                style = MaterialTheme.typography.labelSmall.tabularNums(),
                             )
                         },
                         minLines = 4,
                         maxLines = 8,
                         shape = RoundedCornerShape(UiTokens.Radius.control),
+                        colors = v10InputColors(),
                     )
                 }
 
@@ -158,6 +159,7 @@ internal fun ManualAddRecordOverlay(
                         minLines = 3,
                         maxLines = 6,
                         shape = RoundedCornerShape(UiTokens.Radius.control),
+                        colors = v10InputColors(),
                     )
                 }
 
@@ -176,6 +178,7 @@ internal fun ManualAddRecordOverlay(
                         minLines = 3,
                         maxLines = 6,
                         shape = RoundedCornerShape(UiTokens.Radius.control),
+                        colors = v10InputColors(),
                     )
                 }
 
@@ -193,6 +196,7 @@ internal fun ManualAddRecordOverlay(
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(UiTokens.Radius.control),
+                        colors = v10InputColors(),
                     )
                 }
 
@@ -221,39 +225,19 @@ internal fun ManualAddRecordOverlay(
                                         color = UiTokens.Colors.hint,
                                     )
                                 }
-                                V10Pill(
+                                Text(
                                     text = "P${form.priority}",
-                                    foreground = UiTokens.Colors.primaryStrong,
-                                    background = UiTokens.Colors.primarySoft,
+                                    style = MaterialTheme.typography.labelLarge.tabularNums(),
+                                    fontWeight = FontWeight.Bold,
+                                    color = UiTokens.Colors.primaryStrong,
                                 )
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    UiTokens.Spacing.space6
-                                ),
-                            ) {
-                                WrongBookPriorityRange.forEach { value ->
-                                    V10Pill(
-                                        text = "P$value",
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable(enabled = !isSubmitting) {
-                                                onPriorityChange(value)
-                                            },
-                                        foreground = if (form.priority == value) {
-                                            UiTokens.Colors.onPrimary
-                                        } else {
-                                            UiTokens.Colors.primaryStrong
-                                        },
-                                        background = if (form.priority == value) {
-                                            UiTokens.Colors.primary
-                                        } else {
-                                            UiTokens.Colors.primarySoft
-                                        },
-                                    )
-                                }
-                            }
+                            V10SegmentedControl(
+                                options = WrongBookPriorityRange.map { it to "P$it" },
+                                selectedOption = form.priority,
+                                enabled = !isSubmitting,
+                                onSelect = onPriorityChange,
+                            )
                             form.errors.priority?.let { error ->
                                 Text(
                                     text = error,
@@ -285,13 +269,6 @@ internal fun ManualAddRecordOverlay(
                         enabled = !isSubmitting,
                         modifier = Modifier.weight(1f),
                     )
-                    if (isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = UiTokens.Colors.primary,
-                        )
-                    }
                 }
             }
         }

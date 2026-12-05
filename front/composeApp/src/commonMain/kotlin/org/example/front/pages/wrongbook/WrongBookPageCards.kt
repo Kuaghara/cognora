@@ -1,6 +1,5 @@
 package org.example.front.pages.wrongbook
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,11 +20,12 @@ import org.example.front.model.WrongBookItem
 import org.example.front.pages.common.V10BottomSheet
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10IconButton
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SegmentedControl
 import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun EditRecordDialog(
@@ -112,37 +112,19 @@ internal fun EditRecordDialog(
                             color = UiTokens.Colors.hint,
                         )
                     }
-                    V10Pill(
+                    Text(
                         text = "P$priority",
-                        foreground = UiTokens.Colors.primaryStrong,
-                        background = UiTokens.Colors.primarySoft,
+                        style = MaterialTheme.typography.labelLarge.tabularNums(),
+                        fontWeight = FontWeight.Bold,
+                        color = UiTokens.Colors.primaryStrong,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
-                ) {
-                    WrongBookPriorityRange.forEach { value ->
-                        V10Pill(
-                            text = "P$value",
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(enabled = !pending) {
-                                    onPriorityChange(value)
-                                },
-                            foreground = if (priority == value) {
-                                UiTokens.Colors.onPrimary
-                            } else {
-                                UiTokens.Colors.primaryStrong
-                            },
-                            background = if (priority == value) {
-                                UiTokens.Colors.primary
-                            } else {
-                                UiTokens.Colors.primarySoft
-                            },
-                        )
-                    }
-                }
+                V10SegmentedControl(
+                    options = WrongBookPriorityRange.map { it to "P$it" },
+                    selectedOption = priority,
+                    enabled = !pending,
+                    onSelect = onPriorityChange,
+                )
             }
         }
 

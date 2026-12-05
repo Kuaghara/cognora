@@ -854,16 +854,19 @@ private fun CuratedReaderPage(
 
                                 Spacer(modifier = Modifier.height(UiTokens.Spacing.space20))
 
-                                Text(
-                                    text = item.sectionTitle?.takeIf { it.isNotBlank() } ?: item.title,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = UiTokens.Typography.readingSerif,
-                                        fontSize = UiTokens.Typography.font18,
-                                        lineHeight = UiTokens.Typography.line26,
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = UiTokens.Colors.text,
-                                )
+                                val headingText = item.sectionTitle?.takeIf { it.isNotBlank() } ?: item.title
+                                if (shouldShowReaderSectionHeading(headingText, body)) {
+                                    Text(
+                                        text = headingText,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = UiTokens.Typography.readingSerif,
+                                            fontSize = UiTokens.Typography.font18,
+                                            lineHeight = UiTokens.Typography.line26,
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = UiTokens.Colors.text,
+                                    )
+                                }
 
                                 if (state.isLoadingSection) {
                                     Spacer(modifier = Modifier.height(UiTokens.Spacing.space16))
@@ -1146,4 +1149,10 @@ private fun RowScope.ReaderFooterAction(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal fun shouldShowReaderSectionHeading(heading: String, body: String): Boolean {
+    val normalizedHeading = heading.trim()
+    if (normalizedHeading.isEmpty()) return false
+    return normalizedHeading != body.trim()
 }

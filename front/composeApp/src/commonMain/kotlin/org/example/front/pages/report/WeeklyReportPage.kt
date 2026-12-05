@@ -10,14 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -29,25 +23,27 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_back
 import org.example.front.model.DailyStat
 import org.example.front.model.KnowledgeTagStat
 import org.example.front.model.WeeklyReport
+import org.example.front.pages.assistant.AssistantMarkdownText
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
-import org.example.front.pages.common.V10Pill
+import org.example.front.pages.common.V10CardDefaults
+import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10ProgressBar
 import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.ui.theme.UiTokens
-import org.jetbrains.compose.resources.painterResource
+import org.example.front.ui.theme.tabularNums
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
@@ -125,8 +121,18 @@ private fun WeeklyReportPage(
         )
         when {
             state.isLoading && state.report == null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = UiTokens.Colors.primary)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = UiTokens.Spacing.pageHorizontal,
+                            vertical = UiTokens.Spacing.space18,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
+                ) {
+                    V10SkeletonCard(lineCount = 2)
+                    V10SkeletonCard(lineCount = 3)
+                    V10SkeletonCard(lineCount = 4)
                 }
             }
 
@@ -140,6 +146,7 @@ private fun WeeklyReportPage(
                     V10Card(
                         color = UiTokens.Colors.errorSoft,
                         borderColor = UiTokens.Colors.error.copy(alpha = 0.28f),
+                        contentPadding = V10CardDefaults.ContentPadding,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -195,7 +202,7 @@ private fun ReportContent(
         item {
             Text(
                 text = "${report.weekStart} 至 ${report.weekEnd}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 color = UiTokens.Colors.hint,
             )
         }
@@ -242,26 +249,43 @@ private fun ReportContent(
         }
         if (report.dailyStats.isEmpty()) {
             item {
-                V10Card {
+                V10Card(contentPadding = V10CardDefaults.ContentPadding) {
                     Text(
                         text = "本周还没有学习记录。完成一次练习或背诵后，这里会自动汇总。",
-                        modifier = Modifier.padding(UiTokens.Spacing.space16),
                         style = MaterialTheme.typography.bodySmall,
                         color = UiTokens.Colors.hint,
                     )
                 }
             }
         } else {
-            items(report.dailyStats, key = { it.date }) { daily ->
-                DailyStatRow(daily)
+            item {
+                V10Card(contentPadding = V10CardDefaults.ContentPadding) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+                        report.dailyStats.forEachIndexed { index, daily ->
+                            if (index > 0) {
+                                V10HorizontalDivider()
+                            }
+                            DailyStatRow(daily)
+                        }
+                    }
+                }
             }
         }
         if (report.knowledgeTags.isNotEmpty()) {
             item {
                 V10SectionTitle(title = "知识点表现", meta = "按错题数排序")
             }
-            items(report.knowledgeTags, key = { it.knowledgeTag }) { tag ->
-                KnowledgeTagRow(tag)
+            item {
+                V10Card(contentPadding = V10CardDefaults.ContentPadding) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+                        report.knowledgeTags.forEachIndexed { index, tag ->
+                            if (index > 0) {
+                                V10HorizontalDivider()
+                            }
+                            KnowledgeTagRow(tag)
+                        }
+                    }
+                }
             }
         }
         item {
@@ -271,7 +295,7 @@ private fun ReportContent(
             V10Card(
                 color = UiTokens.Colors.reportSoft,
                 borderColor = UiTokens.Colors.report.copy(alpha = 0.25f),
-                contentPadding = PaddingValues(UiTokens.Spacing.space16),
+                contentPadding = V10CardDefaults.ContentPadding,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
                     Row(
@@ -279,19 +303,12 @@ private fun ReportContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
-                            Text(
-                                text = "基于本周统计生成",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = UiTokens.Colors.text,
-                            )
-                            Text(
-                                text = "只解释聚合结果，不重新查询业务数据",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = UiTokens.Colors.hint,
-                            )
-                        }
+                        Text(
+                            text = "基于本周学习统计生成",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.text,
+                        )
                         state.interpretationSource?.let { source ->
                             val label = when (source.trim().uppercase()) {
                                 "SERVER_AI" -> "云端 AI"
@@ -299,22 +316,19 @@ private fun ReportContent(
                                 "RULE" -> "本地规则摘要"
                                 else -> source
                             }
-                            V10Pill(
+                            Text(
                                 text = label,
-                                foreground = UiTokens.Colors.report,
-                                background = UiTokens.Colors.reportSoft,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.report,
                             )
                         }
                     }
                     if (state.interpretation.isNotBlank()) {
-                        Text(
-                            text = state.interpretation,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 280.dp)
-                                .verticalScroll(rememberScrollState()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = UiTokens.Colors.readerText,
+                        AssistantMarkdownText(
+                            markdown = state.interpretation,
+                            textColor = UiTokens.Colors.readerText,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
                         Text(
@@ -370,7 +384,7 @@ private fun MetricCard(
             ) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.tabularNums(),
                     fontWeight = FontWeight.Bold,
                     color = UiTokens.Colors.text,
                 )
@@ -386,53 +400,50 @@ private fun MetricCard(
 
 @Composable
 private fun DailyStatRow(daily: DailyStat) {
-    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space14)) {
-        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = daily.date,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = UiTokens.Colors.text,
-                )
-                Text(
-                    text = "做题 ${daily.problems} · 正确 ${daily.correctProblems} · 背诵 ${daily.recites}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = UiTokens.Colors.hint,
-                )
-            }
-            V10ProgressBar(progress = daily.problems.takeIf { it > 0 }?.let {
-                daily.correctProblems.toFloat() / it
-            } ?: 0f)
-        }
-    }
-}
-
-@Composable
-private fun KnowledgeTagRow(tag: KnowledgeTagStat) {
-    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space14)) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = tag.knowledgeTag,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                text = daily.date,
+                style = MaterialTheme.typography.labelLarge.tabularNums(),
                 color = UiTokens.Colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "练习 ${tag.problemCount} · 错 ${tag.wrongCount}",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (tag.wrongCount > 0) UiTokens.Colors.warning else UiTokens.Colors.success,
+                text = "做题 ${daily.problems} · 正确 ${daily.correctProblems} · 背诵 ${daily.recites}",
+                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                color = UiTokens.Colors.hint,
             )
         }
+        V10ProgressBar(progress = daily.problems.takeIf { it > 0 }?.let {
+            daily.correctProblems.toFloat() / it
+        } ?: 0f)
+    }
+}
+
+@Composable
+private fun KnowledgeTagRow(tag: KnowledgeTagStat) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = tag.knowledgeTag,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = UiTokens.Colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "练习 ${tag.problemCount} · 错 ${tag.wrongCount}",
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = if (tag.wrongCount > 0) UiTokens.Colors.warning else UiTokens.Colors.success,
+        )
     }
 }
 

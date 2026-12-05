@@ -3,6 +3,7 @@ package org.example.front.pages.plan
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ReadingBackNavigationTest {
     @Test
@@ -74,5 +75,12 @@ class ReadingBackNavigationTest {
                 it.label.contains("加入对话") || it.prompt.contains("加入对话")
             }
         )
+    }
+
+    @Test
+    fun `reader section heading hides when duplicating body text`() {
+        assertFalse(shouldShowReaderSectionHeading("  第一章 导论 ", "第一章 导论"))
+        assertFalse(shouldShowReaderSectionHeading("   ", "正文内容"))
+        assertTrue(shouldShowReaderSectionHeading("第一章 导论", "这是第一章的正文内容。"))
     }
 }

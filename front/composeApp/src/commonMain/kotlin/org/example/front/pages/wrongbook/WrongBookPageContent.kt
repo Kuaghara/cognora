@@ -1,15 +1,12 @@
 package org.example.front.pages.wrongbook
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,35 +15,33 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_feature_checklist
 import org.example.front.model.RecommendationItem
 import org.example.front.model.WrongBookItem
+import org.example.front.pages.assistant.AssistantMarkdownText
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10IconBadge
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.V10SegmentedControl
+import org.example.front.pages.common.V10SelectableChip
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun WrongBookScrollableContent(
@@ -88,14 +83,6 @@ internal fun WrongBookScrollableContent(
     onOpenEditor: (WrongBookItem) -> Unit,
     onOpenCreate: () -> Unit,
 ) {
-    var showManualAddTip by rememberSaveable { mutableStateOf(true) }
-    LaunchedEffect(showManualAddTip) {
-        if (showManualAddTip) {
-            delay(6_000)
-            showManualAddTip = false
-        }
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -112,6 +99,7 @@ internal fun WrongBookScrollableContent(
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
                     shape = RoundedCornerShape(UiTokens.Radius.pill),
+                    colors = v10InputColors(),
                     placeholder = {
                         Text(
                             if (currentTab == WrongBookTab.Records) {
@@ -136,21 +124,6 @@ internal fun WrongBookScrollableContent(
                     )
                 }
                 item {
-                    AnimatedVisibility(
-                        visible = showManualAddTip,
-                        enter = fadeIn(),
-                        exit = shrinkVertically() + fadeOut(),
-                    ) {
-                        ManualAddTipBanner(
-                            onOpenCreate = {
-                                showManualAddTip = false
-                                onOpenCreate()
-                            },
-                            onDismiss = { showManualAddTip = false },
-                        )
-                    }
-                }
-                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -168,22 +141,27 @@ internal fun WrongBookScrollableContent(
                             )
                             Text(
                                 text = "${filteredRecords.size} 道",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.tabularNums(),
                                 color = UiTokens.Colors.hint,
                             )
                         }
-                        Text(
-                            text = "+ 手工新增",
-                            modifier = Modifier
-                                .clickable(onClick = onOpenCreate)
-                                .padding(
-                                    horizontal = UiTokens.Spacing.space6,
-                                    vertical = UiTokens.Spacing.space4,
-                                ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                        if (filteredRecords.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                    .clip(RoundedCornerShape(UiTokens.Radius.radius10))
+                                    .clickable(onClick = onOpenCreate)
+                                    .padding(horizontal = UiTokens.Spacing.space10),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "+ 手工新增",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.primaryStrong,
+                                )
+                            }
+                        }
                     }
                 }
                 if (filteredRecords.isEmpty()) {
@@ -232,10 +210,11 @@ internal fun WrongBookScrollableContent(
                                     fontWeight = FontWeight.SemiBold,
                                     color = UiTokens.Colors.text,
                                 )
-                                V10Pill(
-                                    text = "${selectedKnowledgeTags.size} 个知识点",
-                                    foreground = UiTokens.Colors.info,
-                                    background = UiTokens.Colors.infoSoft,
+                                Text(
+                                    text = "已选 ${selectedKnowledgeTags.size} 个知识点",
+                                    style = MaterialTheme.typography.labelMedium.tabularNums(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.info,
                                 )
                             }
                             if (availableKnowledgeTags.isEmpty()) {
@@ -247,11 +226,11 @@ internal fun WrongBookScrollableContent(
                             } else {
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(
-                                        UiTokens.Spacing.space6
+                                        UiTokens.Spacing.space8
                                     )
                                 ) {
                                     items(availableKnowledgeTags, key = { it }) { tag ->
-                                        TagButton(
+                                        V10SelectableChip(
                                             text = tag,
                                             selected = tag in selectedKnowledgeTags,
                                             onClick = { onToggleKnowledgeTag(tag) },
@@ -284,22 +263,11 @@ internal fun WrongBookScrollableContent(
                                 )
                             }
                             if (isGeneratingRecommendations) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(
-                                        UiTokens.Spacing.space8
-                                    ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.heightIn(max = 16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Text(
-                                        text = "AI 正在生成并校验题目…",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = UiTokens.Colors.hint,
-                                    )
-                                }
+                                Text(
+                                    text = "AI 正在生成并校验题目…",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = UiTokens.Colors.primaryStrong,
+                                )
                             }
                         }
                     }
@@ -341,53 +309,6 @@ internal fun WrongBookScrollableContent(
 }
 
 @Composable
-private fun ManualAddTipBanner(
-    onOpenCreate: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    V10Card(
-        color = UiTokens.Colors.infoSoft,
-        borderColor = UiTokens.Colors.info.copy(alpha = 0.22f),
-        contentPadding = PaddingValues(
-            horizontal = UiTokens.Spacing.space12,
-            vertical = UiTokens.Spacing.space8,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "纸质练习或课堂例题也可手工录入",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                color = UiTokens.Colors.info,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "新增",
-                modifier = Modifier
-                    .clickable(onClick = onOpenCreate)
-                    .padding(horizontal = UiTokens.Spacing.space6, vertical = UiTokens.Spacing.space2),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = UiTokens.Colors.primaryStrong,
-            )
-            Text(
-                text = "×",
-                modifier = Modifier
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = UiTokens.Spacing.space4, vertical = UiTokens.Spacing.space2),
-                style = MaterialTheme.typography.titleSmall,
-                color = UiTokens.Colors.hint,
-            )
-        }
-    }
-}
-
-@Composable
 private fun RecordFilters(
     sourceFilter: WrongBookSourceFilter,
     recordSort: WrongBookRecordSort,
@@ -395,31 +316,36 @@ private fun RecordFilters(
     onRecordSortChange: (WrongBookRecordSort) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
-            items(
-                listOf(
-                    "全部" to WrongBookSourceFilter.All,
-                    "拍题" to WrongBookSourceFilter.Photo,
-                    "背诵" to WrongBookSourceFilter.Recite,
-                    "手工" to WrongBookSourceFilter.Manual,
-                )
-            ) { (label, value) ->
-                TagButton(
-                    text = label,
-                    selected = sourceFilter == value,
-                    onClick = { onSourceFilterChange(value) },
+        V10SegmentedControl(
+            options = listOf(
+                WrongBookSourceFilter.All to "全部",
+                WrongBookSourceFilter.Photo to "拍题",
+                WrongBookSourceFilter.Recite to "背诵",
+                WrongBookSourceFilter.Manual to "手工",
+            ),
+            selectedOption = sourceFilter,
+            onSelect = onSourceFilterChange,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item(key = "sort-label") {
+                Text(
+                    text = "排序",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = UiTokens.Colors.hint,
                 )
             }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
             items(
                 listOf(
                     "最近出错" to WrongBookRecordSort.UpdatedAtDesc,
                     "错误次数" to WrongBookRecordSort.ErrorCountDesc,
                     "优先级" to WrongBookRecordSort.PriorityDesc,
-                )
+                ),
+                key = { it.first },
             ) { (label, value) ->
-                TagButton(
+                V10SelectableChip(
                     text = label,
                     selected = recordSort == value,
                     onClick = { onRecordSortChange(value) },
@@ -427,19 +353,6 @@ private fun RecordFilters(
             }
         }
     }
-}
-
-@Composable
-private fun TagButton(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    V10PrimaryButton(
-        text = text,
-        onClick = onClick,
-        variant = if (selected) AppButtonVariant.SOFT else AppButtonVariant.SECONDARY,
-    )
 }
 
 @Composable
@@ -469,28 +382,20 @@ private fun RecordV10Card(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    V10Pill(
-                        text = when {
-                            item.sourceType.contains("recite", true) -> "背诵"
-                            item.sourceType.contains("manual", true) -> "手工"
-                            else -> "拍题"
-                        },
-                        foreground = UiTokens.Colors.info,
-                        background = UiTokens.Colors.infoSoft,
-                    )
-                    V10Pill(
-                        text = "待复习",
-                        foreground = UiTokens.Colors.warning,
-                        background = UiTokens.Colors.warningSoft,
-                    )
+                val sourceLabel = when {
+                    item.sourceType.contains("recite", true) -> "背诵"
+                    item.sourceType.contains("manual", true) -> "手工"
+                    else -> "拍题"
                 }
                 Text(
+                    text = "$sourceLabel · 待复习",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.warning,
+                )
+                Text(
                     text = "P${item.priority.coerceIn(WrongBookPriorityRange)} · 错 ${item.errorCount} 次",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                     color = UiTokens.Colors.hint,
                 )
             }
@@ -597,17 +502,14 @@ private fun RecommendationV10Card(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                V10Pill(
-                    text = if (item.priority >= 4) "高优先级" else "推荐",
-                    foreground = if (item.priority >= 4) {
+                Text(
+                    text = if (item.priority >= 4) "高优先级推荐" else "推荐练习",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (item.priority >= 4) {
                         UiTokens.Colors.review
                     } else {
                         UiTokens.Colors.primaryStrong
-                    },
-                    background = if (item.priority >= 4) {
-                        UiTokens.Colors.reviewSoft
-                    } else {
-                        UiTokens.Colors.primarySoft
                     },
                 )
                 Text(
@@ -640,10 +542,9 @@ private fun RecommendationV10Card(
                         fontWeight = FontWeight.SemiBold,
                         color = UiTokens.Colors.primaryStrong,
                     )
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UiTokens.Colors.readerText,
+                    AssistantMarkdownText(
+                        markdown = it,
+                        textColor = UiTokens.Colors.readerText,
                     )
                 }
             }

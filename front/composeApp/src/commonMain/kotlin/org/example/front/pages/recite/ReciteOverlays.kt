@@ -33,13 +33,14 @@ import front.composeapp.generated.resources.ic_v10_close
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10BottomSheet
 import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10IconButton
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun ReciteFullTextSheet(
@@ -61,24 +62,19 @@ internal fun ReciteFullTextSheet(
         subtitle = subtitle,
         onDismiss = onDismiss,
     ) {
-        V10Card(
-            color = UiTokens.Colors.surface,
-            borderColor = UiTokens.Colors.border,
-            contentPadding = PaddingValues(UiTokens.Spacing.space16),
-        ) {
-            Text(
-                text = content.ifBlank { "暂无正文内容" },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 120.dp, max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = UiTokens.Typography.readingSerif,
-                    lineHeight = UiTokens.Typography.line30,
-                ),
-                color = UiTokens.Colors.readerText,
-            )
-        }
+        V10HorizontalDivider()
+        Text(
+            text = content.ifBlank { "暂无正文内容" },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = UiTokens.Typography.readingSerif,
+                lineHeight = UiTokens.Typography.line30,
+            ),
+            color = UiTokens.Colors.readerText,
+        )
         V10PrimaryButton(
             text = "收起全文",
             onClick = onDismiss,
@@ -171,10 +167,11 @@ internal fun ReciteArticleEditorOverlay(
                                     fontWeight = FontWeight.SemiBold,
                                     color = UiTokens.Colors.text,
                                 )
-                                V10Pill(
+                                Text(
                                     text = "必填",
-                                    foreground = UiTokens.Colors.memorize,
-                                    background = UiTokens.Colors.memorizeSoft,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.memorize,
                                 )
                             }
                             OutlinedTextField(
@@ -196,7 +193,12 @@ internal fun ReciteArticleEditorOverlay(
                                 } else {
                                     null
                                 },
-                                supportingText = { Text("${title.length} / 80") },
+                                supportingText = {
+                                    Text(
+                                        text = "${title.length} / 80",
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                    )
+                                },
                                 shape = RoundedCornerShape(UiTokens.Radius.input),
                                 colors = v10InputColors(),
                             )
@@ -222,10 +224,11 @@ internal fun ReciteArticleEditorOverlay(
                                     fontWeight = FontWeight.SemiBold,
                                     color = UiTokens.Colors.text,
                                 )
-                                V10Pill(
+                                Text(
                                     text = if (segmentCount > 0) "${content.length} 字 · 约 $segmentCount 段" else "${content.length} 字",
-                                    foreground = UiTokens.Colors.primaryStrong,
-                                    background = UiTokens.Colors.primarySoft,
+                                    style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.primaryStrong,
                                 )
                             }
                             OutlinedTextField(
