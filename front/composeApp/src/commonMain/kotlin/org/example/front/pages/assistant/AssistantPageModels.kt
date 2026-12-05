@@ -54,7 +54,8 @@ data class AssistantApprovalPrompt(
     val sequenceNo: Int,
     val prompt: String,
     val preview: String,
-    val expiresAt: String? = null
+    val expiresAt: String? = null,
+    val toolName: String = ""
 )
 
 data class AssistantPageUiState(

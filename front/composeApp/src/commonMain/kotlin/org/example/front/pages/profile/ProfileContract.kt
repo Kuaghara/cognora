@@ -72,7 +72,8 @@ internal data class ProfileUiState(
 internal sealed interface ProfileUiIntent {
     data class Initialize(
         val user: UserProfile?,
-        val settings: AppSettingsData
+        val settings: AppSettingsData,
+        val spaceChangedToken: Long = 0L
     ) : ProfileUiIntent
 
     data class ExternalSettingsChanged(val settings: AppSettingsData) : ProfileUiIntent

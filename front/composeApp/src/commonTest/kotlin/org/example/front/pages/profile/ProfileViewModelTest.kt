@@ -138,6 +138,45 @@ class ProfileViewModelTest {
         assertFalse(formatEdgeTierGuidance(EdgeDeviceTier.T0).contains("T0"))
     }
 
+    @Test
+    fun `spaceChangedToken refresh reloads learningSummary for new space`() = runBlocking {
+        val useCase = FakeProfileUseCase()
+        val viewModel = createViewModel(useCase)
+        val user = testUser()
+
+        viewModel.dispatch(
+            ProfileUiIntent.Initialize(
+                user = user,
+                settings = AppSettingsData(),
+                spaceChangedToken = 1L
+            )
+        )
+        awaitInitialized(viewModel)
+        assertEquals(4, viewModel.state.value.learningSummary.weekPlannedCount)
+
+        useCase.nextSummary = ProfileLearningSummary(
+            todayTaskCount = 5,
+            activeLongTermCount = 3,
+            weekPlannedCount = 12,
+            todayCreatedCount = 2
+        )
+        viewModel.dispatch(
+            ProfileUiIntent.Initialize(
+                user = user,
+                settings = AppSettingsData(),
+                spaceChangedToken = 2L
+            )
+        )
+        val updated = withTimeout(5_000) {
+            viewModel.state.first {
+                !it.isRefreshing && it.learningSummary.weekPlannedCount == 12
+            }
+        }
+        assertEquals(5, updated.learningSummary.todayTaskCount)
+        assertEquals(3, updated.learningSummary.activeLongTermCount)
+        assertEquals(2, useCase.loadCalls)
+    }
+
     private fun createViewModel(useCase: ProfileUseCase): ProfileViewModel {
         return ProfileViewModel(
             useCase = useCase,
@@ -154,24 +193,27 @@ class ProfileViewModelTest {
 
 private class FakeProfileUseCase : ProfileUseCase {
     var loadFailure: Throwable? = null
+    var loadCalls: Int = 0
     var saveCalls: Int = 0
     var lastSavedForm: ProfileEditForm? = null
+    var nextSummary: ProfileLearningSummary = ProfileLearningSummary(
+        todayTaskCount = 2,
+        activeLongTermCount = 1,
+        weekPlannedCount = 4,
+        todayCreatedCount = 1
+    )
 
     override suspend fun loadProfile(
         user: UserProfile?,
         cachedAvatarBase64: String?
     ): Result<ProfileLoadResult> {
+        loadCalls += 1
         loadFailure?.let { return Result.failure(it) }
         return Result.success(
             ProfileLoadResult(
                 user = user,
                 customAvatarBase64 = cachedAvatarBase64,
-                learningSummary = ProfileLearningSummary(
-                    todayTaskCount = 2,
-                    activeLongTermCount = 1,
-                    weekPlannedCount = 4,
-                    todayCreatedCount = 1
-                )
+                learningSummary = nextSummary
             )
         )
     }

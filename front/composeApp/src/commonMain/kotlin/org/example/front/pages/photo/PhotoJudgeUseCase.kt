@@ -113,7 +113,7 @@ class DefaultPhotoJudgeUseCase(
         sourceRecordId: String
     ): Result<RecognizedPhotoCrop> {
         val cropped = platform.cropImage(image, box).getOrElse { return Result.failure(it) }
-        val serverOcr = repository.recognizeOcr(cropped)
+        val serverOcr = repository.recognizeOcr(cropped, mimeType = "image/png")
         val (rawText, engine, offline) = serverOcr.fold(
             onSuccess = { Triple(it.text.trim(), it.engine, false) },
             onFailure = { serverError ->
@@ -155,7 +155,7 @@ class DefaultPhotoJudgeUseCase(
         box: CropBox
     ): Result<RecognizedPhotoCrop> {
         val cropped = platform.cropImage(image, box).getOrElse { return Result.failure(it) }
-        val (text, engine) = repository.recognizeOcr(cropped).fold(
+        val (text, engine) = repository.recognizeOcr(cropped, mimeType = "image/png").fold(
             onSuccess = { it.text.trim() to it.engine },
             onFailure = { serverError ->
                 val offlineText = platform.recognizeTextOffline(cropped).getOrElse {

@@ -379,6 +379,7 @@ private fun AppRootContent(
                         rootViewModel = viewModel,
                         currentUser = currentUser,
                         appSettings = appSettings,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
                     )
                 }
                 }
@@ -678,10 +679,12 @@ private fun ProfileDestination(
     rootViewModel: AppRootViewModel,
     currentUser: org.example.front.model.UserProfile?,
     appSettings: AppSettingsData,
+    spaceChangedToken: Long,
 ) {
     ProfileRoute(
         user = currentUser,
         settings = appSettings,
+        spaceChangedToken = spaceChangedToken,
         onSettingsChange = { rootViewModel.dispatch(AppRootIntent.SettingsChanged(it)) },
         onProfileUpdated = { rootViewModel.dispatch(AppRootIntent.ProfileUpdated(it)) },
         onLogin = { rootViewModel.dispatch(AppRootIntent.RequestLogin) },

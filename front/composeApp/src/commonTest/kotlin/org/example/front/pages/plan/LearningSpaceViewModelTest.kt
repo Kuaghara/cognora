@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import org.example.front.core.edge.EdgeRecommendationsOutcome
+import org.example.front.core.edge.EdgeTextFallback
+import org.example.front.core.edge.EdgeTextOutcome
+import org.example.front.core.edge.UnavailableEdgeTextFallback
 import org.example.front.core.network.ApiErrorMapper
 import org.example.front.core.network.ApiException
 import org.example.front.model.QuickReaderMessage
@@ -17,11 +21,13 @@ import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceWorkspaceConfig
 import org.example.front.model.SseStreamEvent
+import org.example.front.model.WeeklyReport
 import org.example.front.pages.common.stream.StreamSessionState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class LearningSpaceViewModelTest {
 
@@ -466,7 +472,122 @@ class LearningSpaceViewModelTest {
         viewModel.awaitState { it.subPage == LearningSpaceSubPage.CuratedReader && it.reader.item != null }
     }
 
-    private fun createViewModel(repository: FakeLearningSpaceRepository): LearningSpaceViewModel {
+    @Test
+    fun `askQuickAi mid-stream SSE error stays Error without appending failed turn`() = runBlocking {
+        val repository = FakeLearningSpaceRepository(
+            streamHandler = { _, onEvent ->
+                onEvent(SseStreamEvent(event = "delta", delta = "半截回答"))
+                onEvent(
+                    SseStreamEvent(
+                        event = "error",
+                        error = "5020",
+                        message = "上游模型连接中断",
+                        done = true,
+                        isError = true
+                    )
+                )
+                Result.success(Unit)
+            }
+        )
+        val viewModel = createViewModel(repository)
+        openReader(viewModel)
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
+        viewModel.awaitState { it.reader.selectedText == "正文第一段" }
+
+        viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("请解释这段"))
+        val state = viewModel.awaitState { !it.reader.isStreaming && it.reader.error != null }
+
+        assertEquals(StreamSessionState.Error, state.reader.streamState)
+        assertEquals("上游模型连接中断", state.reader.error)
+        assertTrue(state.reader.quickMessages.isEmpty())
+    }
+
+    @Test
+    fun `askQuickAi mid-stream SSE error falls back to enabled edgeFallback`() = runBlocking {
+        var edgeCalls = 0
+        val fallback = object : EdgeTextFallback {
+            override fun isEnabled(): Boolean = true
+            override suspend fun answerQuickReader(
+                materialTitle: String,
+                selectedText: String,
+                action: String,
+                question: String
+            ): EdgeTextOutcome {
+                edgeCalls += 1
+                return EdgeTextOutcome.Success("端侧离线解释结果")
+            }
+
+            override suspend fun answerAssistantOffline(
+                question: String,
+                recentHistory: List<Pair<String, String>>
+            ): EdgeTextOutcome = EdgeTextOutcome.Unavailable("unused")
+
+            override suspend fun interpretWeeklyReport(report: WeeklyReport): EdgeTextOutcome =
+                EdgeTextOutcome.Unavailable("unused")
+
+            override suspend fun generateRecommendations(
+                knowledgeTags: List<String>,
+                count: Int
+            ): EdgeRecommendationsOutcome = EdgeRecommendationsOutcome.Unavailable("unused")
+        }
+        val repository = FakeLearningSpaceRepository(
+            streamHandler = { _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "error",
+                        message = "云端流式失败",
+                        done = true,
+                        isError = true
+                    )
+                )
+                Result.success(Unit)
+            }
+        )
+        val viewModel = createViewModel(repository, edgeFallback = fallback)
+        openReader(viewModel)
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
+        viewModel.awaitState { it.reader.selectedText == "正文第一段" }
+
+        viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("解释一下"))
+        val state = viewModel.awaitState {
+            !it.reader.isStreaming && stateOrAnswerReady(it)
+        }
+
+        assertEquals(1, edgeCalls)
+        assertEquals(StreamSessionState.Done, state.reader.streamState)
+        assertEquals("端侧离线解释结果", state.reader.answer)
+        assertEquals(2, state.reader.quickMessages.size)
+        assertEquals("端侧离线解释结果", state.reader.quickMessages.last().content)
+    }
+
+    @Test
+    fun `curatedReaderBody preserves single newlines so cross-line selection matches raw text`() {
+        val raw = "第一行公式 a = 1/n\n第二行推导 b = 2/n"
+        val body = curatedReaderBody(raw)
+        assertEquals(raw, body)
+        val crossLineSelection = body.substring(body.indexOf("1/n"), body.indexOf("b ="))
+        assertTrue(raw.contains(crossLineSelection))
+    }
+
+    private fun stateOrAnswerReady(state: LearningSpaceUiState): Boolean =
+        state.reader.answer == "端侧离线解释结果"
+
+    private fun createViewModel(
+        repository: FakeLearningSpaceRepository,
+        edgeFallback: EdgeTextFallback = UnavailableEdgeTextFallback
+    ): LearningSpaceViewModel {
         return LearningSpaceViewModel(
             userId = 42L,
             useCases = LearningSpaceUseCases(
@@ -475,6 +596,7 @@ class LearningSpaceViewModelTest {
                     workspaceConfigResult = repository.workspaceConfigResult
                 )
             ),
+            edgeFallback = edgeFallback,
             dispatcher = Dispatchers.Unconfined
         )
     }

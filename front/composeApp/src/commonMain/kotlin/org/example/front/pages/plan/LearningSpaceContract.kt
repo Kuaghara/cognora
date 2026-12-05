@@ -187,21 +187,16 @@ internal sealed interface LearningSpaceAiSettingsEffect {
 }
 
 internal fun curatedReaderParagraphs(raw: String): List<String> =
-    normalizeCuratedContentForDisplay(raw)
+    curatedReaderBody(raw)
         .split("\n")
         .map { it.trim() }
         .filter { it.isNotBlank() }
 
 internal fun curatedReaderBody(raw: String): String =
-    curatedReaderParagraphs(raw).joinToString("\n\n")
+    normalizeCuratedContentForDisplay(raw)
 
 internal fun normalizeCuratedContentForDisplay(raw: String): String {
-    return raw
-        .replace("\\r\\n", "\n")
-        .replace("\\n", "\n")
-        .replace("/n", "\n")
-        .replace("\r\n", "\n")
-        .trim()
+    return raw.trim()
 }
 
 internal fun filterCuratedItems(

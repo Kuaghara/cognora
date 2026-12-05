@@ -45,7 +45,10 @@ internal class ReciteViewModel(
     private val _effects = MutableSharedFlow<ReciteUiEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<ReciteUiEffect> = _effects.asSharedFlow()
 
-    private val streamJson = Json { ignoreUnknownKeys = true }
+    private val streamJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
     private var customArticles: List<ReciteArticle> = emptyList()
     private var articleLoaded = false
     private var loadJob: Job? = null
@@ -253,7 +256,7 @@ internal class ReciteViewModel(
         audioChunkChannel = capture
         voiceEngine.setAudioChunkListener { chunk -> capture.trySend(chunk) }
         _state.update { it.copy(statusMessage = "正在准备录音...") }
-        recordingStartJob = viewModelScope.launch {
+        recordingStartJob = viewModelScope.launch(dispatcher) {
             val result = voiceEngine.start()
             if (generation != recordingGeneration) {
                 runCatching { voiceEngine.stop() }
@@ -323,7 +326,7 @@ internal class ReciteViewModel(
         val streamSession = StreamSession(throttleWindowMs = 60L)
         var streamedFinal: ReciteAnalyzeResult? = null
         var streamCancelled = false
-        liveStreamJob = viewModelScope.launch {
+        liveStreamJob = viewModelScope.launch(dispatcher) {
             try {
                 val streamResult = repository.streamLiveAudioAnalyze(
                     request = request,
@@ -510,7 +513,7 @@ internal class ReciteViewModel(
                 isConfirmed = false,
                 statusMessage = "录音已停止，正在生成评测..."
             )
-            viewModelScope.launch {
+            viewModelScope.launch(dispatcher) {
                 voiceEngine.setAudioChunkListener(null)
                 runCatching { voiceEngine.stop() }
                 audioChunkChannel?.close()
@@ -536,7 +539,7 @@ internal class ReciteViewModel(
             statusMessage = "录音已停止，正在分析..."
         )
 
-        analysisJob = viewModelScope.launch {
+        analysisJob = viewModelScope.launch(dispatcher) {
             try {
                 voiceEngine.setAudioChunkListener(null)
                 val capture = audioChunkChannel
@@ -949,6 +952,8 @@ internal class ReciteViewModel(
         voiceEngine.setAudioChunkListener(null)
         audioChunkChannel?.close()
         audioChunkChannel = null
+        liveStreamJob?.cancel()
+        liveStreamJob = null
         analysisJob?.cancel()
         analysisJob = null
         if (_state.value.isSubmitting) {

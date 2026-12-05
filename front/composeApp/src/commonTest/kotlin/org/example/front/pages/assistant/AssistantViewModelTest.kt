@@ -1,6 +1,7 @@
 package org.example.front.pages.assistant
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import org.example.front.model.AssistantChatResult
 import org.example.front.model.AssistantConversationPage
 import org.example.front.model.AssistantConversationSummary
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.AssistantPendingApproval
 import org.example.front.model.SseStreamEvent
 import org.example.front.pages.common.stream.StreamSessionState
 import kotlin.test.Test
@@ -197,7 +199,7 @@ class AssistantViewModelTest {
         viewModel.dispatch(AssistantUiIntent.Send)
         viewModel.awaitState { it.approvalPrompt?.runId == "run-tool" && !it.isSending }
 
-        val refreshEffect = async {
+        val refreshEffect = async(start = CoroutineStart.UNDISPATCHED) {
             withTimeout(5_000) {
                 viewModel.effects.first { it == AssistantUiEffect.RefreshAfterToolMutation }
             }
@@ -793,6 +795,273 @@ class AssistantViewModelTest {
             !it.isSending && it.flowState == AssistantFlowState.Completed
         }
         assertEquals("审批最终落库正文", completed.messages.last { it.role == AssistantRole.Assistant }.content)
+    }
+
+    @Test
+    fun `resolveApproval treats SSE error as Failed instead of Completed`() = runBlocking {
+        val repository = FakeAssistantRepository(
+            streamReplyHandler = { _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "input_required",
+                        runId = "run-approve-err",
+                        seq = 1L,
+                        done = true,
+                        payload = json.parseToJsonElement(
+                            """
+                            {
+                              "kind": "APPROVAL",
+                              "toolName": "plan_generate",
+                              "prompt": "确认生成计划？",
+                              "sequenceNo": 1
+                            }
+                            """.trimIndent()
+                        )
+                    )
+                )
+                Result.success(Unit)
+            },
+            streamApprovalHandler = { _, runId, _, _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "error",
+                        runId = runId,
+                        seq = 2L,
+                        error = "5020",
+                        message = "上游模型服务超时",
+                        done = true,
+                        isError = true
+                    )
+                )
+                Result.success(Unit)
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+
+        viewModel.dispatch(AssistantUiIntent.UpdateInput("生成冲刺计划"))
+        viewModel.dispatch(AssistantUiIntent.Send)
+        viewModel.awaitState { it.approvalPrompt?.runId == "run-approve-err" && !it.isSending }
+
+        viewModel.dispatch(AssistantUiIntent.ResolveApproval(approved = true))
+        val failed = viewModel.awaitState {
+            !it.isSending && it.flowState == AssistantFlowState.Failed
+        }
+        assertEquals(StreamSessionState.Error, failed.streamState)
+        assertFalse(failed.isResyncing)
+        assertTrue(failed.statusMessage.orEmpty().contains("上游模型服务超时"))
+        assertFalse(failed.statusMessage.orEmpty().contains("已确认并继续执行"))
+    }
+
+    @Test
+    fun `resolveApproval treats SSE cancelled as Cancelled and clears resyncing`() = runBlocking {
+        val repository = FakeAssistantRepository(
+            streamReplyHandler = { _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "input_required",
+                        runId = "run-approve-cancel",
+                        seq = 1L,
+                        done = true,
+                        payload = json.parseToJsonElement(
+                            """
+                            {
+                              "kind": "APPROVAL",
+                              "toolName": "plan_delete_preview",
+                              "prompt": "确认删除？",
+                              "sequenceNo": 1
+                            }
+                            """.trimIndent()
+                        )
+                    )
+                )
+                Result.success(Unit)
+            },
+            streamApprovalHandler = { _, runId, _, _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "stage",
+                        runId = runId,
+                        seq = 2L,
+                        stage = "resyncing"
+                    )
+                )
+                onEvent(
+                    SseStreamEvent(
+                        event = "cancelled",
+                        runId = runId,
+                        seq = 3L,
+                        done = true,
+                        isCancelled = true,
+                        message = "操作已取消"
+                    )
+                )
+                Result.success(Unit)
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+
+        viewModel.dispatch(AssistantUiIntent.UpdateInput("删掉旧计划"))
+        viewModel.dispatch(AssistantUiIntent.Send)
+        viewModel.awaitState { it.approvalPrompt?.runId == "run-approve-cancel" && !it.isSending }
+
+        viewModel.dispatch(AssistantUiIntent.ResolveApproval(approved = true))
+        val cancelled = viewModel.awaitState {
+            !it.isSending && it.streamState == StreamSessionState.Cancelled
+        }
+        assertEquals(AssistantFlowState.Idle, cancelled.flowState)
+        assertFalse(cancelled.isResyncing)
+        assertEquals(null, cancelled.approvalPrompt)
+    }
+
+    @Test
+    fun `resolveApproval on restored WAITING_APPROVAL appends new bubble without overwriting prior turn`() = runBlocking {
+        val pendingSummary = AssistantConversationSummary(
+            id = "conv-restored",
+            title = "恢复审批",
+            state = "WAITING_APPROVAL",
+            activeRunId = "run-restored-1",
+            pendingApproval = AssistantPendingApproval(
+                runId = "run-restored-1",
+                sequenceNo = 1,
+                toolName = "plan_generate",
+                prompt = "确认写入三日复习计划？",
+                preview = """{"title":"三日复习"}"""
+            )
+        )
+        val repository = FakeAssistantRepository(
+            listConversationsHandler = {
+                Result.success(AssistantConversationPage(items = listOf(pendingSummary)))
+            },
+            getConversationHandler = { Result.success(pendingSummary) },
+            loadConversationHistoryHandler = { _, _ ->
+                Result.success(
+                    listOf(
+                        AssistantHistoryItem(role = "user", content = "先讲一下极限定义"),
+                        AssistantHistoryItem(role = "assistant", content = "上一轮已完成的历史回复"),
+                        AssistantHistoryItem(role = "user", content = "帮我生成三日复习计划")
+                    )
+                )
+            },
+            streamApprovalHandler = { _, runId, _, _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        runId = runId,
+                        seq = 10L,
+                        payload = json.parseToJsonElement(
+                            """{"result":{"reply":"已为你生成并保存三日复习计划。"}}"""
+                        )
+                    )
+                )
+                onEvent(SseStreamEvent(event = "done", runId = runId, seq = 11L, done = true))
+                Result.success(Unit)
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+        val refreshEffect = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) {
+                viewModel.effects.first { it == AssistantUiEffect.RefreshAfterToolMutation }
+            }
+        }
+
+        viewModel.dispatch(AssistantUiIntent.Initialize(refreshToken = 0L))
+        viewModel.awaitState { it.approvalPrompt?.runId == "run-restored-1" }
+
+        viewModel.dispatch(AssistantUiIntent.ResolveApproval(approved = true))
+        val completed = viewModel.awaitState {
+            !it.isSending && it.flowState == AssistantFlowState.Completed
+        }
+        assertEquals(AssistantUiEffect.RefreshAfterToolMutation, refreshEffect.await())
+
+        val assistantMessages = completed.messages.filter { it.role == AssistantRole.Assistant }
+        assertEquals(2, assistantMessages.size)
+        assertEquals("上一轮已完成的历史回复", assistantMessages[0].content)
+        assertEquals("已为你生成并保存三日复习计划。", assistantMessages[1].content)
+    }
+
+    @Test
+    fun `tool_result mutating tool triggers RefreshAfterToolMutation even when final omits agentsTrace`() = runBlocking {
+        val repository = FakeAssistantRepository(
+            streamReplyHandler = { _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "tool_result",
+                        runId = "run-tool-direct",
+                        seq = 1L,
+                        field = "target_date_update",
+                        payload = json.parseToJsonElement(
+                            """{"field":"target_date_update","result":{"targetDate":"2026-12-25"}}"""
+                        )
+                    )
+                )
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        runId = "run-tool-direct",
+                        seq = 2L,
+                        payload = json.parseToJsonElement(
+                            """{"result":{"reply":"已将目标考试日更新为 2026-12-25。"}}"""
+                        )
+                    )
+                )
+                onEvent(SseStreamEvent(event = "done", runId = "run-tool-direct", seq = 3L, done = true))
+                Result.success(Unit)
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+        val refreshEffect = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5_000) {
+                viewModel.effects.first { it == AssistantUiEffect.RefreshAfterToolMutation }
+            }
+        }
+
+        viewModel.dispatch(AssistantUiIntent.UpdateInput("把考试日改成 2026-12-25"))
+        viewModel.dispatch(AssistantUiIntent.Send)
+
+        assertEquals(AssistantUiEffect.RefreshAfterToolMutation, refreshEffect.await())
+        val completed = viewModel.awaitState {
+            !it.isSending && it.flowState == AssistantFlowState.Completed
+        }
+        assertTrue(
+            completed.messages.last { it.role == AssistantRole.Assistant }
+                .agentsTrace
+                .any { it.agentName == "target_date_update" && it.status == "SUCCESS" }
+        )
+    }
+
+    @Test
+    fun `isResyncing resets to false after stream completion so next run does not flash banner`() = runBlocking {
+        val repository = FakeAssistantRepository(
+            streamReplyHandler = { _, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "stage",
+                        runId = "run-resync-1",
+                        seq = 0L,
+                        stage = "resyncing"
+                    )
+                )
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        runId = "run-resync-1",
+                        seq = 5L,
+                        payload = json.parseToJsonElement("""{"result":{"reply":"同步完成"}}""")
+                    )
+                )
+                onEvent(SseStreamEvent(event = "done", runId = "run-resync-1", seq = 6L, done = true))
+                Result.success(Unit)
+            }
+        )
+        val viewModel = AssistantViewModel(userId = 1001L, repository = repository)
+        viewModel.dispatch(AssistantUiIntent.UpdateInput("测试重同步"))
+        viewModel.dispatch(AssistantUiIntent.Send)
+
+        val completed = viewModel.awaitState {
+            !it.isSending && it.flowState == AssistantFlowState.Completed
+        }
+        assertFalse(completed.isResyncing)
+        assertFalse(completed.showResyncBanner)
     }
 
     private suspend fun AssistantViewModel.awaitState(

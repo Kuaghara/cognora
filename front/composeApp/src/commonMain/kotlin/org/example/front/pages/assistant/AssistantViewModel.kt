@@ -60,8 +60,12 @@ class AssistantViewModel(
     private var consumedSpaceRefreshToken: Long = 0L
     private var notifiedToolMutationMessageId: Long? = null
     private var activeStreamingMessageId: Long? = null
+    private var pendingApprovalMessageId: Long? = null
     private var streamJob: Job? = null
-    private val streamJson = Json { ignoreUnknownKeys = true }
+    private val streamJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     val quickPrompts: List<QuickPrompt> = listOf(
         QuickPrompt("数学解题", "这道数学题我不会，能按步骤讲讲吗？"),
@@ -168,6 +172,7 @@ class AssistantViewModel(
                 uiState = uiState.copy(
                     isSending = false,
                     isResolvingApproval = false,
+                    isResyncing = false,
                     flowState = AssistantFlowState.Failed,
                     streamState = StreamSessionState.Error,
                     statusMessage = error.message ?: "助学团操作失败，请稍后重试。"
@@ -196,6 +201,7 @@ class AssistantViewModel(
         uiState = uiState.copy(
             isSending = false,
             isResolvingApproval = false,
+            isResyncing = false,
             flowState = AssistantFlowState.Idle
         )
     }
@@ -207,21 +213,23 @@ class AssistantViewModel(
             ?: return
         if (notifiedToolMutationMessageId == latestAssistant.id) return
         val hasSuccessfulMutation = latestAssistant.agentsTrace.any { trace ->
-            val agent = trace.agentName.trim().lowercase()
             val status = trace.status.trim().uppercase()
-            status == "SUCCESS" && (
-                agent.contains("plan_create") ||
-                    agent.contains("plan_generate") ||
-                    agent.contains("plan_update") ||
-                    agent.contains("plan_delete") ||
-                    agent.contains("target_date_update") ||
-                    agent.contains("recite_article_create") ||
-                    agent.contains("recommendation_generate")
-                )
+            (status == "SUCCESS" || status == "OK") && isMutatingAssistantTool(trace.agentName)
         }
         if (!hasSuccessfulMutation) return
         notifiedToolMutationMessageId = latestAssistant.id
         _effects.emit(AssistantUiEffect.RefreshAfterToolMutation)
+    }
+
+    private fun isMutatingAssistantTool(name: String): Boolean {
+        val normalized = name.trim().lowercase()
+        return normalized.contains("plan_create") ||
+            normalized.contains("plan_generate") ||
+            normalized.contains("plan_update") ||
+            normalized.contains("plan_delete") ||
+            normalized.contains("target_date_update") ||
+            normalized.contains("recite_article_create") ||
+            normalized.contains("recommendation_generate")
     }
 
     /** 按需加载当前会话最近一页历史，并保留服务端游标。 */
@@ -333,12 +341,14 @@ class AssistantViewModel(
         streamJob = null
         streamSessionId += 1L
         activeStreamingMessageId = null
+        pendingApprovalMessageId = null
         uiState = uiState.copy(
             activeConversationId = conversationId,
             activeRunId = null,
             lastEventSeq = 0L,
             isSending = false,
             isResolvingApproval = false,
+            isResyncing = false,
             statusMessage = "正在切换会话..."
         )
         conversationUseCases.loadHistoryPage(
@@ -402,7 +412,8 @@ class AssistantViewModel(
                             sequenceNo = pending?.sequenceNo?.takeIf { it > 0 } ?: 1,
                             prompt = prompt,
                             preview = pending?.preview.orEmpty(),
-                            expiresAt = pending?.expiresAt
+                            expiresAt = pending?.expiresAt,
+                            toolName = pending?.toolName.orEmpty()
                         ),
                         pendingInputPrompt = null,
                         statusMessage = prompt
@@ -456,6 +467,7 @@ class AssistantViewModel(
                     ),
                     inputText = "",
                     statusMessage = null,
+                    isResyncing = false,
                     historyHasNext = false,
                     historyLoading = false
                 )
@@ -463,6 +475,7 @@ class AssistantViewModel(
                 historyLoaded = true
                 messageIdSeed = 1L
                 notifiedToolMutationMessageId = null
+                pendingApprovalMessageId = null
             }
             .onFailure { error ->
                 uiState = uiState.copy(statusMessage = error.message ?: "新建会话失败")
@@ -549,15 +562,21 @@ class AssistantViewModel(
     private fun cancelStreaming() {
         streamSessionId += 1L
         activeStreamingMessageId = null
+        pendingApprovalMessageId = null
         if (!uiState.isSending) {
-            if (uiState.activeRunId != null || uiState.lastEventSeq != 0L) {
-                uiState = uiState.copy(activeRunId = null, lastEventSeq = 0L)
+            if (uiState.activeRunId != null || uiState.lastEventSeq != 0L || uiState.isResyncing) {
+                uiState = uiState.copy(
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    isResyncing = false
+                )
             }
             return
         }
         uiState = uiState.copy(
             isSending = false,
             isResolvingApproval = false,
+            isResyncing = false,
             activeRunId = null,
             lastEventSeq = 0L,
             flowState = AssistantFlowState.Idle,
@@ -625,6 +644,7 @@ class AssistantViewModel(
         addTimeline("恢复连接", "正在从序号 $safeAfterSeq 续连运行中的回复", force = true)
 
         val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
+        val recordedToolTraces = mutableListOf<AgentTraceItem>()
         var finalReceived = false
         var finalFromFallback = false
         var doneWithoutFinal = false
@@ -646,8 +666,10 @@ class AssistantViewModel(
             if (event.isCancelled) {
                 cancelledReceived = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -660,11 +682,17 @@ class AssistantViewModel(
                 resyncing = true
                 return@eventHandler
             }
+            extractToolResultTrace(event)?.let { trace ->
+                recordedToolTraces += trace
+                appendAssistantMessageTrace(assistantMessageId, trace)
+            }
             approvalPromptFromEvent(event)?.let { prompt ->
                 approvalRequired = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = assistantMessageId
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -677,8 +705,10 @@ class AssistantViewModel(
             inputPromptFromEvent(event)?.let { prompt ->
                 inputRequired = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -714,16 +744,17 @@ class AssistantViewModel(
 
             val final = decodeAssistantFinalPayload(event.payload, streamJson)
             if (final != null) {
+                val mergedTraces = mergeToolTraces(recordedToolTraces, final.agentsTrace)
                 replaceAssistantMessage(
                     messageId = assistantMessageId,
                     content = final.reply.trim().ifBlank {
                         "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
                     },
                     actions = final.actions,
-                    agentsTrace = final.agentsTrace,
+                    agentsTrace = mergedTraces,
                     traceExpanded = false
                 )
-                mergeAgentDialogWithTrace(final.agentsTrace)
+                mergeAgentDialogWithTrace(mergedTraces)
                 finalReceived = true
                 finalFromFallback = final.fromFallback
                 if (final.fromFallback) {
@@ -759,6 +790,7 @@ class AssistantViewModel(
                 activeStreamingMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -779,6 +811,7 @@ class AssistantViewModel(
             } else {
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     flowState = AssistantFlowState.Failed,
                     streamState = StreamSessionState.Error,
                     statusMessage = "续连中断：${error?.message ?: "请重新进入会话同步结果"}"
@@ -807,6 +840,7 @@ class AssistantViewModel(
         }
         uiState = uiState.copy(
             isSending = false,
+            isResyncing = false,
             activeRunId = null,
             lastEventSeq = 0L,
             flowState = finalState,
@@ -865,6 +899,7 @@ class AssistantViewModel(
         streamJob = null
         streamSessionId += 1L
         activeStreamingMessageId = null
+        pendingApprovalMessageId = null
         historyLoaded = false
         historyLoading = false
         historyNextCursor = null
@@ -988,6 +1023,7 @@ class AssistantViewModel(
                     addTimeline("端侧完成", "已使用端侧模型完成离线纯问答（未执行服务端工具）", force = true)
                     uiState = uiState.copy(
                         isSending = false,
+                        isResyncing = false,
                         flowState = AssistantFlowState.Completed,
                         streamState = StreamSessionState.Done,
                         fallbackNotice = "服务端不可用，已使用端侧模型纯问答兜底（未执行服务端工具或写入云端）",
@@ -1001,6 +1037,7 @@ class AssistantViewModel(
                     addTimeline("端侧不可用", edgeOutcome.reason, force = true)
                     uiState = uiState.copy(
                         isSending = false,
+                        isResyncing = false,
                         flowState = AssistantFlowState.Failed,
                         streamState = StreamSessionState.Error,
                         statusMessage = "流式连接中断，且端侧回退不可用（${edgeOutcome.reason}）。请先刷新会话确认结果，再决定是否重试。"
@@ -1013,6 +1050,7 @@ class AssistantViewModel(
 
         uiState = uiState.copy(
             isSending = false,
+            isResyncing = false,
             flowState = AssistantFlowState.Failed,
             streamState = StreamSessionState.Error,
             statusMessage = "流式连接中断。请求可能已经执行，请先刷新会话确认结果，再决定是否重试。"
@@ -1023,22 +1061,40 @@ class AssistantViewModel(
     private suspend fun resolveApproval(approved: Boolean) {
         val prompt = uiState.approvalPrompt ?: return
         if (uiState.isResolvingApproval) return
-        val assistantMessageId = uiState.messages
-            .lastOrNull { it.role == AssistantRole.Assistant }
-            ?.id
-            ?: return
+        val lastMessage = uiState.messages.lastOrNull()
+        val reusableId = pendingApprovalMessageId?.takeIf { id ->
+            uiState.messages.any { it.id == id && it.role == AssistantRole.Assistant }
+        } ?: lastMessage?.takeIf {
+            it.role == AssistantRole.Assistant && it.content.isBlank()
+        }?.id
+        val appendedFreshBubble = reusableId == null
+        val assistantMessageId = reusableId ?: nextId().also { freshId ->
+            uiState = uiState.copy(
+                messages = uiState.messages + AssistantUiMessage(
+                    id = freshId,
+                    role = AssistantRole.Assistant,
+                    content = ""
+                )
+            )
+        }
         val sessionId = ++streamSessionId
         activeStreamingMessageId = assistantMessageId
         uiState = uiState.copy(
             isResolvingApproval = true,
             isSending = true,
+            isResyncing = false,
             activeRunId = prompt.runId,
             lastEventSeq = 0L,
             flowState = AssistantFlowState.Streaming,
+            streamState = StreamSessionState.Connecting,
             statusMessage = if (approved) "正在执行已确认操作..." else "正在记录拒绝决定..."
         )
         val streamSession = StreamSession(throttleWindowMs = ASSISTANT_THROTTLE_MS)
+        val recordedToolTraces = mutableListOf<AgentTraceItem>()
         var finalReceived = false
+        var cancelledReceived = false
+        var resyncing = false
+        var streamErrorMessage: String? = null
         var nextApprovalPrompt: AssistantApprovalPrompt? = null
         var nextInputPrompt: String? = null
         val result = chatUseCases.streamApproval(
@@ -1053,26 +1109,68 @@ class AssistantViewModel(
                 return@streamApproval
             }
             handleLifecycleEvent(event)
+            if (event.isCancelled) {
+                cancelledReceived = true
+                activeStreamingMessageId = null
+                pendingApprovalMessageId = null
+                if (appendedFreshBubble && assistantMessageContent(assistantMessageId).isBlank()) {
+                    removeAssistantMessage(assistantMessageId)
+                }
+                uiState = uiState.copy(
+                    isSending = false,
+                    isResolvingApproval = false,
+                    isResyncing = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
+                    approvalPrompt = null,
+                    flowState = AssistantFlowState.Idle,
+                    streamState = StreamSessionState.Cancelled,
+                    statusMessage = event.message?.takeIf { it.isNotBlank() } ?: "已取消本次协作"
+                )
+                return@streamApproval
+            }
+            if (event.stage.equals("resyncing", ignoreCase = true)) {
+                resyncing = true
+                return@streamApproval
+            }
+            extractToolResultTrace(event)?.let { trace ->
+                recordedToolTraces += trace
+                appendAssistantMessageTrace(assistantMessageId, trace)
+            }
             approvalPromptFromEvent(event)?.let { next ->
                 nextApprovalPrompt = next
+                pendingApprovalMessageId = assistantMessageId
                 uiState = uiState.copy(
                     approvalPrompt = next,
                     pendingInputPrompt = null,
+                    isResyncing = false,
                     statusMessage = next.prompt
                 )
                 return@streamApproval
             }
-            inputPromptFromEvent(event)?.let { prompt ->
-                nextInputPrompt = prompt
+            inputPromptFromEvent(event)?.let { inputPrompt ->
+                nextInputPrompt = inputPrompt
+                pendingApprovalMessageId = null
                 uiState = uiState.copy(
                     approvalPrompt = null,
-                    pendingInputPrompt = prompt,
-                    statusMessage = prompt
+                    pendingInputPrompt = inputPrompt,
+                    isResyncing = false,
+                    statusMessage = inputPrompt
                 )
                 return@streamApproval
             }
-            streamSession.consume(event)
-            if (!finalReceived) {
+            val update = streamSession.consume(event)
+            if (event.isError || update?.state == StreamSessionState.Error) {
+                streamErrorMessage = event.message?.takeIf { it.isNotBlank() }
+                    ?: update?.errorMessage?.takeIf { it.isNotBlank() }
+                    ?: event.error?.takeIf { it.isNotBlank() }
+                    ?: "审批执行失败"
+                return@streamApproval
+            }
+            if (update?.state != null && update.state != uiState.streamState) {
+                uiState = uiState.copy(streamState = update.state)
+            }
+            if (!resyncing && !finalReceived) {
                 val content = streamSession.assistantReplyText()
                 if (content.isNotBlank()) {
                     replaceAssistantMessage(assistantMessageId, content)
@@ -1080,18 +1178,38 @@ class AssistantViewModel(
             }
             decodeAssistantFinalPayload(event.payload, streamJson)?.let { final ->
                 val resolved = ensureAssistantActions(final, uiState.inputText)
+                val mergedTraces = mergeToolTraces(recordedToolTraces, resolved.agentsTrace)
                 replaceAssistantMessage(
                     messageId = assistantMessageId,
                     content = resolved.reply,
                     actions = resolved.actions,
-                    agentsTrace = resolved.agentsTrace
+                    agentsTrace = mergedTraces
                 )
+                mergeAgentDialogWithTrace(mergedTraces)
                 finalReceived = true
             }
         }
         if (sessionId != streamSessionId) return
+        if (cancelledReceived) return
+        if (streamErrorMessage != null) {
+            activeStreamingMessageId = null
+            if (appendedFreshBubble && assistantMessageContent(assistantMessageId).isBlank()) {
+                removeAssistantMessage(assistantMessageId)
+            }
+            uiState = uiState.copy(
+                isSending = false,
+                isResolvingApproval = false,
+                isResyncing = false,
+                activeRunId = null,
+                lastEventSeq = 0L,
+                flowState = AssistantFlowState.Failed,
+                streamState = StreamSessionState.Error,
+                statusMessage = "审批执行失败：$streamErrorMessage"
+            )
+            return
+        }
         streamSession.flushPending()
-        if (!finalReceived) {
+        if (!finalReceived && !resyncing) {
             val content = streamSession.assistantReplyText()
             if (content.isNotBlank()) {
                 replaceAssistantMessage(assistantMessageId, content)
@@ -1105,6 +1223,7 @@ class AssistantViewModel(
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            isResyncing = false,
                             activeRunId = null,
                             lastEventSeq = 0L,
                             flowState = AssistantFlowState.Idle,
@@ -1116,9 +1235,11 @@ class AssistantViewModel(
                     }
 
                     nextInputPrompt != null -> {
+                        pendingApprovalMessageId = null
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            isResyncing = false,
                             activeRunId = null,
                             lastEventSeq = 0L,
                             flowState = AssistantFlowState.Idle,
@@ -1130,9 +1251,14 @@ class AssistantViewModel(
                     }
 
                     else -> {
+                        pendingApprovalMessageId = null
+                        if (approved) {
+                            recordApprovedMutationTraceIfNeeded(assistantMessageId, prompt.toolName)
+                        }
                         uiState = uiState.copy(
                             isSending = false,
                             isResolvingApproval = false,
+                            isResyncing = false,
                             activeRunId = null,
                             lastEventSeq = 0L,
                             approvalPrompt = null,
@@ -1149,9 +1275,16 @@ class AssistantViewModel(
                 }
             },
             onFailure = { error ->
+                activeStreamingMessageId = null
+                if (appendedFreshBubble && assistantMessageContent(assistantMessageId).isBlank()) {
+                    removeAssistantMessage(assistantMessageId)
+                }
                 uiState = uiState.copy(
                     isSending = false,
                     isResolvingApproval = false,
+                    isResyncing = false,
+                    activeRunId = null,
+                    lastEventSeq = 0L,
                     flowState = AssistantFlowState.Failed,
                     streamState = StreamSessionState.Error,
                     statusMessage = "审批请求失败：${error.message.orEmpty()}"
@@ -1166,6 +1299,7 @@ class AssistantViewModel(
         assistantMessageId: Long,
         streamSession: StreamSession
     ): Result<Unit> {
+        val recordedToolTraces = mutableListOf<AgentTraceItem>()
         var finalReceived = false
         var finalFromFallback = false
         var doneWithoutFinal = false
@@ -1190,8 +1324,10 @@ class AssistantViewModel(
             if (event.isCancelled) {
                 cancelledReceived = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -1204,11 +1340,17 @@ class AssistantViewModel(
                 resyncing = true
                 return@eventHandler
             }
+            extractToolResultTrace(event)?.let { trace ->
+                recordedToolTraces += trace
+                appendAssistantMessageTrace(assistantMessageId, trace)
+            }
             approvalPromptFromEvent(event)?.let { prompt ->
                 approvalRequired = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = assistantMessageId
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -1221,8 +1363,10 @@ class AssistantViewModel(
             inputPromptFromEvent(event)?.let { prompt ->
                 inputRequired = true
                 activeStreamingMessageId = null
+                pendingApprovalMessageId = null
                 uiState = uiState.copy(
                     isSending = false,
+                    isResyncing = false,
                     activeRunId = null,
                     lastEventSeq = 0L,
                     flowState = AssistantFlowState.Idle,
@@ -1261,16 +1405,17 @@ class AssistantViewModel(
                 ensureAssistantActions(result = it, outgoing = outgoing)
             }
             if (final != null) {
+                val mergedTraces = mergeToolTraces(recordedToolTraces, final.agentsTrace)
                 replaceAssistantMessage(
                     messageId = assistantMessageId,
                     content = final.reply.trim().ifBlank {
                         "这次回答为空。你可以补充：年级、学科、题目原文、卡住步骤。"
                     },
                     actions = final.actions,
-                    agentsTrace = final.agentsTrace,
+                    agentsTrace = mergedTraces,
                     traceExpanded = false
                 )
-                mergeAgentDialogWithTrace(final.agentsTrace)
+                mergeAgentDialogWithTrace(mergedTraces)
                 finalReceived = true
                 finalFromFallback = final.fromFallback
                 if (final.fromFallback) {
@@ -1333,6 +1478,7 @@ class AssistantViewModel(
 
         uiState = uiState.copy(
             isSending = false,
+            isResyncing = false,
             activeRunId = null,
             lastEventSeq = 0L,
             flowState = finalState,
@@ -1396,6 +1542,7 @@ class AssistantViewModel(
             mergeAgentDialogWithTrace(resolved.agentsTrace)
             uiState = uiState.copy(
                 isSending = false,
+                isResyncing = false,
                 flowState = AssistantFlowState.Fallback,
                 streamState = StreamSessionState.Done,
                 fallbackNotice = if (resolved.fromFallback) {
@@ -1413,6 +1560,7 @@ class AssistantViewModel(
             )
             uiState = uiState.copy(
                 isSending = false,
+                isResyncing = false,
                 flowState = AssistantFlowState.Failed,
                 streamState = StreamSessionState.Error,
                 statusMessage = "发送失败：${error.message.orEmpty()}"
@@ -1514,7 +1662,88 @@ class AssistantViewModel(
             sequenceNo = sequenceNo,
             prompt = payload.stringValue("prompt") ?: "该操作需要你的明确确认",
             preview = payload["preview"]?.toString().orEmpty(),
-            expiresAt = payload.stringValue("expiresAt")
+            expiresAt = payload.stringValue("expiresAt"),
+            toolName = payload.stringValue("toolName", "tool_name").orEmpty()
+        )
+    }
+
+    private fun extractToolResultTrace(event: SseStreamEvent): AgentTraceItem? {
+        if (!event.event.trim().equals("tool_result", ignoreCase = true)) return null
+        val root = event.payload as? JsonObject
+        val resultObj = root?.get("result") as? JsonObject ?: root
+        val toolName = event.field?.trim()?.takeIf { it.isNotBlank() }
+            ?: root.stringValue("field", "toolName", "tool_name", "name")
+            ?: resultObj.stringValue("toolName", "tool_name", "name")
+            ?: return null
+        val isError = resultObj.booleanValue("isError", "is_error") == true ||
+            root.booleanValue("isError", "is_error") == true ||
+            resultObj.stringValue("status")?.equals("ERROR", ignoreCase = true) == true ||
+            root.stringValue("status")?.equals("ERROR", ignoreCase = true) == true
+        val status = if (isError) "ERROR" else "SUCCESS"
+        val summary = resultObj.stringValue("summary", "message", "status") ?: event.message
+        return AgentTraceItem(
+            agentName = toolName,
+            status = status,
+            summary = summary
+        )
+    }
+
+    private fun mergeToolTraces(
+        recorded: List<AgentTraceItem>,
+        incoming: List<AgentTraceItem>
+    ): List<AgentTraceItem> {
+        if (recorded.isEmpty()) return incoming
+        if (incoming.isEmpty()) return recorded.toList()
+        val combined = recorded.toMutableList()
+        incoming.forEach { trace ->
+            val exists = combined.any {
+                it.agentName.equals(trace.agentName, ignoreCase = true) &&
+                    it.status.equals(trace.status, ignoreCase = true)
+            }
+            if (!exists) {
+                combined += trace
+            }
+        }
+        return combined
+    }
+
+    private fun appendAssistantMessageTrace(messageId: Long, trace: AgentTraceItem) {
+        uiState = uiState.copy(
+            messages = uiState.messages.map { message ->
+                if (message.id == messageId) {
+                    message.copy(agentsTrace = mergeToolTraces(message.agentsTrace, listOf(trace)))
+                } else {
+                    message
+                }
+            }
+        )
+    }
+
+    private fun recordApprovedMutationTraceIfNeeded(messageId: Long, toolName: String) {
+        val existingTraces = uiState.messages
+            .firstOrNull { it.id == messageId }
+            ?.agentsTrace
+            .orEmpty()
+        val alreadyHasMutation = existingTraces.any { trace ->
+            val status = trace.status.trim().uppercase()
+            (status == "SUCCESS" || status == "OK") && isMutatingAssistantTool(trace.agentName)
+        }
+        if (alreadyHasMutation) return
+        val normalizedTool = toolName.trim()
+        if (normalizedTool.isNotBlank() && !isMutatingAssistantTool(normalizedTool)) return
+        appendAssistantMessageTrace(
+            messageId = messageId,
+            trace = AgentTraceItem(
+                agentName = normalizedTool.ifBlank { "plan_update" },
+                status = "SUCCESS",
+                summary = "已确认执行"
+            )
+        )
+    }
+
+    private fun removeAssistantMessage(messageId: Long) {
+        uiState = uiState.copy(
+            messages = uiState.messages.filterNot { it.id == messageId }
         )
     }
 
@@ -1685,10 +1914,12 @@ class AssistantViewModel(
         historyNextCursor = page.nextCursor
         val loadedMessages = toUiMessages(page.items)
         if (loadedMessages.isNotEmpty()) {
+            pendingApprovalMessageId = null
             uiState = uiState.copy(
                 messages = loadedMessages,
                 historyHasNext = page.hasNext && !page.nextCursor.isNullOrBlank(),
                 flowState = AssistantFlowState.Idle,
+                isResyncing = false,
                 stageTimeline = emptyList(),
                 agentDialogLines = emptyList(),
                 fallbackNotice = null,
@@ -1742,11 +1973,13 @@ class AssistantViewModel(
             fallbackNotice = null,
             approvalPrompt = null,
             pendingInputPrompt = null,
+            isResyncing = false,
             streamState = null,
             statusMessage = null
         )
         messageIdSeed = messages.last().id
         notifiedToolMutationMessageId = null
+        pendingApprovalMessageId = null
     }
 
     private fun toUiMessages(

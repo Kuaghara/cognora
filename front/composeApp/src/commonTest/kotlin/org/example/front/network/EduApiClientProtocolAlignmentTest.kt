@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.example.front.core.auth.AuthSession
@@ -22,7 +23,11 @@ import org.example.front.core.auth.DeviceIdProvider
 import org.example.front.core.auth.SecureTokenStorage
 import org.example.front.core.network.ApiErrorKind
 import org.example.front.core.network.ApiException
+import org.example.front.model.PhotoAnalyzeRequest
+import org.example.front.model.PhotoJudgeRequest
+import org.example.front.model.PlanPatchRequest
 import org.example.front.model.QuickReaderMessage
+import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.SseStreamEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -558,6 +563,281 @@ class EduApiClientProtocolAlignmentTest {
             assertEquals(2, section1.nextSection?.index)
             assertEquals("第 3 节 独立性", section1.nextSection?.title)
             assertEquals(listOf("sectionIndex=0", "sectionIndex=1"), capturedContentQueries)
+        } finally {
+            authenticated.close()
+        }
+    }
+
+    @Test
+    fun `confirmReciteCheck sends json body with confirmed true and idempotencyKey`() = runBlocking {
+        var capturedContentType: ContentType? = null
+        var capturedIdempotencyHeader: String? = null
+        var capturedBody: JsonObject? = null
+        val engine = MockEngine { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/api/recite/checks/rec-sess-1/confirm", request.url.encodedPath)
+            capturedContentType = request.body.contentType
+            capturedIdempotencyHeader = request.headers["Idempotency-Key"]
+            val raw = request.body.toByteArray().decodeToString()
+            capturedBody = json.parseToJsonElement(raw).jsonObject
+            respond(
+                content = """
+                    {
+                      "code": 0,
+                      "message": "OK",
+                      "data": { "publicId": "rec-record-1" },
+                      "requestId": "req-confirm",
+                      "timestamp": "2026-12-05T10:00:00Z"
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val result = api.confirmReciteCheck("rec-sess-1")
+            assertTrue(result.isSuccess)
+            assertEquals(ContentType.Application.Json, capturedContentType)
+            val body = assertNotNull(capturedBody)
+            assertTrue(body["confirmed"]?.jsonPrimitive?.boolean == true)
+            val idemKey = body["idempotencyKey"]?.jsonPrimitive?.content.orEmpty()
+            assertTrue(idemKey.isNotBlank())
+            assertEquals(idemKey, capturedIdempotencyHeader)
+        } finally {
+            authenticated.close()
+        }
+    }
+
+    @Test
+    fun `streamReciteAnalyze rejects missing articleId without calling dead review route`() = runBlocking {
+        var called = false
+        val engine = MockEngine {
+            called = true
+            error("should not invoke HTTP when articleId is null")
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val result = api.streamReciteAnalyze(
+                request = ReciteAnalyzeRequest(
+                    userId = 1L,
+                    articleId = null,
+                    standardText = "标准文本",
+                    asrText = "识别文本"
+                ),
+                onEvent = {}
+            )
+            assertTrue(result.isFailure)
+            assertFalse(called)
+        } finally {
+            authenticated.close()
+        }
+    }
+
+    @Test
+    fun `analyzePhoto and analyzePhotoAnswer tolerate null knowledgeTags via coerceInputValues`() = runBlocking {
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/analyze/photo/question" -> respond(
+                    content = """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "mode": "SOLVE",
+                            "problemRecordId": "pr-1",
+                            "judgeSessionId": "js-1",
+                            "solution": {
+                              "answer": "x = 2",
+                              "analysis": "移项求解",
+                              "knowledgeTags": null
+                            }
+                          },
+                          "requestId": "req-solve",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+
+                "/api/analyze/photo/answer" -> respond(
+                    content = """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "mode": "JUDGE",
+                            "problemRecordId": "pr-1",
+                            "judgeSessionId": "js-1",
+                            "isCorrect": true,
+                            "score": 100,
+                            "explanation": "解答正确",
+                            "knowledgeTags": null
+                          },
+                          "requestId": "req-judge",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+
+                else -> error("unexpected request: ${request.url}")
+            }
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val solve = api.analyzePhoto(
+                PhotoAnalyzeRequest(userId = 1L, questionText = "2x=4", ocrText = "")
+            ).getOrThrow()
+            assertEquals(emptyList(), solve.knowledgeTags)
+
+            val judge = api.analyzePhotoAnswer(
+                PhotoJudgeRequest(
+                    userId = 1L,
+                    questionText = "2x=4",
+                    answerText = "x=2",
+                    judgeSessionId = "js-1"
+                )
+            ).getOrThrow()
+            assertEquals(emptyList(), judge.knowledgeTags)
+        } finally {
+            authenticated.close()
+        }
+    }
+
+    @Test
+    fun `patchPlan sends startDate and planType and matches edited second task after id rotation`() = runBlocking {
+        var patchBody: JsonObject? = null
+        val engine = MockEngine { request ->
+            when {
+                request.method == HttpMethod.Get && request.url.encodedPath == "/api/plans/week" -> respond(
+                    content = """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "weekStart": "2026-12-01",
+                            "weekEnd": "2026-12-07",
+                            "tasks": [
+                              {
+                                "publicId": "tsk-old-1",
+                                "planPublicId": "pln-multi-1",
+                                "title": "任务一",
+                                "date": "2026-12-04",
+                                "startTime": "09:00",
+                                "endTime": "10:00",
+                                "type": "DAILY",
+                                "note": "",
+                                "isCompleted": false,
+                                "status": "PENDING"
+                              },
+                              {
+                                "publicId": "tsk-old-2",
+                                "planPublicId": "pln-multi-1",
+                                "title": "任务二",
+                                "date": "2026-12-05",
+                                "startTime": "14:00",
+                                "endTime": "15:00",
+                                "type": "DAILY",
+                                "note": "",
+                                "isCompleted": false,
+                                "status": "PENDING"
+                              }
+                            ]
+                          },
+                          "requestId": "req-week",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+
+                request.method == HttpMethod.Patch && request.url.encodedPath == "/api/plans/pln-multi-1" -> {
+                    patchBody = json.parseToJsonElement(
+                        request.body.toByteArray().decodeToString()
+                    ).jsonObject
+                    respond(
+                        content = """
+                            {
+                              "code": 0,
+                              "message": "OK",
+                              "data": {
+                                "publicId": "pln-multi-1",
+                                "title": "任务二（改期）",
+                                "planType": "WEEKLY",
+                                "startDate": "2026-12-02",
+                                "endDate": "2026-12-06",
+                                "status": "PENDING",
+                                "isLongTerm": false,
+                                "tasks": [
+                                  {
+                                    "publicId": "tsk-new-1",
+                                    "planPublicId": "pln-multi-1",
+                                    "title": "任务一",
+                                    "date": "2026-12-04",
+                                    "startTime": "09:00",
+                                    "endTime": "10:00",
+                                    "type": "DAILY",
+                                    "note": "",
+                                    "isCompleted": false,
+                                    "status": "PENDING"
+                                  },
+                                  {
+                                    "publicId": "tsk-new-2",
+                                    "planPublicId": "pln-multi-1",
+                                    "title": "任务二（改期）",
+                                    "date": "2026-12-02",
+                                    "startTime": "14:00",
+                                    "endTime": "15:00",
+                                    "type": "WEEKLY",
+                                    "note": "",
+                                    "isCompleted": false,
+                                    "status": "PENDING"
+                                  }
+                                ]
+                              },
+                              "requestId": "req-patch",
+                              "timestamp": "2026-12-05T10:00:00Z"
+                            }
+                        """.trimIndent(),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+
+                else -> error("unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val week = api.getWeekPlans(userId = 1L, weekStart = "2026-12-01").getOrThrow().tasks
+            val secondTask = week.first { it.title == "任务二" }
+
+            val updated = api.patchPlan(
+                planId = secondTask.id,
+                request = PlanPatchRequest(
+                    userId = 1L,
+                    title = "任务二（改期）",
+                    planType = "WEEKLY",
+                    startDate = "2026-12-02",
+                    endDate = "2026-12-06"
+                )
+            ).getOrThrow()
+
+            val body = assertNotNull(patchBody)
+            assertEquals("2026-12-02", body["startDate"]?.jsonPrimitive?.content)
+            assertEquals("WEEKLY", body["planType"]?.jsonPrimitive?.content)
+            assertEquals("2026-12-06", body["endDate"]?.jsonPrimitive?.content)
+            assertEquals("任务二（改期）", updated.title)
+            assertEquals("WEEKLY", updated.planType)
+            assertEquals("2026-12-02", updated.startDate)
         } finally {
             authenticated.close()
         }

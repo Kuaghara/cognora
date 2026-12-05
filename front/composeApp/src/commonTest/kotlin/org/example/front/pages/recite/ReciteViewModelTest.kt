@@ -1,6 +1,8 @@
 package org.example.front.pages.recite
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -177,6 +179,55 @@ class ReciteViewModelTest {
         assertEquals(1, repository.addWrongBookKeys.distinct().size)
     }
 
+    @Test
+    fun `cancelAnalysis cancels active liveStreamJob`() = runBlocking {
+        val liveStarted = CompletableDeferred<Unit>()
+        val liveCancelled = CompletableDeferred<Unit>()
+        val repository = FakeReciteRepository(
+            liveStreamingEnabled = true,
+            onLiveStream = {
+                liveStarted.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    liveCancelled.complete(Unit)
+                }
+            }
+        )
+        val article = ReciteArticle(
+            id = "remote_9",
+            title = "静夜思",
+            sourceLabel = "自定义",
+            content = "床前明月光，疑是地上霜。",
+            remoteId = 9L,
+            isCustom = true
+        )
+        val viewModel = createViewModel(
+            repository = repository,
+            initialState = ReciteUiState(
+                step = ReciteStep.Prepare,
+                selectedArticle = article,
+                segments = listOf(article.content)
+            )
+        )
+
+        viewModel.dispatch(ReciteUiIntent.StartRecording)
+        withTimeout(5_000) { liveStarted.await() }
+
+        viewModel.dispatch(ReciteUiIntent.StopRecording)
+        withTimeout(5_000) {
+            viewModel.state.first { it.step == ReciteStep.Result && it.isSubmitting }
+        }
+
+        viewModel.dispatch(ReciteUiIntent.CancelAnalysis)
+        withTimeout(5_000) { liveCancelled.await() }
+        val cancelledState = withTimeout(5_000) {
+            viewModel.state.first { !it.isSubmitting && it.streamState == StreamSessionState.Cancelled }
+        }
+        assertFalse(cancelledState.isSubmitting)
+        assertEquals(StreamSessionState.Cancelled, cancelledState.streamState)
+    }
+
     private fun createViewModel(
         repository: FakeReciteRepository = FakeReciteRepository(),
         initialState: ReciteUiState = ReciteUiState()
@@ -191,7 +242,10 @@ class ReciteViewModelTest {
     }
 }
 
-private class FakeReciteRepository : ReciteRepository {
+private class FakeReciteRepository(
+    private val liveStreamingEnabled: Boolean = false,
+    private val onLiveStream: (suspend () -> Result<Unit>)? = null
+) : ReciteRepository {
     var confirmCalls = 0
     var cancelCalls = 0
     var addWrongBookCalls = 0
@@ -199,6 +253,18 @@ private class FakeReciteRepository : ReciteRepository {
     var addWrongBookResult: Result<Unit> = Result.success(Unit)
     val addWrongBookKeys = mutableListOf<String>()
     val generateRecommendationKeys = mutableListOf<String>()
+
+    override val supportsLiveStreaming: Boolean
+        get() = liveStreamingEnabled
+
+    override suspend fun streamLiveAudioAnalyze(
+        request: ReciteAnalyzeRequest,
+        audioChunks: kotlinx.coroutines.channels.ReceiveChannel<org.example.front.platform.ReciteAudioChunk>,
+        onPartial: suspend (String, Double) -> Unit,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return onLiveStream?.invoke() ?: Result.success(Unit)
+    }
 
     override suspend fun loadArticles(userId: Long): Result<ReciteArticleLoadResult> {
         return Result.success(

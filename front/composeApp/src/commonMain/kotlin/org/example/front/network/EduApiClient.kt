@@ -108,7 +108,10 @@ class EduApiClient(
         private const val RECOMMENDATION_GENERATE_TIMEOUT_MILLIS = 30_000L
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
     private val backendUrls = authenticated.urls
     private val backendHttp get() = authenticated.httpClient
     private val idMaps = mutableMapOf<String, MutableMap<Long, String>>()
@@ -219,22 +222,6 @@ class EduApiClient(
                 judgeSessionId = response.judgeSessionId,
                 resultSource = response.resultSource
             )
-        }
-
-    /** 发送背诵评测请求（非流式），返回结构化评测结果。 */
-    suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
-        backendRequest {
-            val result = backendHttp.post(backendUrls.api("recite/review")) {
-                contentType(ContentType.Application.Json)
-                setBody(
-                    BackendReciteReviewRequest(
-                        targetText = request.standardText,
-                        asrText = request.asrText,
-                        asrConfidence = 0.90
-                    )
-                )
-            }.requireApiData<BackendReciteCheckResultDTO>()
-            toReciteAnalyzeResult(result)
         }
 
     /** SSE 流式调用 AI 助学团聊，逐事件回调 onEvent。 */
@@ -514,16 +501,7 @@ class EduApiClient(
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val articleId = request.articleId
-            ?: return analyzeRecite(request).map { result ->
-                onEvent(
-                    SseStreamEvent(
-                        event = "final",
-                        payload = json.encodeToJsonElement(result),
-                        done = true,
-                        rawData = json.encodeToString(result)
-                    )
-                )
-            }
+            ?: return Result.failure(IllegalArgumentException("recite article id is required"))
         var sessionId = ""
         return try {
             val articlePublicId = requirePublicId("recite", articleId)
@@ -770,11 +748,26 @@ class EduApiClient(
         }
     }
 
-    suspend fun confirmReciteCheck(sessionId: String): Result<Unit> = backendRequest {
+    suspend fun confirmReciteCheck(
+        sessionId: String,
+        confirmed: Boolean = true,
+        idempotencyKey: String? = null
+    ): Result<Unit> = backendRequest {
+        val trimmedSessionId = sessionId.trim()
+        val resolvedIdempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotBlank() }
+            ?: trimmedSessionId.takeIf { it.isNotBlank() }?.let { "recite-confirm-$it" }
+            ?: nextIdempotencyKey()
         backendHttp.post(
-            backendUrls.api("recite/checks/${sessionId.trim()}/confirm")
+            backendUrls.api("recite/checks/$trimmedSessionId/confirm")
         ) {
-            headers.append("Idempotency-Key", nextIdempotencyKey())
+            contentType(ContentType.Application.Json)
+            headers.append("Idempotency-Key", resolvedIdempotencyKey)
+            setBody(
+                BackendReciteConfirmRequest(
+                    idempotencyKey = resolvedIdempotencyKey,
+                    confirmed = confirmed
+                )
+            )
         }.requireApiData<JsonElement>().let { }
     }
 
@@ -1826,6 +1819,7 @@ class EduApiClient(
             }
             val currentTasks = planTasksByPlanId[backendPlanId]
                 ?: error("No cached tasks for plan=$backendPlanId")
+            val editedIndex = currentTasks.indexOfFirst { stablePublicId(it.publicId) == planId }
             val updatedTasks = currentTasks.map { task ->
                 if (stablePublicId(task.publicId) == planId) {
                     task.copy(
@@ -1840,11 +1834,14 @@ class EduApiClient(
                     task
                 }
             }
+            val editedTask = updatedTasks.getOrNull(editedIndex)
             val dto = backendHttp.patch(backendUrls.api("plans/$backendPlanId")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendPlanUpdateRequest(
                         title = request.title,
+                        planType = request.planType,
+                        startDate = request.startDate,
                         endDate = request.endDate,
                         status = request.status,
                         isLongTerm = request.isLongTerm,
@@ -1878,6 +1875,11 @@ class EduApiClient(
                 )
             }
             planTasksByPlanId[dto.publicId] = refreshed
+            refreshed.forEach { task ->
+                val taskLegacyId = stablePublicId(task.publicId)
+                planIdByTaskLegacy[taskLegacyId] = dto.publicId
+                taskPublicIdByLegacy[taskLegacyId] = task.publicId
+            }
             val prevMeta = planMetaByPlanId[dto.publicId]
             val resolvedType = dto.planType.ifBlank {
                 request.planType ?: prevMeta?.planType.orEmpty()
@@ -1894,9 +1896,25 @@ class EduApiClient(
                     ?: prevMeta?.isLongTerm
                     ?: resolvedType.equals("LONG_TERM", ignoreCase = true)
             )
-            refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
-                ?.let(::toStudyPlanItem)
-                ?: refreshed.firstOrNull()?.let(::toStudyPlanItem)
+            val matchedTask = refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
+                ?: editedTask?.let { target ->
+                    refreshed.getOrNull(editedIndex)?.takeIf {
+                        it.title == target.title &&
+                            it.date == target.date &&
+                            it.startTime == target.startTime &&
+                            it.endTime == target.endTime
+                    } ?: refreshed.firstOrNull {
+                        it.title == target.title &&
+                            it.date == target.date &&
+                            it.startTime == target.startTime &&
+                            it.endTime == target.endTime
+                    } ?: refreshed.firstOrNull {
+                        it.title == target.title && it.date == target.date
+                    }
+                }
+                ?: refreshed.getOrNull(editedIndex)
+                ?: refreshed.firstOrNull()
+            matchedTask?.let(::toStudyPlanItem)
                 ?: error("updated plan did not return the task")
         }
 
@@ -2643,10 +2661,9 @@ private data class BackendPhotoJudgeDTO(
 )
 
 @Serializable
-private data class BackendReciteReviewRequest(
-    val targetText: String,
-    val asrText: String,
-    val asrConfidence: Double
+private data class BackendReciteConfirmRequest(
+    val idempotencyKey: String,
+    val confirmed: Boolean
 )
 
 @Serializable
@@ -2803,6 +2820,8 @@ private data class BackendPlanCreateRequest(
 @Serializable
 private data class BackendPlanUpdateRequest(
     val title: String? = null,
+    val planType: String? = null,
+    val startDate: String? = null,
     val endDate: String? = null,
     val status: String? = null,
     val isLongTerm: Boolean? = null,

@@ -599,13 +599,16 @@ internal class LearningSpaceViewModel(
 
     private fun paragraphRanges(body: String): List<IntRange> {
         if (body.isBlank()) return emptyList()
+        val separator = if (body.contains("\n\n")) "\n\n" else "\n"
         val ranges = mutableListOf<IntRange>()
         var index = 0
-        for (paragraph in body.split("\n\n")) {
+        for (paragraph in body.split(separator)) {
             val start = index
             val end = start + paragraph.length - 1
-            ranges += start..end
-            index += paragraph.length + 2
+            if (paragraph.isNotBlank()) {
+                ranges += start..end
+            }
+            index += paragraph.length + separator.length
         }
         return ranges
     }
@@ -683,6 +686,7 @@ internal class LearningSpaceViewModel(
         }
 
         quickAiJob = viewModelScope.launch(dispatcher) {
+            var streamErrorMessage: String? = null
             val result = try {
                 useCases.streamQuickReaderChat(
                     materialId = item.id,
@@ -691,7 +695,14 @@ internal class LearningSpaceViewModel(
                     question = normalized,
                     action = action,
                     messages = historyMessages,
-                    onEvent = ::handleQuickAiEvent
+                    onEvent = { event ->
+                        if (event.isError) {
+                            streamErrorMessage = event.message?.takeIf { it.isNotBlank() }
+                                ?: event.error?.takeIf { it.isNotBlank() }
+                                ?: "AI 伴读失败"
+                        }
+                        handleQuickAiEvent(event)
+                    }
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -707,7 +718,15 @@ internal class LearningSpaceViewModel(
                 _state.update { it.copy(reader = it.reader.copy(isStreaming = false)) }
                 return@launch
             }
-            if (result.isSuccess) {
+            val effectiveError = streamErrorMessage
+                ?: result.exceptionOrNull()?.message
+                ?: currentBeforeFallback.reader.error?.takeIf {
+                    currentBeforeFallback.reader.streamState == StreamSessionState.Error
+                }
+            val streamFailed = result.isFailure ||
+                streamErrorMessage != null ||
+                currentBeforeFallback.reader.streamState == StreamSessionState.Error
+            if (!streamFailed) {
                 _state.update { current ->
                     if (current.reader.item?.id != item.id) {
                         current
@@ -732,7 +751,7 @@ internal class LearningSpaceViewModel(
                 return@launch
             }
 
-            val serverMessage = result.exceptionOrNull()?.message ?: "AI 伴读失败"
+            val serverMessage = effectiveError ?: "AI 伴读失败"
             if (edgeFallback.isEnabled()) {
                 _state.update { current ->
                     if (current.reader.item?.id != item.id) {
@@ -819,6 +838,7 @@ internal class LearningSpaceViewModel(
                     ?: current.reader.answer,
                 streamState = when {
                     event.isError -> StreamSessionState.Error
+                    current.reader.streamState == StreamSessionState.Error -> StreamSessionState.Error
                     event.done || event.event == "final" -> StreamSessionState.Done
                     current.reader.streamState == StreamSessionState.Connecting ->
                         StreamSessionState.Streaming
@@ -826,6 +846,7 @@ internal class LearningSpaceViewModel(
                 },
                 error = event.message
                     ?.takeIf { event.isError && it.isNotBlank() }
+                    ?: event.error?.takeIf { event.isError && it.isNotBlank() }
                     ?: current.reader.error
             )
             val payloadObj = event.payload as? JsonObject
