@@ -171,13 +171,14 @@ else {
         "redis_url:",
         "cognora:",
         "deepseek-flash",
-        "deepseek-v4-pro",
+        "reasoning_effort:",
         "mtls_enabled:"
     )
     $legacyFragments = @(
         "AI_DB_DSN",
         "zhijian:",
-        "run_lease_ttl:"
+        "run_lease_ttl:",
+        "deepseek-v4-pro"
     )
     $missingFragments = @(
         $requiredFragments | Where-Object { -not $configText.Contains($_) }

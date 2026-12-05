@@ -10,4 +10,4 @@
    - 每个文件只包含一条 DDL 语句，避免依赖 `multiStatements=true`。
    - `schema_migrations` 记录文件名、SHA-256 checksum 与执行时间；已执行迁移禁止修改。
    - MySQL 8 的 DDL 会隐式提交；失败处理策略为前向修复。
-3. **Phase 1 重写整理说明**：当前目录下的历史补丁迁移将在干净重写阶段（Phase 1）重新整理为从 `0001_` 起步的干净单库脚本，合并 `assistant_*` 表与唯一的 `assistant_pending_actions` 表，并剔除 `approval_grants`、`run_leases`、`ws_tickets`、`idempotency_keys` 与 `photo_reference_migration_exports`。
+3. **单库迁移基线（Phase 1 已完成）**：本目录已完成干净重写，包含从 `0001_` 起步的单库脚本，合并业务表、`assistant_*` 表与唯一的 `assistant_pending_actions` 表，并已剔除 `approval_grants`、`run_leases`、`ws_tickets`、`idempotency_keys` 与 `photo_reference_migration_exports`。

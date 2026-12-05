@@ -30,7 +30,7 @@
 | 推理并发隔离 | `grpc.aio.server()` + OCR/ASR 独立信号量（1–2）与排队上限（4/5s）+ 专用 `ThreadPoolExecutor(2)` + 算子线程限额 + `5MB/2048px` & `10MB/120s` |
 | 拍照与错题边界 | 不存原图；Go Redis 存参考解 **`30m`** 并在调用 `PhotoJudge` 时传给 Python；`POST /wrongbook/photo/add` 不受 30m 限制 |
 | 写接口防重与阅读 | 普通写接口用 Go Redis `SET token NX EX 60` + Lua 安全释放（命中返 `4092`）；阅读器快捷 AI 彻底无状态，**下线“保存为对话”** |
-| DeepSeek V4 | `deepseek-flash` 默认 + `pro_model: "deepseek-v4-pro"`；`json_object` + `strip()` + 重试 1 次；`reasoning_content` 透传；前缀缓存 + 分级重试 |
+| DeepSeek V4.1-Flash | 统一 `deepseek-flash`（`model` / `pro_model`）+ `reasoning_effort` + 按工作流显式 `thinking`；`json_object` + `strip()` + 重试 1 次；`reasoning_content` 透传；前缀缓存 + 分级重试 |
 | 静态检查门禁 | **零白名单**：文件 `400` 警 / `>500` 错；非测试/生成/RPC 名 `<=4` 词通 / `5` 警 / `>=6` 错（允许局部变量惯用简写） |
 
 ---
@@ -44,7 +44,7 @@
 
 ---
 
-### Phase 1：工具链、Protobuf 契约、单库 Schema 与容器基建
+### Phase 1：工具链、Protobuf 契约、单库 Schema 与容器基建（已完成）
 
 **目标**：建立零债务、零豁免的编译/静态检查底座与单库、无状态拓扑。
 
@@ -56,7 +56,7 @@
    - 重点对齐：`ExecuteTurn`（取代 `Chat`、`ResumeRun`、`ResolveTurn` 与会话 CRUD RPC）、`PhotoJudgeRequest` 必传 `question_text`/`reference_answer`/`reference_analysis`、移除 `RunLease`/`GetPhotoReference`/`RestorePhotoReference`/`SaveQuickReaderConversation`。
    - 运行 `buf lint`、`buf generate`，生成 `github.com/Kuaghara/cognora/api/proto/gen/go` 与 `cognora-proto`。
 3. **更新配置、容器与 CI**：
-   - 更新 [config/app.yaml](../config/app.yaml)：移除 `ai_service` 下的 `database_dsn_env`、`redis_url`、`redis` 与 `RunLease` 配置；`redis` 与相关 TTL 移至 `business_api`；`deepseek` 增加 `model: "deepseek-flash"` 与 `pro_model: "deepseek-v4-pro"`；注释标明 `context_window_tokens: 32768` 为成本控制预算。
+   - 更新 [config/app.yaml](../config/app.yaml)：移除 `ai_service` 下的 `database_dsn_env`、`redis_url`、`redis` 与 `RunLease` 配置；`redis` 与相关 TTL 移至 `business_api`；`deepseek` 统一配置 `model: "deepseek-flash"`、`pro_model: "deepseek-flash"` 与 `reasoning_effort: "medium"`；注释标明 `context_window_tokens: 32768` 为成本控制预算。
    - 重写 `docker-compose.yml` 与 `.env.example`：仅保留单个 `mysql`（MySQL 8.4，库名 `cognora`）、`redis`（开启 `--appendonly yes --appendfsync everysec --aof-use-rdb-preamble yes --maxmemory 256mb --maxmemory-policy volatile-lru`，仅 `business-api` 可达）、`business-api`、`business-api-healthcheck` 与无状态的 `ai-service`（不挂 DB/Redis 网络与环境变量）。
    - 更新 `.github/workflows/ci.yml`：移除 `AI_DB_*`，新增 `golangci-lint run`、`go run ./cmd/archcheck`、`uv run pyright`、`uv run python scripts/archcheck.py`。
 4. **初始化双服务干净骨架与单库迁移**：
@@ -67,13 +67,13 @@
 
 ---
 
-### Phase 2：从零重写无状态 `ai-service`（Python 3.12）
+### Phase 2：从零重写无状态 `ai-service`（Python 3.12，已完成）
 
 严格按 [05-python-coding-standard.md](05-python-coding-standard.md) 逐层重写（单文件 `<= 500` 行，函数 `<= 60` 行，`<= 4` 词通过 / `5` 警 / `≥6` 错）：
 
 1. **基础与配置层**：`app/config/`（强类型 Pydantic 配置与 `${ENV}` 解析）、`app/util/`（JSON `logging.py`、`clock.py`、`ids.py`、`env.py`）、`app/auth/`（mTLS + 内部委托 JWT 校验）。
 2. **大模型适配层（`app/providers/`）**：
-   - 支持 OpenAI-compatible（`deepseek-flash` / `deepseek-v4-pro`）与 Anthropic Messages API；
+   - 支持 OpenAI-compatible（统一 DeepSeek V4.1-Flash `deepseek-flash` + `reasoning_effort` + 按工作流显式 `thinking`）与 Anthropic Messages API；
    - 实现 `: keep-alive` 空行静默忽略、状态码分级重试（仅 `429/500/503/504` 重试 2 次，`400/401/402/413/422` 秒fail）、`reasoning_content` 工具历史透传、脱敏 `user_id` 传递与 `prompt_cache_hit_tokens` 日志统计。
 3. **通用引擎层（`app/harness/`）**：
    - 有界 `EventBus(maxsize=256)` + `async def emit(...)` + 先停生产者后关闭；
@@ -94,7 +94,7 @@
 
 ---
 
-### Phase 3：从零重写 `business-api`（Go）
+### Phase 3：从零重写 `business-api`（Go，已完成）
 
 严格按 [04-go-coding-standard.md](04-go-coding-standard.md) 分 4 个子批次推进（**0 `exclusions.paths`**）：
 
@@ -115,7 +115,7 @@
 
 ---
 
-### Phase 4：`front/` 客户端最小协议对齐（3 处定点改造）
+### Phase 4：`front/` 客户端最小协议对齐（3 处定点改造，已完成）
 
 暂不推倒客户端内部结构，只做以下 3 处必要对齐以跑通新后端闭环：
 
@@ -127,18 +127,18 @@
 
 ---
 
-### Phase 5：三层真实环境联调验收（控制 API 费用）
+### Phase 5：三层真实环境联调验收（控制 API 费用，已完成）
 
 | 层级 | 触发方式与成本 | 必验用例清单 |
 |---|---|---|
 | **第 1 层：真实 MySQL + 真实 Redis 集成** | Docker Compose 起单库 MySQL 8.4 + AOF Redis，LLM 先用假实现（**0 API 费用，每次必跑**） | 1. 并发审批单事务防重与回滚一致；<br>2. 客户端断连后后台继续完成、`after_seq` 续连不重不漏、超 60s 保留回源 MySQL、`SIGTERM` 标 `INTERRUPTED`；<br>3. Redis 6 类全通：WS 票据 `GETDEL` 二次必败、`SET NX EX 60` 防重返 `409` 且失败释放、拍照 `30m` 参考解存/删与过期 `4094`、重启 Redis AOF 数据保留、切空间/改人设清缓存。 |
 | **第 2 层：真实本地 OCR/ASR 压测** | 挂载本地 `models/`，0 LLM 费用（**按需跑**） | 准备普通题图、公式题图、超 5 MB 大图、10 秒中文录音 4 个固定样本，并发压测 8 个大图 OCR + 2 个对话流：验证大图返 `INVALID_ARGUMENT`、超排队返 `RESOURCE_EXHAUSTED`、对话流首字不被阻塞。 |
-| **第 3 层：真实 DeepSeek V4 端到端冒烟** | 手动设 `RUN_LIVE_LLM_TESTS=1`（**不进默认 CI**） | 6 条核心用例：<br>1. 2 轮连续对话（流合并 + Redis 上下文缓存 + `prompt_cache_hit_tokens` 日志）；<br>2. 只读工具回调 `BusinessToolService`；<br>3. 计划生成 → 审批单事务写入 `study_plans` → 自然语言总结；<br>4. 周报解读 / 推荐生成 / 错题纠错 3 项 JSON 输出校验；<br>5. 真实题图解题 → 追拍解答判题 → 收藏错题（确认无原图留存）；<br>6. 生成中途调用 `/cancel` 干净退出并落库 `CANCELLED`。 |
+| **第 3 层：真实 DeepSeek V4.1-Flash 端到端冒烟** | 手动设 `RUN_LIVE_LLM_TESTS=1`（**不进默认 CI**） | 6 条核心用例：<br>1. 2 轮连续对话（流合并 + Redis 上下文缓存 + `prompt_cache_hit_tokens` 日志）；<br>2. 只读工具回调 `BusinessToolService`；<br>3. 计划生成 → 审批单事务写入 `study_plans` → 自然语言总结；<br>4. 周报解读 / 推荐生成 / 错题纠错 3 项 JSON 输出校验；<br>5. 真实题图解题 → 追拍解答判题 → 收藏错题（确认无原图留存）；<br>6. 生成中途调用 `/cancel` 干净退出并落库 `CANCELLED`。 |
 
 ---
 
 ### Phase 6（后续独立立项）：`front/` 客户端干净重写
 
-在后端 Phase 1–5 稳固验收后，另起专项完成：
+Phase 0–5 已完成并验收；后续另起专项完成：
 1. 制定 `docs/08-kmp-client-standard.md`（对标 Go/Python 规范：单文件 `<= 500` 行、函数/变量词数限制、禁止在 `commonMain` 混用多套网络层）。
 2. 将当前 2,500+ 行的 `EduApiClient.kt` 与 700+ 行的 `LearningSpaceViewModel.kt` 等拆解为严格的按功能分包 KMP MVI + Koin + Navigation 2，保留并完善 UI v10 视觉与端侧 `MiniCPM-V` 管理器，最终完成 Android 真机截图基线验收。

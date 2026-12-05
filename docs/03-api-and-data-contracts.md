@@ -66,6 +66,7 @@
 | POST | `/api/auth/refresh` | 轮换 refresh token（并发仅首请求成功，重放撤销 family） | 否 |
 | POST | `/api/auth/logout` | 注销当前设备 family | 是 |
 | POST | `/api/auth/logout-all` | 注销全部设备 | 是 |
+| GET | `/api/auth/profile` | 读取当前用户资料 | 是 |
 | PATCH | `/api/auth/profile` | 更新资料或修改密码（改密撤销全部 refresh） | 是 |
 | POST | `/api/auth/ws-ticket` | 签发 60s 单次 WS 票据（存 Redis，`GETDEL` 消费） | 是 |
 
@@ -93,10 +94,13 @@
 
 | 方法 | 路径 | 用途 | 认证 |
 |---|---|---|---|
+| POST | `/api/analyze/photo/ocr` | 拍照纯文本/公式 OCR 识别（`<= 5MB` 图，直返识别文本，供端侧裁剪识别与 iOS 兜底） | 是 |
 | POST | `/api/analyze/photo/question` | 拍照解题（`<= 5MB` 图，返回 `SOLVE` 与 30m `judgeSessionId`） | 是 |
 | POST | `/api/analyze/photo/question/stream` | 拍照解题 SSE 流 | 是 |
 | POST | `/api/analyze/photo/answer` | 可选第二步：传解答图与 Redis 参考解比对更新为 `JUDGE` | 是 |
 | POST | `/api/analyze/photo/answer/stream` | 可选判题 SSE 流 | 是 |
+| GET | `/api/photo/records` | 当前空间拍照解题/判题记录分页列表 | 是 |
+| GET | `/api/photo/records/{id}` | 读取单条拍照解题/判题记录详情 | 是 |
 | WS | `/api/analyze/recite/stream` | 实时录音（`<= 10MB / 120s`）与部分 ASR，结束返 `reciteSessionId` | 是(Ticket) |
 | POST | `/api/analyze/recite/{reciteSessionId}/result/stream` | 背诵最终音素对齐与建议 SSE | 是 |
 | GET / POST | `/api/recite/articles` | 背诵文章列表 / 新建 | 是 |
@@ -107,6 +111,7 @@
 | POST | `/api/wrongbook/photo/add` | 从拍照结果加入错题（直接传字段落库，不依赖 Redis TTL） | 是 |
 | POST | `/api/wrongbook/recite/add` | 用户确认后加入背诵错题 | 是 |
 | POST | `/api/wrongbook/cleanup` | OCR 题干纠错（端侧优先，兜底 `CorrectText`） | 是 |
+| POST | `/api/wrongbook/cleanup/confirm` | 确认并保存 OCR 纠错后的题干文本 | 是 |
 | PATCH / DELETE | `/api/wrongbook/{wrongBookPublicId}` | 更新标签与优先级 / 删除错题 | 是 |
 | GET | `/api/recommendations` | 推荐题列表 | 是 |
 | POST | `/api/recommendations/generate` | 生成推荐（最多 5 条，空间保留上限 50 条） | 是 |
@@ -118,6 +123,7 @@
 | GET | `/api/reading/materials?page=1&size=20` | 空间资料列表（`DEFERRED` 项外仅保留只读资料） | 是 |
 | GET | `/api/reading/materials/{id}` | 资料元数据 | 是 |
 | GET | `/api/reading/materials/{id}/content` | 分页/分章节只读正文 | 是 |
+| GET | `/api/reading/materials/{id}/progress` | 读取当前资料阅读进度 | 是 |
 | PUT | `/api/reading/materials/{id}/progress` | 保存阅读进度 | 是 |
 | POST | `/api/reading/materials/{id}/quick-ai/stream` | **无状态**快捷 AI 浮窗 SSE（追问携带前端 `messages` 列表，**已下线 `save-to-assistant`**） | 是 |
 
@@ -131,8 +137,11 @@
 | PATCH / DELETE | `/api/assistant/conversations/{id}` | 重命名 / 硬删除会话（同事务级联清理） | 是 |
 | POST | `/api/assistant/conversations/{id}/messages/stream` | 发送消息或回答 `WAITING_INPUT`（后台异步跑 Run 并订阅 SSE） | 是 |
 | GET | `/api/assistant/runs/{runId}/stream?after_seq=0` | **断线/切回前台只读重连 SSE**（兼容 `Last-Event-ID`） | 是 |
+| POST | `/api/assistant/runs/{runId}/resume/stream` | 回答 `WAITING_INPUT` 追问并恢复后台 Run SSE 流 | 是 |
 | POST | `/api/assistant/runs/{runId}/cancel` | **显式停止后台 Run**（未调用前断网不中止后台生成） | 是 |
-| POST | `/api/assistant/conversations/{id}/runs/{runId}/approval` | 对 `WAITING_APPROVAL` 提交 `APPROVE` / `REJECT` + `sequenceNo` | 是 |
+| POST | `/api/assistant/conversations/{id}/runs/{runId}/approval` | 对 `WAITING_APPROVAL` 提交 `APPROVE` / `REJECT` + `sequenceNo` 并订阅 SSE | 是 |
+| POST | `/api/assistant/runs/{runId}/approvals/{sequenceNo}/stream` | 按路径 `sequenceNo` 提交审批决策（`APPROVE` / `REJECT`）并订阅 SSE | 是 |
+| GET / PUT | `/api/assistant/memory` | 读取 / 保存当前空间长期学习记忆 | 是 |
 
 #### 无状态阅读器快捷 AI 请求体示例
 
@@ -185,7 +194,7 @@ data: {"event":"delta","requestId":"req-1","seq":12,"timestamp":"2026-12-04T12:0
 | `assistant_personas` | `user_id`, `space_id`, `assistant_name`, `avatar_key`, `bio` | `uk_persona_user_space(user_id, space_id)` |
 | `space_workspace_configs` | `user_id`, `space_id`, `secondary_features_json` | `uk_workspace_user_space(user_id, space_id)` |
 | `space_feature_data` | `user_id`, `space_id`, `feature_code`, `payload_json` | `uk_feature_user_space_code` |
-| `space_curated_content` | `space_id`, `template_type`, `category`, `title`, `tags_json`, `sort_order`, `is_enabled` | `idx_curated_space_enabled`, `idx_curated_category_enabled` |
+| `space_curated_content` | `space_id`, `template_type`, `category`, `title`, `tags_json`, `sort_order`, `is_enabled` | `idx_curated_space_enabled` |
 | `study_plans` | `id`, `public_id`, `user_id`, `space_id`, `title`, `start_date`, `end_date`, `status`, `source`, `is_long_term`, `is_deleted` | `uk_plan_public_id`, `idx_plan_user_space_range`, `idx_plan_user_space_status` |
 | `plan_tasks` | `id`, `public_id`, `plan_id`, `user_id`, `space_id`, `title`, `task_date`, `start_time`, `end_time`, `duration_minutes`, `status`, `is_deleted` | `uk_task_public_id`, `idx_task_plan_date` |
 | `problem_records` | `id`, `public_id`, `user_id`, `space_id`, `mode`, `judge_session_id`, `raw_question_text`, `question_text`, `answer_text`(SOLVE留空), `is_correct`, `score`, `knowledge_tags_json`, `result_source` | `uk_problem_public_id`, `uk_problem_judge_session`, `idx_problem_user_space_time` |

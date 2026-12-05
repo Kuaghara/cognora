@@ -33,6 +33,10 @@ $env:GOPATH = Join-Path $toolRoot "gopath"
 $env:GOPROXY = "https://goproxy.cn,https://proxy.golang.org,direct"
 $env:CGO_LDFLAGS = "-lsynchronization"
 $env:UV_PYTHON = Join-Path $pythonRoot "python.exe"
+if (Test-Path -LiteralPath "D:\jdk" -PathType Container) {
+    $env:JAVA_HOME = "D:\jdk"
+    $env:PATH = "D:\jdk\bin;" + $env:PATH
+}
 
 # Route all dev/build/lint/ML caches and session temp files to D:\tools\zhijian-dev\cache
 $gradleUserHome = $env:GRADLE_USER_HOME
@@ -92,6 +96,9 @@ Write-Host "  uv      $(& (Join-Path $toolRoot 'uv\uv.exe') --version)"
 Write-Host "  buf     $(& (Join-Path $env:GOPATH 'bin\buf.exe') --version)"
 Write-Host "  protoc  $(& (Join-Path $toolRoot 'protoc\bin\protoc.exe') --version)"
 Write-Host "  python  $(& (Join-Path $pythonRoot 'python.exe') --version)"
+if (Test-Path -LiteralPath "D:\jdk" -PathType Container) {
+    Write-Host "  java    $env:JAVA_HOME"
+}
 $docker = Join-Path "D:\Docker\DockerDesktop\resources\bin" "docker.exe"
 if (Test-Path -LiteralPath $docker -PathType Leaf) {
     Write-Host "  docker  $(& $docker --version)"

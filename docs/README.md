@@ -2,7 +2,7 @@
 
 > 项目代号：`cognora`（中文名：**知间**）  
 > 目标模块前缀：`github.com/Kuaghara/cognora/...` ｜ Proto 包：`cognora.v1` ｜ 单库名：`cognora` ｜ Redis 前缀：`cognora:`  
-> 状态：**已定稿，待按执行计划从零干净重写**
+> 状态：**Phase 0–5 已完成并验收（Phase 6 客户端重写待后续独立立项）**
 
 本目录为知间（Cognora）重构后的**唯一权威文档真源**。所有旧版 `docs/spec/`、`docs/architecture.md` 与 `docs/design/v3~v9` 历史草稿已清理；仅保留冻结的 UI v10 设计资源与本套精简文档。
 
@@ -13,7 +13,7 @@
 | 序号 | 文档 | 核心内容 | 主要读者 |
 |---|---|---|---|
 | 01 | [产品与功能规格](01-product-and-functional-spec.md) | 产品定位、用户角色、F01–F11 功能规则、异常与三级 AI 降级边界 | 全员 |
-| 02 | [架构与 AI 工作流设计](02-architecture-and-ai-workflows.md) | 单库合表、Go 统一管 MySQL/Redis、无状态 Python `ai-service`、`RunStream` 内存续传、推理隔离、有界 `EventBus`、LangGraph 上下文与工具、DeepSeek V4 规范 | 后端、AI、架构 |
+| 02 | [架构与 AI 工作流设计](02-architecture-and-ai-workflows.md) | 单库合表、Go 统一管 MySQL/Redis、无状态 Python `ai-service`、`RunStream` 内存续传、推理隔离、有界 `EventBus`、LangGraph 上下文与工具、DeepSeek V4.1-Flash 规范 | 后端、AI、架构 |
 | 03 | [对外与内部接口及数据契约](03-api-and-data-contracts.md) | REST 信封、分页、错误码、SSE `id: <seq>`/WS 线协议、单库 `cognora` 全表与索引矩阵、`cognora.v1` gRPC 契约 | 前后端、测试 |
 | 04 | [Go 后端编码规范（`business-api`）](04-go-coding-standard.md) | `transport → service → repository` 分层、`chi/v5`、`sqlx`、`slog`、零豁免 `.golangci.yml` v2、`cmd/archcheck` | Go 开发 |
 | 05 | [Python AI 服务编码规范（`ai-service`）](05-python-coding-standard.md) | 无状态分层、`grpc.aio`、推理线程池/信号量隔离、Pydantic/`StrEnum`、零豁免 `ruff` + `pyright`、`scripts/archcheck.py` | Python 开发 |

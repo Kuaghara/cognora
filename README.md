@@ -4,7 +4,7 @@
 
 ---
 
-## 目标架构
+## 系统架构
 
 ```text
 KMP Compose Client (front/)
@@ -21,7 +21,7 @@ business-api (Go)
           ▲▼
 ai-service (Python 3.12 · 彻底无状态)
   ├─ 原生 grpc.aio · LangGraph ExecuteTurn · 有界 EventBus(256)
-  ├─ DeepSeek V4 (deepseek-flash / deepseek-v4-pro)
+  ├─ DeepSeek V4.1-Flash (deepseek-flash · reasoning_effort · 显式 thinking)
   └─ 隔离推理池（RapidOCR / MathOCR / FunASR SenseVoiceSmall）
 ```
 
@@ -50,7 +50,7 @@ ai-service (Python 3.12 · 彻底无状态)
 
 ---
 
-## 开发与校验命令（重写后目标命令）
+## 开发与校验命令
 
 ```powershell
 # 1. Proto 契约检查与生成
