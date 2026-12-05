@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -222,6 +223,7 @@ fun V10SelectableChip(
 ) {
     Surface(
         modifier = modifier
+            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
             .clip(RoundedCornerShape(UiTokens.Radius.pill))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(UiTokens.Radius.pill),

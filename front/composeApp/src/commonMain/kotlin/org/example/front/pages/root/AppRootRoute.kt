@@ -583,6 +583,7 @@ private fun PlanDestination(
         userId = user.userId,
         externalRefreshToken = spaceChangedToken,
         openTargetDateEditorSignal = openTargetDateEditorSignal,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
         onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
         onBack = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
     )

@@ -1,6 +1,8 @@
 package org.example.front.pages.main
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,15 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
@@ -43,19 +49,26 @@ import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10IconBadge
 import org.example.front.pages.common.V10ListRow
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10ProgressBar
 import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.V10SkeletonBlock
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 
 @Composable
 internal fun MainPageLoadingComponent() {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(UiTokens.Colors.background),
+    ) {
         V10AppBar(
             title = "今天",
             subtitle = "正在同步学习数据",
@@ -66,28 +79,27 @@ internal fun MainPageLoadingComponent() {
                 .padding(UiTokens.Spacing.pageHorizontal),
             verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
         ) {
-            LoadingBlock(height = 64.dp)
-            LoadingBlock(height = 180.dp)
-            LoadingBlock(height = 84.dp)
-            LoadingBlock(height = 220.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                V10SkeletonBlock(height = UiTokens.Spacing.space24, widthFraction = 0.52f)
+                V10SkeletonBlock(height = UiTokens.Spacing.space14, widthFraction = 0.36f)
+            }
+            V10SkeletonCard(lineCount = 3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            ) {
+                repeat(4) {
+                    V10SkeletonBlock(
+                        modifier = Modifier.weight(1f),
+                        height = 82.dp,
+                        widthFraction = null,
+                        cornerRadius = UiTokens.Radius.control,
+                    )
+                }
+            }
+            V10SkeletonCard(lineCount = 3, showLeadingBlock = true)
+            V10SkeletonCard(lineCount = 2, showLeadingBlock = true)
         }
-    }
-}
-
-@Composable
-private fun LoadingBlock(height: androidx.compose.ui.unit.Dp) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .background(UiTokens.Colors.surfaceMuted, RoundedCornerShape(UiTokens.Radius.card)),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(22.dp),
-            color = UiTokens.Colors.primary,
-            strokeWidth = 2.dp,
-        )
     }
 }
 
@@ -256,8 +268,9 @@ internal fun MainPageSuccessComponent(
                         ),
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 text = "部分数据未同步",
@@ -265,26 +278,35 @@ internal fun MainPageSuccessComponent(
                                 fontWeight = FontWeight.SemiBold,
                                 color = UiTokens.Colors.warning,
                             )
-                            Text(
-                                text = "重试",
+                            Box(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                    .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                     .clickable(onClick = onRetry)
-                                    .padding(vertical = UiTokens.Spacing.space4),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = UiTokens.Colors.primaryStrong,
-                            )
+                                    .padding(horizontal = UiTokens.Spacing.space10),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "重试",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.primaryStrong,
+                                )
+                            }
                         }
                     }
                 }
             }
 
             item {
+                val totalToday = dashboard.todayPlanSection.allTodayTasks.size
+                val completedToday = dashboard.todayPlanSection.completedTodayCount
                 V10SectionTitle(
                     title = "今天要做",
-                    meta = if (dashboard.plansAvailable) {
-                        "${dashboard.todayPlanSection.todayTaskCount} 项"
-                    } else {
-                        "暂不可用"
+                    meta = when {
+                        !dashboard.plansAvailable -> "暂不可用"
+                        completedToday > 0 && totalToday > 0 -> "$completedToday / $totalToday 已完成"
+                        else -> "$totalToday 项"
                     },
                 )
             }
@@ -337,10 +359,11 @@ private fun SpaceHero(
                     style = MaterialTheme.typography.labelLarge,
                     color = UiTokens.Colors.darkMuted,
                 )
-                V10Pill(
+                Text(
                     text = currentSpaceDday ?: "未设目标日",
-                    foreground = UiTokens.Colors.accent,
-                    background = UiTokens.Colors.darkSurface,
+                    style = MaterialTheme.typography.labelMedium.tabularNums(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.accent,
                 )
             }
             Text(
@@ -354,7 +377,7 @@ private fun SpaceHero(
             currentSpaceTargetDate?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     text = "目标日期 · $it",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = UiTokens.Colors.darkMuted,
                 )
             }
@@ -375,7 +398,7 @@ private fun SpaceHero(
                 )
                 Text(
                     text = "${(progress.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.tabularNums(),
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.darkText,
                 )
@@ -392,41 +415,51 @@ private fun ShortcutGrid(
     onOpenReading: () -> Unit,
 ) {
     val items = listOf(
-        ShortcutItem("拍照解题", Res.drawable.ic_feature_photo, onOpenPhoto),
-        ShortcutItem("背诵检查", Res.drawable.ic_feature_mic, onOpenRecite),
-        ShortcutItem("错题推荐", Res.drawable.ic_feature_checklist, onOpenWrongBook),
-        ShortcutItem("资料阅读", Res.drawable.ic_feature_reading, onOpenReading),
+        ShortcutItem("拍照解题", Res.drawable.ic_feature_photo, UiTokens.Colors.math, onOpenPhoto),
+        ShortcutItem("背诵检查", Res.drawable.ic_feature_mic, UiTokens.Colors.memorize, onOpenRecite),
+        ShortcutItem("错题推荐", Res.drawable.ic_feature_checklist, UiTokens.Colors.review, onOpenWrongBook),
+        ShortcutItem("资料阅读", Res.drawable.ic_feature_reading, UiTokens.Colors.reading, onOpenReading),
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
     ) {
         items.forEach { item ->
-            Column(
+            val shape = RoundedCornerShape(UiTokens.Radius.control)
+            Surface(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = item.onClick)
-                    .background(
-                        UiTokens.Colors.background,
-                        RoundedCornerShape(UiTokens.Radius.control),
-                    )
-                    .padding(vertical = UiTokens.Spacing.space12),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                    .defaultMinSize(minHeight = 82.dp)
+                    .clip(shape)
+                    .clickable(onClick = item.onClick),
+                shape = shape,
+                color = UiTokens.Colors.background,
+                border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border),
+                shadowElevation = UiTokens.Elevation.none,
             ) {
-                V10IconBadge(
-                    icon = item.icon,
-                    contentDescription = item.label,
-                    tint = UiTokens.Colors.primaryStrong,
-                    background = UiTokens.Colors.primarySoft,
-                    size = UiTokens.Spacing.space40,
-                )
-                Text(
-                    text = item.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = UiTokens.Colors.textSecondary,
-                    maxLines = 1,
-                )
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = UiTokens.Spacing.space4,
+                        vertical = UiTokens.Spacing.space12,
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    Icon(
+                        painter = painterResource(item.icon),
+                        contentDescription = item.label,
+                        tint = item.tint,
+                        modifier = Modifier.size(UiTokens.Spacing.space24),
+                    )
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = UiTokens.Colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -435,6 +468,7 @@ private fun ShortcutGrid(
 private data class ShortcutItem(
     val label: String,
     val icon: DrawableResource,
+    val tint: Color,
     val onClick: () -> Unit,
 )
 
@@ -444,6 +478,7 @@ private fun TodayTaskList(
     onOpenPlan: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val displayTasks = dashboard.todayPlanSection.allTodayTasks
     V10Card {
         when {
             !dashboard.plansAvailable -> {
@@ -454,7 +489,7 @@ private fun TodayTaskList(
                     onClick = onRetry,
                 )
             }
-            dashboard.todayPlanSection.tasks.isEmpty() -> {
+            displayTasks.isEmpty() -> {
                 EmptyDetail(
                     title = "今天还没有任务",
                     description = "先安排一个 20 分钟的小任务。",
@@ -463,10 +498,12 @@ private fun TodayTaskList(
                 )
             }
             else -> {
-                dashboard.todayPlanSection.tasks.forEachIndexed { index, task ->
+                displayTasks.forEachIndexed { index, task ->
+                    val completed = task.isCompleted
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = UiTokens.Spacing.space64)
                             .clickable(onClick = onOpenPlan)
                             .padding(
                                 horizontal = UiTokens.Spacing.space16,
@@ -478,21 +515,29 @@ private fun TodayTaskList(
                         Box(
                             modifier = Modifier
                                 .size(UiTokens.Spacing.space22)
+                                .clip(RoundedCornerShape(7.dp))
                                 .background(
-                                    if (index == 0) {
-                                        UiTokens.Colors.primarySoft
+                                    if (completed) UiTokens.Colors.success else UiTokens.Colors.background
+                                )
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (completed) {
+                                        UiTokens.Colors.success
                                     } else {
-                                        UiTokens.Colors.surfaceMuted
+                                        UiTokens.Colors.borderStrong
                                     },
-                                    CircleShape,
+                                    shape = RoundedCornerShape(7.dp),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = UiTokens.Colors.primary,
-                            )
+                            if (completed) {
+                                Text(
+                                    text = "✓",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = UiTokens.Colors.onPrimary,
+                                )
+                            }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
@@ -500,9 +545,15 @@ private fun TodayTaskList(
                         ) {
                             Text(
                                 text = task.title,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (completed) {
+                                        TextDecoration.LineThrough
+                                    } else {
+                                        TextDecoration.None
+                                    },
+                                ),
                                 fontWeight = FontWeight.SemiBold,
-                                color = UiTokens.Colors.text,
+                                color = if (completed) UiTokens.Colors.hint else UiTokens.Colors.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -512,13 +563,27 @@ private fun TodayTaskList(
                                 color = UiTokens.Colors.hint,
                             )
                         }
-                        V10Pill(
-                            text = "待开始",
-                            foreground = UiTokens.Colors.warning,
-                            background = UiTokens.Colors.warningSoft,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(
+                                        if (completed) UiTokens.Colors.success else UiTokens.Colors.warning,
+                                        CircleShape,
+                                    ),
+                            )
+                            Text(
+                                text = homeTaskStatusLabel(completed),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (completed) UiTokens.Colors.success else UiTokens.Colors.warning,
+                            )
+                        }
                     }
-                    if (index != dashboard.todayPlanSection.tasks.lastIndex) {
+                    if (index != displayTasks.lastIndex) {
                         V10HorizontalDivider()
                     }
                 }
@@ -527,6 +592,9 @@ private fun TodayTaskList(
     }
 }
 
+internal fun homeTaskStatusLabel(isCompleted: Boolean): String =
+    if (isCompleted) "已完成" else "待开始"
+
 @Composable
 private fun ContinueLearningCard(
     dashboard: MainPageDashboard,
@@ -534,6 +602,13 @@ private fun ContinueLearningCard(
     onOpenWrongBook: () -> Unit,
     onOpenPlan: () -> Unit,
 ) {
+    val trailingChevron: @Composable () -> Unit = {
+        Text(
+            text = "›",
+            style = MaterialTheme.typography.titleMedium,
+            color = UiTokens.Colors.hint,
+        )
+    }
     V10Card {
         V10ListRow(
             title = "资料阅读",
@@ -542,10 +617,12 @@ private fun ContinueLearningCard(
                 V10IconBadge(
                     icon = Res.drawable.ic_feature_reading,
                     contentDescription = null,
+                    tint = UiTokens.Colors.reading,
+                    background = UiTokens.Colors.readingSoft,
                     size = UiTokens.Spacing.space40,
                 )
             },
-            trailing = { V10Pill(text = "继续") },
+            trailing = trailingChevron,
             onClick = onOpenReading,
         )
         V10HorizontalDivider()
@@ -567,14 +644,20 @@ private fun ContinueLearningCard(
                     size = UiTokens.Spacing.space40,
                 )
             },
-            trailing = { V10Pill(text = "去复习") },
+            trailing = trailingChevron,
             onClick = onOpenWrongBook,
         )
         if (dashboard.plansAvailable) {
             V10HorizontalDivider()
             V10ListRow(
                 title = "今日计划",
-                subtitle = "完成 ${dashboard.todayPlanSection.todayTaskCount} 个学习任务",
+                subtitle = if (dashboard.todayPlanSection.todayTaskCount > 0) {
+                    "剩余 ${dashboard.todayPlanSection.todayTaskCount} 个待完成任务"
+                } else if (dashboard.todayPlanSection.completedTodayCount > 0) {
+                    "今日 ${dashboard.todayPlanSection.completedTodayCount} 项已全部完成"
+                } else {
+                    "去安排今天的学习节奏"
+                },
                 leading = {
                     V10IconBadge(
                         icon = Res.drawable.ic_feature_calendar,
@@ -582,7 +665,7 @@ private fun ContinueLearningCard(
                         size = UiTokens.Spacing.space40,
                     )
                 },
-                trailing = { Text("›", color = UiTokens.Colors.hint) },
+                trailing = trailingChevron,
                 onClick = onOpenPlan,
             )
         }

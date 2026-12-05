@@ -6,6 +6,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.example.front.core.edge.EdgeDeviceCapabilities
+import org.example.front.core.edge.EdgeDeviceTier
+import org.example.front.core.edge.formatEdgeRamGb
+import org.example.front.core.edge.unsupportedTierReason
 import org.example.front.model.UserProfile
 import org.example.front.platform.AppSettingsData
 import kotlin.test.Test
@@ -109,6 +113,29 @@ class ProfileViewModelTest {
         assertEquals(originalUser, failedState.user)
         assertEquals("刷新网络失败", failedState.refreshError)
         assertFalse(failedState.isRefreshing)
+    }
+
+    @Test
+    fun `edge model ram copy is consistent and tier guidance avoids raw internal code`() {
+        val caps = EdgeDeviceCapabilities(
+            is64Bit = true,
+            osApiLevel = 34,
+            totalRamMb = 4_700L,
+            availableStorageMb = 10_000L,
+            cpuCores = 8,
+            supportsVulkan = true,
+        )
+        val ramGb = formatEdgeRamGb(caps.totalRamMb)
+        assertEquals(5L, ramGb)
+        val reason = unsupportedTierReason(caps, EdgeDeviceTier.T0)
+        assertTrue(reason.contains("当前约 5 GB"), "Unexpected reason: $reason")
+        assertFalse(reason.contains("当前约 4 GB"))
+
+        assertEquals("仅云端模式", formatEdgeTierGuidance(EdgeDeviceTier.T0))
+        assertEquals("云端优先", formatEdgeTierGuidance(EdgeDeviceTier.T1))
+        assertEquals("标准端侧", formatEdgeTierGuidance(EdgeDeviceTier.T2))
+        assertEquals("高性能端侧", formatEdgeTierGuidance(EdgeDeviceTier.T3))
+        assertFalse(formatEdgeTierGuidance(EdgeDeviceTier.T0).contains("T0"))
     }
 
     private fun createViewModel(useCase: ProfileUseCase): ProfileViewModel {

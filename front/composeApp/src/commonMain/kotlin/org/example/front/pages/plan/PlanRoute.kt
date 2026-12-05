@@ -7,14 +7,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -32,11 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
-import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_menu
 import front.composeapp.generated.resources.ic_v10_plus
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DateTimeUnit
@@ -44,12 +49,12 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
-import org.example.front.pages.common.V10HorizontalDivider
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -60,6 +65,7 @@ fun PlanRoute(
     userId: Long,
     externalRefreshToken: Long = 0L,
     openTargetDateEditorSignal: Long = 0L,
+    onOpenSpaceSwitcher: () -> Unit = {},
     onOpenAssistant: () -> Unit = {},
     onBack: (() -> Unit)? = null
 ) {
@@ -112,6 +118,7 @@ fun PlanRoute(
         uiState = uiState,
         notice = notice,
         onBack = onBack,
+        onOpenSpaceSwitcher = onOpenSpaceSwitcher,
         onOpenAssistant = onOpenAssistant,
         onIntent = planViewModel::dispatch,
     )
@@ -122,6 +129,7 @@ private fun PlanRouteScreen(
     uiState: PlanUiState,
     notice: String?,
     onBack: (() -> Unit)?,
+    onOpenSpaceSwitcher: () -> Unit,
     onOpenAssistant: () -> Unit,
     onIntent: (PlanUiIntent) -> Unit,
 ) {
@@ -150,10 +158,10 @@ private fun PlanRouteScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             V10AppBar(
                 title = "学习计划",
-                subtitle = "${uiState.currentWeekStart.monthNumber()}.${uiState.currentWeekStart.day} - ${uiState.currentWeekEnd.monthNumber()}.${uiState.currentWeekEnd.day} · 本周",
-                navigationIcon = if (onBack != null) Res.drawable.ic_v10_back else null,
-                navigationDescription = "返回",
-                onNavigationClick = onBack,
+                subtitle = "当前空间 · 周视图",
+                navigationIcon = Res.drawable.ic_v10_menu,
+                navigationDescription = "切换学习空间",
+                onNavigationClick = onOpenSpaceSwitcher,
                 actionIcon = Res.drawable.ic_v10_plus,
                 actionDescription = "新建计划",
                 onActionClick = { addMenuExpanded = true },
@@ -165,31 +173,16 @@ private fun PlanRouteScreen(
                     .background(UiTokens.Colors.background),
                 contentPadding = PaddingValues(
                     start = UiTokens.Spacing.pageHorizontal,
-                    top = UiTokens.Spacing.space16,
+                    top = UiTokens.Spacing.space12,
                     end = UiTokens.Spacing.pageHorizontal,
                     bottom = UiTokens.Spacing.space24,
                 ),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space18),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
             ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
-                        Text(
-                            text = "本周安排",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = UiTokens.Colors.text,
-                        )
-                        Text(
-                            text = "${formatPlanDate(uiState.currentWeekStart)} - ${formatPlanDate(uiState.currentWeekEnd)} · 本周",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = UiTokens.Colors.hint,
-                        )
-                    }
-                }
-
                 item {
                     PlanDayStrip(
                         weekStart = uiState.currentWeekStart,
+                        weekEnd = uiState.currentWeekEnd,
                         selectedDayIndex = uiState.selectedDayIndex,
                         today = uiState.today,
                         onSelect = { onIntent(PlanUiIntent.SelectDay(it)) },
@@ -245,7 +238,7 @@ private fun PlanRouteScreen(
                 when {
                     uiState.isLoading && selectedTasks.isEmpty() -> {
                         item {
-                            PlanStateCard("正在同步今天的计划…")
+                            V10SkeletonCard(lineCount = 3)
                         }
                     }
 
@@ -296,7 +289,7 @@ private fun PlanRouteScreen(
                         ) { index, task ->
                             TimelineTaskRow(
                                 task = task,
-                                index = index,
+                                isLast = index == selectedTasks.lastIndex,
                                 onClick = { onIntent(PlanUiIntent.OpenPlanEditor(task)) },
                                 onComplete = {
                                     if (!isCompletedPlanStatus(task.status)) {
@@ -382,33 +375,55 @@ private fun PlanRouteScreen(
 @Composable
 private fun PlanDayStrip(
     weekStart: LocalDate,
+    weekEnd: LocalDate,
     selectedDayIndex: Int,
     today: LocalDate,
     onSelect: (Int) -> Unit,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "‹ 上周",
+            Box(
                 modifier = Modifier
+                    .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                    .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                     .clickable(onClick = onPreviousWeek)
-                    .padding(UiTokens.Spacing.space4),
-                style = MaterialTheme.typography.labelMedium,
-                color = UiTokens.Colors.hint,
-            )
+                    .padding(horizontal = UiTokens.Spacing.space10),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "‹ 上周",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+            }
             Text(
-                text = "下周 ›",
-                modifier = Modifier
-                    .clickable(onClick = onNextWeek)
-                    .padding(UiTokens.Spacing.space4),
-                style = MaterialTheme.typography.labelMedium,
-                color = UiTokens.Colors.hint,
+                text = formatWeekRangeLabel(weekStart, weekEnd, today),
+                style = MaterialTheme.typography.bodySmall.tabularNums(),
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                    .clip(RoundedCornerShape(UiTokens.Radius.radius10))
+                    .clickable(onClick = onNextWeek)
+                    .padding(horizontal = UiTokens.Spacing.space10),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "下周 ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = UiTokens.Colors.primaryStrong,
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -421,6 +436,7 @@ private fun PlanDayStrip(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .clip(RoundedCornerShape(UiTokens.Radius.control))
                         .clickable { onSelect(index) }
                         .background(
                             if (selected) UiTokens.Colors.primary else UiTokens.Colors.background,
@@ -441,7 +457,7 @@ private fun PlanDayStrip(
                     )
                     Text(
                         text = date.day.toString(),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.tabularNums(),
                         fontWeight = FontWeight.SemiBold,
                         color = if (selected) {
                             UiTokens.Colors.onPrimary
@@ -467,6 +483,15 @@ private fun PlanDayStrip(
     }
 }
 
+internal fun formatWeekRangeLabel(
+    weekStart: LocalDate,
+    weekEnd: LocalDate,
+    today: LocalDate,
+): String {
+    val range = "${formatPlanDate(weekStart)} - ${formatPlanDate(weekEnd)}"
+    return if (today >= weekStart && today <= weekEnd) "$range · 本周" else range
+}
+
 private val ColorTransparent = androidx.compose.ui.graphics.Color.Transparent
 
 @Composable
@@ -487,11 +512,16 @@ private fun PlanSummaryCard(
             ) {
                 Text(
                     text = "${selectedDate.monthNumber()} 月 ${selectedDate.day} 日 · $taskCount 个任务",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabularNums(),
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.text,
                 )
-                V10Pill(text = "$completedCount 已完成")
+                Text(
+                    text = "$completedCount / $taskCount 已完成",
+                    style = MaterialTheme.typography.labelMedium.tabularNums(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.primaryStrong,
+                )
             }
             Text(
                 text = if (taskCount == 0) {
@@ -538,13 +568,13 @@ private fun CountdownSummaryCard(
                 )
                 Text(
                     text = "目标日 $targetDate",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = UiTokens.Colors.warning,
                 )
             }
             Text(
                 text = dDay.ifBlank { "--" },
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.tabularNums(),
                 fontWeight = FontWeight.Bold,
                 color = UiTokens.Colors.warning,
             )
@@ -555,7 +585,7 @@ private fun CountdownSummaryCard(
 @Composable
 private fun TimelineTaskRow(
     task: PlanUiTask,
-    index: Int,
+    isLast: Boolean,
     onClick: () -> Unit,
     onComplete: () -> Unit,
 ) {
@@ -563,12 +593,15 @@ private fun TimelineTaskRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
         verticalAlignment = Alignment.Top,
     ) {
         Column(
-            modifier = Modifier.padding(top = UiTokens.Spacing.space6),
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(top = UiTokens.Spacing.space6),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -579,13 +612,18 @@ private fun TimelineTaskRow(
                         CircleShape,
                     ),
             )
-            Box(
-                modifier = Modifier
-                    .size(width = UiTokens.Sizes.hairline, height = 74.dp)
-                    .background(UiTokens.Colors.border),
-            )
+            if (!isLast) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = UiTokens.Spacing.space4)
+                        .width(UiTokens.Sizes.hairline)
+                        .weight(1f)
+                        .background(UiTokens.Colors.border),
+                )
+            }
         }
         V10Card(
+            modifier = Modifier.weight(1f),
             color = if (completed) UiTokens.Colors.surface else UiTokens.Colors.background,
             borderColor = if (completed) {
                 UiTokens.Colors.border
@@ -609,25 +647,37 @@ private fun TimelineTaskRow(
                             UiTokens.Colors.primaryStrong
                         },
                     )
-                    V10Pill(
-                        text = if (completed) "已完成" else "待开始",
-                        foreground = if (completed) {
-                            UiTokens.Colors.success
-                        } else {
-                            UiTokens.Colors.warning
-                        },
-                        background = if (completed) {
-                            UiTokens.Colors.successSoft
-                        } else {
-                            UiTokens.Colors.warningSoft
-                        },
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(
+                                    if (completed) UiTokens.Colors.success else UiTokens.Colors.warning,
+                                    CircleShape,
+                                ),
+                        )
+                        Text(
+                            text = if (completed) "已完成" else "待开始",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (completed) UiTokens.Colors.success else UiTokens.Colors.warning,
+                        )
+                    }
                 }
                 Text(
-                    text = "${index + 1}. ${task.title}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDecoration = if (completed) {
+                            TextDecoration.LineThrough
+                        } else {
+                            TextDecoration.None
+                        },
+                    ),
                     fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.text,
+                    color = if (completed) UiTokens.Colors.hint else UiTokens.Colors.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -642,18 +692,25 @@ private fun TimelineTaskRow(
                         } else {
                             "当日任务"
                         },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabularNums(),
                         color = UiTokens.Colors.hint,
                     )
                     if (!completed) {
-                        Text(
-                            text = "标记完成",
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                 .clickable(onClick = onComplete)
-                                .padding(UiTokens.Spacing.space4),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                                .padding(horizontal = UiTokens.Spacing.space10),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "标记完成",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
                     }
                 }
             }
@@ -680,10 +737,10 @@ private fun AiAdjustmentCard(onOpenAssistant: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.text,
                 )
-                V10Pill(
+                Text(
                     text = "可选",
-                    foreground = UiTokens.Colors.info,
-                    background = UiTokens.Colors.infoSoft,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UiTokens.Colors.info,
                 )
             }
             Text(
@@ -698,17 +755,6 @@ private fun AiAdjustmentCard(onOpenAssistant: () -> Unit) {
                 variant = AppButtonVariant.SECONDARY,
             )
         }
-    }
-}
-
-@Composable
-private fun PlanStateCard(message: String) {
-    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = UiTokens.Colors.hint,
-        )
     }
 }
 

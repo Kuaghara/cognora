@@ -171,19 +171,23 @@ fun classifyDeviceTier(
     return EdgeDeviceTier.T2
 }
 
+fun formatEdgeRamGb(totalRamMb: Long): Long =
+    if (totalRamMb <= 0L) 0L else (totalRamMb + 512L) / 1024L
+
 fun unsupportedTierReason(capabilities: EdgeDeviceCapabilities, tier: EdgeDeviceTier): String {
     if (tier.supportsEdgeModel) return ""
+    val ramGb = formatEdgeRamGb(capabilities.totalRamMb)
     return when {
         !capabilities.is64Bit -> "当前设备非 64 位架构，仅使用服务端或规则兜底"
         capabilities.isLowRamDevice -> "系统标记为低内存设备，仅使用服务端或规则兜底"
         capabilities.osApiLevel in 1 until EdgeThresholds.MIN_API_LEVEL ->
             "系统版本低于 Android 10，仅使用服务端或规则兜底"
         capabilities.totalRamMb < EdgeThresholds.T0_MIN_RAM_MB ->
-            "设备内存低于 6 GB（当前约 ${capabilities.totalRamMb / 1024} GB），仅使用服务端或规则兜底"
+            "设备内存低于 6 GB（当前约 $ramGb GB），仅使用服务端或规则兜底"
         capabilities.availableStorageMb < EdgeThresholds.T0_MIN_STORAGE_MB ->
             "可用存储不足 2 GB，请释放空间后再启用端侧模型"
         capabilities.totalRamMb < EdgeThresholds.T2_MIN_RAM_MB ->
-            "T1 低端设备（内存不足 8 GB），默认不下载端侧模型"
+            "当前设备内存不足 8 GB（约 $ramGb GB），默认使用服务端或规则兜底"
         !capabilities.supportsVulkan ->
             "设备未开启 Vulkan 能力，默认不下载端侧模型"
         capabilities.cpuCores < EdgeThresholds.T2_MIN_CORES ->

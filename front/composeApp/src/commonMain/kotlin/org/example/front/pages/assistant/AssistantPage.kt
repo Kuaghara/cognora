@@ -13,9 +13,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,8 +63,8 @@ import front.composeapp.generated.resources.ic_feature_calendar
 import front.composeapp.generated.resources.ic_feature_mic
 import front.composeapp.generated.resources.ic_feature_photo
 import front.composeapp.generated.resources.ic_feature_progress
+import front.composeapp.generated.resources.ic_v10_back
 import front.composeapp.generated.resources.ic_v10_close
-import front.composeapp.generated.resources.ic_v10_menu
 import front.composeapp.generated.resources.ic_v10_more
 import front.composeapp.generated.resources.ic_v10_plus
 import front.composeapp.generated.resources.ic_v10_send
@@ -85,10 +90,12 @@ import org.example.front.pages.common.V10IconButton
 import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -316,14 +323,7 @@ fun AssistantPage(
     }
 
     val composerChips = remember(quickPrompts) {
-        val base = listOf(
-            "看周报" to "帮我查看本周学习周报并总结薄弱点",
-            "查错题" to "看看我最近错题本里的高频错题",
-            "排计划" to "帮我排一份今天 1 小时的学习计划",
-            "推练习" to "针对我的薄弱知识点推荐 3 道练习题",
-            "背诵法" to "这段内容怎么高效分段背诵？",
-        )
-        if (quickPrompts.isEmpty()) base else base
+        resolveComposerQuickPrompts(quickPrompts)
     }
 
     Box(
@@ -338,9 +338,9 @@ fun AssistantPage(
                     ?.takeIf { it.isNotBlank() && it != "新对话" }
                     ?.let { "当前会话 · $it" }
                     ?: "当前空间 · 深度伴学",
-                navigationIcon = Res.drawable.ic_v10_menu,
-                navigationDescription = "切换学习空间",
-                onNavigationClick = onOpenSpaceSwitcher,
+                navigationIcon = Res.drawable.ic_v10_back,
+                navigationDescription = "返回",
+                onNavigationClick = onBack,
                 actions = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         V10IconButton(
@@ -362,7 +362,7 @@ fun AssistantPage(
             )
 
             val statusText = uiState.statusMessage?.takeIf { it.isNotBlank() }
-            if (statusText != null || !uiState.fallbackNotice.isNullOrBlank()) {
+            if (uiState.showResyncBanner || statusText != null || !uiState.fallbackNotice.isNullOrBlank()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -372,7 +372,34 @@ fun AssistantPage(
                         ),
                     verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
                 ) {
-                    if (statusText != null) {
+                    if (uiState.showResyncBanner) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(UiTokens.Radius.control))
+                                .background(UiTokens.Colors.infoSoft)
+                                .padding(
+                                    horizontal = UiTokens.Spacing.space14,
+                                    vertical = UiTokens.Spacing.space10,
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "网络重连中 · 正在断点续传最新生成结果…",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = UiTokens.Colors.info,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "续传中",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.info,
+                            )
+                        }
+                    } else if (statusText != null) {
                         val tone = resolveStatusTone(uiState.flowState, statusText)
                         val (fg, bg) = when (tone) {
                             StatusTone.Error -> UiTokens.Colors.error to UiTokens.Colors.errorSoft
@@ -397,7 +424,7 @@ fun AssistantPage(
                             if (hasUserMessage) {
                                 Text(
                                     text = "已进行 $userTurnCount 轮对话",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                                     color = UiTokens.Colors.hint,
                                     maxLines = 1,
                                     softWrap = false,
@@ -447,13 +474,11 @@ fun AssistantPage(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                V10Pill(
+                                V10PrimaryButton(
                                     text = if (uiState.historyLoading) "正在加载更早消息…" else "加载更早消息",
-                                    modifier = Modifier.clickable(enabled = !uiState.historyLoading) {
-                                        onLoadOlderMessages()
-                                    },
-                                    foreground = UiTokens.Colors.primaryStrong,
-                                    background = UiTokens.Colors.primarySoft,
+                                    onClick = onLoadOlderMessages,
+                                    enabled = !uiState.historyLoading,
+                                    variant = AppButtonVariant.SOFT,
                                 )
                             }
                         }
@@ -527,6 +552,7 @@ fun AssistantPage(
                 ) {
                     Surface(
                         modifier = Modifier
+                            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
                             .clip(RoundedCornerShape(UiTokens.Radius.pill))
                             .clickable {
                                 coroutineScope.launch {
@@ -539,16 +565,20 @@ fun AssistantPage(
                         border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.borderStrong),
                         shadowElevation = UiTokens.Elevation.card,
                     ) {
-                        Text(
-                            text = "↓ 回到底部",
+                        Box(
                             modifier = Modifier.padding(
-                                horizontal = UiTokens.Spacing.space12,
-                                vertical = UiTokens.Spacing.space6,
+                                horizontal = UiTokens.Spacing.space14,
+                                vertical = UiTokens.Spacing.space10,
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "↓ 回到底部",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
                     }
                 }
             }
@@ -557,11 +587,12 @@ fun AssistantPage(
                 Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                     ) {
                         items(composerChips) { (label, prompt) ->
                             Surface(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
                                     .clip(RoundedCornerShape(UiTokens.Radius.pill))
                                     .clickable(enabled = !uiState.isSending) {
                                         onSelectPrompt(prompt)
@@ -573,21 +604,21 @@ fun AssistantPage(
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
-                                        horizontal = UiTokens.Spacing.space10,
-                                        vertical = UiTokens.Spacing.space6,
+                                        horizontal = UiTokens.Spacing.space12,
+                                        vertical = UiTokens.Spacing.space10,
                                     ),
-                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
                                         painter = painterResource(Res.drawable.ic_v10_spark),
                                         contentDescription = null,
                                         tint = UiTokens.Colors.primary,
-                                        modifier = Modifier.size(12.dp),
+                                        modifier = Modifier.size(UiTokens.Spacing.space14),
                                     )
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = UiTokens.Colors.textSecondary,
                                     )
@@ -686,7 +717,12 @@ fun AssistantPage(
                 } else {
                     null
                 },
-                supportingText = { Text("${renameTitle.length} / 80") },
+                supportingText = {
+                    Text(
+                        text = "${renameTitle.length} / 80",
+                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                    )
+                },
                 shape = RoundedCornerShape(UiTokens.Radius.input),
                 colors = v10InputColors(),
             )
@@ -893,16 +929,7 @@ private fun AssistantConversationDrawer(
             ) {
                 if (uiState.conversationsLoading) {
                     item(key = "drawer-loading") {
-                        V10Card(
-                            color = UiTokens.Colors.surface,
-                            contentPadding = PaddingValues(UiTokens.Spacing.space14),
-                        ) {
-                            Text(
-                                text = "正在同步历史会话…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = UiTokens.Colors.hint,
-                            )
-                        }
+                        V10SkeletonCard(lineCount = 2)
                     }
                 }
 
@@ -978,7 +1005,7 @@ private fun AssistantConversationDrawer(
                                     )
                                     Text(
                                         text = formatConversationTimestamp(conversation.lastMessageAt),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
                                         color = UiTokens.Colors.hint,
                                     )
                                 }
@@ -999,22 +1026,42 @@ private fun AssistantConversationDrawer(
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        UiTokens.Spacing.space8,
+                                        Alignment.End,
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    V10Pill(
-                                        text = "重命名",
-                                        modifier = Modifier.clickable { onRenameClick(conversation) },
-                                        foreground = UiTokens.Colors.primaryStrong,
-                                        background = if (isActive) UiTokens.Colors.background else UiTokens.Colors.surfaceMuted,
-                                    )
-                                    Box(modifier = Modifier.width(UiTokens.Spacing.space8))
-                                    V10Pill(
-                                        text = "删除",
-                                        modifier = Modifier.clickable { onDeleteClick(conversation.id) },
-                                        foreground = UiTokens.Colors.error,
-                                        background = UiTokens.Colors.errorSoft,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                            .clip(RoundedCornerShape(UiTokens.Radius.radius10))
+                                            .clickable { onRenameClick(conversation) }
+                                            .padding(horizontal = UiTokens.Spacing.space12),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "重命名",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = UiTokens.Colors.primaryStrong,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                            .clip(RoundedCornerShape(UiTokens.Radius.radius10))
+                                            .clickable { onDeleteClick(conversation.id) }
+                                            .padding(horizontal = UiTokens.Spacing.space12),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "删除",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = UiTokens.Colors.error,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1230,47 +1277,76 @@ private fun AssistantApprovalCard(
     onReject: () -> Unit,
 ) {
     val parsedPreview = remember(prompt.preview) { parseApprovalPreview(prompt.preview) }
-    V10Card(
+    val cardShape = RoundedCornerShape(UiTokens.Radius.card)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardShape,
         color = UiTokens.Colors.warningSoft,
-        borderColor = UiTokens.Colors.warningBorder,
-        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+        border = BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.warningBorder),
+        shadowElevation = UiTokens.Elevation.none,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "待你确认的操作",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.text,
-                )
-                V10Pill(
-                    text = "等待确认",
-                    foreground = UiTokens.Colors.warning,
-                    background = UiTokens.Colors.background,
-                )
-            }
-            Text(
-                text = prompt.prompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = UiTokens.Colors.textSecondary,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(UiTokens.Spacing.space4)
+                    .fillMaxHeight()
+                    .background(UiTokens.Colors.warning),
             )
-
-            val hasStructuredPreview = parsedPreview.dateRangeLabel != null ||
-                parsedPreview.knowledgeTags.isNotEmpty() ||
-                parsedPreview.tasks.isNotEmpty() ||
-                parsedPreview.summaryLines.isNotEmpty() ||
-                !parsedPreview.fallbackPlainText.isNullOrBlank()
-
-            if (hasStructuredPreview) {
-                V10Card(
-                    color = UiTokens.Colors.background,
-                    borderColor = UiTokens.Colors.warningBorder,
-                    contentPadding = PaddingValues(UiTokens.Spacing.space12),
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(UiTokens.Spacing.space16),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text(
+                        text = "待你确认的操作",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = UiTokens.Colors.text,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(UiTokens.Colors.warning, CircleShape),
+                        )
+                        Text(
+                            text = "等待确认",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.warning,
+                        )
+                    }
+                }
+                Text(
+                    text = prompt.prompt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.textSecondary,
+                )
+
+                val hasStructuredPreview = parsedPreview.dateRangeLabel != null ||
+                    parsedPreview.knowledgeTags.isNotEmpty() ||
+                    parsedPreview.tasks.isNotEmpty() ||
+                    parsedPreview.summaryLines.isNotEmpty() ||
+                    !parsedPreview.fallbackPlainText.isNullOrBlank()
+
+                if (hasStructuredPreview) {
+                    HorizontalDivider(
+                        color = UiTokens.Colors.warningBorder,
+                        thickness = UiTokens.Sizes.hairline,
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
                         parsedPreview.dateRangeLabel?.let { range ->
                             Row(
@@ -1283,26 +1359,21 @@ private fun AssistantApprovalCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = UiTokens.Colors.hint,
                                 )
-                                V10Pill(
+                                Text(
                                     text = range,
-                                    foreground = UiTokens.Colors.primaryStrong,
-                                    background = UiTokens.Colors.primarySoft,
+                                    style = MaterialTheme.typography.labelMedium.tabularNums(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = UiTokens.Colors.primaryStrong,
                                 )
                             }
                         }
 
                         if (parsedPreview.knowledgeTags.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
-                            ) {
-                                items(parsedPreview.knowledgeTags) { tag ->
-                                    V10Pill(
-                                        text = tag,
-                                        foreground = UiTokens.Colors.info,
-                                        background = UiTokens.Colors.infoSoft,
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "知识点 · ${parsedPreview.knowledgeTags.joinToString(" · ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.info,
+                            )
                         }
 
                         if (parsedPreview.tasks.isNotEmpty()) {
@@ -1315,7 +1386,7 @@ private fun AssistantApprovalCard(
                                     ) {
                                         Text(
                                             text = "${index + 1}.",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelMedium.tabularNums(),
                                             fontWeight = FontWeight.SemiBold,
                                             color = UiTokens.Colors.primaryStrong,
                                         )
@@ -1335,7 +1406,7 @@ private fun AssistantApprovalCard(
                                             if (meta.isNotBlank()) {
                                                 Text(
                                                     text = meta,
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                                                     color = UiTokens.Colors.hint,
                                                 )
                                             }
@@ -1345,7 +1416,7 @@ private fun AssistantApprovalCard(
                                 if (parsedPreview.tasks.size > 6) {
                                     Text(
                                         text = "另有 ${parsedPreview.tasks.size - 6} 项任务…",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
                                         color = UiTokens.Colors.hint,
                                     )
                                 }
@@ -1379,28 +1450,44 @@ private fun AssistantApprovalCard(
                         }
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-            ) {
-                V10PrimaryButton(
-                    text = "拒绝",
-                    onClick = onReject,
-                    modifier = Modifier.weight(1f),
-                    variant = AppButtonVariant.SECONDARY,
-                    enabled = !isSubmitting,
-                )
-                V10PrimaryButton(
-                    text = if (isSubmitting) "处理中…" else "批准执行",
-                    onClick = onApprove,
-                    modifier = Modifier.weight(1f),
-                    enabled = !isSubmitting,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "拒绝",
+                        onClick = onReject,
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.SECONDARY,
+                        enabled = !isSubmitting,
+                    )
+                    V10PrimaryButton(
+                        text = if (isSubmitting) "处理中…" else "批准执行",
+                        onClick = onApprove,
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSubmitting,
+                    )
+                }
             }
         }
     }
+}
+
+internal fun resolveComposerQuickPrompts(
+    quickPrompts: List<QuickPrompt>,
+): List<Pair<String, String>> {
+    val custom = quickPrompts
+        .map { it.label.trim() to it.content.trim() }
+        .filter { (label, content) -> label.isNotEmpty() && content.isNotEmpty() }
+    if (custom.isNotEmpty()) return custom
+    return listOf(
+        "看周报" to "帮我查看本周学习周报并总结薄弱点",
+        "查错题" to "看看我最近错题本里的高频错题",
+        "排计划" to "帮我排一份今天 1 小时的学习计划",
+        "推练习" to "针对我的薄弱知识点推荐 3 道练习题",
+        "背诵法" to "这段内容怎么高效分段背诵？",
+    )
 }
 
 @Composable
@@ -1426,38 +1513,64 @@ private fun Composer(
             minLines = 1,
             maxLines = 4,
             shape = RoundedCornerShape(UiTokens.Radius.pill),
-            placeholder = { Text("继续提问或输入指令…") },
+            placeholder = {
+                Text(if (isSending) "生成中，切后台不会中断…" else "继续提问或输入指令…")
+            },
             colors = v10InputColors(),
         )
-        Box(
-            modifier = Modifier
-                .size(UiTokens.Sizes.touchTarget)
-                .clip(CircleShape)
-                .background(
-                    if (isSending || inputText.isNotBlank()) {
-                        UiTokens.Colors.primary
-                    } else {
-                        UiTokens.Colors.surfaceMuted
-                    },
-                    CircleShape,
+        if (isSending) {
+            Surface(
+                modifier = Modifier
+                    .defaultMinSize(minHeight = UiTokens.Sizes.touchTarget)
+                    .clip(RoundedCornerShape(UiTokens.Radius.pill))
+                    .semantics { contentDescription = "停止生成" }
+                    .clickable(onClick = onCancel),
+                shape = RoundedCornerShape(UiTokens.Radius.pill),
+                color = UiTokens.Colors.error,
+                contentColor = UiTokens.Colors.onPrimary,
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = UiTokens.Spacing.space14,
+                        vertical = UiTokens.Spacing.space12,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(UiTokens.Spacing.space10)
+                            .clip(RoundedCornerShape(UiTokens.Spacing.space2))
+                            .background(UiTokens.Colors.onPrimary),
+                    )
+                    Text(
+                        text = "停止",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = UiTokens.Colors.onPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else {
+            val canSend = inputText.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(UiTokens.Sizes.touchTarget)
+                    .clip(CircleShape)
+                    .background(
+                        if (canSend) UiTokens.Colors.primary else UiTokens.Colors.surfaceMuted,
+                        CircleShape,
+                    )
+                    .clickable(enabled = canSend, onClick = onSend),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_v10_send),
+                    contentDescription = "发送",
+                    tint = if (canSend) UiTokens.Colors.onPrimary else UiTokens.Colors.hint,
+                    modifier = Modifier.size(UiTokens.Spacing.space20),
                 )
-                .clickable(enabled = isSending || inputText.isNotBlank()) {
-                    if (isSending) onCancel() else onSend()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(
-                    if (isSending) Res.drawable.ic_v10_close else Res.drawable.ic_v10_send
-                ),
-                contentDescription = if (isSending) "停止生成" else "发送",
-                tint = if (isSending || inputText.isNotBlank()) {
-                    UiTokens.Colors.onPrimary
-                } else {
-                    UiTokens.Colors.hint
-                },
-                modifier = Modifier.size(UiTokens.Spacing.space20),
-            )
+            }
         }
     }
 }

@@ -267,4 +267,44 @@ class AssistantMarkdownTest {
         assertEquals(1, rendered.spanStyles.size)
         assertEquals(FontWeight.SemiBold, rendered.spanStyles[0].item.fontWeight)
     }
+
+    @Test
+    fun composerQuickPromptsUseProvidedListAndFallbackWhenEmpty() {
+        val custom = resolveComposerQuickPrompts(
+            listOf(
+                QuickPrompt(label = "解导数", content = "帮我梳理导数压轴题思路"),
+                QuickPrompt(label = "  ", content = "ignored"),
+            )
+        )
+        assertEquals(listOf("解导数" to "帮我梳理导数压轴题思路"), custom)
+
+        val fallback = resolveComposerQuickPrompts(emptyList())
+        assertEquals(5, fallback.size)
+        assertEquals("看周报", fallback.first().first)
+    }
+
+    @Test
+    fun assistantBubbleWidthScalesProportionallyOnWideScreensUpTo520Dp() {
+        val phoneWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 328f, isAssistant = true)
+        val mumuWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 608f, isAssistant = true)
+        val tabletWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 900f, isAssistant = true)
+
+        assertTrue(phoneWidth in 240f..286f)
+        assertTrue(mumuWidth > 480f && mumuWidth <= 520f)
+        assertEquals(520f, tabletWidth)
+    }
+
+    @Test
+    fun resyncBannerShowsOnlyWhileSendingAndResyncing() {
+        val base = AssistantPageUiState(
+            messages = emptyList(),
+            inputText = "",
+            isSending = true,
+            isResyncing = true,
+            statusMessage = "正在同步最新生成结果…",
+        )
+        assertTrue(base.showResyncBanner)
+        assertFalse(base.copy(isResyncing = false).showResyncBanner)
+        assertFalse(base.copy(isSending = false).showResyncBanner)
+    }
 }

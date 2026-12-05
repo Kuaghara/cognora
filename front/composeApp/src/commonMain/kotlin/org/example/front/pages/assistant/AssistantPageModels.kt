@@ -78,5 +78,9 @@ data class AssistantPageUiState(
     val conversationsLoadingMore: Boolean = false,
     val historyHasNext: Boolean = false,
     val historyLoading: Boolean = false,
+    val isResyncing: Boolean = false,
     val statusMessage: String?
-)
+) {
+    val showResyncBanner: Boolean
+        get() = isSending && isResyncing
+}

@@ -1431,7 +1431,10 @@ class AssistantViewModel(
                     title = "开始协作",
                     detail = event.message ?: event.progress ?: "编排服务已接收请求"
                 )
-                uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
+                uiState = uiState.copy(
+                    flowState = AssistantFlowState.Streaming,
+                    isResyncing = false,
+                )
             }
 
             "stage" -> {
@@ -1443,6 +1446,7 @@ class AssistantViewModel(
                     }
                     uiState = uiState.copy(
                         flowState = AssistantFlowState.Streaming,
+                        isResyncing = true,
                         statusMessage = "正在同步最新生成结果…"
                     )
                     return
@@ -1458,7 +1462,10 @@ class AssistantViewModel(
                     addTimeline("阶段：$stageTitle", stageDetail)
                     lastStageKey = stageKey
                 }
-                uiState = uiState.copy(flowState = AssistantFlowState.Streaming)
+                uiState = uiState.copy(
+                    flowState = AssistantFlowState.Streaming,
+                    isResyncing = false,
+                )
             }
 
             "cancelled" -> {

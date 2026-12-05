@@ -1,5 +1,6 @@
 package org.example.front.pages.plan
 
+import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -43,6 +44,20 @@ class PlanBackNavigationTest {
         assertEquals(
             PlanSystemBackAction.NavigateBack,
             resolvePlanSystemBackAction(PlanUiState(), isAddMenuExpanded = false)
+        )
+    }
+
+    @Test
+    fun `week range label marks only current week`() {
+        val monday = LocalDate.parse("2026-11-30")
+        val sunday = LocalDate.parse("2026-12-06")
+        assertEquals(
+            "11.30 - 12.6 · 本周",
+            formatWeekRangeLabel(monday, sunday, LocalDate.parse("2026-12-03"))
+        )
+        assertEquals(
+            "11.30 - 12.6",
+            formatWeekRangeLabel(monday, sunday, LocalDate.parse("2026-12-10"))
         )
     }
 }
