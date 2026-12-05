@@ -30,6 +30,8 @@
     <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></symbol>
     <symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" /></symbol>
+    <symbol id="chapters" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M5 5h11l3 3v11H5zM8 5v5h8V5M8 19v-5h8v5" /></symbol>
   </svg>
 
   <header class="site-header" id="site-header">
@@ -283,10 +285,10 @@
                 <div class="ai-sheet-head">
                   <div>
                     <strong>快捷 AI</strong>
-                    <span class="text-sm text-muted"> · 仅当前选段</span>
+                    <span class="text-sm text-muted"> · 已选 27 字 · 前后各 1 段</span>
                   </div>
                   <div class="ai-sheet-actions">
-                    <button type="button" class="icon-btn" aria-label="最小化快捷 AI"><svg><use href="#minus" /></svg></button>
+                    <button type="button" class="icon-btn" id="quick-ai-min-btn" aria-label="最小化快捷 AI"><svg><use href="#minus" /></svg></button>
                     <button type="button" class="icon-btn" aria-label="关闭快捷 AI"><svg><use href="#close" /></svg></button>
                   </div>
                 </div>
@@ -298,7 +300,7 @@
                 </div>
                 <div class="sheet-history">
                   <div class="sheet-q" id="quick-ai-q">帮我用现代汉语解释这三句关系</div>
-                  <div class="sheet-reply" id="quick-ai-reply">以家庭中的孝、悌、慈类比治国中的事君、事长与使众，说明修身齐家是治国的根本起点。</div>
+                  <div class="sheet-reply" id="quick-ai-reply">以家庭中的<strong>孝、悌、慈</strong>类比治国中的事君、事长与使众，说明修身齐家是治国的根本起点。</div>
                 </div>
                 <div class="sheet-input-row">
                   <input type="text" placeholder="基于当前浮窗记录继续追问…" aria-label="继续追问" />
@@ -306,11 +308,17 @@
                 </div>
               </div>
 
+              <div class="ai-minimized-dock hidden" id="quick-ai-minimized">
+                <button type="button" class="ai-minimized-capsule" id="quick-ai-restore-btn">
+                  <svg><use href="#spark" /></svg>展开快捷 AI
+                </button>
+              </div>
+
               <footer class="ui-footer">
                 <div class="reader-tools">
-                  <button type="button">目录</button>
+                  <button type="button"><svg><use href="#chapters" /></svg>章节</button>
                   <button type="button" class="active"><svg><use href="#spark" /></svg>快捷 AI</button>
-                  <button type="button">进度</button>
+                  <button type="button"><svg><use href="#save" /></svg>保存进度</button>
                 </div>
               </footer>
             </div>
@@ -1313,28 +1321,28 @@
           </div>
         </article>
 
-        <!-- 24 Curated Reading Library (Removed DEFERRED import tab & upload CTA) -->
+        <!-- 24 Curated Reading Library (Deduplicated segmented tabs: 最近阅读 / 全部精选) -->
         <article class="phone-item flow-item" data-category="资料阅读" data-screen="24">
-          <div class="phone-caption"><strong>24 · 资料阅读首页</strong><span>一级主 Tab · 只读精选</span></div>
+          <div class="phone-caption"><strong>24 · 资料阅读首页</strong><span>一级主 Tab · 去重分段</span></div>
           <div class="phone">
             <header class="phone-top">
               <button type="button" class="icon-btn" aria-label="切换学习空间"><svg><use href="#menu" /></svg></button>
-              <div class="title">资料阅读<small>考研冲刺 · 空间精选资料</small></div>
+              <div class="title">资料阅读<small>当前空间 · 精选资料</small></div>
               <span class="appbar-spacer"></span>
             </header>
             <div class="phone-body">
               <div class="ui-scroll">
                 <div class="search"><svg><use href="#search" /></svg><input type="text" placeholder="搜索资料标题" aria-label="搜索资料标题" /></div>
-                <div class="segmented mt-12" role="tablist">
-                  <button type="button" class="active">最近阅读</button>
-                  <button type="button">全部精选</button>
+                <div class="segmented mt-12" role="tablist" aria-label="资料筛选">
+                  <button type="button" class="active" data-lib-tab="recent">最近阅读</button>
+                  <button type="button" data-lib-tab="all">全部精选</button>
                 </div>
-                <div class="mt-12">
+                <div class="mt-12" id="lib-list-recent">
                   <div class="book-row">
                     <div class="book-cover icon-reading">数</div>
                     <div class="book-copy">
-                      <h3>线性代数 · 特征值与特征向量</h3>
-                      <p>第 42 页 · 已读 32%</p>
+                      <h3>数学审题与错题复盘框架</h3>
+                      <p>第 3 节 · 已读 32%</p>
                       <div class="progress mt-8"><i style="--pct:32%"></i></div>
                     </div>
                     <span class="text-sm text-primary">继续</span>
@@ -1343,17 +1351,37 @@
                     <div class="book-cover icon-memorize">大</div>
                     <div class="book-copy">
                       <h3>大学 · 第三章</h3>
-                      <p>第 12 页 · 已读 18%</p>
+                      <p>第 2 节 · 已读 18%</p>
+                      <div class="progress mt-8"><i style="--pct:18%"></i></div>
+                    </div>
+                    <span class="chevron">›</span>
+                  </div>
+                </div>
+                <div class="mt-12 hidden" id="lib-list-all">
+                  <div class="book-row">
+                    <div class="book-cover icon-reading">数</div>
+                    <div class="book-copy">
+                      <h3>数学审题与错题复盘框架</h3>
+                      <p>第 3 节 · 已读 32%</p>
+                      <div class="progress mt-8"><i style="--pct:32%"></i></div>
+                    </div>
+                    <span class="text-sm text-primary">继续</span>
+                  </div>
+                  <div class="book-row">
+                    <div class="book-cover icon-memorize">大</div>
+                    <div class="book-copy">
+                      <h3>大学 · 第三章</h3>
+                      <p>第 2 节 · 已读 18%</p>
                       <div class="progress mt-8"><i style="--pct:18%"></i></div>
                     </div>
                     <span class="chevron">›</span>
                   </div>
                   <div class="book-row">
-                    <div class="book-cover icon-language">英</div>
+                    <div class="book-cover icon-language">间</div>
                     <div class="book-copy">
-                      <h3>考研英语阅读方法论</h3>
-                      <p>第 38 页 · 已读 60%</p>
-                      <div class="progress mt-8"><i style="--pct:60%"></i></div>
+                      <h3>间隔重复与主动回忆学习指南</h3>
+                      <p>未开始 · 共 6 节</p>
+                      <div class="progress mt-8"><i style="--pct:0%"></i></div>
                     </div>
                     <span class="chevron">›</span>
                   </div>
@@ -1472,32 +1500,41 @@
           </div>
         </article>
 
-        <!-- 28 Reader Default State (Removed DEFERRED bookmark) -->
+        <!-- 28 Reader Default + Prev/Next Section + Minimized Quick AI Capsule -->
         <article class="phone-item flow-item" data-category="资料阅读" data-screen="28">
-          <div class="phone-caption"><strong>28 · 阅读器默认状态</strong><span>资料阅读</span></div>
+          <div class="phone-caption"><strong>28 · 阅读正文与最小化浮窗</strong><span>上下节切换 · 胶囊停靠</span></div>
           <div class="phone">
             <header class="phone-top">
               <button type="button" class="icon-btn" aria-label="返回"><svg><use href="#back" /></svg></button>
               <div class="title">资料阅读<small>《大学》· 第三章</small></div>
-              <button type="button" class="icon-btn" aria-label="阅读设置"><svg><use href="#more" /></svg></button>
+              <button type="button" class="icon-btn" aria-label="打开快捷 AI"><svg><use href="#spark" /></svg></button>
             </header>
             <div class="phone-body">
               <div class="ui-scroll flush">
                 <div class="reader">
-                  <div class="meta"><span>第 42 页</span><span>已读 32%</span></div>
+                  <div class="meta"><span>第 3 节 · 共 8 节</span><span>已读 32%</span></div>
                   <div class="progress mt-8"><i style="--pct:32%"></i></div>
                   <h2>治国先齐家</h2>
                   <p>所谓治国必先齐其家者，其家不可教而能教人者，无之。故君子不出家而成教于国。</p>
                   <p>孝者，所以事君也；弟者，所以事长也；慈者，所以使众也。</p>
                   <p>故治国在齐其家，齐家在修身。其家不可教而能教人者，无之。君子笃于亲，而民兴仁；故旧不遗，而民不偷。</p>
-                  <p>是故君子有诸己而后求诸人，无诸己而后非诸人。所藏乎身不恕，而能喻诸人者，未之有也。</p>
+                  <div class="reader-section-nav">
+                    <button type="button" class="btn secondary compact">上一节</button>
+                    <span>3 / 8</span>
+                    <button type="button" class="btn soft compact">下一节</button>
+                  </div>
                 </div>
+              </div>
+              <div class="ai-minimized-dock">
+                <button type="button" class="ai-minimized-capsule">
+                  <svg><use href="#spark" /></svg>展开快捷 AI
+                </button>
               </div>
               <footer class="ui-footer">
                 <div class="reader-tools">
-                  <button type="button">目录</button>
+                  <button type="button"><svg><use href="#chapters" /></svg>章节</button>
                   <button type="button" class="active"><svg><use href="#spark" /></svg>快捷 AI</button>
-                  <button type="button">进度</button>
+                  <button type="button"><svg><use href="#save" /></svg>保存进度</button>
                 </div>
               </footer>
             </div>
@@ -2315,6 +2352,21 @@
         </div>
 
         <div class="spec-block">
+          <h3>Reading Quick AI · 无选区 / 流式停止 / 最小化</h3>
+          <div class="stack">
+            <div class="sheet-empty-hint">请先在正文中长按选中需要提问的句子或段落，再点选指令或输入追问。</div>
+            <div class="sheet-input-row">
+              <input type="text" disabled placeholder="正在流式整理当前选段要点…" aria-label="流式生成中示例" />
+              <button type="button" class="btn danger secondary compact"><svg><use href="#stop" /></svg>停止</button>
+            </div>
+            <div class="ai-minimized-dock">
+              <button type="button" class="ai-minimized-capsule"><svg><use href="#spark" /></svg>展开快捷 AI</button>
+            </div>
+          </div>
+          <p class="spec-note">浮窗固定顶栏与底部单行输入，中间多轮历史独立滚动永不裁切；最小化胶囊按内容宽度靠右停靠底栏上方。</p>
+        </div>
+
+        <div class="spec-block">
           <h3>Success · 明确完成态</h3>
           <div class="empty">
             <div class="empty-icon success"><svg><use href="#check" /></svg></div>
@@ -2399,6 +2451,35 @@
           quickReply.textContent = item.a;
         });
       });
+
+      const aiSheet = document.getElementById('quick-ai-demo');
+      const aiMinDock = document.getElementById('quick-ai-minimized');
+      const minBtn = document.getElementById('quick-ai-min-btn');
+      const restoreBtn = document.getElementById('quick-ai-restore-btn');
+      if (aiSheet && aiMinDock && minBtn && restoreBtn) {
+        minBtn.addEventListener('click', () => {
+          aiSheet.classList.add('hidden');
+          aiMinDock.classList.remove('hidden');
+        });
+        restoreBtn.addEventListener('click', () => {
+          aiMinDock.classList.add('hidden');
+          aiSheet.classList.remove('hidden');
+        });
+      }
+
+      const libTabs = [...document.querySelectorAll('[data-lib-tab]')];
+      const libRecent = document.getElementById('lib-list-recent');
+      const libAll = document.getElementById('lib-list-all');
+      if (libTabs.length && libRecent && libAll) {
+        libTabs.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const isRecent = btn.dataset.libTab === 'recent';
+            libTabs.forEach((b) => b.classList.toggle('active', b === btn));
+            libRecent.classList.toggle('hidden', !isRecent);
+            libAll.classList.toggle('hidden', isRecent);
+          });
+        });
+      }
     })();
   </script>
 </body>

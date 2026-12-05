@@ -1914,6 +1914,8 @@ svg {
    ============================================================ */
 
 .reader {
+  max-width: 600px;
+  margin: 0 auto;
   padding: var(--space-20) var(--space-20) var(--space-24);
   background-color: var(--color-background);
 }
@@ -1947,7 +1949,22 @@ svg {
   border-radius: 3px;
 }
 
-/* Reader inline selection toolbar (retired "保存为对话" & DEFERRED "高亮") */
+.reader-section-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--color-border);
+}
+
+.reader-section-nav span {
+  font-size: var(--text-sm);
+  color: var(--color-hint);
+}
+
+/* Reader inline selection toolbar (strictly 3 actions: 侧窗提问 / 复制 / 取消选择) */
 .selection-popover {
   margin: var(--space-12) 0;
   border: 1px solid var(--color-border-strong);
@@ -1986,9 +2003,11 @@ svg {
   background-color: var(--color-surface);
 }
 
-/* Docked Quick AI Sheet above reader footer (flex-based so it NEVER obscures footer!) */
+/* Docked Quick AI Flex Sheet above reader footer (pinned head + scrollable history + pinned input) */
 .ai-sheet {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-height: 420px;
+  min-height: 0;
   margin: 0 var(--space-12) var(--space-12);
   padding: var(--space-16);
   border: 1px solid var(--color-border-strong);
@@ -1998,9 +2017,11 @@ svg {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+  overflow: hidden;
 }
 
 .ai-sheet-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2017,6 +2038,20 @@ svg {
   gap: 2px;
 }
 
+.sheet-history {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sheet-history::-webkit-scrollbar {
+  display: none;
+}
+
 .sheet-reply {
   padding: var(--space-12);
   border-radius: var(--radius-14);
@@ -2027,10 +2062,19 @@ svg {
   color: var(--color-text);
 }
 
-.sheet-history {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
+.sheet-reply strong {
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.sheet-empty-hint {
+  padding: var(--space-12);
+  border-radius: var(--radius-14);
+  background-color: var(--color-surface);
+  border: 1px dashed var(--color-border-strong);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  line-height: 1.55;
 }
 
 .sheet-q {
@@ -2044,6 +2088,7 @@ svg {
 }
 
 .sheet-input-row {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -2061,9 +2106,44 @@ svg {
 }
 
 .sheet-input-row .btn {
+  flex: 0 0 auto;
   min-height: 44px;
   padding: 0 var(--space-16);
   font-size: var(--text-sm);
+}
+
+/* Compact wrap-content minimized Quick AI capsule (never full width) */
+.ai-minimized-dock {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--space-16) var(--space-12);
+}
+
+.ai-minimized-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--space-16);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-background);
+  color: var(--color-primary-strong);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-floating);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--easing-out);
+}
+
+.ai-minimized-capsule:hover {
+  background-color: var(--color-primary-soft);
+}
+
+.ai-minimized-capsule svg {
+  width: 18px;
+  height: 18px;
 }
 
 .reader-tools {
@@ -2073,17 +2153,24 @@ svg {
 }
 
 .reader-tools button {
-  min-height: 44px;
+  min-height: 48px;
+  padding: 6px 4px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   border-radius: var(--radius-10);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text-secondary);
   transition: background-color var(--duration-fast) var(--easing-out),
               color var(--duration-fast) var(--easing-out);
+}
+
+.reader-tools button svg {
+  width: 20px;
+  height: 20px;
 }
 
 .reader-tools button:hover {
