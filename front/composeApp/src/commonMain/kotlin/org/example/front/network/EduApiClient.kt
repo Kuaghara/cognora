@@ -36,6 +36,7 @@ import org.example.front.core.auth.AuthenticatedApiClient
 import org.example.front.core.network.AuthRequestOptions
 import org.example.front.core.network.WebSocketPurpose
 import org.example.front.core.network.SseEvent
+import org.example.front.core.network.isNoActiveSpace
 import org.example.front.core.network.requireApiData
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
@@ -1955,6 +1956,7 @@ class EduApiClient(
     /** 判断异常是否因"没有激活的学习空间"导致。 */
     fun isNoActiveSpaceError(error: Throwable?): Boolean {
         if (error == null) return false
+        if (error.isNoActiveSpace()) return true
         val message = buildString {
             append(error.message.orEmpty())
             append(' ')
@@ -1962,6 +1964,8 @@ class EduApiClient(
         }
         return message.contains("NO_ACTIVE_SPACE", ignoreCase = true) ||
             message.contains("当前用户没有激活的学习空间") ||
+            message.contains("请先创建或激活学习空间") ||
+            message.contains("请先选择或创建学习空间") ||
             message.contains("code=4091", ignoreCase = true)
     }
 

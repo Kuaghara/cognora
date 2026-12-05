@@ -406,7 +406,10 @@ internal class LearningSpaceViewModel(
                     selectionEnd = end,
                     contextBefore = before.take(2_000),
                     contextAfter = after.take(2_000),
-                    anchor = "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
+                    anchor = item.anchor
+                        ?.takeIf { it.isNotBlank() }
+                        ?: current.reader.anchor?.takeIf { it.isNotBlank() }
+                        ?: "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
                     quickMessages = if (selectionChanged) emptyList() else current.reader.quickMessages,
                     error = null
                 )

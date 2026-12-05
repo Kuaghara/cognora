@@ -141,7 +141,7 @@ class LearningSpaceViewModelTest {
         assertEquals(2, firstState.reader.quickMessages.size)
         val firstCall = repository.quickStreamCalls[0]
         assertEquals("正文第一段", firstCall.selectedText)
-        assertEquals("section-1-paragraph-1", firstCall.anchor)
+        assertEquals("anchor-1", firstCall.anchor)
         assertEquals(emptyList(), firstCall.messages)
 
         viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("能再举个例子吗？"))
@@ -161,6 +161,81 @@ class LearningSpaceViewModelTest {
         viewModel.dispatch(LearningSpaceUiIntent.DismissQuickAi)
         val dismissed = viewModel.awaitState { !it.reader.showQuickAi }
         assertEquals(emptyList(), dismissed.reader.quickMessages)
+    }
+
+    @Test
+    fun `selecting reader text preserves server anchor instead of fabricating section paragraph anchor`() = runBlocking {
+        val serverAnchor = "sec_02:p1:0-64"
+        val repository = FakeLearningSpaceRepository(
+            curatedItems = listOf(
+                SpaceCuratedContentItem(
+                    id = 12L,
+                    spaceId = 1L,
+                    category = "官方资料",
+                    title = "高数微积分讲义",
+                    summary = "摘要",
+                    content = "第一段介绍极限定义\n第二段讲解洛必达法则",
+                    updatedAt = "2026-12-05",
+                    anchor = serverAnchor,
+                    sectionIndex = 2,
+                    progressPercent = 25.0
+                )
+            )
+        )
+        val viewModel = createViewModel(repository)
+        openReader(viewModel)
+
+        val body = curatedReaderBody("第一段介绍极限定义\n第二段讲解洛必达法则")
+        val target = "洛必达法则"
+        val start = body.indexOf(target)
+        val end = start + target.length
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = target,
+                selectionStart = start,
+                selectionEnd = end
+            )
+        )
+        val selectedState = viewModel.awaitState { it.reader.selectedText == target }
+        assertEquals(serverAnchor, selectedState.reader.anchor)
+
+        viewModel.dispatch(LearningSpaceUiIntent.AskQuickAi("解释洛必达法则适用条件"))
+        viewModel.awaitState { !it.reader.isStreaming && repository.quickStreamCalls.isNotEmpty() }
+        val call = repository.quickStreamCalls.single()
+        assertEquals(serverAnchor, call.anchor)
+        assertEquals(target, call.selectedText)
+    }
+
+    @Test
+    fun `selecting reader text falls back to generated anchor only when server anchor is blank`() = runBlocking {
+        val repository = FakeLearningSpaceRepository(
+            curatedItems = listOf(
+                SpaceCuratedContentItem(
+                    id = 13L,
+                    spaceId = 1L,
+                    category = "官方资料",
+                    title = "无锚点资料",
+                    summary = "摘要",
+                    content = "正文第一段\n正文第二段",
+                    updatedAt = "2026-12-05",
+                    anchor = "   ",
+                    sectionIndex = 1,
+                    progressPercent = 10.0
+                )
+            )
+        )
+        val viewModel = createViewModel(repository)
+        openReader(viewModel)
+
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
+        val selectedState = viewModel.awaitState { it.reader.selectedText == "正文第一段" }
+        assertEquals("section-2-paragraph-1", selectedState.reader.anchor)
     }
 
     @Test
@@ -283,14 +358,7 @@ private data class QuickStreamCall(
 
 private class FakeLearningSpaceRepository(
     val workspaceConfigResult: () -> Result<Unit> = { Result.success(Unit) },
-    private val streamHandler: suspend (
-        QuickStreamCall,
-        suspend (SseStreamEvent) -> Unit
-    ) -> Result<Unit> = { _, _ -> Result.success(Unit) }
-) : LearningSpaceRepository {
-    val progressCalls = mutableListOf<ProgressCall>()
-    val quickStreamCalls = mutableListOf<QuickStreamCall>()
-    val curatedItems = listOf(
+    val curatedItems: List<SpaceCuratedContentItem> = listOf(
         SpaceCuratedContentItem(
             id = 11L,
             spaceId = 1L,
@@ -302,7 +370,14 @@ private class FakeLearningSpaceRepository(
             anchor = "anchor-1",
             progressPercent = 12.5
         )
-    )
+    ),
+    private val streamHandler: suspend (
+        QuickStreamCall,
+        suspend (SseStreamEvent) -> Unit
+    ) -> Result<Unit> = { _, _ -> Result.success(Unit) }
+) : LearningSpaceRepository {
+    val progressCalls = mutableListOf<ProgressCall>()
+    val quickStreamCalls = mutableListOf<QuickStreamCall>()
 
     override suspend fun loadCuratedContent(
         spaceId: Long,

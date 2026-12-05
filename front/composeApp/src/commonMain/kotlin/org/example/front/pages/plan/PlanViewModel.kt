@@ -391,10 +391,17 @@ internal class PlanViewModel(
 
             if (generation != mutationGeneration) return@launch
             result.fold(
-                onSuccess = {
+                onSuccess = { completedTask ->
+                    val updatedTask = if (isCompletedPlanStatus(completedTask.status)) {
+                        completedTask
+                    } else {
+                        completedTask.copy(status = "COMPLETED")
+                    }
                     _state.update { state ->
                         state.copy(
-                            tasks = state.tasks.filterNot { it.id == task.id },
+                            tasks = state.tasks.map { existing ->
+                                if (existing.id == task.id) updatedTask else existing
+                            },
                             completingTaskId = null,
                             errorMessage = null
                         )

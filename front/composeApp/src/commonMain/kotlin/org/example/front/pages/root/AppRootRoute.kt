@@ -183,7 +183,10 @@ private fun AppRootContent(
     }
 
     val currentUser = uiState.currentUser
-    if (currentUser != null && !spaceUiState.hasSyncedOnce) {
+    if (
+        currentUser != null &&
+        (!spaceUiState.hasSyncedOnce || spaceUiState.userId != currentUser.userId)
+    ) {
         RootLoadingSurface()
         return
     }

@@ -52,6 +52,8 @@ class ApiEnvelopeTest {
             assertEquals(4091, error.error.code)
             assertEquals(409, error.error.httpStatus)
             assertEquals("req-4091", error.error.requestId)
+            assertTrue(error.error.isNoActiveSpace)
+            assertTrue(error.isNoActiveSpace())
         } finally {
             client.close()
         }

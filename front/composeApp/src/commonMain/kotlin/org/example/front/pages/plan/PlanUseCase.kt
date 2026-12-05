@@ -95,7 +95,7 @@ internal class DefaultPlanUseCase(
 
         Result.success(
             PlanLoadData(
-                tasks = toActivePlanTasks(mappedTasks.filterNotNull()),
+                tasks = mappedTasks.filterNotNull(),
                 countdown = spaceResult.getOrNull()?.toPlanCountdown(),
                 warning = warnings.takeIf { it.isNotEmpty() }?.joinToString("；")
             )

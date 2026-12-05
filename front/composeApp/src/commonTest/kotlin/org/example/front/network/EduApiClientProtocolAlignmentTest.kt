@@ -365,6 +365,38 @@ class EduApiClientProtocolAlignmentTest {
         }
     }
 
+    @Test
+    fun `getCurrentSpace 4091 envelope is recognized as no active space error`() = runBlocking {
+        val engine = MockEngine { request ->
+            assertEquals("/api/spaces/current", request.url.encodedPath)
+            respond(
+                content = """
+                    {
+                      "code": 4091,
+                      "message": "请先创建或激活学习空间",
+                      "data": null,
+                      "requestId": "req-no-space",
+                      "timestamp": "2026-12-05T05:00:00Z"
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.Conflict,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val result = api.getCurrentSpace(userId = 1L)
+
+            assertTrue(result.isFailure)
+            val error = result.exceptionOrNull()
+            assertNotNull(error)
+            assertTrue(api.isNoActiveSpaceError(error))
+        } finally {
+            authenticated.close()
+        }
+    }
+
     private fun createAuthenticatedClient(engine: MockEngine): AuthenticatedApiClient {
         val storage = object : SecureTokenStorage {
             private var session: AuthSession? = AuthSession(

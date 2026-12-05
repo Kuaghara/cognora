@@ -43,10 +43,24 @@ data class ApiError(
 
     val isDedupConflict: Boolean
         get() = kind == ApiErrorKind.IDEMPOTENCY_CONFLICT || code == 4092
+
+    val isNoActiveSpace: Boolean
+        get() = kind == ApiErrorKind.NO_ACTIVE_SPACE || code == 4091
 }
 
 fun Throwable?.isDedupConflict(): Boolean {
     return (this as? ApiException)?.error?.isDedupConflict == true
+}
+
+fun Throwable?.isNoActiveSpace(): Boolean {
+    var current = this
+    while (current != null) {
+        if ((current as? ApiException)?.error?.isNoActiveSpace == true) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
 }
 
 class ApiException(
