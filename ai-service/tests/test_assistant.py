@@ -294,3 +294,34 @@ async def test_stateless_features_report_recommend_quick_reader_and_correct() ->
         )
     )
     assert corr_low.needs_confirmation is True
+
+
+def test_select_tools_report_and_split_plan_generate_intents() -> None:
+    report_and_wrongbook = {
+        t.name for t in select_tools(TurnMode.NEW_MESSAGE, "帮我看看最近一周的学习报告和薄弱知识点")
+    }
+    assert "report_query" in report_and_wrongbook
+    assert "wrongbook_query" in report_and_wrongbook
+
+    for prompt in ("学情趋势汇总", "查看本周报告", "show weekly report"):
+        names = {t.name for t in select_tools(TurnMode.NEW_MESSAGE, prompt)}
+        assert "report_query" in names
+
+    split_plan = {
+        t.name for t in select_tools(TurnMode.NEW_MESSAGE, "帮我生成一个3天的英语复习计划")
+    }
+    assert "plan_generate" in split_plan
+
+    for prompt in (
+        "制定一份冲刺学习计划",
+        "做一份高数复习计划",
+        "规划一下考前复习计划",
+        "排一个5天英语计划",
+        "create a 3-day review plan",
+    ):
+        names = {t.name for t in select_tools(TurnMode.NEW_MESSAGE, prompt)}
+        assert "plan_generate" in names
+
+    query_only = {t.name for t in select_tools(TurnMode.NEW_MESSAGE, "看看这周计划")}
+    assert "plan_query" in query_only
+    assert "plan_generate" not in query_only

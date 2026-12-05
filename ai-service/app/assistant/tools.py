@@ -131,16 +131,25 @@ _TOOL_REGISTRY: dict[str, tuple[type[BaseModel], str]] = {
     ),
 }
 
+_REPORT_ZH = ("周报", "学习报告", "报告", "学情", "统计", "进度", "汇总", "总结", "趋势")
+_REPORT_EXTRA = ("最近一周", "report", "weekly", "stats")
+_PLAN_VERBS_ZH = ("生成", "制定", "安排", "规划", "创建", "新建", "设计", "做一份", "排")
+_PLAN_VERBS_EN = ("create", "generate", "make")
+
 _INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
     "plan_query": ("计划", "安排", "任务", "plan", "schedule", "task"),
     "wrongbook_query": ("错题", "薄弱", "wrong", "mistake"),
-    "report_query": ("周报", "统计", "进度", "总结", "report", "weekly", "stats"),
+    "report_query": (*_REPORT_ZH, *_REPORT_EXTRA),
     "plan_update": ("修改计划", "调整计划", "更新计划", "延期", "update plan", "reschedule"),
     "target_date_update": ("倒计时", "考试日期", "目标日期", "exam date", "target date"),
     "recite_article_create": ("背诵", "新建文章", "添加背诵", "recite", "memorize"),
     "recommendation_generate": ("推荐", "练习题", "出题", "recommend", "practice"),
     "plan_generate": ("制定计划", "生成计划", "新计划", "学习计划", "create plan", "study plan"),
     "plan_delete_preview": ("删除计划", "删掉计划", "取消计划", "delete plan", "remove plan"),
+}
+
+_INTENT_PAIRS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "plan_generate": (("计划", "plan"), (*_PLAN_VERBS_ZH, *_PLAN_VERBS_EN)),
 }
 
 
@@ -173,6 +182,16 @@ class ToolOutcome:
     deduplicated: bool = False
 
 
+def _matches_intent(name: str, text: str) -> bool:
+    if any(kw in text for kw in _INTENT_KEYWORDS[name]):
+        return True
+    pair = _INTENT_PAIRS.get(name)
+    if pair is None:
+        return False
+    nouns, verbs = pair
+    return any(n in text for n in nouns) and any(v in text for v in verbs)
+
+
 def select_tools(
     mode: TurnMode,
     user_input: str,
@@ -184,8 +203,8 @@ def select_tools(
         return ()
     text = user_input.lower()
     picked: list[str] = ["request_input"]
-    for name, keywords in _INTENT_KEYWORDS.items():
-        if any(kw in text for kw in keywords):
+    for name in _INTENT_KEYWORDS:
+        if _matches_intent(name, text):
             picked.append(name)
     if len(picked) == 1:
         picked.extend(["plan_query", "wrongbook_query", "report_query"])
