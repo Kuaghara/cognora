@@ -128,21 +128,35 @@ func (s *Service) InterpretWeekly(
 		buf     strings.Builder
 		emitted bool
 		seq     int64
+		harErr  error
 	)
 	streamErr := s.ai.InterpretReport(callCtx, reqID, string(rawJSON), func(ev ai.HarnessEvent) error {
-		if ev.Event == "delta" && ev.Delta != "" {
-			buf.WriteString(ev.Delta)
-		}
-		if ev.Event == "final" && buf.Len() == 0 {
-			buf.WriteString(extractFinalText(ev.ResultJSON, "interpretation"))
+		switch ev.Event {
+		case "error":
+			harErr = mapHarnessErr(ev.ErrorCode, ev.ErrorMessage)
+			return nil
+		case "cancelled":
+			harErr = context.Canceled
+			return nil
+		case "delta":
+			if ev.Delta != "" {
+				buf.WriteString(ev.Delta)
+			}
+		case "final":
+			if buf.Len() == 0 {
+				buf.WriteString(extractFinalText(ev.ResultJSON, "interpretation"))
+			}
 		}
 		emitted = true
 		seq++
 		return forwardEvent(onEvent, toStreamEvent(ev, reqID, seq))
 	})
+	if harErr != nil {
+		return Interpretation{}, harErr
+	}
 	if streamErr != nil {
-		if ctx.Err() != nil {
-			return Interpretation{}, ctx.Err()
+		if ctx.Err() != nil || errors.Is(streamErr, context.Canceled) {
+			return Interpretation{}, streamErr
 		}
 		if !emitted {
 			return emitRuleFallback(reqID, weekly, onEvent)
@@ -185,8 +199,9 @@ func (s *Service) StreamFeatureText(
 		SpaceID: spaceID,
 	})
 	var (
-		buf strings.Builder
-		seq int64
+		buf    strings.Builder
+		seq    int64
+		harErr error
 	)
 	err = s.ai.QuickReaderChat(callCtx, ai.QuickReaderReq{
 		RequestID:     reqID,
@@ -196,17 +211,30 @@ func (s *Service) StreamFeatureText(
 		Action:        "CUSTOM",
 		Question:      strings.TrimSpace(in.Prompt),
 	}, func(ev ai.HarnessEvent) error {
-		if ev.Event == "delta" && ev.Delta != "" {
-			buf.WriteString(ev.Delta)
-		}
-		if ev.Event == "final" && buf.Len() == 0 {
-			buf.WriteString(extractFinalText(ev.ResultJSON, "reply"))
+		switch ev.Event {
+		case "error":
+			harErr = mapHarnessErr(ev.ErrorCode, ev.ErrorMessage)
+			return nil
+		case "cancelled":
+			harErr = context.Canceled
+			return nil
+		case "delta":
+			if ev.Delta != "" {
+				buf.WriteString(ev.Delta)
+			}
+		case "final":
+			if buf.Len() == 0 {
+				buf.WriteString(extractFinalText(ev.ResultJSON, "reply"))
+			}
 		}
 		seq++
 		return forwardEvent(onEvent, toStreamEvent(ev, reqID, seq))
 	})
 	if err != nil {
 		return FeatureTextResult{}, err
+	}
+	if harErr != nil {
+		return FeatureTextResult{}, harErr
 	}
 	return FeatureTextResult{
 		Text:   strings.TrimSpace(buf.String()),

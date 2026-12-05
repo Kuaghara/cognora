@@ -3,6 +3,7 @@ package composition
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Kuaghara/cognora/business-api/internal/assistant"
 	"github.com/Kuaghara/cognora/business-api/internal/plan"
@@ -17,11 +18,22 @@ type spaceAdapter struct {
 
 // ResolveActiveSpace 满足 photo/recite/wrongbook/recommendation/report/reading 的 SpaceResolver 窄接口。
 func (a spaceAdapter) ResolveActiveSpace(ctx context.Context, userPublicID string) (string, error) {
-	return a.svc.ResolveActiveSpaceID(ctx, userPublicID)
+	cached, err := a.svc.GetCurrentCached(ctx, userPublicID)
+	if err != nil {
+		return "", err
+	}
+	return cached.SpacePublicID, nil
 }
 
-// LoadSpace 满足 assistant.SpaceContextLoader，同时聚合空间归属与助教人设供无状态 AI 使用。
+// LoadSpace 满足 assistant.SpaceContextLoader，优先走 20m Redis 热缓存聚合激活空间与助教人设。
 func (a spaceAdapter) LoadSpace(ctx context.Context, actorPublicID, spacePublicID string) (assistant.SpaceInfo, error) {
+	if strings.TrimSpace(spacePublicID) == "" {
+		if info, ok, err := a.loadCachedSpace(ctx, actorPublicID); err != nil {
+			return assistant.SpaceInfo{}, err
+		} else if ok {
+			return info, nil
+		}
+	}
 	res, err := a.svc.ResolveSpace(ctx, actorPublicID, spacePublicID)
 	if err != nil {
 		return assistant.SpaceInfo{}, err
@@ -44,6 +56,32 @@ func (a spaceAdapter) LoadSpace(ctx context.Context, actorPublicID, spacePublicI
 		info.AssistantBio = p.Bio
 	}
 	return info, nil
+}
+
+func (a spaceAdapter) loadCachedSpace(ctx context.Context, actorPublicID string) (assistant.SpaceInfo, bool, error) {
+	cached, err := a.svc.GetCurrentCached(ctx, actorPublicID)
+	if err != nil {
+		return assistant.SpaceInfo{}, false, err
+	}
+	if cached.UserID == 0 || cached.SpaceID == 0 {
+		return assistant.SpaceInfo{}, false, nil
+	}
+	name := cached.AssistantName
+	if name == "" {
+		name = space.DefaultAssistantName
+	}
+	return assistant.SpaceInfo{
+		UserID:        cached.UserID,
+		SpaceID:       cached.SpaceID,
+		UserPublicID:  strings.TrimSpace(actorPublicID),
+		SpacePublicID: cached.SpacePublicID,
+		Name:          cached.Name,
+		TemplateType:  cached.TemplateType,
+		Goal:          cached.Goal,
+		TargetDate:    cached.TargetDate,
+		AssistantName: name,
+		AssistantBio:  cached.AssistantBio,
+	}, true, nil
 }
 
 type planAdapter struct {

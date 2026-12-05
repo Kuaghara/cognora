@@ -2,7 +2,9 @@ package photo_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -355,5 +357,117 @@ func TestPhotoStreamCancelledSkipsRuleFallback(t *testing.T) {
 				t.Fatalf("Solve() err = %v, want context.Canceled", err)
 			}
 		})
+	}
+}
+
+func TestPhotoRecognizeOCR(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+	env.ai.OCRResp = ai.OCRResp{
+		RequestID:     "req-ocr-1",
+		Engine:        "rapidocr+math",
+		Model:         "pix2text-mfr",
+		Text:          "\\int_0^1 x^2 dx",
+		Confidence:    0.96,
+		MinConfidence: 0.91,
+		InferenceMs:   42.5,
+	}
+
+	res, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID:   "user-1",
+		RequestID: "req-ocr-1",
+		Image:     []byte("png-bytes"),
+		MimeType:  "image/png",
+	})
+	if err != nil {
+		t.Fatalf("RecognizeOCR() err = %v", err)
+	}
+	if res.Text != `\int_0^1 x^2 dx` || res.Engine != "rapidocr+math" || res.Model != "pix2text-mfr" ||
+		res.Confidence != 0.96 || res.MinConfidence != 0.91 || res.InferenceMs != 42.5 {
+		t.Fatalf("unexpected OCRResult: %+v", res)
+	}
+	// 严禁落库任何题记录或向 Redis 写入图片/参考解。
+	page, err := env.svc.ListRecords(ctx, "user-1", photo.ListFilter{Page: 1, Size: 10})
+	if err != nil || page.Total != 0 {
+		t.Fatalf("RecognizeOCR should not persist records: page=%+v err=%v", page, err)
+	}
+
+	// 空 mime 默认按 image/jpeg 处理。
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: []byte("jpg"),
+	}); err != nil {
+		t.Fatalf("empty mime should default to jpeg, got %v", err)
+	}
+
+	// 空图、超 5 MB、不支持格式、无激活空间校验。
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{ActorID: "user-1"}); !errors.Is(err, photo.ErrInvalidInput) {
+		t.Fatalf("empty image err = %v, want ErrInvalidInput", err)
+	}
+	big := make([]byte, photo.MaxImageBytes+1)
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: big, MimeType: "image/jpeg",
+	}); !errors.Is(err, photo.ErrImageTooLarge) {
+		t.Fatalf("oversized image err = %v, want ErrImageTooLarge", err)
+	}
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: []byte("pdf"), MimeType: "application/pdf",
+	}); !errors.Is(err, photo.ErrInvalidInput) {
+		t.Fatalf("bad mime err = %v, want ErrInvalidInput", err)
+	}
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-no-space", Image: []byte("jpg"), MimeType: "image/jpeg",
+	}); !errors.Is(err, photo.ErrNoActiveSpace) {
+		t.Fatalf("no active space err = %v, want ErrNoActiveSpace", err)
+	}
+}
+
+func TestPhotoEmptyKnowledgeTagsNonNilJSON(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+	solveJSON := `{"questionText":"求值","answer":"42","analysis":"解析",` +
+		`"knowledgeTags":[],"resultSource":"SERVER_AI"}`
+	judgeJSON := `{"isCorrect":true,"score":100,"errorType":"NONE",` +
+		`"explanation":"正确","analysis":"好","knowledgeTags":[],"resultSource":"SERVER_AI"}`
+	env.ai.SolveEvents = []ai.FeatureEvent{
+		{Event: "final", ResultJSON: solveJSON},
+		{Event: "done"},
+	}
+	env.ai.JudgeEvents = []ai.FeatureEvent{
+		{Event: "final", ResultJSON: judgeJSON},
+		{Event: "done"},
+	}
+
+	solved, err := env.svc.Solve(ctx, photo.SolveInput{
+		ActorID: "user-1", ClientOCRText: "求值",
+	})
+	if err != nil {
+		t.Fatalf("Solve() err = %v", err)
+	}
+	assertEmptyTagsJSON(t, "SolveResult", solved)
+
+	judged, err := env.svc.Judge(ctx, photo.JudgeInput{
+		ActorID: "user-1", JudgeSessionID: solved.JudgeSessionID, ClientOCRText: "42",
+	})
+	if err != nil {
+		t.Fatalf("Judge() err = %v", err)
+	}
+	assertEmptyTagsJSON(t, "JudgeResult", judged)
+
+	rec, err := env.svc.GetRecord(ctx, "user-1", solved.ProblemRecordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEmptyTagsJSON(t, "ProblemRecord", rec)
+}
+
+func assertEmptyTagsJSON(t *testing.T, label string, v any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	if !strings.Contains(s, `"knowledgeTags":[]`) || strings.Contains(s, `"knowledgeTags":null`) {
+		t.Fatalf("%s JSON serialized nil knowledgeTags: %s", label, s)
 	}
 }

@@ -25,8 +25,9 @@ type RefStore interface {
 	DelPhotoRef(ctx context.Context, sessionID string) error
 }
 
-// AIProvider 抽象拍照解题与判题所需的最小 ai.Service 子集。
+// AIProvider 抽象拍照 OCR、解题与判题所需的最小 ai.Service 子集。
 type AIProvider interface {
+	RecognizeOCR(ctx context.Context, req ai.OCRReq) (ai.OCRResp, error)
 	PhotoSolve(ctx context.Context, req ai.PhotoSolveReq, onEvent func(ai.FeatureEvent) error) error
 	PhotoJudge(ctx context.Context, req ai.PhotoJudgeReq, onEvent func(ai.FeatureEvent) error) error
 }

@@ -129,13 +129,22 @@ func (s *Service) GetCurrentCached(
 		persona = stored
 	}
 	val := redis.UserSpaceCache{
+		UserID:          sp.UserID,
+		SpaceID:         sp.ID,
 		SpacePublicID:   sp.PublicID,
 		Name:            sp.Name,
+		Description:     sp.Description,
 		TemplateType:    sp.TemplateType,
 		Goal:            sp.Goal,
 		AssistantName:   persona.AssistantName,
 		AssistantAvatar: persona.AvatarKey,
 		AssistantBio:    persona.Bio,
+	}
+	if !sp.CreatedAt.IsZero() {
+		val.CreatedAt = sp.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	if !sp.UpdatedAt.IsZero() {
+		val.UpdatedAt = sp.UpdatedAt.UTC().Format(time.RFC3339)
 	}
 	if sp.TargetDate != nil {
 		val.TargetDate = sp.TargetDate.UTC().Format("2006-01-02")
@@ -184,13 +193,13 @@ func (s *Service) ResolveSpace(
 	}, nil
 }
 
-// ResolveActiveSpaceID 满足 auth.SpaceResolver，返回当前激活空间 publicId。
+// ResolveActiveSpaceID 满足 auth.SpaceResolver，优先走 20m Redis 热缓存返回当前激活空间 publicId。
 func (s *Service) ResolveActiveSpaceID(ctx context.Context, actorPublicID string) (string, error) {
-	res, err := s.ResolveSpace(ctx, actorPublicID, "")
+	cached, err := s.GetCurrentCached(ctx, actorPublicID)
 	if err != nil {
 		return "", err
 	}
-	return res.SpacePublicID, nil
+	return cached.SpacePublicID, nil
 }
 
 // CreateAndActivate 在单事务内取消原激活空间并创建激活新空间，提交后失效热缓存。

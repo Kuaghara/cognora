@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kuaghara/cognora/business-api/internal/redis"
 	"github.com/Kuaghara/cognora/business-api/internal/space"
 )
 
@@ -109,6 +110,25 @@ func toSpaceDTO(sp space.Space) spaceDTO {
 		IsActive:     sp.IsActive,
 		CreatedAt:    fmtTime(sp.CreatedAt),
 		UpdatedAt:    fmtTime(sp.UpdatedAt),
+	}
+}
+
+func cachedSpaceDTO(c redis.UserSpaceCache) spaceDTO {
+	var td *string
+	if strings.TrimSpace(c.TargetDate) != "" {
+		v := strings.TrimSpace(c.TargetDate)
+		td = &v
+	}
+	return spaceDTO{
+		ID:           c.SpacePublicID,
+		Name:         c.Name,
+		Description:  c.Description,
+		Goal:         c.Goal,
+		TemplateType: c.TemplateType,
+		TargetDate:   td,
+		IsActive:     true,
+		CreatedAt:    c.CreatedAt,
+		UpdatedAt:    c.UpdatedAt,
 	}
 }
 

@@ -37,11 +37,11 @@ func (e *routeEnv) mountReciteRoutes(r chi.Router) {
 	if e.deps.Recite == nil {
 		return
 	}
-	// WS 背诵音频流不走普通 Bearer JWT，直接按 Redis GETDEL 一次性票据鉴权并升级连接。
-	r.Get("/analyze/recite/stream", e.api.Handle(e.handleReciteWS))
+	// WS 背诵音频流先按客户端 IP 走 ASR 限流，再按 Redis GETDEL 一次性票据鉴权并按用户校验配额。
+	r.With(e.asrRL).Get("/analyze/recite/stream", e.api.Handle(e.handleReciteWS))
 
 	r.Group(func(sr chi.Router) {
-		sr.Use(e.authMW, e.genRL)
+		sr.Use(e.authMW, e.genRL, e.asrRL, e.aiMinRL, e.aiDayRL)
 		sr.Post("/analyze/recite/{reciteSessionId}/result/stream", e.api.Handle(e.handleReciteStream))
 	})
 
@@ -53,7 +53,7 @@ func (e *routeEnv) mountReciteRoutes(r chi.Router) {
 		rr.Delete("/articles/{id}", e.api.Handle(e.handleDeleteArticle))
 		rr.With(e.dedupMW).Post("/articles/{id}/checks", e.api.Handle(e.handleStartCheck))
 		rr.Post("/checks/{sessionId}/transcript", e.api.Handle(e.handleSubmitTranscript))
-		rr.Post("/checks/{sessionId}/finish", e.api.Handle(e.handleFinishCheck))
+		rr.With(e.aiMinRL, e.aiDayRL).Post("/checks/{sessionId}/finish", e.api.Handle(e.handleFinishCheck))
 		rr.With(e.dedupMW).Post("/checks/{sessionId}/confirm", e.api.Handle(e.handleConfirmCheck))
 		rr.Post("/checks/{sessionId}/cancel", e.api.Handle(e.handleCancelCheck))
 	})

@@ -10,6 +10,12 @@ import (
 	"github.com/Kuaghara/cognora/business-api/internal/photo"
 )
 
+type photoOCRReq struct {
+	FileRef     string `json:"fileRef"`
+	ImageBase64 string `json:"imageBase64"`
+	MimeType    string `json:"mimeType"`
+}
+
 type photoSolveReq struct {
 	FileRef       string `json:"fileRef"`
 	ImageBase64   string `json:"imageBase64"`
@@ -30,17 +36,38 @@ func (e *routeEnv) mountPhotoRoutes(r chi.Router) {
 		return
 	}
 	r.Group(func(pr chi.Router) {
-		pr.Use(e.authMW, e.genRL, e.photoCapMW)
-		pr.With(e.timeoutMW, e.dedupMW).Post("/analyze/photo/question", e.api.Handle(e.handlePhotoSolve))
-		pr.Post("/analyze/photo/question/stream", e.api.Handle(e.handlePhotoSolveStream))
-		pr.With(e.timeoutMW, e.dedupMW).Post("/analyze/photo/answer", e.api.Handle(e.handlePhotoJudge))
-		pr.Post("/analyze/photo/answer/stream", e.api.Handle(e.handlePhotoJudgeStream))
+		pr.Use(e.authMW, e.genRL, e.ocrRL, e.photoCapMW)
+		pr.With(e.timeoutMW).Post("/analyze/photo/ocr", e.api.Handle(e.handlePhotoOCR))
+		pr.With(e.aiMinRL, e.aiDayRL, e.timeoutMW, e.dedupMW).Post(
+			"/analyze/photo/question", e.api.Handle(e.handlePhotoSolve),
+		)
+		pr.With(e.aiMinRL, e.aiDayRL).Post(
+			"/analyze/photo/question/stream", e.api.Handle(e.handlePhotoSolveStream),
+		)
+		pr.With(e.aiMinRL, e.aiDayRL, e.timeoutMW, e.dedupMW).Post(
+			"/analyze/photo/answer", e.api.Handle(e.handlePhotoJudge),
+		)
+		pr.With(e.aiMinRL, e.aiDayRL).Post(
+			"/analyze/photo/answer/stream", e.api.Handle(e.handlePhotoJudgeStream),
+		)
 	})
 	r.Group(func(rr chi.Router) {
 		rr.Use(e.authMW, e.genRL, e.timeoutMW)
 		rr.Get("/photo/records", e.api.Handle(e.handleListPhotoRecords))
 		rr.Get("/photo/records/{id}", e.api.Handle(e.handleGetPhotoRecord))
 	})
+}
+
+func (e *routeEnv) handlePhotoOCR(c *Context) error {
+	in, err := parseOCRInput(c)
+	if err != nil {
+		return err
+	}
+	res, err := e.deps.Photo.RecognizeOCR(c.Ctx(), in)
+	if err != nil {
+		return err
+	}
+	return c.OK(res)
 }
 
 func (e *routeEnv) handlePhotoSolve(c *Context) error {
@@ -144,6 +171,40 @@ func (e *routeEnv) handleGetPhotoRecord(c *Context) error {
 		return err
 	}
 	return c.OK(rec)
+}
+
+func parseOCRInput(c *Context) (photo.OCRInput, error) {
+	ct := strings.ToLower(strings.TrimSpace(c.Header("Content-Type")))
+	if strings.HasPrefix(ct, "image/") {
+		raw, err := c.ReadBytes(MaxPhotoBytes)
+		if err != nil {
+			return photo.OCRInput{}, err
+		}
+		mime := strings.Split(ct, ";")[0]
+		return photo.OCRInput{
+			ActorID:   c.UserID(),
+			RequestID: c.RequestID(),
+			Image:     raw,
+			MimeType:  strings.TrimSpace(mime),
+		}, nil
+	}
+	var req photoOCRReq
+	if err := c.Bind(&req); err != nil {
+		return photo.OCRInput{}, err
+	}
+	if strings.TrimSpace(req.FileRef) != "" {
+		return photo.OCRInput{}, apperr.Invalid("暂不支持 fileRef，请直接上传图片内容")
+	}
+	img, err := decodePhotoBase64(req.ImageBase64)
+	if err != nil {
+		return photo.OCRInput{}, err
+	}
+	return photo.OCRInput{
+		ActorID:   c.UserID(),
+		RequestID: c.RequestID(),
+		Image:     img,
+		MimeType:  req.MimeType,
+	}, nil
 }
 
 func parseSolveInput(c *Context) (photo.SolveInput, error) {

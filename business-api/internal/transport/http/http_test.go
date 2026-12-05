@@ -260,3 +260,50 @@ func TestDedupReleasesKeyOnHandlerPanic(t *testing.T) {
 		t.Fatalf("retry after panic status = %d, want 200 (dedup key leaked?)", rec.Code)
 	}
 }
+
+func TestRateLimitStripsEphemeralPortForUnauthenticated(t *testing.T) {
+	store := redisfake.New(nil)
+	logger := cognorautil.NewLogger(io.Discard, slog.LevelError)
+	api := NewAPI(logger, nil)
+	rl := RateLimitMiddleware(RateLimitRule{
+		Store:   store,
+		Bucket:  redis.BucketAI,
+		WinName: "auth_sec",
+		Limit:   2,
+		Window:  time.Second,
+		Logger:  logger,
+	})
+	api.Router().With(rl).Post("/pub", api.Handle(func(c *Context) error {
+		return c.OK(map[string]bool{"ok": true})
+	}))
+
+	// 同一 IPv4 地址使用不同临时端口连续请求，第 3 次必须触发 4290 限流。
+	for i, remote := range []string{"192.0.2.10:40001", "192.0.2.10:40002", "192.0.2.10:40003"} {
+		req := httptest.NewRequest(http.MethodPost, "/pub", nil)
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		api.Router().ServeHTTP(rec, req)
+		want := http.StatusOK
+		if i == 2 {
+			want = http.StatusTooManyRequests
+		}
+		if rec.Code != want {
+			t.Fatalf("req %d (%s) status = %d, want %d", i+1, remote, rec.Code, want)
+		}
+	}
+
+	// IPv6 同样按纯 IP 限流，不因临时端口变化绕过。
+	for i, remote := range []string{"[2001:db8::1]:50001", "[2001:db8::1]:50002", "[2001:db8::1]:50003"} {
+		req := httptest.NewRequest(http.MethodPost, "/pub", nil)
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		api.Router().ServeHTTP(rec, req)
+		want := http.StatusOK
+		if i == 2 {
+			want = http.StatusTooManyRequests
+		}
+		if rec.Code != want {
+			t.Fatalf("ipv6 req %d (%s) status = %d, want %d", i+1, remote, rec.Code, want)
+		}
+	}
+}

@@ -35,7 +35,23 @@ const (
 	defaultGeneralRPS         = 20
 	defaultReqTimeout         = 15 * time.Second
 	defaultSSEHeartbeat       = 15 * time.Second
+	defaultMinWin             = time.Minute
+	defaultDayWin             = 24 * time.Hour
+	defaultAIMin              = 30
+	defaultOCRMin             = 10
+	defaultASRMin             = 10
+	defaultAIDay              = 300
 )
+
+// CostRateLimit 控制 AI / OCR / ASR 成本限流窗口与配额阈值。
+type CostRateLimit struct {
+	MinuteWindow time.Duration
+	DayWindow    time.Duration
+	AIPerMinute  int
+	OCRPerMinute int
+	ASRPerMinute int
+	AIPerDay     int
+}
 
 // Pinger 抽象健康检查依赖的连通性探测接口（由 *database.DB 与 *redis.Client 满足）。
 type Pinger interface {
@@ -65,6 +81,7 @@ type RoutesDeps struct {
 	WSConfig             WSConfig
 	AuthRateRPS          int
 	GeneralRateRPS       int
+	CostLimit            CostRateLimit
 	Logger               *slog.Logger
 }
 
@@ -75,6 +92,11 @@ type routeEnv struct {
 	dedupMW    func(http.Handler) http.Handler
 	authRL     func(http.Handler) http.Handler
 	genRL      func(http.Handler) http.Handler
+	aiMinRL    func(http.Handler) http.Handler
+	aiDayRL    func(http.Handler) http.Handler
+	ocrRL      func(http.Handler) http.Handler
+	asrRL      func(http.Handler) http.Handler
+	asrRule    RateLimitRule
 	timeoutMW  func(http.Handler) http.Handler
 	jsonCapMW  func(http.Handler) http.Handler
 	photoCapMW func(http.Handler) http.Handler
@@ -125,6 +147,7 @@ func (a *API) MountBusinessRoutes(d RoutesDeps) {
 		photoCapMW: MaxBodyMiddleware(MaxPhotoJSONBytes),
 		logger:     logger,
 	}
+	env.initCostLimits(d.CostLimit)
 
 	r := a.Router()
 	env.mountHealthRoutes(r)
@@ -259,4 +282,63 @@ func parseYMD(raw string) (time.Time, error) {
 		return time.Time{}, apperr.Invalid("日期格式必须为 yyyy-MM-dd")
 	}
 	return t.UTC(), nil
+}
+
+func (e *routeEnv) initCostLimits(cfg CostRateLimit) {
+	minWin := cfg.MinuteWindow
+	if minWin <= 0 {
+		minWin = defaultMinWin
+	}
+	dayWin := cfg.DayWindow
+	if dayWin <= 0 {
+		dayWin = defaultDayWin
+	}
+	aiMin := cfg.AIPerMinute
+	if aiMin <= 0 {
+		aiMin = defaultAIMin
+	}
+	ocrMin := cfg.OCRPerMinute
+	if ocrMin <= 0 {
+		ocrMin = defaultOCRMin
+	}
+	asrMin := cfg.ASRPerMinute
+	if asrMin <= 0 {
+		asrMin = defaultASRMin
+	}
+	aiDay := cfg.AIPerDay
+	if aiDay <= 0 {
+		aiDay = defaultAIDay
+	}
+	e.aiMinRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketAI, WinName: "min",
+		Limit: aiMin, Window: minWin, Logger: e.logger,
+	})
+	e.aiDayRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketAI, WinName: "day",
+		Limit: aiDay, Window: dayWin, Logger: e.logger,
+	})
+	e.ocrRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketOCR, WinName: "min",
+		Limit: ocrMin, Window: minWin, Logger: e.logger,
+	})
+	e.asrRule = RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketASR, WinName: "min",
+		Limit: asrMin, Window: minWin, Logger: e.logger,
+	}
+	e.asrRL = RateLimitMiddleware(e.asrRule)
+}
+
+func (e *routeEnv) allowASR(ctx context.Context, userID string) error {
+	r := e.asrRule
+	if r.Store == nil || r.Limit <= 0 || r.Window <= 0 {
+		return nil
+	}
+	ok, _, err := r.Store.AllowRate(ctx, r.Bucket, userID, r.WinName, r.Limit, r.Window)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !ok {
+		return apperr.ErrRateLimited
+	}
+	return nil
 }

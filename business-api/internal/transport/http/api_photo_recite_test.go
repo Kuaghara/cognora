@@ -271,6 +271,10 @@ func TestReciteWSEarlyErrorNoDeadlockAndDuplicateStartNoRace(t *testing.T) {
 
 type slowPhotoAI struct{}
 
+func (slowPhotoAI) RecognizeOCR(context.Context, ai.OCRReq) (ai.OCRResp, error) {
+	return ai.OCRResp{Engine: "rapidocr", Text: "1+1"}, nil
+}
+
 func (slowPhotoAI) PhotoSolve(
 	ctx context.Context,
 	_ ai.PhotoSolveReq,

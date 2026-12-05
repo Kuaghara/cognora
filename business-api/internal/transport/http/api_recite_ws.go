@@ -43,6 +43,9 @@ func (e *routeEnv) handleReciteWS(c *Context) error {
 	if err != nil {
 		return err
 	}
+	if err := e.allowASR(c.Ctx(), ticket.UserID); err != nil {
+		return err
+	}
 	conn, err := UpgradeWS(c.Writer(), c.Request(), e.deps.WSConfig)
 	if err != nil {
 		return nil

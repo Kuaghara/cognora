@@ -191,6 +191,7 @@ type OCRReq struct {
 type OCRResp struct {
 	RequestID     string
 	Engine        string
+	Model         string
 	Text          string
 	Confidence    float64
 	MinConfidence float64

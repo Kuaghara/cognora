@@ -263,3 +263,103 @@ func TestStreamFeatureText(t *testing.T) {
 		t.Fatalf("unexpected feature text result: got=%d res=%+v", got, res)
 	}
 }
+
+func TestInterpretAndFeatureErrorAndCancelledTrapped(t *testing.T) {
+	clk := &cognorautil.FixedClock{Current: time.Date(2026, 12, 4, 4, 0, 0, 0, time.UTC)}
+
+	t.Run("interpret traps error event and never triggers rule fallback", func(t *testing.T) {
+		fakeAI := aifake.New()
+		fakeAI.ReportEvents = []ai.HarnessEvent{
+			{Event: "delta", RequestID: "req-e1", Seq: 1, Field: "interpretation", Delta: "部分"},
+			{Event: "error", RequestID: "req-e1", Seq: 2, ErrorCode: "5021", ErrorMessage: "upstream timeout"},
+		}
+		svc, store := newTestService(t, clk, fakeAI)
+		store.SetActiveSpace("user-1", "space-1")
+
+		var got []report.StreamEvent
+		_, err := svc.InterpretWeekly(context.Background(), "user-1", nil, func(ev report.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		var bizErr *apperr.Error
+		if !errors.As(err, &bizErr) || bizErr.Code != apperr.CodeUpstreamTimeout {
+			t.Fatalf("err = %v, want 5021", err)
+		}
+		if len(got) != 1 || got[0].Event != "delta" {
+			t.Fatalf("unexpected forwarded events: %+v", got)
+		}
+	})
+
+	t.Run("interpret traps immediate error event without rule fallback", func(t *testing.T) {
+		fakeAI := aifake.New()
+		fakeAI.ReportEvents = []ai.HarnessEvent{
+			{Event: "error", RequestID: "req-e2", Seq: 1, ErrorCode: "5020", ErrorMessage: "provider error"},
+		}
+		svc, store := newTestService(t, clk, fakeAI)
+		store.SetActiveSpace("user-1", "space-1")
+
+		var got []report.StreamEvent
+		_, err := svc.InterpretWeekly(context.Background(), "user-1", nil, func(ev report.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		var bizErr *apperr.Error
+		if !errors.As(err, &bizErr) || bizErr.Code != apperr.CodeUpstreamFailed {
+			t.Fatalf("err = %v, want 5020", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected zero forwarded events (no rule fallback), got %+v", got)
+		}
+	})
+
+	t.Run("interpret traps cancelled event without rule fallback", func(t *testing.T) {
+		fakeAI := aifake.New()
+		fakeAI.ReportEvents = []ai.HarnessEvent{{Event: "cancelled", Seq: 1}}
+		svc, store := newTestService(t, clk, fakeAI)
+		store.SetActiveSpace("user-1", "space-1")
+
+		var got []report.StreamEvent
+		_, err := svc.InterpretWeekly(context.Background(), "user-1", nil, func(ev report.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected zero forwarded events on cancelled, got %+v", got)
+		}
+	})
+
+	t.Run("feature text traps error and cancelled events", func(t *testing.T) {
+		fakeAI := aifake.New()
+		fakeAI.ReaderEvents = []ai.HarnessEvent{
+			{Event: "error", ErrorCode: "4290", ErrorMessage: "rate limited"},
+		}
+		svc, store := newTestService(t, clk, fakeAI)
+		store.SetActiveSpace("user-1", "space-1")
+
+		var got []report.StreamEvent
+		_, err := svc.StreamFeatureText(context.Background(), "user-1", report.FeatureTextInput{
+			Scene: report.SceneSummary, Prompt: "总结", Context: "上下文",
+		}, func(ev report.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		var bizErr *apperr.Error
+		if !errors.As(err, &bizErr) || bizErr.Code != apperr.CodeRateLimited {
+			t.Fatalf("err = %v, want 4290", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected zero forwarded events, got %+v", got)
+		}
+
+		fakeAI.ReaderEvents = []ai.HarnessEvent{{Event: "cancelled"}}
+		_, err = svc.StreamFeatureText(context.Background(), "user-1", report.FeatureTextInput{
+			Scene: report.SceneSummary, Prompt: "总结", Context: "上下文",
+		}, nil)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled err = %v, want context.Canceled", err)
+		}
+	})
+}

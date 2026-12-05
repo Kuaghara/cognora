@@ -123,6 +123,24 @@ type JudgeSession struct {
 	UpdatedAt       time.Time     `json:"updatedAt"`
 }
 
+// OCRInput 承载单张题目或解答图片 OCR 识别入参（原始字节仅在内存流转）。
+type OCRInput struct {
+	ActorID   string
+	RequestID string
+	Image     []byte
+	MimeType  string
+}
+
+// OCRResult 表示服务端 OCR 识别响应载荷。
+type OCRResult struct {
+	Text          string  `json:"text"`
+	Engine        string  `json:"engine"`
+	Model         string  `json:"model"`
+	Confidence    float64 `json:"confidence"`
+	MinConfidence float64 `json:"minConfidence"`
+	InferenceMs   float64 `json:"inferenceMs"`
+}
+
 // SolveInput 承载拍照解题入参；用户与激活空间由服务端依据 JWT 派生。
 type SolveInput struct {
 	ActorID       string

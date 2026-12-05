@@ -100,6 +100,7 @@ func BuildServices(d WireDeps) (*Services, error) {
 		Logger:     logger,
 	})
 
+	rl := d.Cfg.BusinessAPI.Redis.RateLimit
 	api := httptransport.NewAPI(logger, clk)
 	api.MountBusinessRoutes(httptransport.RoutesDeps{
 		Auth:                 authSvc,
@@ -123,7 +124,15 @@ func BuildServices(d WireDeps) (*Services, error) {
 		WSConfig:             httptransport.DefaultWSConfig(d.Cfg.BusinessAPI.Heartbeat),
 		AuthRateRPS:          d.Cfg.Shared.Auth.RateLimitRPS,
 		GeneralRateRPS:       d.Cfg.Shared.RateLimitRPS,
-		Logger:               logger,
+		CostLimit: httptransport.CostRateLimit{
+			MinuteWindow: rl.MinuteWindow.Std(),
+			DayWindow:    rl.DayWindow.Std(),
+			AIPerMinute:  rl.AIPerMinute,
+			OCRPerMinute: rl.OCRPerMinute,
+			ASRPerMinute: rl.ASRPerMinute,
+			AIPerDay:     rl.AIPerDay,
+		},
+		Logger: logger,
 	})
 	return &Services{
 		User:      userSvc,

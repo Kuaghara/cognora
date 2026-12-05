@@ -205,3 +205,31 @@ func TestBusinessToolAuthAllowlistAndErrors(t *testing.T) {
 		t.Fatalf("panic code = %v, want Internal", status.Code(err))
 	}
 }
+
+func TestBusinessToolRejectsEmptyAllowedTools(t *testing.T) {
+	exec := stubToolExec{fn: func(_ context.Context, _ ToolCommand) (ToolOutcome, error) {
+		return ToolOutcome{ResultJSON: `{"ok":true}`}, nil
+	}}
+	conn, auth := startTestGRPC(t, nil, exec)
+	cli := cognorav1.NewBusinessToolServiceClient(conn)
+
+	// Empty AllowedTools (e.g. APPROVAL_SUMMARY tool-less turn) -> PermissionDenied.
+	tok, err := auth.Sign(security.DelegatedClaims{
+		Scope:   security.ScopeToolExecute,
+		UserID:  "u1",
+		SpaceID: "s1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := metadata.AppendToOutgoingContext(
+		context.Background(),
+		"authorization", "Bearer "+tok,
+	)
+	if _, err := cli.ExecuteBusinessTool(ctx, &cognorav1.ExecuteBusinessToolRequest{
+		RequestId: "req-empty-tools",
+		ToolName:  "plan_query",
+	}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("empty AllowedTools code = %v, want PermissionDenied", status.Code(err))
+	}
+}

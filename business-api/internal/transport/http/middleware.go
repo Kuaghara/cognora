@@ -243,7 +243,7 @@ func RateLimitMiddleware(rule RateLimitRule) func(http.Handler) http.Handler {
 			}
 			userID := userIDFromCtx(r.Context())
 			if userID == "" {
-				userID = r.RemoteAddr
+				userID = clientIP(r.RemoteAddr)
 			}
 			allowed, _, err := rule.Store.AllowRate(
 				r.Context(),
@@ -276,4 +276,15 @@ func userIDFromCtx(ctx context.Context) string {
 func maxBodyFromCtx(ctx context.Context) int64 {
 	val, _ := ctx.Value(maxBodyCtxKey{}).(int64)
 	return val
+}
+
+func clientIP(remoteAddr string) string {
+	addr := strings.TrimSpace(remoteAddr)
+	if host, _, err := net.SplitHostPort(addr); err == nil && host != "" {
+		return host
+	}
+	if addr == "" {
+		return "anon"
+	}
+	return addr
 }

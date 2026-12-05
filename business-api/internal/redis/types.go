@@ -59,11 +59,16 @@ type ConvCtx struct {
 
 // UserSpaceCache 表示用户当前激活空间与助教人设的热缓存（15-30m TTL）。
 type UserSpaceCache struct {
+	UserID          uint64 `json:"userId,omitempty"`
+	SpaceID         uint64 `json:"spaceId,omitempty"`
 	SpacePublicID   string `json:"spacePublicId"`
 	Name            string `json:"name"`
+	Description     string `json:"description,omitempty"`
 	TemplateType    string `json:"templateType"`
 	Goal            string `json:"goal"`
 	TargetDate      string `json:"targetDate"`
+	CreatedAt       string `json:"createdAt,omitempty"`
+	UpdatedAt       string `json:"updatedAt,omitempty"`
 	AssistantName   string `json:"assistantName"`
 	AssistantAvatar string `json:"assistantAvatar"`
 	AssistantBio    string `json:"assistantBio"`

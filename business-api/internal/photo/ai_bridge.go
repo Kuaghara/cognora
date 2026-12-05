@@ -224,6 +224,13 @@ func normalizeJudge(w wireJudge) (judgePayload, error) {
 	}, nil
 }
 
+func nonNilStrs(vals []string) []string {
+	if len(vals) == 0 {
+		return []string{}
+	}
+	return append([]string(nil), vals...)
+}
+
 func cleanTags(raw []string) []string {
 	seen := make(map[string]struct{}, len(raw))
 	out := make([]string, 0, len(raw))

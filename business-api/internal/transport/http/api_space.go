@@ -51,11 +51,11 @@ func (e *routeEnv) handleListSpaces(c *Context) error {
 }
 
 func (e *routeEnv) handleCurrentSpace(c *Context) error {
-	sp, err := e.deps.Space.Current(c.Ctx(), c.UserID())
+	cached, err := e.deps.Space.GetCurrentCached(c.Ctx(), c.UserID())
 	if err != nil {
 		return err
 	}
-	return c.OK(toSpaceDTO(sp))
+	return c.OK(cachedSpaceDTO(cached))
 }
 
 func (e *routeEnv) handleCreateSpace(c *Context) error {

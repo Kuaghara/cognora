@@ -332,3 +332,55 @@ func TestStreamQuickAIValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamQuickAIErrorAndCancelledTrapped(t *testing.T) {
+	t.Run("traps harness error event without forwarding", func(t *testing.T) {
+		spy := &spyQuickAI{
+			events: []ai.HarnessEvent{
+				{Event: "delta", Delta: "部分内容"},
+				{Event: "error", ErrorCode: "5020", ErrorMessage: "upstream failed"},
+			},
+		}
+		svc, _ := seedFixture(t, spy)
+		var got []reading.StreamEvent
+		_, err := svc.StreamQuickAI(context.Background(), "user-1", matID1, reading.QuickAIInput{
+			Anchor:       "sec_002:p2:0-11",
+			SelectedText: "治国必先齐其家",
+			Action:       reading.ActionExplain,
+		}, func(ev reading.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		var bizErr *apperr.Error
+		if !errors.As(err, &bizErr) || bizErr.Code != apperr.CodeUpstreamFailed {
+			t.Fatalf("err = %v, want CodeUpstreamFailed", err)
+		}
+		for _, ev := range got {
+			if ev.Event == "error" || ev.Event == "final" || ev.Event == "done" {
+				t.Fatalf("unexpected terminal event forwarded: %+v", got)
+			}
+		}
+	})
+
+	t.Run("traps harness cancelled event", func(t *testing.T) {
+		spy := &spyQuickAI{
+			events: []ai.HarnessEvent{{Event: "cancelled"}},
+		}
+		svc, _ := seedFixture(t, spy)
+		var got []reading.StreamEvent
+		_, err := svc.StreamQuickAI(context.Background(), "user-1", matID1, reading.QuickAIInput{
+			Anchor:       "sec_002:p2:0-11",
+			SelectedText: "治国必先齐其家",
+			Action:       reading.ActionExplain,
+		}, func(ev reading.StreamEvent) error {
+			got = append(got, ev)
+			return nil
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("expected zero forwarded events on cancelled, got %+v", got)
+		}
+	})
+}

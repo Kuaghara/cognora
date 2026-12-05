@@ -141,7 +141,7 @@ func (s *Service) solve(
 		AnswerText:           "",
 		CorrectionSource:     payload.CorrectionSource,
 		CorrectionConfidence: payload.CorrectionConfidence,
-		KnowledgeTags:        payload.KnowledgeTags,
+		KnowledgeTags:        nonNilStrs(payload.KnowledgeTags),
 		ResultSource:         payload.ResultSource,
 		CreatedAt:            now,
 		UpdatedAt:            now,
@@ -167,7 +167,7 @@ func (s *Service) solve(
 		QuestionText:      payload.QuestionText,
 		ReferenceAnswer:   payload.Answer,
 		ReferenceAnalysis: payload.Analysis,
-		KnowledgeTags:     append([]string(nil), payload.KnowledgeTags...),
+		KnowledgeTags:     nonNilStrs(payload.KnowledgeTags),
 		ResultSource:      string(payload.ResultSource),
 	}
 	if err := s.refs.SetPhotoRef(ctx, sessionID, ref); err != nil {
@@ -181,7 +181,7 @@ func (s *Service) solve(
 		Solution: Solution{
 			Answer:        payload.Answer,
 			Analysis:      payload.Analysis,
-			KnowledgeTags: append([]string(nil), payload.KnowledgeTags...),
+			KnowledgeTags: nonNilStrs(payload.KnowledgeTags),
 		},
 		ExpiresAt:    expAt,
 		ResultSource: payload.ResultSource,
@@ -270,7 +270,7 @@ func (s *Service) judge(
 		AnswerText:    judged.Explanation,
 		IsCorrect:     &isCorrect,
 		Score:         &score,
-		KnowledgeTags: judged.KnowledgeTags,
+		KnowledgeTags: nonNilStrs(judged.KnowledgeTags),
 		ResultSource:  judged.ResultSource,
 	}
 	if _, err := s.repo.CompleteJudge(ctx, actor, spaceID, sess.PublicID, updated); err != nil {
@@ -293,7 +293,7 @@ func (s *Service) judge(
 		ErrorType:       judged.ErrorType,
 		Explanation:     judged.Explanation,
 		Analysis:        judged.Analysis,
-		KnowledgeTags:   append([]string(nil), judged.KnowledgeTags...),
+		KnowledgeTags:   nonNilStrs(judged.KnowledgeTags),
 		ResultSource:    judged.ResultSource,
 	}, nil
 }
@@ -312,7 +312,12 @@ func (s *Service) GetRecord(ctx context.Context, actorID, publicID string) (Prob
 	if err != nil {
 		return ProblemRecord{}, err
 	}
-	return s.repo.GetRecord(ctx, actor, spaceID, id)
+	rec, err := s.repo.GetRecord(ctx, actor, spaceID, id)
+	if err != nil {
+		return ProblemRecord{}, err
+	}
+	rec.KnowledgeTags = nonNilStrs(rec.KnowledgeTags)
+	return rec, nil
 }
 
 // ListRecords 分页查询当前用户激活空间下的拍照题记录列表。
@@ -336,6 +341,9 @@ func (s *Service) ListRecords(
 	}
 	if items == nil {
 		items = []ProblemRecord{}
+	}
+	for i := range items {
+		items[i].KnowledgeTags = nonNilStrs(items[i].KnowledgeTags)
 	}
 	hasNext := int64(offset+len(items)) < total
 	return cognorautil.Page[ProblemRecord]{

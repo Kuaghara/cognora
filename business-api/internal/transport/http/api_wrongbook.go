@@ -55,7 +55,7 @@ func (e *routeEnv) mountWrongBookRoutes(r chi.Router) {
 		wr.With(e.dedupMW).Post("/", e.api.Handle(e.handleAddManualWrong))
 		wr.With(e.dedupMW).Post("/photo/add", e.api.Handle(e.handleAddPhotoWrong))
 		wr.With(e.dedupMW).Post("/recite/add", e.api.Handle(e.handleAddReciteWrong))
-		wr.With(e.dedupMW).Post("/cleanup", e.api.Handle(e.handleCleanupOCR))
+		wr.With(e.aiMinRL, e.aiDayRL, e.dedupMW).Post("/cleanup", e.api.Handle(e.handleCleanupOCR))
 		wr.With(e.dedupMW).Post("/cleanup/confirm", e.api.Handle(e.handleConfirmCleanup))
 		wr.With(e.dedupMW).Patch("/{wrongBookPublicId}", e.api.Handle(e.handleUpdateWrong))
 		wr.Delete("/{wrongBookPublicId}", e.api.Handle(e.handleDeleteWrong))

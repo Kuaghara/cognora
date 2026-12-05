@@ -32,7 +32,7 @@ func (e *routeEnv) mountReportRoutes(r chi.Router) {
 		rr.Get("/reports/weekly", e.api.Handle(e.handleWeeklyReport))
 	})
 	r.Group(func(sr chi.Router) {
-		sr.Use(e.authMW, e.genRL, e.jsonCapMW)
+		sr.Use(e.authMW, e.genRL, e.aiMinRL, e.aiDayRL, e.jsonCapMW)
 		sr.Post("/reports/weekly/interpret/stream", e.api.Handle(e.handleInterpretStream))
 		sr.Post("/ai/feature-text/stream", e.api.Handle(e.handleFeatureStream))
 	})
@@ -72,7 +72,8 @@ func (e *routeEnv) handleInterpretStream(c *Context) error {
 	_ = sse.send("meta", map[string]any{"stage": "received"})
 
 	res, err := e.deps.Report.InterpretWeekly(c.Ctx(), c.UserID(), ws, func(ev report.StreamEvent) error {
-		if ev.Event == "final" || ev.Event == "done" {
+		switch ev.Event {
+		case "final", "done", "error", "cancelled":
 			return nil
 		}
 		return sse.send(ev.Event, map[string]any{
@@ -106,7 +107,8 @@ func (e *routeEnv) handleFeatureStream(c *Context) error {
 		Prompt:  req.Prompt,
 		Context: req.Context,
 	}, func(ev report.StreamEvent) error {
-		if ev.Event == "final" || ev.Event == "done" {
+		switch ev.Event {
+		case "final", "done", "error", "cancelled":
 			return nil
 		}
 		return sse.send(ev.Event, map[string]any{

@@ -117,7 +117,8 @@ func buildToolCommand(
 	if !ok || strings.TrimSpace(claims.UserID) == "" {
 		return ToolCommand{}, status.Error(codes.Unauthenticated, "delegated user identity missing")
 	}
-	if len(claims.AllowedTools) > 0 && !slices.Contains(claims.AllowedTools, toolName) {
+	// 强制要求委托令牌显式声明允许工具列表，阻断 APPROVAL_SUMMARY 等无工具令牌越权调用。
+	if len(claims.AllowedTools) == 0 || !slices.Contains(claims.AllowedTools, toolName) {
 		return ToolCommand{}, status.Error(codes.PermissionDenied, "tool not allowed by delegated token")
 	}
 	return ToolCommand{

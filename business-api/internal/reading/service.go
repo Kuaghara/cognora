@@ -213,8 +213,9 @@ func (s *Service) StreamQuickAI(
 		SpaceID: spaceID,
 	})
 	var (
-		buf strings.Builder
-		seq int64
+		buf    strings.Builder
+		seq    int64
+		harErr error
 	)
 	err = s.ai.QuickReaderChat(callCtx, ai.QuickReaderReq{
 		RequestID:       reqID,
@@ -227,11 +228,21 @@ func (s *Service) StreamQuickAI(
 		Question:        question,
 		HistoryMessages: history,
 	}, func(ev ai.HarnessEvent) error {
-		if ev.Event == "delta" && ev.Delta != "" {
-			buf.WriteString(ev.Delta)
-		}
-		if ev.Event == "final" && buf.Len() == 0 {
-			buf.WriteString(extractReply(ev.ResultJSON))
+		switch ev.Event {
+		case "error":
+			harErr = mapHarnessErr(ev.ErrorCode, ev.ErrorMessage)
+			return nil
+		case "cancelled":
+			harErr = context.Canceled
+			return nil
+		case "delta":
+			if ev.Delta != "" {
+				buf.WriteString(ev.Delta)
+			}
+		case "final":
+			if buf.Len() == 0 {
+				buf.WriteString(extractReply(ev.ResultJSON))
+			}
 		}
 		seq++
 		if onEvent == nil {
@@ -241,6 +252,9 @@ func (s *Service) StreamQuickAI(
 	})
 	if err != nil {
 		return QuickAIResult{}, err
+	}
+	if harErr != nil {
+		return QuickAIResult{}, harErr
 	}
 	return QuickAIResult{
 		Reply:  strings.TrimSpace(buf.String()),

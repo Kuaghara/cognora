@@ -40,7 +40,7 @@ func (e *routeEnv) mountRecommendRoutes(r chi.Router) {
 	r.Route("/recommendations", func(rr chi.Router) {
 		rr.Use(e.authMW, e.genRL, e.timeoutMW, e.jsonCapMW)
 		rr.Get("/", e.api.Handle(e.handleListRecommends))
-		rr.With(e.dedupMW).Post("/generate", e.api.Handle(e.handleGenRecommends))
+		rr.With(e.aiMinRL, e.aiDayRL, e.dedupMW).Post("/generate", e.api.Handle(e.handleGenRecommends))
 		rr.Delete("/{id}", e.api.Handle(e.handleDeleteRecommend))
 	})
 }

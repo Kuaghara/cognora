@@ -35,10 +35,12 @@ func (e *routeEnv) mountAssistantRoutes(r chi.Router) {
 		// 流式端点不挂载 REST 短超时中间件，客户端断连仅退订，不取消后台 Run。
 		ar.Group(func(sr chi.Router) {
 			sr.Use(e.authMW, e.genRL, e.jsonCapMW)
-			sr.Post("/conversations/{id}/messages/stream", e.api.Handle(e.handleSendMsgStream))
-			sr.Post("/conversations/{id}/runs/{runId}/approval", e.api.Handle(e.handleApprovalStream))
-			sr.Post("/runs/{runId}/resume/stream", e.api.Handle(e.handleResumeStream))
-			sr.Post("/runs/{runId}/approvals/{sequenceNo}/stream", e.api.Handle(e.handleSeqApprovalStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/conversations/{id}/messages/stream", e.api.Handle(e.handleSendMsgStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/conversations/{id}/runs/{runId}/approval", e.api.Handle(e.handleApprovalStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/runs/{runId}/resume/stream", e.api.Handle(e.handleResumeStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post(
+				"/runs/{runId}/approvals/{sequenceNo}/stream", e.api.Handle(e.handleSeqApprovalStream),
+			)
 			sr.Get("/runs/{runId}/stream", e.api.Handle(e.handleSubscribeRun))
 		})
 	})

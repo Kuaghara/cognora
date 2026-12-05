@@ -80,7 +80,7 @@ func (e *routeEnv) mountReadingRoutes(r chi.Router) {
 			rest.With(e.dedupMW).Put("/materials/{id}/progress", e.api.Handle(e.handleSaveProgress))
 		})
 		rr.Group(func(sr chi.Router) {
-			sr.Use(e.authMW, e.genRL, e.jsonCapMW)
+			sr.Use(e.authMW, e.genRL, e.aiMinRL, e.aiDayRL, e.jsonCapMW)
 			sr.Post("/materials/{id}/quick-ai/stream", e.api.Handle(e.handleQuickAIStream))
 		})
 	})
@@ -202,7 +202,8 @@ func (e *routeEnv) handleQuickAIStream(c *Context) error {
 	res, err := e.deps.Reading.StreamQuickAI(
 		c.Ctx(), c.UserID(), c.Param("id"), in,
 		func(ev reading.StreamEvent) error {
-			if ev.Event == "final" || ev.Event == "done" {
+			switch ev.Event {
+			case "final", "done", "error", "cancelled":
 				return nil
 			}
 			return sse.send(ev.Event, map[string]any{

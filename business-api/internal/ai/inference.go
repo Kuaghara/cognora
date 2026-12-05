@@ -21,6 +21,7 @@ func (c *Client) RecognizeOCR(ctx context.Context, req OCRReq) (OCRResp, error) 
 	return OCRResp{
 		RequestID:     resp.GetRequestId(),
 		Engine:        resp.GetEngine(),
+		Model:         resp.GetModel(),
 		Text:          resp.GetText(),
 		Confidence:    resp.GetConfidence(),
 		MinConfidence: resp.GetMinConfidence(),
