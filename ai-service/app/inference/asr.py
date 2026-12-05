@@ -54,6 +54,8 @@ class SenseVoiceAdapter:
         self._model_loader = model_loader
         self._model: Any | None = None
         self._lock = threading.Lock()
+        self._model_dir = _resolve_model_dir(self._cfg.model_path)
+        self._missing_deps = () if model_loader is not None else self.missing_deps()
 
     @property
     def operator_threads(self) -> int:
@@ -61,12 +63,12 @@ class SenseVoiceAdapter:
         return self._threads
 
     def available(self) -> bool:
-        """Return True when local model directory and runtime (or loader) are ready."""
-        if self._local_dir() is None:
+        """Return True when cached local model directory and runtime (or loader) are ready."""
+        if self._model_dir is None:
             return False
         if self._model_loader is not None:
             return True
-        return not self.missing_deps()
+        return not self._missing_deps
 
     def missing_deps(self) -> tuple[str, ...]:
         """List optional ASR runtime packages missing from the environment."""
@@ -106,16 +108,15 @@ class SenseVoiceAdapter:
         )
 
     def _require_ready(self) -> Path:
-        if self._model_loader is None:
-            missing = self.missing_deps()
-            if missing:
-                raise EngineUnavailableError(f"FunASR dependencies missing: {', '.join(missing)}")
-        model_dir = self._local_dir()
-        if model_dir is None:
+        if self._model_loader is None and self._missing_deps:
+            raise EngineUnavailableError(
+                f"FunASR dependencies missing: {', '.join(self._missing_deps)}"
+            )
+        if self._model_dir is None:
             raise EngineUnavailableError(
                 "FunASR model directory is not provisioned locally; downloads are disabled"
             )
-        return model_dir
+        return self._model_dir
 
     def _run_locked(
         self,
@@ -167,12 +168,13 @@ class SenseVoiceAdapter:
             raise EngineUnavailableError("FunASR could not initialize its runtime") from exc
         return self._model
 
-    def _local_dir(self) -> Path | None:
-        raw = (self._cfg.model_path or "").strip()
-        if not raw:
-            return None
-        path = Path(raw).expanduser()
-        return path.resolve() if path.is_dir() else None
+
+def _resolve_model_dir(raw_path: str | None) -> Path | None:
+    raw = (raw_path or "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    return path.resolve() if path.is_dir() else None
 
 
 def _apply_torch_threads(threads: int) -> None:
@@ -251,7 +253,7 @@ def _clean_rich_text(text: str) -> str:
 
             return str(rich_transcription_postprocess(text)).strip()
         except (ImportError, RuntimeError, ValueError):
-            pass
+            logger.warning("funasr_rich_postprocess_failed", exc_info=True)
     return _RICH_TAG_RE.sub("", text).strip()
 
 

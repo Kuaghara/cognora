@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -192,16 +193,32 @@ def _matches_intent(name: str, text: str) -> bool:
     return any(n in text for n in nouns) and any(v in text for v in verbs)
 
 
+def _intent_text(
+    mode: TurnMode,
+    user_input: str,
+    pending_prompt: str,
+    recent_texts: Sequence[str],
+) -> str:
+    parts = [user_input]
+    if mode is TurnMode.RESUME_INPUT:
+        if pending_prompt:
+            parts.append(pending_prompt)
+        parts.extend(t for t in recent_texts if t)
+    return "\n".join(parts).lower()
+
+
 def select_tools(
     mode: TurnMode,
     user_input: str,
     *,
     allowed_tools: tuple[str, ...] | None = None,
+    pending_prompt: str = "",
+    recent_texts: Sequence[str] = (),
 ) -> tuple[ToolSpec, ...]:
     """Return intent-pruned ToolSpecs; APPROVAL_SUMMARY always receives zero tools."""
     if mode is TurnMode.APPROVAL_SUMMARY:
         return ()
-    text = user_input.lower()
+    text = _intent_text(mode, user_input, pending_prompt, recent_texts)
     picked: list[str] = ["request_input"]
     for name in _INTENT_KEYWORDS:
         if _matches_intent(name, text):

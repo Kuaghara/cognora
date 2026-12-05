@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
+from typing import cast
 
 import pytest
 from app.config.models import LlmBudgetConfig
@@ -50,6 +53,76 @@ async def test_event_bus_backpressure_and_producer_first_close() -> None:
     await bus.close(task)
     assert task.done()
     assert bus.closed
+
+
+async def test_harness_runner_full_queue_cancel_and_close_no_deadlock() -> None:
+    runner = HarnessRunner(event_bus_max_size=2)
+    blocked = asyncio.Event()
+
+    async def _fast_producer(bus: EventBus) -> None:
+        for idx in range(10):
+            if idx == 2:
+                blocked.set()
+            await bus.emit(HarnessEvent(event=EventKind.DELTA, request_id="r-full", delta=str(idx)))
+
+    # 1. Consumer-side cancellation while EventBus(maxsize=2) is completely full
+    async def _consume_and_stall() -> None:
+        stream = cast(
+            AsyncGenerator[HarnessEvent, None],
+            runner.run(_fast_producer, request_id="r-full", run_id="run-full"),
+        )
+        async with aclosing(stream):
+            async for evt in stream:
+                assert evt.delta == "0"
+                await blocked.wait()
+                await asyncio.sleep(10)
+
+    consumer = asyncio.create_task(_consume_and_stall())
+    await asyncio.wait_for(blocked.wait(), timeout=1.0)
+    await asyncio.sleep(0.02)
+    consumer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(consumer, timeout=1.0)
+
+    # 2. Explicit aclose() while EventBus(maxsize=2) is completely full
+    blocked.clear()
+
+    async def _open_and_close() -> None:
+        stream2 = cast(
+            AsyncGenerator[HarnessEvent, None],
+            runner.run(_fast_producer, request_id="r-full-2", run_id="run-full-2"),
+        )
+        async with aclosing(stream2):
+            first2 = await anext(stream2)
+            assert first2.delta == "0"
+            await asyncio.wait_for(blocked.wait(), timeout=1.0)
+            await asyncio.sleep(0.02)
+
+    await asyncio.wait_for(_open_and_close(), timeout=1.0)
+
+    # 3. Outer CancelledError inside EventBus.close() is not swallowed
+    bus = EventBus(maxsize=2)
+    cleaning = asyncio.Event()
+    release = asyncio.Event()
+
+    async def _slow_cleanup_producer() -> None:
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cleaning.set()
+            await release.wait()
+            raise
+
+    prod = asyncio.create_task(_slow_cleanup_producer())
+    await asyncio.sleep(0.01)
+    closer = asyncio.create_task(bus.close(prod))
+    await asyncio.wait_for(cleaning.wait(), timeout=1.0)
+    closer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(closer, timeout=1.0)
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(prod, timeout=1.0)
 
 
 async def test_harness_runner_propagates_cancel_and_masks_unexpected_error() -> None:

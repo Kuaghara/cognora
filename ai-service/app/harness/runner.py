@@ -37,7 +37,8 @@ class HarnessRunner:
             await bus.close(task)
             raise
         finally:
-            await bus.close(task)
+            if not bus.closed:
+                await bus.close(task)
 
 
 async def _run_producer(
@@ -46,9 +47,11 @@ async def _run_producer(
     request_id: str,
     run_id: str,
 ) -> None:
+    cancelled = False
     try:
         await producer_fn(bus)
     except asyncio.CancelledError:
+        cancelled = True
         raise
     except (HarnessError, ProviderError) as exc:
         _LOG.warning("harness domain error", exc_info=True, extra={"error_code": exc.code})
@@ -73,7 +76,7 @@ async def _run_producer(
             )
         )
     finally:
-        if not bus.closed:
+        if not cancelled and not bus.closed:
             await bus.finish()
 
 

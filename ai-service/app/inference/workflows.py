@@ -122,6 +122,7 @@ class InferenceWorkflows:
         req: PhotoSolveRequest,
         *,
         timeout_s: float | None = None,
+        user_id: str = "",
     ) -> AsyncIterator[FeatureEvent]:
         """Run stateless OCR -> LLM streaming solve without persisting raw photos."""
         llm = self._require_llm()
@@ -148,6 +149,7 @@ class InferenceWorkflows:
                 seq,
                 self._use_pro,
                 thinking=True,
+                user_id=user_id,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -170,6 +172,7 @@ class InferenceWorkflows:
         req: PhotoJudgeRequest,
         *,
         timeout_s: float | None = None,
+        user_id: str = "",
     ) -> AsyncIterator[FeatureEvent]:
         """Compare handwritten answer against Go-supplied reference solution (zero Redis)."""
         llm = self._require_llm()
@@ -196,6 +199,7 @@ class InferenceWorkflows:
                 seq,
                 False,
                 thinking=True,
+                user_id=user_id,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -218,6 +222,7 @@ class InferenceWorkflows:
         req: ReciteReviewRequest,
         *,
         timeout_s: float | None = None,
+        user_id: str = "",
     ) -> AsyncIterator[FeatureEvent]:
         """Run semantic review for 85 <= accuracy < 95 without altering deterministic_score."""
         _ = timeout_s
@@ -241,6 +246,7 @@ class InferenceWorkflows:
                 seq,
                 False,
                 thinking=False,
+                user_id=user_id,
             ):
                 if ev is not None:
                     seq = ev.seq
@@ -303,13 +309,18 @@ class InferenceWorkflows:
         use_pro: bool,
         *,
         thinking: bool | None = None,
+        user_id: str = "",
     ) -> AsyncIterator[tuple[FeatureEvent | None, _ModelT | None]]:
         cur_msgs = list(messages)
         seq = start_seq
         for attempt in range(2):
             parts: list[str] = []
             async for chunk in llm.stream_json(
-                cur_msgs, req_id=req_id, use_pro=use_pro, thinking=thinking
+                cur_msgs,
+                req_id=req_id,
+                user_id=user_id,
+                use_pro=use_pro,
+                thinking=thinking,
             ):
                 if chunk.delta:
                     parts.append(chunk.delta)

@@ -83,17 +83,28 @@ class EventBus:
         await self._queue.put(None)
 
     async def close(self, producer: asyncio.Task[object] | None = None) -> None:
-        """Stop producer first, drain remaining queue entries, then close stream."""
-        if producer is not None and not producer.done():
-            producer.cancel()
-            with suppress(asyncio.CancelledError):
-                await producer
+        """Mark closed, cancel producer, drain queue, and emit end sentinel."""
         self._closed = True
+        try:
+            if producer is not None and not producer.done():
+                cur = asyncio.current_task()
+                cancels = cur.cancelling() if cur is not None else 0
+                producer.cancel()
+                self._drain_queue()
+                try:
+                    await producer
+                except asyncio.CancelledError:
+                    if (cur is not None and cur.cancelling() > cancels) or not producer.done():
+                        raise
+        finally:
+            self._drain_queue()
+            with suppress(asyncio.QueueFull):
+                self._queue.put_nowait(None)
+
+    def _drain_queue(self) -> None:
         while not self._queue.empty():
             with suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
-        with suppress(asyncio.QueueFull):
-            self._queue.put_nowait(None)
 
     async def __aiter__(self) -> AsyncIterator[HarnessEvent]:
         """Yield queued events until closing sentinel arrives."""

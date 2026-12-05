@@ -83,7 +83,18 @@ class _TurnNodes:
             HarnessEvent(event=EventKind.START, request_id=req.request_id, run_id=req.run_id)
         )
         await self._emit_stage(WorkflowStage.VALIDATE)
-        tools = select_tools(req.turn_mode, req.user_input, allowed_tools=self._allowed)
+        recent_users = tuple(
+            m.content
+            for m in req.recent_messages
+            if _parse_role(m.role) is MessageRole.USER and m.content.strip()
+        )
+        tools = select_tools(
+            req.turn_mode,
+            req.user_input,
+            allowed_tools=self._allowed,
+            pending_prompt=req.pending_input_prompt,
+            recent_texts=recent_users,
+        )
         ctx = _build_turn_ctx(req, tools, self._user_id)
         return {"messages": list(self._assembler.assemble(ctx)), "tools": tools}
 
@@ -228,7 +239,12 @@ class _TurnNodes:
                 calls.extend(chunk.tool_calls)
             if chunk.usage is not None:
                 usage = usage.add(chunk.usage)
-        return "".join(text_parts), "".join(reason_parts) or None, tuple(calls), usage
+        reasoning: str | None = (
+            "".join(reason_parts)
+            if (reason_parts or (chat_req.thinking is True and calls))
+            else None
+        )
+        return "".join(text_parts), reasoning, tuple(calls), usage
 
     async def _run_one_tool(self, tc: ToolCall) -> Any:
         req = self._req

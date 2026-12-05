@@ -9,6 +9,7 @@ from typing import Any
 import grpc
 from cognora.v1 import inference_pb2, inference_pb2_grpc
 
+from app.auth.token import get_verified_claims
 from app.inference import (
     AsrChunk,
     AsrRequest,
@@ -117,7 +118,9 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 mime_type=request.mime_type,
                 client_ocr_text=request.client_ocr_text,
             )
-            async for evt in self._workflows.photo_solve(cmd, timeout_s=_timeout(context)):
+            async for evt in self._workflows.photo_solve(
+                cmd, timeout_s=_timeout(context), user_id=_actor_uid()
+            ):
                 yield _to_feature_evt(evt)
         except Exception as exc:  # noqa: BLE001
             await _abort_grpc(context, exc, _LOG)
@@ -141,7 +144,9 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 mime_type=request.mime_type,
                 client_ocr_text=request.client_ocr_text,
             )
-            async for evt in self._workflows.photo_judge(cmd, timeout_s=_timeout(context)):
+            async for evt in self._workflows.photo_judge(
+                cmd, timeout_s=_timeout(context), user_id=_actor_uid()
+            ):
                 yield _to_feature_evt(evt)
         except Exception as exc:  # noqa: BLE001
             await _abort_grpc(context, exc, _LOG)
@@ -162,10 +167,17 @@ class InferenceServicer(inference_pb2_grpc.InferenceServiceServicer):
                 deterministic_score=request.deterministic_score,
                 comparison_json=request.comparison_json or "{}",
             )
-            async for evt in self._workflows.recite_review(cmd, timeout_s=_timeout(context)):
+            async for evt in self._workflows.recite_review(
+                cmd, timeout_s=_timeout(context), user_id=_actor_uid()
+            ):
                 yield _to_feature_evt(evt)
         except Exception as exc:  # noqa: BLE001
             await _abort_grpc(context, exc, _LOG)
+
+
+def _actor_uid() -> str:
+    claims = get_verified_claims()
+    return claims.uid or "" if claims else ""
 
 
 def _timeout(context: grpc.aio.ServicerContext[Any, Any]) -> float | None:

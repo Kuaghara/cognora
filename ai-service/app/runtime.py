@@ -96,6 +96,7 @@ class _ProviderLlmBridge:
         messages: Sequence[LlmMessage],
         *,
         req_id: str,
+        user_id: str = "",
         use_pro: bool = False,
         thinking: bool | None = None,
         image_bytes: bytes | None = None,
@@ -109,6 +110,7 @@ class _ProviderLlmBridge:
             messages=chat_msgs,
             max_tokens=max_tok,
             json_mode=True,
+            user_id=user_id,
             thinking=thinking,
         )
         try:

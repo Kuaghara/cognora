@@ -22,6 +22,7 @@ from app.assistant import (
 from app.assistant.fake import FakeToolCaller
 from app.harness.events import EventKind
 from app.providers.fake import FakeChatProvider
+from app.providers.openai_compat import _serialize_msg
 from app.providers.types import ChatResponse, TokenUsage, ToolCall
 
 
@@ -325,3 +326,83 @@ def test_select_tools_report_and_split_plan_generate_intents() -> None:
     query_only = {t.name for t in select_tools(TurnMode.NEW_MESSAGE, "看看这周计划")}
     assert "plan_query" in query_only
     assert "plan_generate" not in query_only
+
+
+async def test_resume_input_short_reply_retains_plan_generate_tool() -> None:
+    provider = FakeChatProvider(
+        responses=[
+            ChatResponse(
+                content="",
+                model="deepseek-flash",
+                tool_calls=(
+                    ToolCall(
+                        "c-plan",
+                        "plan_generate",
+                        '{"goal":"高数冲刺","dateRange":7,"taskCountPerDay":2,"durationMinutes":60}',
+                    ),
+                ),
+            )
+        ]
+    )
+    svc = AssistantService(provider)
+    req = ExecuteTurnIn(
+        request_id="req-resume-short",
+        conversation_id="conv-resume",
+        run_id="run-resume",
+        turn_mode=TurnMode.RESUME_INPUT,
+        pending_input_prompt="请问您希望学习计划覆盖几天\uff0c每天投入多久\uff1f",
+        recent_messages=[
+            ChatTurnMsg(role="user", content="帮我制定一个高数冲刺计划"),
+            ChatTurnMsg(
+                role="assistant",
+                content="请问您希望学习计划覆盖几天\uff0c每天投入多久\uff1f",
+            ),
+        ],
+        user_input="7天\uff0c每天2小时",
+    )
+    evts = [e async for e in svc.execute_turn(req, user_id="usr_resume")]
+    tool_names = {t.name for t in provider.requests[0].tools}
+    assert "plan_generate" in tool_names
+    assert evts[-1].event is EventKind.INPUT_REQUIRED
+    assert evts[-1].field == "APPROVAL"
+
+    update_names = {
+        t.name
+        for t in select_tools(
+            TurnMode.RESUME_INPUT,
+            "改成下周五",
+            pending_prompt="请问想把计划延期到哪天\uff1f",
+            recent_texts=("帮我修改计划截止时间",),
+        )
+    }
+    assert "plan_update" in update_names
+
+
+async def test_thinking_mode_tool_call_preserves_empty_reasoning_content() -> None:
+    provider = FakeChatProvider(
+        responses=[
+            ChatResponse(
+                content="",
+                model="deepseek-flash",
+                reasoning_content=None,
+                tool_calls=(ToolCall("c-empty-r", "plan_query", '{"range":"THIS_WEEK"}'),),
+            ),
+            ChatResponse(content="本周暂无计划。", model="deepseek-flash"),
+        ]
+    )
+    svc = AssistantService(provider, tool_caller=FakeToolCaller())
+    req = ExecuteTurnIn(
+        request_id="req-empty-reason",
+        conversation_id="conv-er",
+        run_id="run-er",
+        turn_mode=TurnMode.NEW_MESSAGE,
+        user_input="查一下本周计划",
+    )
+    evts = [e async for e in svc.execute_turn(req, user_id="usr_er")]
+    assert evts[-1].event is EventKind.DONE
+    assert len(provider.requests) == 2
+    assistant_msgs = [m for m in provider.requests[1].messages if m.tool_calls]
+    assert len(assistant_msgs) == 1
+    assert assistant_msgs[0].reasoning_content == ""
+    wire = _serialize_msg(assistant_msgs[0])
+    assert wire["reasoning_content"] == ""

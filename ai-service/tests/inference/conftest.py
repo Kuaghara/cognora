@@ -182,12 +182,14 @@ class FakeLlmClient:
         self._responses = list(responses)
         self.calls: list[tuple[list[LlmMessage], str, bool]] = []
         self.thinking_flags: list[bool | None] = []
+        self.user_ids: list[str] = []
 
     async def stream_json(
         self,
         messages: Sequence[LlmMessage],
         *,
         req_id: str,
+        user_id: str = "",
         use_pro: bool = False,
         thinking: bool | None = None,
         image_bytes: bytes | None = None,
@@ -197,6 +199,7 @@ class FakeLlmClient:
         idx = len(self.calls)
         self.calls.append((list(messages), req_id, use_pro))
         self.thinking_flags.append(thinking)
+        self.user_ids.append(user_id)
         plan = self._responses[min(idx, len(self._responses) - 1)]
         if isinstance(plan, Exception):
             raise plan

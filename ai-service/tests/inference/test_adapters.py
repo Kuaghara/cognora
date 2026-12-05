@@ -320,3 +320,44 @@ def test_sensevoice_post_lock_deadline_expiry_while_waiting_on_lock(tmp_path: Pa
     assert len(caught) == 1
     assert isinstance(caught[0], InferenceTimeoutError)
     assert invoked == 0
+
+
+def test_sensevoice_available_is_cached_and_rich_postprocess_logs_warning(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+    import sys
+    import types
+
+    from app.inference.asr import _clean_rich_text
+
+    model_dir = tmp_path / "SenseVoiceSmall"
+    model_dir.mkdir()
+    adapter = SenseVoiceAdapter(
+        cfg=AsrConfig(model_path=str(model_dir)),
+        model_loader=lambda _path: object(),
+    )
+
+    def _forbid_fs(_self: Path) -> bool:
+        raise AssertionError("available() must not hit filesystem after init")
+
+    monkeypatch.setattr(Path, "is_dir", _forbid_fs)
+    assert adapter.available() is True
+
+    fake_funasr = types.ModuleType("funasr")
+    fake_utils = types.ModuleType("funasr.utils")
+    fake_post = types.ModuleType("funasr.utils.postprocess_utils")
+
+    def _boom(_text: str) -> str:
+        raise RuntimeError("postprocess failed")
+
+    fake_post.rich_transcription_postprocess = _boom  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "funasr", fake_funasr)
+    monkeypatch.setitem(sys.modules, "funasr.utils", fake_utils)
+    monkeypatch.setitem(sys.modules, "funasr.utils.postprocess_utils", fake_post)
+    with caplog.at_level(logging.WARNING, logger="app.inference.asr"):
+        cleaned = _clean_rich_text("<|zh|><|Speech|>静夜思")
+    assert cleaned == "静夜思"
+    assert any("funasr_rich_postprocess_failed" in rec.message for rec in caplog.records)
