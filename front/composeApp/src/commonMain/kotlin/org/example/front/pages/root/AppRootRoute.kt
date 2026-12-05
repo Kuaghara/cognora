@@ -620,6 +620,10 @@ private fun ReadingDestination(
         currentPersona = currentPersona,
         workspaceConfig = workspaceConfig,
         externalRefreshToken = spaceChangedToken,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
+        onReadingDetailVisibleChanged = { isOpen ->
+            viewModel.dispatch(AppRootIntent.SetReadingDetailOpen(isOpen))
+        },
         onExit = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
     )
 }

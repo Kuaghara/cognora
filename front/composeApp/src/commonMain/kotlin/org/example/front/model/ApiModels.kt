@@ -158,6 +158,29 @@ data class SpaceFeatureDataUpdateRequest(
 )
 
 @Serializable
+data class ReadingSectionSummary(
+    val index: Int,
+    val pageNo: Int = 1,
+    val title: String = "",
+    val anchor: String = ""
+)
+
+@Serializable
+data class ReadingSectionContent(
+    val materialId: Long,
+    val title: String,
+    val summary: String? = null,
+    val sectionIndex: Int,
+    val pageNo: Int = 1,
+    val sectionTitle: String = "",
+    val text: String,
+    val anchor: String,
+    val previousSection: ReadingSectionSummary? = null,
+    val nextSection: ReadingSectionSummary? = null,
+    val progressPercent: Double = 0.0
+)
+
+@Serializable
 data class SpaceCuratedContentItem(
     val id: Long,
     val spaceId: Long,
@@ -170,6 +193,10 @@ data class SpaceCuratedContentItem(
     val updatedAt: String,
     val anchor: String? = null,
     val sectionIndex: Int = 0,
+    val sectionTitle: String? = null,
+    val pageNo: Int = 1,
+    val previousSection: ReadingSectionSummary? = null,
+    val nextSection: ReadingSectionSummary? = null,
     val progressPercent: Double = 0.0
 )
 

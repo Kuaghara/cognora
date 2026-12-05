@@ -55,6 +55,8 @@ import org.example.front.model.PhotoJudgeRequest
 import org.example.front.model.PhotoOcrResult
 import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.QuickReaderMessage
+import org.example.front.model.ReadingSectionContent
+import org.example.front.model.ReadingSectionSummary
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.ReciteArticleCreateRequest
@@ -1037,10 +1039,12 @@ class EduApiClient(
         userId: Long,
         page: Int = 1,
         size: Int = 20,
+        sectionIndex: Int = 0,
     ): Result<SpaceCuratedContentPage> = backendRequest {
         val http = backendHttp
         val normalizedPage = page.coerceAtLeast(1)
         val normalizedSize = size.coerceIn(1, 100)
+        val normalizedSection = sectionIndex.coerceAtLeast(0)
         val materialPage = http.get(
             backendUrls.api(
                 "reading/materials?page=$normalizedPage&size=$normalizedSize"
@@ -1050,7 +1054,9 @@ class EduApiClient(
             materialPage.items.mapIndexed { index, item ->
                 async {
                     val content = http.get(
-                        backendUrls.api("reading/materials/${item.id}/content?sectionIndex=0")
+                        backendUrls.api(
+                            "reading/materials/${item.id}/content?sectionIndex=$normalizedSection"
+                        )
                     ).requireApiData<BackendReadingContentDTO>()
                     val legacyId = stablePublicId(item.id)
                     Triple(legacyId, item.id, SpaceCuratedContentItem(
@@ -1064,7 +1070,11 @@ class EduApiClient(
                         updatedAt = item.updatedAt,
                         anchor = content.current.anchor,
                         sectionIndex = content.current.index,
-                        progressPercent = content.progress
+                        sectionTitle = content.current.title.takeIf { it.isNotBlank() },
+                        pageNo = content.current.pageNo,
+                        previousSection = content.previous?.toReadingSectionSummary(),
+                        nextSection = content.next?.toReadingSectionSummary(),
+                        progressPercent = maxOf(content.progress, item.progressPercent)
                     ))
                 }
             }.awaitAll()
@@ -1078,6 +1088,34 @@ class EduApiClient(
             size = materialPage.size,
             total = materialPage.total,
             hasNext = materialPage.hasNext
+        )
+    }
+
+    /** 按章节下标读取单篇资料正文及前后邻接章节元数据。 */
+    suspend fun getReadingMaterialContent(
+        materialId: Long,
+        sectionIndex: Int = 0,
+    ): Result<ReadingSectionContent> = backendRequest {
+        val backendMaterialId = curatedContentPublicIds[materialId]
+            ?: error("阅读资料尚未加载")
+        val normalizedSection = sectionIndex.coerceAtLeast(0)
+        val content = backendHttp.get(
+            backendUrls.api(
+                "reading/materials/$backendMaterialId/content?sectionIndex=$normalizedSection"
+            )
+        ).requireApiData<BackendReadingContentDTO>()
+        ReadingSectionContent(
+            materialId = materialId,
+            title = content.material.title,
+            summary = content.material.summary,
+            sectionIndex = content.current.index,
+            pageNo = content.current.pageNo,
+            sectionTitle = content.current.title,
+            text = content.current.text,
+            anchor = content.current.anchor,
+            previousSection = content.previous?.toReadingSectionSummary(),
+            nextSection = content.next?.toReadingSectionSummary(),
+            progressPercent = maxOf(content.progress, content.material.progressPercent)
         )
     }
     suspend fun saveReadingProgress(
@@ -2248,6 +2286,14 @@ private data class BackendReadingSectionDTO(
     val text: String,
     val anchor: String
 )
+
+private fun BackendReadingSectionDTO.toReadingSectionSummary(): ReadingSectionSummary =
+    ReadingSectionSummary(
+        index = index,
+        pageNo = pageNo,
+        title = title,
+        anchor = anchor
+    )
 
 @Serializable
 private data class BackendReadingContentDTO(

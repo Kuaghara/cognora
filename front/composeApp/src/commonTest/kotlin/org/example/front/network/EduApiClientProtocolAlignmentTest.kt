@@ -397,6 +397,172 @@ class EduApiClientProtocolAlignmentTest {
         }
     }
 
+    @Test
+    fun `reading content endpoints forward sectionIndex and preserve previous and next sections`() = runBlocking {
+        val capturedContentQueries = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/api/reading/materials" -> respond(
+                    content = """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "items": [
+                              {
+                                "id": "MAT00000000000000000000003",
+                                "title": "概率论精讲",
+                                "summary": "随机变量与分布",
+                                "sourceType": "OFFICIAL",
+                                "parseStatus": "READY",
+                                "version": 1,
+                                "progressPercent": 20.0,
+                                "updatedAt": "2026-12-05T10:00:00Z"
+                              }
+                            ],
+                            "page": 1,
+                            "size": 20,
+                            "total": 1,
+                            "hasNext": false
+                          },
+                          "requestId": "req-mat-sec",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+
+                "/api/reading/materials/MAT00000000000000000000003/content" -> {
+                    val query = request.url.encodedQuery
+                    capturedContentQueries += query
+                    val idx = request.url.parameters["sectionIndex"]?.toIntOrNull() ?: 0
+                    val bodyJson = if (idx == 1) {
+                        """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "material": {
+                              "id": "MAT00000000000000000000003",
+                              "title": "概率论精讲",
+                              "summary": "随机变量与分布",
+                              "sourceType": "OFFICIAL",
+                              "parseStatus": "READY",
+                              "version": 1,
+                              "progressPercent": 50.0,
+                              "updatedAt": "2026-12-05T10:00:00Z"
+                            },
+                            "previous": {
+                              "id": "SEC00000000000000000000010",
+                              "index": 0,
+                              "pageNo": 1,
+                              "title": "第 1 节 随机事件",
+                              "text": "第一节内容",
+                              "anchor": "sec_01:p1:0-5"
+                            },
+                            "current": {
+                              "id": "SEC00000000000000000000011",
+                              "index": 1,
+                              "pageNo": 2,
+                              "title": "第 2 节 条件概率",
+                              "text": "条件概率刻画在已知事件发生时的概率分布。",
+                              "anchor": "sec_02:p2:0-20"
+                            },
+                            "next": {
+                              "id": "SEC00000000000000000000012",
+                              "index": 2,
+                              "pageNo": 3,
+                              "title": "第 3 节 独立性",
+                              "text": "第三节内容",
+                              "anchor": "sec_03:p3:0-5"
+                            },
+                            "progress": 50.0
+                          },
+                          "requestId": "req-sec-1",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                        """.trimIndent()
+                    } else {
+                        """
+                        {
+                          "code": 0,
+                          "message": "OK",
+                          "data": {
+                            "material": {
+                              "id": "MAT00000000000000000000003",
+                              "title": "概率论精讲",
+                              "summary": "随机变量与分布",
+                              "sourceType": "OFFICIAL",
+                              "parseStatus": "READY",
+                              "version": 1,
+                              "progressPercent": 20.0,
+                              "updatedAt": "2026-12-05T10:00:00Z"
+                            },
+                            "current": {
+                              "id": "SEC00000000000000000000010",
+                              "index": 0,
+                              "pageNo": 1,
+                              "title": "第 1 节 随机事件",
+                              "text": "随机事件是样本空间的子集。",
+                              "anchor": "sec_01:p1:0-13"
+                            },
+                            "next": {
+                              "id": "SEC00000000000000000000011",
+                              "index": 1,
+                              "pageNo": 2,
+                              "title": "第 2 节 条件概率",
+                              "text": "第二节内容",
+                              "anchor": "sec_02:p2:0-5"
+                            },
+                            "progress": 20.0
+                          },
+                          "requestId": "req-sec-0",
+                          "timestamp": "2026-12-05T10:00:00Z"
+                        }
+                        """.trimIndent()
+                    }
+                    respond(
+                        content = bodyJson,
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                    )
+                }
+
+                else -> error("unexpected request: ${request.url}")
+            }
+        }
+        val authenticated = createAuthenticatedClient(engine)
+        try {
+            val api = EduApiClient(authenticated)
+            val page = api.getSpaceCuratedContent(
+                spaceId = 1L,
+                userId = 1L,
+                sectionIndex = 0
+            ).getOrThrow()
+            val item = page.items.single()
+            assertEquals(0, item.sectionIndex)
+            assertEquals("第 1 节 随机事件", item.sectionTitle)
+            assertEquals(null, item.previousSection)
+            assertEquals(1, item.nextSection?.index)
+            assertEquals("第 2 节 条件概率", item.nextSection?.title)
+
+            val section1 = api.getReadingMaterialContent(
+                materialId = item.id,
+                sectionIndex = 1
+            ).getOrThrow()
+            assertEquals(1, section1.sectionIndex)
+            assertEquals("sec_02:p2:0-20", section1.anchor)
+            assertEquals(0, section1.previousSection?.index)
+            assertEquals("第 1 节 随机事件", section1.previousSection?.title)
+            assertEquals(2, section1.nextSection?.index)
+            assertEquals("第 3 节 独立性", section1.nextSection?.title)
+            assertEquals(listOf("sectionIndex=0", "sectionIndex=1"), capturedContentQueries)
+        } finally {
+            authenticated.close()
+        }
+    }
+
     private fun createAuthenticatedClient(engine: MockEngine): AuthenticatedApiClient {
         val storage = object : SecureTokenStorage {
             private var session: AuthSession? = AuthSession(

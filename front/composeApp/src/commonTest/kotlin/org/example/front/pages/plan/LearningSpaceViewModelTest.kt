@@ -11,6 +11,8 @@ import kotlinx.serialization.json.Json
 import org.example.front.core.network.ApiErrorMapper
 import org.example.front.core.network.ApiException
 import org.example.front.model.QuickReaderMessage
+import org.example.front.model.ReadingSectionContent
+import org.example.front.model.ReadingSectionSummary
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceWorkspaceConfig
@@ -290,6 +292,172 @@ class LearningSpaceViewModelTest {
         assertFalse(state.secondaryCodes.contains(SecondaryFeaturePhotoSolve))
     }
 
+    @Test
+    fun `switching reader section loads target content updates metadata and auto saves progress`() = runBlocking {
+        val section0 = SpaceCuratedContentItem(
+            id = 21L,
+            spaceId = 1L,
+            category = "官方资料",
+            title = "高等数学精讲",
+            summary = "极限与连续",
+            content = "第一节：极限的定义。",
+            updatedAt = "2026-12-05T10:00:00Z",
+            anchor = "sec_01:p1:0-10",
+            sectionIndex = 0,
+            sectionTitle = "第 1 节 极限定义",
+            previousSection = null,
+            nextSection = ReadingSectionSummary(index = 1, pageNo = 2, title = "第 2 节 连续性", anchor = "sec_02:p2:0-10"),
+            progressPercent = 10.0
+        )
+        val sections = mapOf(
+            0 to ReadingSectionContent(
+                materialId = 21L,
+                title = "高等数学精讲",
+                sectionIndex = 0,
+                pageNo = 1,
+                sectionTitle = "第 1 节 极限定义",
+                text = "第一节：极限的定义。",
+                anchor = "sec_01:p1:0-10",
+                previousSection = null,
+                nextSection = ReadingSectionSummary(index = 1, pageNo = 2, title = "第 2 节 连续性", anchor = "sec_02:p2:0-10"),
+                progressPercent = 10.0
+            ),
+            1 to ReadingSectionContent(
+                materialId = 21L,
+                title = "高等数学精讲",
+                sectionIndex = 1,
+                pageNo = 2,
+                sectionTitle = "第 2 节 连续性",
+                text = "第二节：函数连续性的判定。",
+                anchor = "sec_02:p2:0-12",
+                previousSection = ReadingSectionSummary(index = 0, pageNo = 1, title = "第 1 节 极限定义", anchor = "sec_01:p1:0-10"),
+                nextSection = null,
+                progressPercent = 10.0
+            )
+        )
+        val repository = FakeLearningSpaceRepository(
+            curatedItems = listOf(section0),
+            sectionLoader = { _, idx -> Result.success(sections.getValue(idx)) }
+        )
+        val viewModel = createViewModel(repository)
+        openReader(viewModel)
+        assertEquals(1, repository.progressCalls.size)
+
+        viewModel.dispatch(LearningSpaceUiIntent.SwitchReaderSection(1))
+        val nextState = viewModel.awaitState {
+            !it.reader.isLoadingSection && it.reader.item?.sectionIndex == 1
+        }
+        assertEquals("第二节：函数连续性的判定。", nextState.reader.item?.content)
+        assertEquals("sec_02:p2:0-12", nextState.reader.anchor)
+        assertEquals(0, nextState.reader.item?.previousSection?.index)
+        assertEquals(null, nextState.reader.item?.nextSection)
+        assertEquals(100.0, nextState.reader.item?.progressPercent)
+        assertEquals(2, repository.progressCalls.size)
+        assertEquals("sec_02:p2:0-12", repository.progressCalls.last().anchor)
+        assertEquals(100.0, repository.progressCalls.last().percent)
+
+        viewModel.dispatch(LearningSpaceUiIntent.SwitchReaderSection(0))
+        val prevState = viewModel.awaitState {
+            !it.reader.isLoadingSection && it.reader.item?.sectionIndex == 0
+        }
+        assertEquals("sec_01:p1:0-10", prevState.reader.anchor)
+        assertEquals(1, prevState.reader.item?.nextSection?.index)
+        assertEquals(3, repository.progressCalls.size)
+        assertEquals("sec_01:p1:0-10", repository.progressCalls.last().anchor)
+    }
+
+    @Test
+    fun `preset quick ai actions keep composer draft clean and custom send clears draft`() = runBlocking {
+        val json = Json { ignoreUnknownKeys = true }
+        val repository = FakeLearningSpaceRepository(
+            streamHandler = { call, onEvent ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        payload = json.parseToJsonElement(
+                            """{"reply":"回答：${call.action}","anchor":"${call.anchor}"}"""
+                        )
+                    )
+                )
+                onEvent(SseStreamEvent(event = "done", done = true))
+                Result.success(Unit)
+            }
+        )
+        val viewModel = createViewModel(repository)
+        openReader(viewModel)
+        viewModel.dispatch(
+            LearningSpaceUiIntent.UpdateReaderSelection(
+                selectedText = "正文第一段",
+                selectionStart = 0,
+                selectionEnd = 5
+            )
+        )
+        viewModel.dispatch(LearningSpaceUiIntent.ShowQuickAi)
+        viewModel.dispatch(LearningSpaceUiIntent.UpdateQuickQuestion("我的未发送草稿"))
+
+        viewModel.dispatch(
+            LearningSpaceUiIntent.AskQuickAi(
+                prompt = "总结这段内容的核心观点",
+                action = "SUMMARY",
+                isPreset = true
+            )
+        )
+        val afterPreset = viewModel.awaitState {
+            !it.reader.isStreaming && it.reader.quickMessages.size == 2
+        }
+        assertEquals("我的未发送草稿", afterPreset.reader.question)
+        assertEquals("SUMMARY", afterPreset.reader.activeQuickAction)
+
+        viewModel.dispatch(
+            LearningSpaceUiIntent.AskQuickAi(
+                prompt = afterPreset.reader.question,
+                action = "CUSTOM",
+                isPreset = false
+            )
+        )
+        val afterCustom = viewModel.awaitState {
+            !it.reader.isStreaming && it.reader.quickMessages.size == 4
+        }
+        assertEquals("", afterCustom.reader.question)
+        assertEquals("我的未发送草稿", afterCustom.reader.quickMessages[2].content)
+        assertEquals("回答：CUSTOM", afterCustom.reader.quickMessages[3].content)
+    }
+
+    @Test
+    fun `curated library filter deduplicates items and separates recent from all`() {
+        val itemA = SpaceCuratedContentItem(
+            id = 1L,
+            spaceId = 1L,
+            category = "官方资料",
+            title = "线性代数",
+            summary = "特征值",
+            content = "正文",
+            sortOrder = 1,
+            updatedAt = "2026-12-05T10:00:00Z",
+            progressPercent = 35.0
+        )
+        val itemB = SpaceCuratedContentItem(
+            id = 2L,
+            spaceId = 1L,
+            category = "官方资料",
+            title = "考研英语阅读",
+            summary = "长难句",
+            content = "正文",
+            sortOrder = 2,
+            updatedAt = "2026-12-04T10:00:00Z",
+            progressPercent = 0.0
+        )
+
+        val recent = filterCuratedItems(listOf(itemA, itemA, itemB), CuratedLibraryTab.Recent, "")
+        assertEquals(listOf(1L), recent.map { it.id })
+
+        val all = filterCuratedItems(listOf(itemA, itemA, itemB), CuratedLibraryTab.All, "")
+        assertEquals(listOf(1L, 2L), all.map { it.id })
+
+        val searched = filterCuratedItems(listOf(itemA, itemB), CuratedLibraryTab.All, "英语")
+        assertEquals(listOf(2L), searched.map { it.id })
+    }
+
     private suspend fun openReader(viewModel: LearningSpaceViewModel) {
         viewModel.initialize()
         viewModel.dispatch(LearningSpaceUiIntent.OpenCuratedLibrary)
@@ -371,6 +539,20 @@ private class FakeLearningSpaceRepository(
             progressPercent = 12.5
         )
     ),
+    private val sectionLoader: suspend (Long, Int) -> Result<ReadingSectionContent> = { materialId, sectionIndex ->
+        Result.success(
+            ReadingSectionContent(
+                materialId = materialId,
+                title = "阅读资料",
+                sectionIndex = sectionIndex,
+                pageNo = sectionIndex + 1,
+                sectionTitle = "第 ${sectionIndex + 1} 节",
+                text = "第 ${sectionIndex + 1} 节正文",
+                anchor = "anchor-${sectionIndex + 1}",
+                progressPercent = 12.5
+            )
+        )
+    },
     private val streamHandler: suspend (
         QuickStreamCall,
         suspend (SseStreamEvent) -> Unit
@@ -393,6 +575,11 @@ private class FakeLearningSpaceRepository(
             hasNext = false
         )
     )
+
+    override suspend fun loadReadingSection(
+        materialId: Long,
+        sectionIndex: Int
+    ): Result<ReadingSectionContent> = sectionLoader(materialId, sectionIndex)
 
     override suspend fun saveReadingProgress(
         materialId: Long,

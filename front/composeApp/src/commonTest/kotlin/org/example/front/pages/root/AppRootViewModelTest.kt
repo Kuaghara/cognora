@@ -144,6 +144,33 @@ class AppRootViewModelTest {
         assertTrue(gateway.clearLocalSessionCalled)
     }
 
+    @Test
+    fun `curated reader detail hides root bottom bar and disables root tab swipe`() = runBlocking {
+        val viewModel = createAuthenticatedViewModel()
+
+        viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading))
+        assertEquals(AppDestination.Reading, viewModel.state.value.destination)
+        assertTrue(viewModel.state.value.showBottomBar)
+        assertTrue(viewModel.state.value.canSwipeRootTabs)
+
+        viewModel.dispatch(AppRootIntent.SetReadingDetailOpen(true))
+        assertFalse(viewModel.state.value.showBottomBar)
+        assertFalse(viewModel.state.value.canSwipeRootTabs)
+
+        viewModel.dispatch(AppRootIntent.SwipeNext)
+        assertEquals(AppDestination.Reading, viewModel.state.value.destination)
+
+        viewModel.dispatch(AppRootIntent.SetReadingDetailOpen(false))
+        assertTrue(viewModel.state.value.showBottomBar)
+        assertTrue(viewModel.state.value.canSwipeRootTabs)
+
+        viewModel.dispatch(AppRootIntent.SetReadingDetailOpen(true))
+        viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Profile))
+        assertEquals(AppDestination.Profile, viewModel.state.value.destination)
+        assertFalse(viewModel.state.value.isReadingDetailOpen)
+        assertTrue(viewModel.state.value.showBottomBar)
+    }
+
     private suspend fun createAuthenticatedViewModel(): AppRootViewModel {
         val viewModel = AppRootViewModel(
             sessionGateway = FakeSessionGateway(restoredUser = user),

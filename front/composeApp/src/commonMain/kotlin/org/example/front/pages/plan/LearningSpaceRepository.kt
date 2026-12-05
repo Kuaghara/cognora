@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import org.example.front.model.QuickReaderMessage
+import org.example.front.model.ReadingSectionContent
 import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceUpdateRequest
 import org.example.front.model.SpaceWorkspaceConfigUpdateRequest
@@ -90,6 +91,11 @@ internal interface LearningSpaceRepository {
         size: Int = 20
     ): Result<SpaceCuratedContentPage>
 
+    suspend fun loadReadingSection(
+        materialId: Long,
+        sectionIndex: Int
+    ): Result<ReadingSectionContent>
+
     suspend fun saveReadingProgress(
         materialId: Long,
         anchor: String,
@@ -121,6 +127,16 @@ internal class DefaultLearningSpaceRepository(
             userId = userId,
             page = page,
             size = size
+        )
+    }
+
+    override suspend fun loadReadingSection(
+        materialId: Long,
+        sectionIndex: Int
+    ): Result<ReadingSectionContent> {
+        return apiClient.getReadingMaterialContent(
+            materialId = materialId,
+            sectionIndex = sectionIndex
         )
     }
 
@@ -168,6 +184,12 @@ internal class LearningSpaceUseCases(
         size: Int = 20
     ): Result<SpaceCuratedContentPage> =
         repository.loadCuratedContent(spaceId, userId, page, size)
+
+    suspend fun loadReadingSection(
+        materialId: Long,
+        sectionIndex: Int
+    ): Result<ReadingSectionContent> =
+        repository.loadReadingSection(materialId, sectionIndex)
 
     suspend fun saveReadingProgress(
         materialId: Long,
