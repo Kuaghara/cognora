@@ -47,4 +47,13 @@ class ReciteStateHolderSupportTest {
         assertEquals(1, merged.size)
         assertEquals("六级写作高频表达口述训练", merged.first().title)
     }
+
+    @Test
+    fun `formatReciteSuggestionSource localizes internal suggestion tokens`() {
+        assertEquals("本地规则比对", formatReciteSuggestionSource("RULE"))
+        assertEquals("本地规则比对", formatReciteSuggestionSource("rule"))
+        assertEquals("智能诊断建议", formatReciteSuggestionSource("SERVER_AI"))
+        assertEquals("规则比对 + 智能诊断", formatReciteSuggestionSource("HYBRID"))
+        assertEquals("规则比对", formatReciteSuggestionSource("   "))
+    }
 }

@@ -72,11 +72,16 @@ class MainTodayPlanSectionTest {
         )
 
         assertEquals(2, section.todayTaskCount)
+        assertEquals(1, section.completedTodayCount)
         assertEquals(1, section.activeLongTermCount)
         assertEquals(4, section.weekPlannedCount)
         assertEquals(3, section.todayCreatedCount)
         assertEquals(listOf(1L, 2L), section.tasks.map { it.id })
+        assertEquals(listOf(1L, 2L, 3L), section.allTodayTasks.map { it.id })
+        assertEquals(listOf(false, false, true), section.allTodayTasks.map { it.isCompleted })
         assertEquals("今日背诵", section.tasks.first().title)
+        assertEquals("待开始", homeTaskStatusLabel(false))
+        assertEquals("已完成", homeTaskStatusLabel(true))
     }
 
     private fun plan(

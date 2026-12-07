@@ -1,405 +1,425 @@
-package httptransport
+package httptransport_test
 
 import (
+	"bytes"
 	"context"
-	"io"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
-	"github.com/Kuaghara/complection/business-api/internal/ai"
-	"github.com/Kuaghara/complection/business-api/internal/idempotency"
-	"github.com/Kuaghara/complection/business-api/internal/security"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	"github.com/Kuaghara/cognora/business-api/internal/ai"
+	"github.com/Kuaghara/cognora/business-api/internal/ai/aifake"
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/assistant"
+	"github.com/Kuaghara/cognora/business-api/internal/assistant/assistantfake"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/redis/redisfake"
+	"github.com/Kuaghara/cognora/business-api/internal/security"
+	httptransport "github.com/Kuaghara/cognora/business-api/internal/transport/http"
 )
 
-type fakeAssistantService struct {
-	plan        *zhijianv1.ResolveTurnResponse
-	chatStream  ai.HarnessEventStream
-	lastChat    ai.ChatRequest
-	saved       *zhijianv1.Conversation
-	corrected   *zhijianv1.CorrectTextResponse
-	lastSave    ai.SaveQuickReaderConversationRequest
-	lastCorrect ai.CorrectTextRequest
+type httpSpaceLoader struct{}
+
+func (httpSpaceLoader) LoadSpace(_ context.Context, actor, _ string) (assistant.SpaceInfo, error) {
+	if actor == "usr-1" {
+		return assistant.SpaceInfo{
+			UserID: 1, SpaceID: 10, UserPublicID: "usr-1", SpacePublicID: "sp-10",
+			Name: "考研空间", TemplateType: "考研", AssistantName: "知间助教",
+		}, nil
+	}
+	return assistant.SpaceInfo{}, apperr.ErrNoActiveSpace
 }
 
-func (f *fakeAssistantService) CreateConversation(
-	context.Context,
-	string,
-	string,
-	*zhijianv1.RunLease,
-) (*zhijianv1.Conversation, error) {
-	return &zhijianv1.Conversation{}, nil
+type httpPlanApprover struct {
+	mu      sync.Mutex
+	created int
 }
 
-func (f *fakeAssistantService) ListConversations(
-	context.Context,
-	string,
-	string,
-	string,
-	int32,
-	*zhijianv1.RunLease,
-) (*zhijianv1.ConversationPage, error) {
-	return &zhijianv1.ConversationPage{}, nil
-}
-
-func (f *fakeAssistantService) GetConversation(
-	context.Context,
-	string,
-	string,
-	*zhijianv1.RunLease,
-) (*zhijianv1.Conversation, error) {
-	return &zhijianv1.Conversation{}, nil
-}
-
-func (f *fakeAssistantService) GetMessages(
-	context.Context,
-	string,
-	string,
-	string,
-	int32,
-	*zhijianv1.RunLease,
-) (*zhijianv1.ConversationMessagePage, error) {
-	return &zhijianv1.ConversationMessagePage{}, nil
-}
-
-func (f *fakeAssistantService) RenameConversation(
-	context.Context,
-	string,
-	string,
-	string,
-	*zhijianv1.RunLease,
-) (*zhijianv1.Conversation, error) {
-	return &zhijianv1.Conversation{}, nil
-}
-
-func (f *fakeAssistantService) DeleteConversation(
-	context.Context,
-	string,
-	string,
-	*zhijianv1.RunLease,
-) (bool, error) {
-	return true, nil
-}
-
-func (f *fakeAssistantService) ResolveTurn(
-	context.Context,
-	ai.ResolveTurnRequest,
-) (*zhijianv1.ResolveTurnResponse, error) {
-	return f.plan, nil
-}
-
-func (f *fakeAssistantService) Chat(
+func (p *httpPlanApprover) CreateApprovedPlan(
 	_ context.Context,
-	request ai.ChatRequest,
-) (ai.HarnessEventStream, error) {
-	f.lastChat = request
-	return f.chatStream, nil
+	_ string,
+	in assistant.ApprovedPlanInput,
+) (assistant.ApprovedPlanResult, error) {
+	p.mu.Lock()
+	p.created++
+	p.mu.Unlock()
+	return assistant.ApprovedPlanResult{
+		PlanPublicID: "pln-http-1", Title: in.Title,
+		StartDate: in.StartDate.Format("2006-01-02"), EndDate: in.EndDate.Format("2006-01-02"),
+		TaskCount: len(in.Tasks),
+	}, nil
 }
 
-func (f *fakeAssistantService) ResumeRun(
-	context.Context,
-	ai.ResumeRunRequest,
-) (ai.HarnessEventStream, error) {
-	return f.chatStream, nil
+func (p *httpPlanApprover) DeleteApprovedPlan(_ context.Context, _, _ string) error { return nil }
+func (p *httpPlanApprover) PreviewDeletePlan(_ context.Context, _, id string) (assistant.PlanDeleteInfo, error) {
+	return assistant.PlanDeleteInfo{PlanPublicID: id, Title: "计划"}, nil
 }
 
-func (f *fakeAssistantService) QuickReaderChat(
-	context.Context,
-	ai.QuickReaderChatRequest,
-) (ai.HarnessEventStream, error) {
-	return f.chatStream, nil
+type httpAIStub struct {
+	*aifake.Fake
+	mu      sync.Mutex
+	handler func(ctx context.Context, req ai.ExecuteTurnReq, onEvent func(ai.HarnessEvent) error) error
 }
 
-func (f *fakeAssistantService) SaveQuickReaderConversation(
-	_ context.Context,
-	request ai.SaveQuickReaderConversationRequest,
-) (*zhijianv1.Conversation, error) {
-	f.lastSave = request
-	if f.saved == nil {
-		f.saved = &zhijianv1.Conversation{}
+func (a *httpAIStub) setHandler(fn func(context.Context, ai.ExecuteTurnReq, func(ai.HarnessEvent) error) error) {
+	a.mu.Lock()
+	a.handler = fn
+	a.mu.Unlock()
+}
+
+func (a *httpAIStub) ExecuteTurn(
+	ctx context.Context,
+	req ai.ExecuteTurnReq,
+	onEvent func(ai.HarnessEvent) error,
+) error {
+	a.mu.Lock()
+	h := a.handler
+	a.mu.Unlock()
+	if h != nil {
+		return h(ctx, req, onEvent)
 	}
-	return f.saved, nil
+	return a.Fake.ExecuteTurn(ctx, req, onEvent)
 }
 
-func (f *fakeAssistantService) CorrectText(
-	_ context.Context,
-	request ai.CorrectTextRequest,
-) (*zhijianv1.CorrectTextResponse, error) {
-	f.lastCorrect = request
-	if f.corrected == nil {
-		f.corrected = &zhijianv1.CorrectTextResponse{}
+func setupAssistantHTTP(
+	t *testing.T,
+	cfg assistant.StreamCfg,
+	hb time.Duration,
+) (*httptransport.API, string, *httpAIStub, *httpPlanApprover) {
+	t.Helper()
+	clk := cognorautil.RealClock{}
+	signer, err := security.NewAccessSigner([]byte("0123456789abcdef0123456789abcdef"), 15*time.Minute, clk)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return f.corrected, nil
-}
-
-type fakeHarnessStream struct {
-	events []*zhijianv1.HarnessEvent
-	index  int
-}
-
-func (s *fakeHarnessStream) Recv() (*zhijianv1.HarnessEvent, error) {
-	if s.index >= len(s.events) {
-		return nil, io.EOF
+	tok, err := signer.SignAccess("usr-1")
+	if err != nil {
+		t.Fatal(err)
 	}
-	event := s.events[s.index]
-	s.index++
-	return event, nil
-}
-
-func TestAssistantRelayMapsGRPCCancellationToCancelled(t *testing.T) {
-	stream := &fakeErrorHarnessStream{err: status.Error(codes.Canceled, "cancelled")}
-	assistant := &fakeAssistantService{
-		plan: &zhijianv1.ResolveTurnResponse{
-			Action:          zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
-			RunId:           "run-1",
-			StateVersion:    1,
-			LeaseGeneration: 1,
-			LeaseId:         "lease-1",
-		},
-		chatStream: stream,
-	}
-	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
-	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
-		Auth:        &fakeAuthService{},
-		Spaces:      &fakeSpaceService{current: apiTestSpace()},
-		Tickets:     &fakeWSTicketService{},
-		Plans:       &fakePlanService{},
-		Assistant:   assistant,
-		Idempotency: idempotencyService,
-		AccessTokenVerifier: &fakeAccessTokenVerifier{
-			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
-		},
+	aiStub := &httpAIStub{Fake: aifake.New()}
+	plans := &httpPlanApprover{}
+	rCache := redisfake.New(clk)
+	asvc := assistant.NewService(assistant.Deps{
+		Repo:   assistantfake.New(),
+		Spaces: httpSpaceLoader{},
+		Plans:  plans,
+		AI:     aiStub,
+		Cache:  rCache,
+		Cfg:    cfg,
+		Clock:  clk,
 	})
-	recorder := apiPerformRequest(
-		t,
-		handler,
-		http.MethodPost,
-		"/api/assistant/conversations/conv_1/messages/stream",
-		`{"content":"取消","clientMessageId":"client-cancel"}`,
-		"token",
-		"request-cancel",
-		map[string]string{"Idempotency-Key": "idem-assistant-cancel"},
-	)
-	body := recorder.Body.String()
-	if strings.Count(body, "event: cancelled") != 1 ||
-		strings.Contains(body, "event: error") ||
-		strings.Contains(body, "event: done") {
-		t.Fatalf("unexpected cancellation terminal SSE: %s", body)
-	}
-	if idempotencyService.completeCall != 0 || idempotencyService.releaseCall != 1 {
-		t.Fatalf(
-			"cancelled transcript should be released, complete=%d release=%d",
-			idempotencyService.completeCall,
-			idempotencyService.releaseCall,
-		)
-	}
-}
-
-type fakeErrorHarnessStream struct {
-	err error
-}
-
-func (s *fakeErrorHarnessStream) Recv() (*zhijianv1.HarnessEvent, error) {
-	return nil, s.err
-}
-
-func TestAssistantRelaySynthesizesEOFWhenStreamHasNoTerminal(t *testing.T) {
-	stream := &fakeHarnessStream{events: []*zhijianv1.HarnessEvent{
-		{Event: "start", RequestId: "request-1", RunId: "run-1", Seq: 1},
-		{Event: "delta", RequestId: "request-1", RunId: "run-1", Seq: 2, Field: "content", Delta: "半句"},
-	}}
-	assistant := &fakeAssistantService{
-		plan: &zhijianv1.ResolveTurnResponse{
-			Action:            zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
-			RunId:             "run-1",
-			StateVersion:      1,
-			LeaseGeneration:   1,
-			LeaseId:           "lease-1",
-			ConversationState: zhijianv1.ConversationState_CONVERSATION_STATE_RUNNING,
-			RunStatus:         zhijianv1.RunStatus_RUN_STATUS_RUNNING,
-		},
-		chatStream: stream,
-	}
-	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
-	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
-		Auth:        &fakeAuthService{},
-		Spaces:      &fakeSpaceService{current: apiTestSpace()},
-		Tickets:     &fakeWSTicketService{},
-		Plans:       &fakePlanService{},
-		Assistant:   assistant,
-		Idempotency: idempotencyService,
-		AccessTokenVerifier: &fakeAccessTokenVerifier{
-			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
-		},
+	api := httptransport.NewAPI(nil, clk)
+	api.MountBusinessRoutes(httptransport.RoutesDeps{
+		Assistant:            asvc,
+		Verifier:             signer,
+		Redis:                rCache,
+		SSEHeartbeatInterval: hb,
 	})
-	recorder := apiPerformRequest(
-		t,
-		handler,
-		http.MethodPost,
-		"/api/assistant/conversations/conv_1/messages/stream",
-		`{"content":"继续","clientMessageId":"client-eof"}`,
-		"token",
-		"request-eof",
-		map[string]string{"Idempotency-Key": "idem-assistant-eof"},
-	)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d; body=%s", recorder.Code, recorder.Body.String())
-	}
-	body := recorder.Body.String()
-	if !strings.Contains(body, `"errorCode":"STREAM_EOF"`) ||
-		strings.Count(body, "event: error") != 1 ||
-		strings.Contains(body, "event: done") {
-		t.Fatalf("unexpected EOF terminal SSE: %s", body)
-	}
-	if idempotencyService.completeCall != 0 || idempotencyService.releaseCall != 1 {
-		t.Fatalf(
-			"EOF transcript should be released, complete=%d release=%d",
-			idempotencyService.completeCall,
-			idempotencyService.releaseCall,
-		)
-	}
+	return api, "Bearer " + tok, aiStub, plans
 }
 
-func TestAssistantRelayDoesNotAddTerminalAfterDone(t *testing.T) {
-	stream := &fakeHarnessStream{events: []*zhijianv1.HarnessEvent{
-		{Event: "final", RequestId: "request-1", RunId: "run-1", Seq: 1, ResultJson: `{"content":"完成"}`},
-		{Event: "done", RequestId: "request-1", RunId: "run-1", Seq: 2},
-	}}
-	assistant := &fakeAssistantService{
-		plan: &zhijianv1.ResolveTurnResponse{
-			Action:          zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
-			RunId:           "run-1",
-			StateVersion:    1,
-			LeaseGeneration: 1,
-			LeaseId:         "lease-1",
-		},
-		chatStream: stream,
-	}
-	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
-	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
-		Auth:        &fakeAuthService{},
-		Spaces:      &fakeSpaceService{current: apiTestSpace()},
-		Tickets:     &fakeWSTicketService{},
-		Plans:       &fakePlanService{},
-		Assistant:   assistant,
-		Idempotency: idempotencyService,
-		AccessTokenVerifier: &fakeAccessTokenVerifier{
-			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
-		},
-	})
-	recorder := apiPerformRequest(
-		t,
-		handler,
-		http.MethodPost,
-		"/api/assistant/conversations/conv_1/messages/stream",
-		`{"content":"完成","clientMessageId":"client-done"}`,
-		"token",
-		"request-done",
-		map[string]string{"Idempotency-Key": "idem-assistant-done"},
-	)
-	body := recorder.Body.String()
-	if strings.Count(body, "event: done") != 1 ||
-		strings.Count(body, "event: error") != 0 {
-		t.Fatalf("unexpected terminal SSE after done: %s", body)
-	}
-	if idempotencyService.completeCall != 1 {
-		t.Fatalf("completed transcript should be persisted, complete=%d", idempotencyService.completeCall)
-	}
-}
-
-func TestAssistantMessageStreamResolvesRunAndRelaysSSE(t *testing.T) {
-	stream := &fakeHarnessStream{events: []*zhijianv1.HarnessEvent{
-		{Event: "start", RequestId: "request-1", RunId: "run-1", Seq: 1},
-		{
-			Event:     "delta",
-			RequestId: "request-1",
-			RunId:     "run-1",
-			Seq:       2,
-			Field:     "content",
-			Delta:     "你好",
-		},
-		{
-			Event:      "final",
-			RequestId:  "request-1",
-			RunId:      "run-1",
-			Seq:        3,
-			ResultJson: `{"content":"你好"}`,
-		},
-		{Event: "done", RequestId: "request-1", RunId: "run-1", Seq: 4},
-	}}
-	assistant := &fakeAssistantService{
-		plan: &zhijianv1.ResolveTurnResponse{
-			Action:            zhijianv1.TurnAction_TURN_ACTION_NEW_RUN,
-			RunId:             "run-1",
-			StateVersion:      1,
-			LeaseGeneration:   1,
-			LeaseId:           "lease-1",
-			ConversationState: zhijianv1.ConversationState_CONVERSATION_STATE_RUNNING,
-			RunStatus:         zhijianv1.RunStatus_RUN_STATUS_RUNNING,
-		},
-		chatStream: stream,
-	}
-	idempotencyService := &fakeIdempotencyService{claim: idempotency.ClaimResult{Acquired: true}}
-	handler := apiNewTestRouterWithDependencies(t, APIDependencies{
-		Auth:        &fakeAuthService{},
-		Spaces:      &fakeSpaceService{current: apiTestSpace()},
-		Tickets:     &fakeWSTicketService{},
-		Plans:       &fakePlanService{},
-		Assistant:   assistant,
-		Idempotency: idempotencyService,
-		AccessTokenVerifier: &fakeAccessTokenVerifier{
-			claims: security.AccessTokenClaims{UserPublicID: "usr_token"},
-		},
-	})
-	recorder := apiPerformRequest(
-		t,
-		handler,
-		http.MethodPost,
-		"/api/assistant/conversations/conv_1/messages/stream",
-		`{"content":"你好","clientMessageId":"client-1"}`,
-		"token",
-		"request-1",
-		map[string]string{"Idempotency-Key": "idem-assistant-1"},
-	)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d; body=%s", recorder.Code, recorder.Body.String())
-	}
-	body := recorder.Body.String()
-	for _, expected := range []string{
-		"event: start",
-		"event: delta",
-		`"delta":"你好"`,
-		"event: final",
-		"event: done",
-	} {
-		if !strings.Contains(body, expected) {
-			t.Fatalf("missing %q in SSE body: %s", expected, body)
+func doAuthReq(t *testing.T, h http.Handler, method, path, auth string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if assistant.lastChat.Lease.RunId != "run-1" ||
-		assistant.lastChat.Lease.LeaseId != "lease-1" ||
-		assistant.lastChat.Content != "你好" {
-		t.Fatalf("unexpected chat request: %+v", assistant.lastChat)
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
 	}
-	if idempotencyService.completeCall != 1 {
-		t.Fatalf("idempotent stream completions = %d, want 1", idempotencyService.completeCall)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAssistantHTTPConversationsStreamReconnectAndCancel(t *testing.T) {
+	api, auth, aiStub, _ := setupAssistantHTTP(t, assistant.StreamCfg{
+		MergeInterval:  5 * time.Millisecond,
+		MaxBufferBytes: 350,
+	}, 25*time.Millisecond)
+	r := api.Router()
+
+	// 1. Create, list, rename conversation.
+	rec := doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations", auth, map[string]any{
+		"spaceId": "sp-10", "title": "高数助学",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create conv status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Data.ID == "" {
+		t.Fatalf("decode create conv: %v body=%s", err, rec.Body.String())
+	}
+	convID := env.Data.ID
+
+	// 2. Send stream generating >350B deltas to trigger eviction + heartbeat, verify id: <seq>.
+	aiStub.setHandler(func(_ context.Context, _ ai.ExecuteTurnReq, onEvent func(ai.HarnessEvent) error) error {
+		for i := 0; i < 6; i++ {
+			_ = onEvent(ai.HarnessEvent{Event: "delta", Field: "reply", Delta: strings.Repeat("a", 80)})
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = onEvent(ai.HarnessEvent{Event: "final", ResultJSON: `{"reply":"完整回复内容","model":"deepseek-flash"}`})
+		return nil
+	})
+	recStream := doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations/"+convID+"/messages/stream", auth,
+		map[string]any{"content": "请总结极限求法", "clientMessageId": "cm-http-1"})
+	body := recStream.Body.String()
+	if recStream.Code != http.StatusOK || !strings.Contains(body, "id: 1\nevent: start") ||
+		!strings.Contains(body, "event: final") || !strings.Contains(body, "event: done") ||
+		!strings.Contains(body, "event: heartbeat") {
+		t.Fatalf("unexpected send stream body:\n%s", body)
+	}
+
+	// Grab runId from conversation detail.
+	detRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID, auth, nil)
+	var detEnv struct {
+		Data struct {
+			LastRunID string `json:"lastRunId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(detRec.Body.Bytes(), &detEnv)
+	runID := detEnv.Data.LastRunID
+
+	// 3. Reconnect via Last-Event-ID: 1 (evicted < minSeq) -> stage(resyncing) -> final + done.
+	subReq := httptest.NewRequest(http.MethodGet, "/api/assistant/runs/"+runID+"/stream", nil)
+	subReq.Header.Set("Authorization", auth)
+	subReq.Header.Set("Last-Event-ID", "1")
+	subRec := httptest.NewRecorder()
+	r.ServeHTTP(subRec, subReq)
+	subBody := subRec.Body.String()
+	if subRec.Code != http.StatusOK || !strings.Contains(subBody, `"stage":"resyncing"`) ||
+		!strings.Contains(subBody, "完整回复内容") || !strings.Contains(subBody, "event: done") {
+		t.Fatalf("unexpected resyncing reconnect body:\n%s", subBody)
+	}
+
+	// 4. Cancel an active Run via POST /api/assistant/runs/{runId}/cancel.
+	started := make(chan struct{}, 1)
+	aiStub.setHandler(func(c context.Context, _ ai.ExecuteTurnReq, _ func(ai.HarnessEvent) error) error {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-c.Done()
+		return c.Err()
+	})
+	doneSend := make(chan struct{})
+	tg := cognorautil.NewTaskGroup(nil)
+	tg.Go(context.Background(), "http-send-cancel", func(_ context.Context) {
+		defer close(doneSend)
+		_ = doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations/"+convID+"/messages/stream", auth,
+			map[string]any{"content": "长任务", "clientMessageId": "cm-http-cancel"})
+	})
+	<-started
+	det2 := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID, auth, nil)
+	var activeEnv struct {
+		Data struct {
+			ActiveRunID string `json:"activeRunId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(det2.Body.Bytes(), &activeEnv)
+	cancelRec := doAuthReq(t, r, http.MethodPost, "/api/assistant/runs/"+activeEnv.Data.ActiveRunID+"/cancel", auth, nil)
+	if cancelRec.Code != http.StatusOK || !strings.Contains(cancelRec.Body.String(), `"status":"CANCELLED"`) {
+		t.Fatalf("cancel status=%d body=%s", cancelRec.Code, cancelRec.Body.String())
+	}
+	<-doneSend
+	tg.Wait()
+}
+
+func TestAssistantHTTPResumeAndApprovalRoutes(t *testing.T) {
+	cfg := assistant.StreamCfg{MergeInterval: 5 * time.Millisecond}
+	api, auth, aiStub, plans := setupAssistantHTTP(t, cfg, time.Second)
+	r := api.Router()
+
+	rec := doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations", auth, map[string]any{"title": "审批与追问"})
+	var env struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	convID := env.Data.ID
+
+	// Pause for INPUT -> resume via POST /api/assistant/runs/{runId}/resume/stream.
+	aiStub.setHandler(func(_ context.Context, req ai.ExecuteTurnReq, onEvent func(ai.HarnessEvent) error) error {
+		if req.TurnMode == ai.TurnNewMessage {
+			_ = onEvent(ai.HarnessEvent{
+				Event: "input_required", Field: "INPUT", ResultJSON: `{"kind":"INPUT","prompt":"目标天数？"}`,
+			})
+			return nil
+		}
+		if req.TurnMode == ai.TurnResumeInput {
+			_ = onEvent(ai.HarnessEvent{
+				Event: "input_required", Field: "APPROVAL",
+				ResultJSON: `{"kind":"APPROVAL","toolName":"plan_generate","arguments":{"goal":"数学","dateRange":3}}`,
+			})
+			return nil
+		}
+		_ = onEvent(ai.HarnessEvent{Event: "final", ResultJSON: `{"reply":"计划已落地"}`})
+		return nil
+	})
+	_ = doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations/"+convID+"/messages/stream", auth,
+		map[string]any{"content": "做计划", "clientMessageId": "cm-r-1"})
+	detRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID, auth, nil)
+	var det struct {
+		Data struct {
+			ActiveRunID string `json:"activeRunId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(detRec.Body.Bytes(), &det)
+	runID := det.Data.ActiveRunID
+
+	resRec := doAuthReq(t, r, http.MethodPost, "/api/assistant/runs/"+runID+"/resume/stream", auth, map[string]any{
+		"conversationId": convID, "content": "3天", "clientMessageId": "cm-r-2",
+	})
+	if resRec.Code != http.StatusOK || !strings.Contains(resRec.Body.String(), `"kind":"APPROVAL"`) {
+		t.Fatalf("resume stream status=%d body=%s", resRec.Code, resRec.Body.String())
+	}
+
+	// Approve via POST /api/assistant/runs/{runId}/approvals/1/stream.
+	appRec := doAuthReq(t, r, http.MethodPost, "/api/assistant/runs/"+runID+"/approvals/1/stream", auth, map[string]any{
+		"conversationId": convID, "decision": "APPROVE",
+	})
+	if appRec.Code != http.StatusOK || !strings.Contains(appRec.Body.String(), "计划已落地") ||
+		!strings.Contains(appRec.Body.String(), "event: done") {
+		t.Fatalf("approval stream status=%d body=%s", appRec.Code, appRec.Body.String())
+	}
+	if plans.created != 1 {
+		t.Fatalf("expected 1 created plan, got %d", plans.created)
 	}
 }
 
-var _ AssistantService = (*fakeAssistantService)(nil)
+func TestAssistantHTTPCRUDMemoryAndBadAfterSeq(t *testing.T) {
+	cfg := assistant.StreamCfg{MergeInterval: 5 * time.Millisecond}
+	api, auth, _, _ := setupAssistantHTTP(t, cfg, time.Second)
+	r := api.Router()
 
-func TestAPIWaitingExpiresAtUsesConfiguredTTL(t *testing.T) {
-	before := time.Now().UTC()
-	value := apiWaitingExpiresAt("", 30*time.Minute)
-	expiresAt, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		t.Fatalf("parse expiresAt %q: %v", value, err)
+	rec := doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations", auth, map[string]any{"title": "原名"})
+	var env struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
 	}
-	if expiresAt.Before(before.Add(29*time.Minute)) || expiresAt.After(before.Add(31*time.Minute)) {
-		t.Fatalf("expiresAt = %s, want approximately 30m from now", expiresAt)
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	convID := env.Data.ID
+
+	rRec := doAuthReq(t, r, http.MethodPatch, "/api/assistant/conversations/"+convID, auth,
+		map[string]any{"title": "新标题"})
+	if rRec.Code != http.StatusOK || !strings.Contains(rRec.Body.String(), "新标题") {
+		t.Fatalf("rename failed: %d %s", rRec.Code, rRec.Body.String())
+	}
+	lRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations", auth, nil)
+	if lRec.Code != http.StatusOK || !strings.Contains(lRec.Body.String(), `"nextCursor":""`) {
+		t.Fatalf("list convs failed: %d %s", lRec.Code, lRec.Body.String())
+	}
+	mRec := doAuthReq(t, r, http.MethodPut, "/api/assistant/memory", auth, map[string]any{
+		"memoryType": "preference", "content": map[string]any{"style": "concise"},
+	})
+	if mRec.Code != http.StatusOK {
+		t.Fatalf("save memory failed: %d %s", mRec.Code, mRec.Body.String())
+	}
+	mlRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/memory?memoryType=preference", auth, nil)
+	if mlRec.Code != http.StatusOK || !strings.Contains(mlRec.Body.String(), "concise") {
+		t.Fatalf("list memory failed: %d %s", mlRec.Code, mlRec.Body.String())
+	}
+	badSeq := doAuthReq(t, r, http.MethodGet, "/api/assistant/runs/run-x/stream?after_seq=-1", auth, nil)
+	if badSeq.Code != http.StatusBadRequest || !strings.Contains(badSeq.Body.String(), `"code":4000`) {
+		t.Fatalf("bad after_seq failed: %d %s", badSeq.Code, badSeq.Body.String())
+	}
+	delRec := doAuthReq(t, r, http.MethodDelete, "/api/assistant/conversations/"+convID, auth, nil)
+	if delRec.Code != http.StatusOK || !strings.Contains(delRec.Body.String(), `"deleted":true`) {
+		t.Fatalf("delete conv failed: %d %s", delRec.Code, delRec.Body.String())
+	}
+	goneRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID, auth, nil)
+	if goneRec.Code != http.StatusNotFound {
+		t.Fatalf("deleted conv still found: %d %s", goneRec.Code, goneRec.Body.String())
+	}
+}
+
+func TestAssistantHTTPDisconnectNoCancelAndCanonicalApproval(t *testing.T) {
+	cfg := assistant.StreamCfg{MergeInterval: 5 * time.Millisecond}
+	api, auth, aiStub, plans := setupAssistantHTTP(t, cfg, time.Second)
+	r := api.Router()
+
+	rec := doAuthReq(t, r, http.MethodPost, "/api/assistant/conversations", auth, map[string]any{"title": "断连重连"})
+	var env struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &env)
+	convID := env.Data.ID
+
+	gate := make(chan struct{})
+	started := make(chan struct{}, 1)
+	aiStub.setHandler(func(_ context.Context, req ai.ExecuteTurnReq, onEvent func(ai.HarnessEvent) error) error {
+		if req.TurnMode == ai.TurnNewMessage {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+			<-gate
+			_ = onEvent(ai.HarnessEvent{
+				Event: "input_required", Field: "APPROVAL",
+				ResultJSON: `{"kind":"APPROVAL","toolName":"plan_generate","arguments":{"goal":"英语","dateRange":2}}`,
+			})
+			return nil
+		}
+		_ = onEvent(ai.HarnessEvent{Event: "final", ResultJSON: `{"reply":"主路径审批完成"}`})
+		return nil
+	})
+	reqCtx, cancelReq := context.WithCancel(context.Background())
+	sendReq := httptest.NewRequest(http.MethodPost, "/api/assistant/conversations/"+convID+"/messages/stream",
+		strings.NewReader(`{"content":"断连不取消","clientMessageId":"cm-disc-1"}`)).WithContext(reqCtx)
+	sendReq.Header.Set("Content-Type", "application/json")
+	sendReq.Header.Set("Authorization", auth)
+	sendDone := make(chan struct{})
+	tg := cognorautil.NewTaskGroup(nil)
+	tg.Go(context.Background(), "http-disconnect-send", func(_ context.Context) {
+		defer close(sendDone)
+		r.ServeHTTP(httptest.NewRecorder(), sendReq)
+	})
+	<-started
+	cancelReq()
+	<-sendDone
+	tg.Wait()
+
+	detRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID, auth, nil)
+	var det struct {
+		Data struct {
+			ActiveRunID string `json:"activeRunId"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(detRec.Body.Bytes(), &det)
+	runID := det.Data.ActiveRunID
+	close(gate)
+	subRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/runs/"+runID+"/stream?after_seq=1", auth, nil)
+	if subRec.Code != http.StatusOK || !strings.Contains(subRec.Body.String(), `"kind":"APPROVAL"`) {
+		t.Fatalf("reconnect after disconnect failed: %d %s", subRec.Code, subRec.Body.String())
+	}
+
+	appRec := doAuthReq(t, r, http.MethodPost,
+		"/api/assistant/conversations/"+convID+"/runs/"+runID+"/approval", auth,
+		map[string]any{"decision": "APPROVE", "sequenceNo": 1})
+	if appRec.Code != http.StatusOK || !strings.Contains(appRec.Body.String(), "主路径审批完成") {
+		t.Fatalf("canonical approval failed: %d %s", appRec.Code, appRec.Body.String())
+	}
+	if plans.created != 1 {
+		t.Fatalf("expected 1 created plan, got %d", plans.created)
+	}
+	msgRec := doAuthReq(t, r, http.MethodGet, "/api/assistant/conversations/"+convID+"/messages", auth, nil)
+	if msgRec.Code != http.StatusOK || !strings.Contains(msgRec.Body.String(), "断连不取消") {
+		t.Fatalf("list messages failed: %d %s", msgRec.Code, msgRec.Body.String())
 	}
 }

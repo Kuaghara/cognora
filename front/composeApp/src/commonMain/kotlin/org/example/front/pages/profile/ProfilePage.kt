@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
@@ -33,16 +36,16 @@ import front.composeapp.generated.resources.ic_v10_menu
 import org.example.front.core.edge.EdgeDeviceTier
 import org.example.front.core.edge.EdgeModelStatus
 import org.example.front.core.edge.EdgeModelUiState
-import org.example.front.platform.ThemeMode
+import org.example.front.core.edge.formatEdgeRamGb
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10HorizontalDivider
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10ProgressBar
 import org.example.front.pages.common.V10SectionTitle
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 internal data class AvatarOption(
     val key: String,
@@ -97,7 +100,7 @@ internal fun ProfileScreen(
                     start = UiTokens.Spacing.pageHorizontal,
                     top = UiTokens.Spacing.space18,
                     end = UiTokens.Spacing.pageHorizontal,
-                    bottom = UiTokens.Spacing.space24,
+                    bottom = UiTokens.Spacing.space40,
                 ),
                 verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space18),
             ) {
@@ -134,14 +137,21 @@ internal fun ProfileScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = UiTokens.Colors.error,
                                 )
-                                Text(
-                                    text = "重试",
+                                Box(
                                     modifier = Modifier
+                                        .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                        .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                         .clickable { onIntent(ProfileUiIntent.Retry) }
-                                        .padding(UiTokens.Spacing.space6),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = UiTokens.Colors.primaryStrong,
-                                )
+                                        .padding(horizontal = UiTokens.Spacing.space10),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "重试",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = UiTokens.Colors.primaryStrong,
+                                    )
+                                }
                             }
                         }
                     }
@@ -155,15 +165,53 @@ internal fun ProfileScreen(
                 }
                 item {
                     V10Card {
-                        PreferenceRow(
-                            title = "通知偏好",
-                            value = if (uiState.settings.notificationEnabled) {
-                                "每天 ${uiState.settings.notificationTime}"
-                            } else {
-                                "已关闭"
-                            },
-                            onClick = if (uiState.settings.notificationEnabled) {
-                                {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = UiTokens.Spacing.space16,
+                                    vertical = UiTokens.Spacing.space12,
+                                ),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2),
+                            ) {
+                                Text(
+                                    text = "学习提醒",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = UiTokens.Colors.text,
+                                )
+                                Text(
+                                    text = if (uiState.settings.notificationEnabled) {
+                                        "每天按设定时间提醒今日任务"
+                                    } else {
+                                        "已关闭每日提醒"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UiTokens.Colors.hint,
+                                )
+                            }
+                            Switch(
+                                checked = uiState.settings.notificationEnabled,
+                                onCheckedChange = { enabled ->
+                                    onIntent(
+                                        ProfileUiIntent.SettingsChanged(
+                                            uiState.settings.copy(notificationEnabled = enabled)
+                                        )
+                                    )
+                                },
+                            )
+                        }
+                        if (uiState.settings.notificationEnabled) {
+                            V10HorizontalDivider()
+                            PreferenceRow(
+                                title = "提醒时间",
+                                value = "每天 ${uiState.settings.notificationTime}",
+                                tabularValue = true,
+                                onClick = {
                                     onIntent(
                                         ProfileUiIntent.SettingsChanged(
                                             uiState.settings.copy(
@@ -173,39 +221,9 @@ internal fun ProfileScreen(
                                             )
                                         )
                                     )
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                        V10HorizontalDivider()
-                        PreferenceRow(
-                            title = "学习提醒",
-                            value = if (uiState.settings.notificationEnabled) "开启" else "关闭",
-                            onClick = {
-                                onIntent(
-                                    ProfileUiIntent.SettingsChanged(
-                                        uiState.settings.copy(
-                                            notificationEnabled = !uiState.settings.notificationEnabled
-                                        )
-                                    )
-                                )
-                            },
-                        )
-                        V10HorizontalDivider()
-                        PreferenceRow(
-                            title = "主题模式",
-                            value = uiState.settings.themeMode.label(),
-                            onClick = {
-                                onIntent(
-                                    ProfileUiIntent.SettingsChanged(
-                                        uiState.settings.copy(
-                                            themeMode = uiState.settings.themeMode.next()
-                                        )
-                                    )
-                                )
-                            },
-                        )
+                                },
+                            )
+                        }
                         V10HorizontalDivider()
                         PreferenceRow(
                             title = "学习周报",
@@ -293,6 +311,7 @@ internal fun ProfileScreen(
                             } else {
                                 "0 道"
                             },
+                            tabularValue = true,
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
@@ -302,11 +321,13 @@ internal fun ProfileScreen(
                             } else {
                                 "0 次"
                             },
+                            tabularValue = true,
                         )
                         V10HorizontalDivider()
                         PreferenceRow(
                             title = "本周排期",
                             value = "${uiState.learningSummary.weekPlannedCount} 项 · 今日 ${uiState.learningSummary.todayTaskCount} 项",
+                            tabularValue = true,
                         )
                     }
                 }
@@ -346,7 +367,10 @@ internal fun ProfileScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 88.dp)
+                .padding(
+                    horizontal = UiTokens.Spacing.pageHorizontal,
+                    vertical = UiTokens.Spacing.space16,
+                )
         )
     }
 }
@@ -365,7 +389,9 @@ private fun ProfileIdentity(
             .fillMaxWidth()
             .then(
                 if (onEdit != null) {
-                    Modifier.clickable(onClick = onEdit)
+                    Modifier
+                        .clip(RoundedCornerShape(UiTokens.Radius.card))
+                        .clickable(onClick = onEdit)
                 } else {
                     Modifier
                 }
@@ -394,19 +420,22 @@ private fun ProfileIdentity(
                 style = MaterialTheme.typography.bodySmall,
                 color = UiTokens.Colors.hint,
             )
-            if (user != null) {
-                V10Pill(
-                    text = "点击编辑资料",
-                    foreground = UiTokens.Colors.primaryStrong,
-                    background = UiTokens.Colors.primarySoft,
-                )
-            } else {
+            if (user == null) {
                 V10PrimaryButton(
                     text = "登录 / 注册",
                     onClick = onLogin,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = UiTokens.Spacing.space4),
                 )
             }
+        }
+        if (user != null) {
+            Text(
+                text = "›",
+                style = MaterialTheme.typography.headlineMedium,
+                color = UiTokens.Colors.hint,
+            )
         }
     }
 }
@@ -415,11 +444,13 @@ private fun ProfileIdentity(
 private fun PreferenceRow(
     title: String,
     value: String,
+    tabularValue: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(onClick = onClick)
@@ -429,7 +460,7 @@ private fun PreferenceRow(
             )
             .padding(
                 horizontal = UiTokens.Spacing.space16,
-                vertical = UiTokens.Spacing.space16,
+                vertical = UiTokens.Spacing.space14,
             ),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -441,23 +472,23 @@ private fun PreferenceRow(
         )
         Text(
             text = if (onClick != null) "$value ›" else value,
-            style = MaterialTheme.typography.bodySmall,
+            style = if (tabularValue) {
+                MaterialTheme.typography.bodySmall.tabularNums()
+            } else {
+                MaterialTheme.typography.bodySmall
+            },
             color = UiTokens.Colors.hint,
         )
     }
 }
 
-private fun ThemeMode.label(): String = when (this) {
-    ThemeMode.SYSTEM -> "跟随系统"
-    ThemeMode.LIGHT -> "浅色"
-    ThemeMode.DARK -> "深色"
+internal fun formatEdgeTierGuidance(tier: EdgeDeviceTier): String = when (tier) {
+    EdgeDeviceTier.T3 -> "高性能端侧"
+    EdgeDeviceTier.T2 -> "标准端侧"
+    EdgeDeviceTier.T1 -> "云端优先"
+    EdgeDeviceTier.T0 -> "仅云端模式"
 }
 
-private fun ThemeMode.next(): ThemeMode = when (this) {
-    ThemeMode.SYSTEM -> ThemeMode.LIGHT
-    ThemeMode.LIGHT -> ThemeMode.DARK
-    ThemeMode.DARK -> ThemeMode.SYSTEM
-}
 private fun nextNotificationTime(current: String): String {
     val times = listOf("18:00", "19:00", "20:00", "21:00", "22:00")
     val index = times.indexOf(current).takeIf { it >= 0 } ?: 2
@@ -474,12 +505,12 @@ private fun EdgeModelManagerSection(
     onReset: () -> Unit,
 ) {
     val caps = state.capabilities
-    val ramGb = (caps.totalRamMb + 512L) / 1024L
+    val ramGb = formatEdgeRamGb(caps.totalRamMb)
     val freeGb = caps.availableStorageMb / 1024L
-    val tierColors = when (state.tier) {
-        EdgeDeviceTier.T3, EdgeDeviceTier.T2 -> UiTokens.Colors.primaryStrong to UiTokens.Colors.primarySoft
-        EdgeDeviceTier.T1 -> UiTokens.Colors.warning to UiTokens.Colors.warningSoft
-        EdgeDeviceTier.T0 -> UiTokens.Colors.hint to UiTokens.Colors.surfaceMuted
+    val tierColor = when (state.tier) {
+        EdgeDeviceTier.T3, EdgeDeviceTier.T2 -> UiTokens.Colors.primaryStrong
+        EdgeDeviceTier.T1 -> UiTokens.Colors.warning
+        EdgeDeviceTier.T0 -> UiTokens.Colors.hint
     }
 
     Column(
@@ -513,15 +544,27 @@ private fun EdgeModelManagerSection(
                     } else {
                         "按需下载并校验 SHA-256（约 ${state.spec.sizeMb} MB）"
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = UiTokens.Colors.hint,
                 )
             }
-            V10Pill(
-                text = "${state.tier.code} ${state.tier.title}",
-                foreground = tierColors.first,
-                background = tierColors.second,
-            )
+            Row(
+                modifier = Modifier.padding(start = UiTokens.Spacing.space8),
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(tierColor, CircleShape),
+                )
+                Text(
+                    text = formatEdgeTierGuidance(state.tier),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tierColor,
+                )
+            }
         }
 
         when (val status = state.status) {
@@ -559,7 +602,7 @@ private fun EdgeModelManagerSection(
                 val pct = (status.progress * 100f).toInt().coerceIn(0, 100)
                 Text(
                     text = "正在下载模型… $pct%（${status.downloadedMb} / ${status.totalMb} MB）",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = UiTokens.Colors.primaryStrong,
                 )
                 V10ProgressBar(progress = status.progress)
@@ -615,7 +658,7 @@ private fun EdgeModelManagerSection(
                 val tps = ((status.benchmark.tokensPerSecond * 10.0).toInt() / 10.0)
                 Text(
                     text = "已就绪（${state.installedFileSizeMb} MB）· 首字 ${status.benchmark.firstTokenMs} ms · ${tps} tok/s",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = UiTokens.Colors.success,
                 )
                 Row(

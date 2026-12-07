@@ -2,425 +2,343 @@ package httptransport
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"net"
+	"log/slog"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/Kuaghara/complection/business-api/internal/ai"
-	"github.com/Kuaghara/complection/business-api/internal/approval"
-	"github.com/Kuaghara/complection/business-api/internal/auth"
-	"github.com/Kuaghara/complection/business-api/internal/idempotency"
-	"github.com/Kuaghara/complection/business-api/internal/lease"
-	"github.com/Kuaghara/complection/business-api/internal/observability"
-	"github.com/Kuaghara/complection/business-api/internal/photo"
-	"github.com/Kuaghara/complection/business-api/internal/plan"
-	"github.com/Kuaghara/complection/business-api/internal/reading"
-	"github.com/Kuaghara/complection/business-api/internal/recite"
-	"github.com/Kuaghara/complection/business-api/internal/security"
-	"github.com/Kuaghara/complection/business-api/internal/space"
-	"github.com/Kuaghara/complection/business-api/internal/user"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/assistant"
+	"github.com/Kuaghara/cognora/business-api/internal/auth"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/photo"
+	"github.com/Kuaghara/cognora/business-api/internal/plan"
+	"github.com/Kuaghara/cognora/business-api/internal/reading"
+	"github.com/Kuaghara/cognora/business-api/internal/recite"
+	"github.com/Kuaghara/cognora/business-api/internal/recommendation"
+	"github.com/Kuaghara/cognora/business-api/internal/redis"
+	"github.com/Kuaghara/cognora/business-api/internal/report"
+	"github.com/Kuaghara/cognora/business-api/internal/security"
+	"github.com/Kuaghara/cognora/business-api/internal/space"
+	"github.com/Kuaghara/cognora/business-api/internal/user"
+	"github.com/Kuaghara/cognora/business-api/internal/wrongbook"
 )
 
-// AuthService is the authentication boundary consumed by the HTTP API.
-type AuthService interface {
-	Register(ctx context.Context, input auth.RegisterInput) (auth.SessionDTO, error)
-	Login(ctx context.Context, input auth.LoginInput) (auth.SessionDTO, error)
-	Refresh(ctx context.Context, input auth.RefreshInput) (auth.SessionDTO, error)
-	LogoutCurrent(ctx context.Context, input auth.LogoutCurrentInput) error
-	LogoutAll(ctx context.Context, userPublicID string) error
-	UpdateProfile(
-		ctx context.Context,
-		userPublicID string,
-		input auth.UpdateProfileInput,
-	) (user.ProfileDTO, error)
+const (
+	// MaxPhotoJSONBytes 为承载 5 MB Base64 编码图片的 JSON 外壳上限（解码后仍严控 <= 5 MB）。
+	MaxPhotoJSONBytes   int64 = 7 << 20
+	defaultAuthRPS            = 5
+	defaultGeneralRPS         = 20
+	defaultReqTimeout         = 15 * time.Second
+	defaultSSEHeartbeat       = 15 * time.Second
+	defaultMinWin             = time.Minute
+	defaultDayWin             = 24 * time.Hour
+	defaultAIMin              = 30
+	defaultOCRMin             = 10
+	defaultASRMin             = 10
+	defaultAIDay              = 300
+)
+
+// CostRateLimit 控制 AI / OCR / ASR 成本限流窗口与配额阈值。
+type CostRateLimit struct {
+	MinuteWindow time.Duration
+	DayWindow    time.Duration
+	AIPerMinute  int
+	OCRPerMinute int
+	ASRPerMinute int
+	AIPerDay     int
 }
 
-// AccessTokenVerifier validates a Bearer access token and returns its claims.
-type AccessTokenVerifier interface {
-	VerifyAccessToken(raw string) (security.AccessTokenClaims, error)
+// Pinger 抽象健康检查依赖的连通性探测接口（由 *database.DB 与 *redis.Client 满足）。
+type Pinger interface {
+	Ping(ctx context.Context) error
 }
 
-// APIDependencies contains the boundaries required to mount the public API.
-type APIDependencies struct {
-	Auth                  AuthService
-	Spaces                space.Service
-	Tickets               WSTicketService
-	Plans                 plan.Service
-	Photos                photo.Service
-	Recite                recite.Service
-	WrongBook             WrongBookService
-	Recommendations       RecommendationService
-	Reports               ReportService
-	Reading               reading.Service
-	Assistant             AssistantService
-	Approvals             approval.Service
-	Inference             ai.Inference
-	Idempotency           idempotency.Service
-	Leases                lease.Service
-	SSEHeartbeat          time.Duration
-	WebSocketPingInterval time.Duration
-	WebSocketPongTimeout  time.Duration
-	RunLeaseTTL           time.Duration
-	WaitingInputTTL       time.Duration
-	WaitingApprovalTTL    time.Duration
-	PendingActionTTL      time.Duration
-	AuthRateLimitRPS      int
-	AuthRateLimiter       observability.RateLimiter
-	AccessTokenVerifier   AccessTokenVerifier
-	Security              *SecurityMiddleware
+// RoutesDeps 汇总 11 个核心业务域 HTTP 路由装配所需的服务与运行参数。
+type RoutesDeps struct {
+	Auth                 *auth.Service
+	User                 *user.Service
+	Space                *space.Service
+	Plan                 *plan.Service
+	Photo                *photo.Service
+	Recite               *recite.Service
+	WrongBook            *wrongbook.Service
+	Recommend            *recommendation.Service
+	Report               *report.Service
+	Reading              *reading.Service
+	Assistant            *assistant.Service
+	Verifier             security.AccessVerifier
+	Redis                redis.Store
+	DBPing               Pinger
+	RedisPing            Pinger
+	RequestTimeout       time.Duration
+	SSEWriteTimeout      time.Duration
+	SSEHeartbeatInterval time.Duration
+	WSConfig             WSConfig
+	AuthRateRPS          int
+	GeneralRateRPS       int
+	CostLimit            CostRateLimit
+	Logger               *slog.Logger
 }
 
-// API owns public HTTP route handlers. Process and infrastructure wiring stays
-// outside this transport package.
-type API struct {
-	auth                  AuthService
-	spaces                space.Service
-	plans                 plan.Service
-	photos                photo.Service
-	recite                recite.Service
-	wrongBook             WrongBookService
-	recommendations       RecommendationService
-	reports               ReportService
-	reading               reading.Service
-	assistant             AssistantService
-	approvals             approval.Service
-	tickets               WSTicketService
-	inference             ai.Inference
-	idempotency           idempotency.Service
-	leases                lease.Service
-	sseHeartbeat          time.Duration
-	websocketPingInterval time.Duration
-	websocketPongTimeout  time.Duration
-	runLeaseTTL           time.Duration
-	waitingInputTTL       time.Duration
-	waitingApprovalTTL    time.Duration
-	pendingActionTTL      time.Duration
-	authRateLimiter       observability.RateLimiter
-	accessTokenVerifier   AccessTokenVerifier
-	security              *SecurityMiddleware
+type routeEnv struct {
+	api        *API
+	deps       RoutesDeps
+	authMW     func(http.Handler) http.Handler
+	dedupMW    func(http.Handler) http.Handler
+	authRL     func(http.Handler) http.Handler
+	genRL      func(http.Handler) http.Handler
+	aiMinRL    func(http.Handler) http.Handler
+	aiDayRL    func(http.Handler) http.Handler
+	ocrRL      func(http.Handler) http.Handler
+	asrRL      func(http.Handler) http.Handler
+	asrRule    RateLimitRule
+	timeoutMW  func(http.Handler) http.Handler
+	jsonCapMW  func(http.Handler) http.Handler
+	photoCapMW func(http.Handler) http.Handler
+	logger     *slog.Logger
 }
 
-type apiPrincipal struct {
-	UserPublicID string
+// MountBusinessRoutes 将 /healthz、/readyz 与 docs/03 §3.1-3.4 全部 11 个业务域路由挂载到路由器。
+func (a *API) MountBusinessRoutes(d RoutesDeps) {
+	reqTimeout := d.RequestTimeout
+	if reqTimeout <= 0 {
+		reqTimeout = defaultReqTimeout
+	}
+	authRPS := d.AuthRateRPS
+	if authRPS <= 0 {
+		authRPS = defaultAuthRPS
+	}
+	genRPS := d.GeneralRateRPS
+	if genRPS <= 0 {
+		genRPS = defaultGeneralRPS
+	}
+	logger := d.Logger
+	if logger == nil {
+		logger = a.logger
+	}
+	env := &routeEnv{
+		api:     a,
+		deps:    d,
+		authMW:  AuthMiddleware(d.Verifier),
+		dedupMW: DedupMiddleware(d.Redis, logger),
+		authRL: RateLimitMiddleware(RateLimitRule{
+			Store:   d.Redis,
+			Bucket:  redis.BucketAI,
+			WinName: "auth_sec",
+			Limit:   authRPS,
+			Window:  time.Second,
+			Logger:  logger,
+		}),
+		genRL: RateLimitMiddleware(RateLimitRule{
+			Store:   d.Redis,
+			Bucket:  redis.BucketAI,
+			WinName: "api_sec",
+			Limit:   genRPS,
+			Window:  time.Second,
+			Logger:  logger,
+		}),
+		timeoutMW:  TimeoutMiddleware(reqTimeout),
+		jsonCapMW:  MaxBodyMiddleware(DefaultMaxJSONBytes),
+		photoCapMW: MaxBodyMiddleware(MaxPhotoJSONBytes),
+		logger:     logger,
+	}
+	env.initCostLimits(d.CostLimit)
+
+	r := a.Router()
+	env.mountHealthRoutes(r)
+	r.Route("/api", func(apiRouter chi.Router) {
+		env.mountAuthRoutes(apiRouter)
+		env.mountSpaceRoutes(apiRouter)
+		env.mountPlanRoutes(apiRouter)
+		env.mountPhotoRoutes(apiRouter)
+		env.mountReciteRoutes(apiRouter)
+		env.mountWrongBookRoutes(apiRouter)
+		env.mountRecommendRoutes(apiRouter)
+		env.mountReportRoutes(apiRouter)
+		env.mountReadingRoutes(apiRouter)
+		env.mountAssistantRoutes(apiRouter)
+	})
 }
 
-type apiPrincipalContextKey struct{}
+type sseSession struct {
+	mu     sync.Mutex
+	writer *SSEWriter
+	reqID  string
+	seq    int64
+	cancel context.CancelFunc
+	tg     *cognorautil.TaskGroup
+}
 
-// NewAPIRouter composes authentication, learning-space, ticket, and study-plan
-// routes with request IDs. Security middleware is optional and only wraps
-// handlers after Bearer authentication succeeds.
-func NewAPIRouter(dependencies APIDependencies) (http.Handler, error) {
-	if dependencies.Auth == nil {
-		return nil, errors.New("auth service is required")
+func (e *routeEnv) startSSE(c *Context) *sseSession {
+	hb := e.deps.SSEHeartbeatInterval
+	if hb <= 0 {
+		hb = defaultSSEHeartbeat
 	}
-	if dependencies.Spaces == nil {
-		return nil, errors.New("space service is required")
+	hbCtx, cancel := context.WithCancel(c.Ctx())
+	sess := &sseSession{
+		writer: NewSSEWriter(c.Writer(), c.RequestID(), e.deps.SSEWriteTimeout),
+		reqID:  c.RequestID(),
+		cancel: cancel,
+		tg:     cognorautil.NewTaskGroup(e.logger),
 	}
-	if dependencies.Tickets == nil {
-		return nil, errors.New("websocket ticket service is required")
-	}
-	if dependencies.Plans == nil {
-		return nil, errors.New("plan service is required")
-	}
-	if dependencies.AccessTokenVerifier == nil {
-		return nil, errors.New("access token verifier is required")
-	}
-
-	websocketPingInterval := positiveDurationOr(dependencies.WebSocketPingInterval, 25*time.Second)
-	websocketPongTimeout := positiveDurationOr(dependencies.WebSocketPongTimeout, 45*time.Second)
-	runLeaseTTL := positiveDurationOr(dependencies.RunLeaseTTL, 10*time.Minute)
-	waitingInputTTL := positiveDurationOr(dependencies.WaitingInputTTL, 30*time.Minute)
-	waitingApprovalTTL := positiveDurationOr(dependencies.WaitingApprovalTTL, 15*time.Minute)
-	pendingActionTTL := positiveDurationOr(dependencies.PendingActionTTL, 15*time.Minute)
-	authRateLimiter := dependencies.AuthRateLimiter
-	if authRateLimiter == nil {
-		rate := dependencies.AuthRateLimitRPS
-		if rate <= 0 {
-			rate = 5
+	sess.tg.Go(hbCtx, "sse-heartbeat", func(hCtx context.Context) {
+		ticker := time.NewTicker(hb)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hCtx.Done():
+				return
+			case <-ticker.C:
+				if err := sess.sendHeartbeat(); err != nil {
+					cancel()
+					return
+				}
+			}
 		}
-		var err error
-		authRateLimiter, err = observability.NewTokenBucketLimiter(observability.TokenBucketOptions{
-			RatePerSecond: rate,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("create auth rate limiter: %w", err)
-		}
-	}
-
-	api := &API{
-		auth:                  dependencies.Auth,
-		spaces:                dependencies.Spaces,
-		plans:                 dependencies.Plans,
-		photos:                dependencies.Photos,
-		recite:                dependencies.Recite,
-		wrongBook:             dependencies.WrongBook,
-		recommendations:       dependencies.Recommendations,
-		reports:               dependencies.Reports,
-		reading:               dependencies.Reading,
-		assistant:             dependencies.Assistant,
-		approvals:             dependencies.Approvals,
-		tickets:               dependencies.Tickets,
-		inference:             dependencies.Inference,
-		idempotency:           dependencies.Idempotency,
-		leases:                dependencies.Leases,
-		sseHeartbeat:          dependencies.SSEHeartbeat,
-		websocketPingInterval: websocketPingInterval,
-		websocketPongTimeout:  websocketPongTimeout,
-		runLeaseTTL:           runLeaseTTL,
-		waitingInputTTL:       waitingInputTTL,
-		waitingApprovalTTL:    waitingApprovalTTL,
-		pendingActionTTL:      pendingActionTTL,
-		authRateLimiter:       authRateLimiter,
-		accessTokenVerifier:   dependencies.AccessTokenVerifier,
-		security:              dependencies.Security,
-	}
-	wsTickets := &wsTicketEndpoint{tickets: dependencies.Tickets}
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/api/auth/register", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.limitAnonymous(api.handleRegister),
-	}))
-	mux.HandleFunc("/api/auth/login", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.limitAnonymous(api.handleLogin),
-	}))
-	mux.HandleFunc("/api/auth/refresh", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.limitAnonymous(api.handleRefresh),
-	}))
-	mux.HandleFunc("/api/auth/logout", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.requireBearer(api.idempotent(api.handleLogout)),
-	}))
-	mux.HandleFunc("/api/auth/logout-all", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.requireBearer(api.idempotent(api.handleLogoutAll)),
-	}))
-	mux.HandleFunc("/api/auth/profile", apiMethods(apiMethod{
-		method:  http.MethodPatch,
-		handler: api.requireBearer(api.idempotent(api.handleUpdateProfile)),
-	}))
-	mux.HandleFunc("/api/auth/ws-ticket", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.requireBearer(wsTickets.handleIssue),
-	}))
-
-	mux.HandleFunc("/api/spaces/templates", apiMethods(apiMethod{
-		method:  http.MethodGet,
-		handler: api.handleListTemplates,
-	}))
-	mux.HandleFunc("/api/spaces", apiMethods(
-		apiMethod{method: http.MethodGet, handler: api.requireBearer(api.handleListSpaces)},
-		apiMethod{
-			method:  http.MethodPost,
-			handler: api.requireBearer(api.idempotent(api.handleCreateSpace)),
-		},
-	))
-	mux.HandleFunc("/api/spaces/current", apiMethods(apiMethod{
-		method:  http.MethodGet,
-		handler: api.requireBearer(api.handleCurrentSpace),
-	}))
-	mux.HandleFunc("/api/spaces/{id}", apiMethods(
-		apiMethod{
-			method:  http.MethodPut,
-			handler: api.requireBearer(api.idempotent(api.handleUpdateSpace)),
-		},
-		apiMethod{
-			method:  http.MethodDelete,
-			handler: api.requireBearer(api.idempotent(api.handleDeleteSpace)),
-		},
-	))
-	mux.HandleFunc("/api/spaces/{id}/activate", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.requireBearer(api.idempotent(api.handleActivateSpace)),
-	}))
-	mux.HandleFunc("/api/spaces/{id}/countdown", apiMethods(apiMethod{
-		method:  http.MethodDelete,
-		handler: api.requireBearer(api.idempotent(api.handleClearSpaceCountdown)),
-	}))
-	mux.HandleFunc("/api/spaces/{id}/assistant-persona", apiMethods(
-		apiMethod{method: http.MethodGet, handler: api.requireBearer(api.handleGetAssistantPersona)},
-		apiMethod{
-			method:  http.MethodPut,
-			handler: api.requireBearer(api.idempotent(api.handleUpdateAssistantPersona)),
-		},
-	))
-	mux.HandleFunc("/api/spaces/{id}/workspace-config", apiMethods(
-		apiMethod{method: http.MethodGet, handler: api.requireBearer(api.handleGetWorkspaceConfig)},
-		apiMethod{
-			method:  http.MethodPut,
-			handler: api.requireBearer(api.idempotent(api.handleUpdateWorkspaceConfig)),
-		},
-	))
-	mux.HandleFunc("/api/spaces/{id}/feature-data/{featureCode}", apiMethods(
-		apiMethod{method: http.MethodGet, handler: api.requireBearer(api.handleGetFeatureData)},
-		apiMethod{
-			method:  http.MethodPut,
-			handler: api.requireBearer(api.idempotent(api.handlePutFeatureData)),
-		},
-		apiMethod{
-			method:  http.MethodDelete,
-			handler: api.requireBearer(api.idempotent(api.handleDeleteFeatureData)),
-		},
-	))
-	mux.HandleFunc("/api/spaces/{id}/curated-content", apiMethods(apiMethod{
-		method:  http.MethodGet,
-		handler: api.requireBearer(api.handleCuratedContent),
-	}))
-
-	mux.HandleFunc("/api/plans/week", apiMethods(apiMethod{
-		method:  http.MethodGet,
-		handler: api.requireBearer(api.handleWeekPlans),
-	}))
-	mux.HandleFunc("/api/plans", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: api.requireBearer(api.idempotent(api.handleCreatePlan)),
-	}))
-	mux.HandleFunc("/api/plans/{planPublicId}", apiMethods(
-		apiMethod{
-			method:  http.MethodPatch,
-			handler: api.requireBearer(api.idempotent(api.handleUpdatePlan)),
-		},
-		apiMethod{
-			method:  http.MethodDelete,
-			handler: api.requireBearer(api.idempotent(api.handleDeletePlan)),
-		},
-	))
-	mux.HandleFunc("/api/plans/tasks/{taskPublicId}", apiMethods(apiMethod{
-		method:  http.MethodPatch,
-		handler: api.requireBearer(api.idempotent(api.handleUpdatePlanTask)),
-	}))
-	mux.HandleFunc("/api/plans/{planPublicId}/tasks/{taskPublicId}", apiMethods(apiMethod{
-		method:  http.MethodDelete,
-		handler: api.requireBearer(api.idempotent(api.handleDeletePlanTask)),
-	}))
-
-	api.mountPhotoReciteRoutes(mux)
-	api.mountReciteWebSocket(mux)
-	api.mountLearningDataRoutes(mux)
-	api.mountAssistantRoutes(mux)
-	api.mountReadingRoutes(mux)
-
-	return requestIDMiddleware(mux), nil
+	})
+	return sess
 }
 
-type apiMethod struct {
-	method  string
-	handler http.HandlerFunc
-}
-
-func apiMethods(routes ...apiMethod) http.HandlerFunc {
-	handlers := make(map[string]http.HandlerFunc, len(routes))
-	allowed := make([]string, 0, len(routes))
-	for _, route := range routes {
-		handlers[route.method] = route.handler
-		allowed = append(allowed, route.method)
+func (s *sseSession) close() {
+	if s.cancel != nil {
+		s.cancel()
 	}
-	sort.Strings(allowed)
-
-	return func(w http.ResponseWriter, r *http.Request) {
-		if handler, ok := handlers[r.Method]; ok {
-			handler(w, r)
-			return
-		}
-		w.Header().Set("Allow", strings.Join(allowed, ", "))
-		apiWriteProblem(w, r, http.StatusMethodNotAllowed, apiCodeInvalid, "method not allowed")
+	if s.tg != nil {
+		s.tg.Wait()
 	}
 }
 
-func (a *API) requireBearer(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		raw := strings.TrimSpace(r.Header.Get("Authorization"))
-		parts := strings.Fields(raw)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
-			apiWriteError(w, r, errUnauthenticated)
-			return
-		}
+func (s *sseSession) sendHeartbeat() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	return s.writer.WriteHeartbeat(s.seq)
+}
 
-		claims, err := a.accessTokenVerifier.VerifyAccessToken(parts[1])
-		if err != nil || strings.TrimSpace(claims.UserPublicID) == "" {
-			apiWriteError(w, r, errUnauthenticated)
-			return
-		}
-
-		principal := apiPrincipal{UserPublicID: strings.TrimSpace(claims.UserPublicID)}
-		ctx := context.WithValue(r.Context(), apiPrincipalContextKey{}, principal)
-		request := r.WithContext(ctx)
-		handler := http.Handler(next)
-		if a.security != nil {
-			handler = a.security.Wrap(handler)
-		}
-		handler.ServeHTTP(w, request)
+func (s *sseSession) send(event string, fields map[string]any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	body := map[string]any{
+		"event":     event,
+		"requestId": s.reqID,
+		"seq":       s.seq,
+		"timestamp": time.Now().UTC().Format(time.RFC3339),
 	}
+	for k, v := range fields {
+		body[k] = v
+	}
+	return s.writer.WriteEvent(s.seq, event, body)
 }
 
-func apiPrincipalFromContext(ctx context.Context) (apiPrincipal, bool) {
-	principal, ok := ctx.Value(apiPrincipalContextKey{}).(apiPrincipal)
-	return principal, ok && strings.TrimSpace(principal.UserPublicID) != ""
+func (s *sseSession) sendError(err error) {
+	code := apperr.CodeInternal
+	msg := apperr.ErrInternal.Message
+	var bizErr *apperr.Error
+	if asErr(err, &bizErr) {
+		code = bizErr.Code
+		msg = bizErr.Message
+	}
+	_ = s.send("error", map[string]any{
+		"errorCode": strconv.Itoa(code),
+		"message":   msg,
+	})
 }
 
-func apiActorPublicID(r *http.Request) (string, error) {
-	principal, ok := apiPrincipalFromContext(r.Context())
+func fmtTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func nonNilStrs(vals []string) []string {
+	if len(vals) == 0 {
+		return []string{}
+	}
+	return append([]string(nil), vals...)
+}
+
+func parseQueryInt(c *Context, key string, def int) int {
+	raw := strings.TrimSpace(c.Query(key))
+	if raw == "" {
+		return def
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return def
+	}
+	return v
+}
+
+func parseYMD(raw string) (time.Time, error) {
+	t, err := time.Parse("2006-01-02", strings.TrimSpace(raw))
+	if err != nil {
+		return time.Time{}, apperr.Invalid("日期格式必须为 yyyy-MM-dd")
+	}
+	return t.UTC(), nil
+}
+
+func (e *routeEnv) initCostLimits(cfg CostRateLimit) {
+	minWin := cfg.MinuteWindow
+	if minWin <= 0 {
+		minWin = defaultMinWin
+	}
+	dayWin := cfg.DayWindow
+	if dayWin <= 0 {
+		dayWin = defaultDayWin
+	}
+	aiMin := cfg.AIPerMinute
+	if aiMin <= 0 {
+		aiMin = defaultAIMin
+	}
+	ocrMin := cfg.OCRPerMinute
+	if ocrMin <= 0 {
+		ocrMin = defaultOCRMin
+	}
+	asrMin := cfg.ASRPerMinute
+	if asrMin <= 0 {
+		asrMin = defaultASRMin
+	}
+	aiDay := cfg.AIPerDay
+	if aiDay <= 0 {
+		aiDay = defaultAIDay
+	}
+	e.aiMinRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketAI, WinName: "min",
+		Limit: aiMin, Window: minWin, Logger: e.logger,
+	})
+	e.aiDayRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketAI, WinName: "day",
+		Limit: aiDay, Window: dayWin, Logger: e.logger,
+	})
+	e.ocrRL = RateLimitMiddleware(RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketOCR, WinName: "min",
+		Limit: ocrMin, Window: minWin, Logger: e.logger,
+	})
+	e.asrRule = RateLimitRule{
+		Store: e.deps.Redis, Bucket: redis.BucketASR, WinName: "min",
+		Limit: asrMin, Window: minWin, Logger: e.logger,
+	}
+	e.asrRL = RateLimitMiddleware(e.asrRule)
+}
+
+func (e *routeEnv) allowASR(ctx context.Context, userID string) error {
+	r := e.asrRule
+	if r.Store == nil || r.Limit <= 0 || r.Window <= 0 {
+		return nil
+	}
+	ok, _, err := r.Store.AllowRate(ctx, r.Bucket, userID, r.WinName, r.Limit, r.Window)
+	if err != nil {
+		return apperr.Internal(err)
+	}
 	if !ok {
-		return "", errUnauthenticated
+		return apperr.ErrRateLimited
 	}
-	return principal.UserPublicID, nil
-}
-
-var _ AuthService = (*auth.Service)(nil)
-var _ AccessTokenVerifier = (*security.AccessTokenService)(nil)
-
-func positiveDurationOr(value, fallback time.Duration) time.Duration {
-	if value > 0 {
-		return value
-	}
-	return fallback
-}
-
-func (a *API) limitAnonymous(next http.HandlerFunc) http.HandlerFunc {
-	if a.authRateLimiter == nil {
-		return next
-	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		decision := a.authRateLimiter.Allow("anonymous:" + clientIP(r))
-		if decision.Allowed {
-			next(w, r)
-			return
-		}
-		retryAfterSeconds := int64((decision.RetryAfter + time.Second - 1) / time.Second)
-		if retryAfterSeconds < 1 {
-			retryAfterSeconds = 1
-		}
-		w.Header().Set("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
-		apiWriteProblem(
-			w,
-			r,
-			http.StatusTooManyRequests,
-			apiCodeRateLimited,
-			"rate limit exceeded",
-		)
-	}
-}
-
-func clientIP(r *http.Request) string {
-	if r == nil {
-		return "unknown"
-	}
-	remote := strings.TrimSpace(r.RemoteAddr)
-	if host, _, err := net.SplitHostPort(remote); err == nil && strings.TrimSpace(host) != "" {
-		return strings.TrimSpace(host)
-	}
-	if ip := net.ParseIP(strings.Trim(remote, "[]")); ip != nil {
-		return ip.String()
-	}
-	if remote == "" {
-		return "unknown"
-	}
-	return remote
+	return nil
 }

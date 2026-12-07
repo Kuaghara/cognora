@@ -53,7 +53,9 @@ data class MainTodayPlanTask(
     val id: Long,
     val type: String,
     val title: String,
-    val isLongTerm: Boolean
+    val isLongTerm: Boolean,
+    val status: String = "PENDING",
+    val isCompleted: Boolean = false
 )
 
 data class MainTodayPlanSection(
@@ -61,7 +63,9 @@ data class MainTodayPlanSection(
     val activeLongTermCount: Int,
     val weekPlannedCount: Int,
     val todayCreatedCount: Int,
-    val tasks: List<MainTodayPlanTask>
+    val tasks: List<MainTodayPlanTask>,
+    val completedTodayCount: Int = 0,
+    val allTodayTasks: List<MainTodayPlanTask> = tasks
 )
 
 internal fun buildMainTodayPlanSection(
@@ -72,22 +76,31 @@ internal fun buildMainTodayPlanSection(
     val weekEnd = weekStart.plus(6, DateTimeUnit.DAY)
     val todayTasks = plans.filter { it.coversDate(today) }
     val activeTodayTasks = todayTasks.filterNot { it.isCompletedStatus() }
+    val completedTodayTasks = todayTasks.filter { it.isCompletedStatus() }
+
+    val mappedActive = activeTodayTasks.map { it.toMainTodayPlanTask(isCompleted = false) }
+    val mappedCompleted = completedTodayTasks.map { it.toMainTodayPlanTask(isCompleted = true) }
 
     return MainTodayPlanSection(
         todayTaskCount = activeTodayTasks.size,
         activeLongTermCount = activeTodayTasks.count { it.isLongTerm },
         weekPlannedCount = plans.count { it.overlaps(weekStart, weekEnd) },
         todayCreatedCount = plans.count { it.createdDateOrNull() == today },
-        tasks = activeTodayTasks.map {
-            MainTodayPlanTask(
-                id = it.id,
-                type = it.planType.trim().uppercase(),
-                title = it.title,
-                isLongTerm = it.isLongTerm
-            )
-        }
+        tasks = mappedActive,
+        completedTodayCount = completedTodayTasks.size,
+        allTodayTasks = mappedActive + mappedCompleted
     )
 }
+
+private fun StudyPlanItem.toMainTodayPlanTask(isCompleted: Boolean): MainTodayPlanTask =
+    MainTodayPlanTask(
+        id = id,
+        type = planType.trim().uppercase(),
+        title = title,
+        isLongTerm = isLongTerm,
+        status = status.trim().uppercase().ifBlank { if (isCompleted) "COMPLETED" else "PENDING" },
+        isCompleted = isCompleted
+    )
 
 private fun StudyPlanItem.coversDate(date: LocalDate): Boolean {
     val start = parseMainPageDate(startDate) ?: return false

@@ -3,245 +3,213 @@ package plan_test
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/Kuaghara/complection/business-api/internal/plan"
-	"github.com/Kuaghara/complection/business-api/internal/plan/planfake"
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/jmoiron/sqlx"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/database"
+	"github.com/Kuaghara/cognora/business-api/internal/plan"
+	"github.com/Kuaghara/cognora/business-api/internal/plan/planfake"
+	"github.com/Kuaghara/cognora/business-api/internal/space"
 )
 
-func TestServiceCreateWeekPartialUpdateAndSoftDelete(t *testing.T) {
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	repository := planfake.NewRepository()
-	repository.SetActiveSpace("usr_actor", "spc_primary")
-	repository.SetActiveSpace("usr_other", "spc_other")
-	svc := newPlanService(t, repository, func() time.Time { return now })
+type stubSpaceMap struct {
+	byActor map[string]space.ResolvedSpace
+}
 
-	created, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title:       "考研冲刺计划",
-		Description: "保持节奏",
-		PlanType:    "考研",
-		StartDate:   date(2026, 11, 17),
-		EndDate:     date(2026, 11, 23),
+func (s stubSpaceMap) ResolveSpace(_ context.Context, actor, _ string) (space.ResolvedSpace, error) {
+	res, ok := s.byActor[actor]
+	if !ok {
+		return space.ResolvedSpace{}, apperr.ErrNoActiveSpace
+	}
+	return res, nil
+}
+
+func TestCSTWeekAndPlanLifecycle(t *testing.T) {
+	// 2026-12-04 17:00 UTC == 2026-12-05 01:00 CST (next calendar day in Asia/Shanghai!).
+	clk := &cognorautil.FixedClock{Current: time.Date(2026, 12, 4, 17, 0, 0, 0, time.UTC)}
+	spaces := stubSpaceMap{byActor: map[string]space.ResolvedSpace{
+		"u1": {UserID: 1, SpaceID: 10, UserPublicID: "u1", SpacePublicID: "s10", IsActive: true},
+		"u2": {UserID: 2, SpaceID: 20, UserPublicID: "u2", SpacePublicID: "s20", IsActive: true},
+	}}
+	svc := plan.NewService(plan.Deps{Repo: planfake.New(), Spaces: spaces, Clock: clk})
+	ctx := context.Background()
+
+	// No active space -> 4091.
+	if _, err := svc.Week(ctx, "no-space", nil); !errors.Is(err, apperr.ErrNoActiveSpace) {
+		t.Fatalf("Week(no-space) error = %v, want 4091", err)
+	}
+
+	// AI plan exceeding 30 days rejected; manual long-term > 30 days allowed.
+	start := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	if _, err := svc.CreatePlanWithTasks(ctx, "u1", plan.CreateInput{
+		Title:      "AI超长计划",
+		StartDate:  start,
+		EndDate:    start.AddDate(0, 0, 40),
+		Source:     plan.SourceAI,
+		IsLongTerm: true,
+	}); !errors.Is(err, apperr.Invalid("")) {
+		t.Fatalf("AI >30d error = %v, want 4000", err)
+	}
+
+	created, err := svc.CreatePlanWithTasks(ctx, "u1", plan.CreateInput{
+		Title:      "高数冲刺",
+		PlanType:   "REVIEW",
+		StartDate:  start,
+		EndDate:    start.AddDate(0, 0, 60),
+		Source:     plan.SourceManual,
+		IsLongTerm: true,
 		Tasks: []plan.TaskInput{
-			{
-				Title:       "英语阅读",
-				Date:        date(2026, 11, 18),
-				StartTime:   "8:00",
-				EndTime:     "09:00",
-				Type:        "READING",
-				IsCompleted: true,
-			},
-			{
-				Title:     "高数复盘",
-				Date:      date(2026, 11, 20),
-				StartTime: "19:30",
-				EndTime:   "21:00",
-				Type:      "REVIEW",
-			},
+			{Title: "极限专题", Date: start, StartTime: "09:00", EndTime: "10:30"},
 		},
 	})
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
-	}
-	if len(created.PublicID) != 26 {
-		t.Fatalf("plan public id = %q", created.PublicID)
-	}
-	if created.Status != plan.StatusInProgress {
-		t.Fatalf("created status = %s, want %s", created.Status, plan.StatusInProgress)
-	}
-	if created.Source != plan.SourceManual {
-		t.Fatalf("created source = %s", created.Source)
-	}
-	if len(created.Tasks) != 2 || len(created.Tasks[0].PublicID) != 26 {
-		t.Fatalf("created tasks = %#v", created.Tasks)
-	}
-	if created.Tasks[0].StartTime != "08:00" {
-		t.Fatalf("normalized start = %q", created.Tasks[0].StartTime)
+	if err != nil || len(created.Tasks) != 1 || created.Tasks[0].DurationMinutes == nil ||
+		*created.Tasks[0].DurationMinutes != 90 {
+		t.Fatalf("CreatePlanWithTasks() = (%+v, %v)", created, err)
 	}
 
-	week, err := svc.Week(context.Background(), "usr_actor", timePointer(date(2026, 11, 17)))
-	if err != nil {
-		t.Fatalf("Week() error = %v", err)
-	}
-	if !sameDate(week.WeekStart, date(2026, 11, 17)) || !sameDate(week.WeekEnd, date(2026, 11, 23)) {
-		t.Fatalf("week range = %s..%s", week.WeekStart, week.WeekEnd)
-	}
-	if len(week.Tasks) != 2 || week.Tasks[0].Title != "英语阅读" || week.Tasks[1].Title != "高数复盘" {
-		t.Fatalf("week tasks = %#v", week.Tasks)
-	}
-	if week.Tasks[0].PlanStatus != plan.StatusInProgress {
-		t.Fatalf("week plan status = %s", week.Tasks[0].PlanStatus)
+	// Default weekStart uses CST date 2026-12-05.
+	view, err := svc.Week(ctx, "u1", nil)
+	if err != nil || view.WeekStart.Format("2006-01-02") != "2026-12-05" || len(view.Tasks) != 1 {
+		t.Fatalf("Week() = (%+v, %v)", view, err)
 	}
 
-	title := "调整后的计划"
-	updated, err := svc.Update(context.Background(), "usr_actor", created.PublicID, plan.UpdateInput{Title: &title})
-	if err != nil {
-		t.Fatalf("Update() error = %v", err)
-	}
-	if updated.Title != title || updated.Description != "保持节奏" || len(updated.Tasks) != 2 {
-		t.Fatalf("updated plan = %#v", updated)
+	// Cross-user access returns 4040.
+	if _, err := svc.Get(ctx, "u2", created.PublicID); !errors.Is(err, plan.ErrNotFound) {
+		t.Fatalf("cross-user Get error = %v, want 4040", err)
 	}
 
-	repository.SetActiveSpace("usr_actor", "spc_secondary")
-	if _, err := svc.Update(context.Background(), "usr_actor", created.PublicID, plan.UpdateInput{Title: &title}); !errors.Is(err, plan.ErrPlanNotFound) {
-		t.Fatalf("cross-space Update() error = %v, want ErrPlanNotFound", err)
+	// UpdateTaskStatus syncs is_completed + status in both directions.
+	tk, err := svc.UpdateTaskStatus(ctx, "u1", "", created.Tasks[0].PublicID, true, "")
+	if err != nil || !tk.IsCompleted || tk.Status != plan.StatusCompleted {
+		t.Fatalf("UpdateTaskStatus(completed) = (%+v, %v)", tk, err)
 	}
-	repository.SetActiveSpace("usr_actor", "spc_primary")
-	if _, err := svc.Update(context.Background(), "usr_other", created.PublicID, plan.UpdateInput{Title: &title}); !errors.Is(err, plan.ErrPlanNotFound) {
-		t.Fatalf("cross-user Update() error = %v, want ErrPlanNotFound", err)
+	tk, err = svc.UpdateTaskStatus(ctx, "u1", created.PublicID, created.Tasks[0].PublicID, true, plan.StatusPending)
+	if err != nil || tk.IsCompleted || tk.Status != plan.StatusPending {
+		t.Fatalf("UpdateTaskStatus(pending) = (%+v, %v)", tk, err)
 	}
 
-	if err := svc.Delete(context.Background(), "usr_actor", created.PublicID); err != nil {
-		t.Fatalf("Delete() error = %v", err)
-	}
-	week, err = svc.Week(context.Background(), "usr_actor", timePointer(date(2026, 11, 17)))
-	if err != nil {
-		t.Fatalf("Week() after delete error = %v", err)
-	}
-	if len(week.Tasks) != 0 {
-		t.Fatalf("week tasks after delete = %#v", week.Tasks)
-	}
-	if _, err := svc.Update(context.Background(), "usr_actor", created.PublicID, plan.UpdateInput{Title: &title}); !errors.Is(err, plan.ErrPlanNotFound) {
-		t.Fatalf("Update() after delete error = %v, want ErrPlanNotFound", err)
-	}
-}
-
-func TestServiceStatusesAndTaskReplacement(t *testing.T) {
-	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
-	repository := planfake.NewRepository()
-	repository.SetActiveSpace("usr_actor", "spc_primary")
-	svc := newPlanService(t, repository, func() time.Time { return now })
-
-	created, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title:     "阶段计划",
-		PlanType:  "复习",
-		StartDate: date(2026, 11, 17),
-		EndDate:   date(2026, 11, 20),
-		Tasks: []plan.TaskInput{{
-			Title: "第一章",
-			Date:  date(2026, 11, 18),
-		}},
+	// QueryPlans + PreviewDelete + DeletePlan.
+	queried, err := svc.QueryPlans(ctx, "u1", plan.QueryFilter{
+		Range:    plan.RangeThisWeek,
+		Statuses: []plan.Status{plan.StatusPending},
 	})
-	if err != nil {
-		t.Fatalf("Create() error = %v", err)
+	if err != nil || len(queried) != 1 {
+		t.Fatalf("QueryPlans() = (%d, %v), want 1", len(queried), err)
 	}
-	if created.Status != plan.StatusInProgress {
-		t.Fatalf("status = %s, want IN_PROGRESS", created.Status)
+	prev, err := svc.PreviewDelete(ctx, "u1", created.PublicID)
+	if err != nil || prev.TaskCount != 1 {
+		t.Fatalf("PreviewDelete() = (%+v, %v)", prev, err)
 	}
+	if err := svc.DeletePlan(ctx, "u1", created.PublicID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Get(ctx, "u1", created.PublicID); !errors.Is(err, plan.ErrNotFound) {
+		t.Fatalf("Get after delete error = %v, want 4040", err)
+	}
+}
 
-	pendingPlan, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title:     "未来计划",
-		PlanType:  "复习",
-		StartDate: date(2026, 11, 22),
-		EndDate:   date(2026, 11, 23),
+func TestMySQLRepoBatchNamedExecInsideSingleTx(t *testing.T) {
+	rawDB, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rawDB.Close() }()
+
+	db := database.New(sqlx.NewDb(rawDB, "mysql"))
+	spaces := stubSpaceMap{byActor: map[string]space.ResolvedSpace{
+		"u1": {UserID: 1, SpaceID: 10, UserPublicID: "u1", SpacePublicID: "s10", IsActive: true},
+	}}
+	svc := plan.NewService(plan.Deps{DB: db, Repo: plan.NewMySQLRepo(db), Spaces: spaces})
+
+	mock.ExpectBegin()
+	mock.ExpectExec("INSERT INTO study_plans").WillReturnResult(sqlmock.NewResult(42, 1))
+	mock.ExpectExec("INSERT INTO plan_tasks").WillReturnResult(sqlmock.NewResult(100, 2))
+	mock.ExpectCommit()
+
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	created, err := svc.CreatePlanWithTasks(context.Background(), "u1", plan.CreateInput{
+		Title:     "真题刷题",
+		StartDate: day,
+		EndDate:   day.AddDate(0, 0, 6),
+		Tasks: []plan.TaskInput{
+			{Title: "套卷一", Date: day},
+			{Title: "套卷二", Date: day.AddDate(0, 0, 1)},
+		},
 	})
-	if err != nil {
-		t.Fatalf("Create() pending plan error = %v", err)
+	if err != nil || created.ID != 42 || len(created.Tasks) != 2 {
+		t.Fatalf("CreatePlanWithTasks(sqlmock) = (%+v, %v)", created, err)
 	}
-	if pendingPlan.Status != plan.StatusPending {
-		t.Fatalf("pending status = %s", pendingPlan.Status)
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unmet expectations: %v", err)
 	}
+}
 
-	tasks := []plan.TaskInput{{
-		Title:       "第一章",
-		Date:        date(2026, 11, 18),
-		IsCompleted: true,
+func TestUpdatePlanReplacesTasksWithFreshPublicIDAndLengthCaps(t *testing.T) {
+	clk := &cognorautil.FixedClock{Current: time.Date(2026, 12, 4, 17, 0, 0, 0, time.UTC)}
+	spaces := stubSpaceMap{byActor: map[string]space.ResolvedSpace{
+		"u1": {UserID: 1, SpaceID: 10, UserPublicID: "u1", SpacePublicID: "s10", IsActive: true},
 	}}
-	if _, err := svc.Update(context.Background(), "usr_actor", created.PublicID, plan.UpdateInput{Tasks: &tasks}); err != nil {
-		t.Fatalf("complete task update error = %v", err)
+	repo := planfake.New()
+	svc := plan.NewService(plan.Deps{Repo: repo, Spaces: spaces, Clock: clk})
+	ctx := context.Background()
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+
+	created, err := svc.CreatePlanWithTasks(ctx, "u1", plan.CreateInput{
+		Title:     "线代专项",
+		StartDate: day,
+		EndDate:   day.AddDate(0, 0, 5),
+		Tasks:     []plan.TaskInput{{Title: "行列式", Date: day}},
+	})
+	if err != nil || len(created.Tasks) != 1 {
+		t.Fatalf("CreatePlanWithTasks() = (%+v, %v)", created, err)
 	}
-	current, err := repository.GetPlan(context.Background(), "usr_actor", "spc_primary", created.PublicID)
-	if err != nil {
-		t.Fatalf("GetPlan() error = %v", err)
-	}
-	if current.Status != plan.StatusCompleted {
-		t.Fatalf("completed status = %s", current.Status)
+	origTaskID := created.Tasks[0].PublicID
+
+	// Status-only patch must sync PlanStatus on returned tasks.
+	inProg := plan.StatusInProgress
+	patched, err := svc.UpdatePlan(ctx, "u1", created.PublicID, plan.UpdateInput{Status: &inProg})
+	if err != nil || len(patched.Tasks) != 1 || patched.Tasks[0].PlanStatus != plan.StatusInProgress {
+		t.Fatalf("UpdatePlan(status) = (%+v, %v)", patched, err)
 	}
 
-	now = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
-	overdueTasks := []plan.TaskInput{{
-		Title: "逾期任务",
-		Date:  date(2026, 11, 19),
-	}}
-	if _, err := svc.Update(context.Background(), "usr_actor", created.PublicID, plan.UpdateInput{Tasks: &overdueTasks}); err != nil {
-		t.Fatalf("overdue task update error = %v", err)
+	// Replacing tasks when caller echoes existing PublicID must mint fresh ID and avoid uk_task_public_id collision.
+	repl := []plan.TaskInput{{PublicID: origTaskID, Title: "矩阵分解", Date: day}}
+	replaced, err := svc.UpdatePlan(ctx, "u1", created.PublicID, plan.UpdateInput{Tasks: &repl})
+	if err != nil || len(replaced.Tasks) != 1 || replaced.Tasks[0].PublicID == origTaskID {
+		t.Fatalf("UpdatePlan(replace) = (%+v, %v)", replaced, err)
 	}
-	current, err = repository.GetPlan(context.Background(), "usr_actor", "spc_primary", created.PublicID)
-	if err != nil {
-		t.Fatalf("GetPlan() after overdue error = %v", err)
-	}
-	if current.Status != plan.StatusOverdue {
-		t.Fatalf("overdue status = %s", current.Status)
-	}
-}
-
-func TestServiceRejectsInvalidRangeTasksAndMissingActiveSpace(t *testing.T) {
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	repository := planfake.NewRepository()
-	svc := newPlanService(t, repository, func() time.Time { return now })
-
-	if _, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title: "计划", PlanType: "考研",
-		StartDate: date(2026, 11, 1), EndDate: date(2026, 11, 30),
-	}); !errors.Is(err, plan.ErrNoActiveSpace) {
-		t.Fatalf("Create() error = %v, want ErrNoActiveSpace", err)
+	// Fake enforces global uk_task_public_id including soft-deleted rows.
+	if err := repo.InsertTasksBatch(ctx, []plan.Task{{PublicID: origTaskID}}); !errors.Is(err, apperr.ErrDuplicate) {
+		t.Fatalf("duplicate soft-deleted PublicID error = %v, want ErrDuplicate", err)
 	}
 
-	repository.SetActiveSpace("usr_actor", "spc_primary")
-	if _, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title: "计划", PlanType: "考研",
-		StartDate: date(2026, 11, 1), EndDate: date(2026, 12, 1),
-	}); !errors.Is(err, plan.ErrDateRangeTooLong) {
-		t.Fatalf("long range error = %v, want ErrDateRangeTooLong", err)
+	// VARCHAR strict-mode length caps return 4000.
+	badInputs := []plan.CreateInput{
+		{Title: strings.Repeat("计", 201), StartDate: day, EndDate: day},
+		{Title: "ok", Description: strings.Repeat("描", 2001), StartDate: day, EndDate: day},
+		{Title: "ok", PlanType: strings.Repeat("T", 33), StartDate: day, EndDate: day},
+		{
+			Title: "ok", StartDate: day, EndDate: day,
+			Tasks: []plan.TaskInput{{Title: strings.Repeat("任", 201), Date: day}},
+		},
+		{
+			Title: "ok", StartDate: day, EndDate: day,
+			Tasks: []plan.TaskInput{{Title: "t", Type: strings.Repeat("X", 33), Date: day}},
+		},
+		{
+			Title: "ok", StartDate: day, EndDate: day,
+			Tasks: []plan.TaskInput{{Title: "t", Note: strings.Repeat("备", 1001), Date: day}},
+		},
 	}
-	if _, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title: "计划", PlanType: "考研",
-		StartDate: date(2026, 11, 20), EndDate: date(2026, 11, 21),
-		Tasks: []plan.TaskInput{{Title: "越界任务", Date: date(2026, 11, 22)}},
-	}); !errors.Is(err, plan.ErrInvalidTask) {
-		t.Fatalf("outside task error = %v, want ErrInvalidTask", err)
+	for i, bad := range badInputs {
+		if _, err := svc.CreatePlanWithTasks(ctx, "u1", bad); !errors.Is(err, apperr.Invalid("")) {
+			t.Fatalf("case %d: error = %v, want 4000", i, err)
+		}
 	}
-	pending := plan.StatusPending
-	if _, err := svc.Create(context.Background(), "usr_actor", plan.CreateInput{
-		Title: "计划", PlanType: "考研",
-		StartDate: date(2026, 11, 20), EndDate: date(2026, 11, 21),
-		Status: pending,
-	}); !errors.Is(err, plan.ErrInvalidStatus) {
-		t.Fatalf("inconsistent status error = %v, want ErrInvalidStatus", err)
-	}
-}
-
-func newPlanService(
-	t *testing.T,
-	repository plan.Repository,
-	now func() time.Time,
-) plan.Service {
-	t.Helper()
-	next := 0
-	svc, err := plan.NewService(
-		repository,
-		plan.WithClock(now),
-		plan.WithIDGenerator(func() (string, error) {
-			next++
-			return fmt.Sprintf("%026d", next), nil
-		}),
-	)
-	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
-	}
-	return svc
-}
-
-func date(year int, month time.Month, day int) time.Time {
-	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
-}
-
-func timePointer(value time.Time) *time.Time {
-	return &value
-}
-
-func sameDate(left, right time.Time) bool {
-	return left.UTC().Format("2006-01-02") == right.UTC().Format("2006-01-02")
 }

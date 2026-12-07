@@ -2,738 +2,472 @@ package photo_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
-	. "github.com/Kuaghara/complection/business-api/internal/photo"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/Kuaghara/complection/business-api/internal/photo/photofake"
+	"github.com/Kuaghara/cognora/business-api/internal/ai"
+	"github.com/Kuaghara/cognora/business-api/internal/ai/aifake"
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/photo"
+	"github.com/Kuaghara/cognora/business-api/internal/photo/photofake"
+	"github.com/Kuaghara/cognora/business-api/internal/redis/redisfake"
 )
 
-func TestSolveCreatesSolveRecordAndJudgeSession(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	result, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	if result.Mode != ModeSolve || result.ResultSource != ResultSourceServerAI {
-		t.Fatalf("result = %#v", result)
-	}
-	if result.ProblemRecordID != "00000000000000000000000001" ||
-		result.JudgeSessionID != "00000000000000000000000002" {
-		t.Fatalf("ids = %q, %q", result.ProblemRecordID, result.JudgeSessionID)
-	}
-	if !result.ExpiresAt.Equal(now.Add(DefaultJudgeSessionTTL)) {
-		t.Fatalf("expiresAt = %v", result.ExpiresAt)
-	}
-	problem, ok := repository.Problem("usr_actor", "00000000000000000000000004", result.ProblemRecordID)
-	if !ok {
-		t.Fatal("problem record missing")
-	}
-	if problem.Mode != ModeSolve || problem.IsCorrect != nil || problem.Score != nil ||
-		problem.AnswerText != "" || problem.QuestionText != "求 1+1" ||
-		len(problem.KnowledgeTags) != 1 || problem.KnowledgeTags[0] != "加法" {
-		t.Fatalf("problem = %#v", problem)
-	}
-	session, ok := repository.Session("usr_actor", "00000000000000000000000004", result.JudgeSessionID)
-	if !ok {
-		t.Fatal("judge session missing")
-	}
-	if session.Status != SessionSolved || !session.ExpiresAt.Equal(result.ExpiresAt) ||
-		session.ProblemRecordID != result.ProblemRecordID {
-		t.Fatalf("session = %#v", session)
-	}
-	if processor.SolveCalls() != 1 {
-		t.Fatalf("solve calls = %d", processor.SolveCalls())
-	}
-	idempotency, ok := repository.Idempotency("usr_actor", "idem-solve")
-	if !ok || len(idempotency.ResponseSnapshot) == 0 {
-		t.Fatalf("idempotency = %#v, ok=%v", idempotency, ok)
-	}
+type photoTestEnv struct {
+	svc  *photo.Service
+	repo *photofake.Repo
+	refs *redisfake.Fake
+	ai   *aifake.Fake
+	clk  *cognorautil.FixedClock
 }
 
-func TestSolveStreamEmitsNativeFeatureEvents(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	streaming, ok := service.(StreamingService)
-	if !ok {
-		t.Fatal("photo service does not implement StreamingService")
-	}
-
-	var events []StreamEvent
-	result, err := streaming.SolveStream(
-		context.Background(),
-		validSolveInput(),
-		func(event StreamEvent) error {
-			events = append(events, event)
-			return nil
-		},
-	)
-	if err != nil {
-		t.Fatalf("SolveStream() error = %v", err)
-	}
-	if result.Solution.Answer != "2" {
-		t.Fatalf("result = %#v", result)
-	}
-	if len(events) != 2 ||
-		events[0].Stage != "ocr" ||
-		events[1].Event != "delta" ||
-		events[1].Delta != "1+1=2" {
-		t.Fatalf("events = %#v", events)
-	}
-}
-
-func TestSolveReplaySameKeyDoesNotCallAITwice(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	first, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("first Solve() error = %v", err)
-	}
-	idempotency, ok := repository.Idempotency("usr_actor", "idem-solve")
-	if !ok {
-		t.Fatal("solve idempotency snapshot missing")
-	}
-	rawSnapshot := string(idempotency.ResponseSnapshot)
-	lowerSnapshot := strings.ToLower(rawSnapshot)
-	if strings.Contains(lowerSnapshot, "solution") || strings.Contains(lowerSnapshot, "analysis") || strings.Contains(lowerSnapshot, "1+1=2") {
-		t.Fatalf("temporary reference leaked into idempotency snapshot: %s", rawSnapshot)
-	}
-
-	second, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("second Solve() error = %v", err)
-	}
-	if first.ProblemRecordID != second.ProblemRecordID || first.JudgeSessionID != second.JudgeSessionID ||
-		first.Solution.Answer != second.Solution.Answer ||
-		first.Solution.Analysis != second.Solution.Analysis {
-		t.Fatalf("replay mismatch: first=%#v second=%#v", first, second)
-	}
-	if processor.SolveCalls() != 1 || processor.ReferenceCalls() != 1 || repository.ProblemCount() != 1 {
-		t.Fatalf(
-			"solveCalls=%d referenceCalls=%d problems=%d",
-			processor.SolveCalls(),
-			processor.ReferenceCalls(),
-			repository.ProblemCount(),
-		)
-	}
-	if _, err := service.Judge(context.Background(), validJudgeInput(second.JudgeSessionID)); err != nil {
-		t.Fatalf("Judge() after replay error = %v", err)
-	}
-}
-
-func TestRuleSolveReplayRecomputesWithoutAReferenceRead(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{
-		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
-			return SolveAIResult{}, errors.New("ai unavailable")
-		},
-	}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	input := validSolveInput()
-	input.ClientOCRText = "求 987000+654"
-
-	first, err := service.Solve(context.Background(), input)
-	if err != nil {
-		t.Fatalf("first Solve() error = %v", err)
-	}
-	idempotency, ok := repository.Idempotency("usr_actor", "idem-solve")
-	if !ok {
-		t.Fatal("solve idempotency snapshot missing")
-	}
-	rawSnapshot := string(idempotency.ResponseSnapshot)
-	lowerSnapshot := strings.ToLower(rawSnapshot)
-	if strings.Contains(lowerSnapshot, "solution") || strings.Contains(lowerSnapshot, "analysis") || strings.Contains(lowerSnapshot, "987654") {
-		t.Fatalf("temporary RULE answer leaked into idempotency snapshot: %s", rawSnapshot)
-	}
-
-	second, err := service.Solve(context.Background(), input)
-	if err != nil {
-		t.Fatalf("second Solve() error = %v", err)
-	}
-	if second.ResultSource != ResultSourceRule || second.Solution.Answer != "987654" {
-		t.Fatalf("unexpected replay result: %+v", second)
-	}
-	if first.JudgeSessionID != second.JudgeSessionID || processor.ReferenceCalls() != 0 {
-		t.Fatalf("judge session mismatch or unexpected reference read: %+v calls=%d", second, processor.ReferenceCalls())
-	}
-}
-
-func TestSolveReplayReferenceExpiredReturnsRecoverableError(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	if _, err := service.Solve(context.Background(), validSolveInput()); err != nil {
-		t.Fatalf("first Solve() error = %v", err)
-	}
-	now = now.Add(DefaultJudgeSessionTTL)
-	if _, err := service.Solve(context.Background(), validSolveInput()); !errors.Is(err, ErrReferenceExpired) {
-		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
-	}
-	if processor.SolveCalls() != 1 || processor.ReferenceCalls() != 0 {
-		t.Fatalf("unexpected calls: solve=%d reference=%d", processor.SolveCalls(), processor.ReferenceCalls())
-	}
-}
-
-func TestArchivedSolveReplayReturnsRecoverableExpiredReference(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	input := validSolveInput()
-	if _, err := service.Solve(context.Background(), input); err != nil {
-		t.Fatalf("first Solve() error = %v", err)
-	}
-	record, ok := repository.Idempotency("usr_actor", "idem-solve")
-	if !ok || len(record.ResponseSnapshot) == 0 {
-		t.Fatal("idempotency snapshot missing")
-	}
-	archived := append([]byte(`{"version":3,"mode":"SOLVE","problemRecordId":"`), record.ResponseSnapshot...)
-	_ = archived
-	expired := now.Add(-time.Hour)
-	updated := []byte(fmt.Sprintf(
-		`{"version":3,"mode":"SOLVE","problemRecordId":"00000000000000000000000001","judgeSessionId":"00000000000000000000000002","questionText":"求 1+1","expiresAt":"%s","resultSource":"SERVER_AI","recovery":"ARCHIVE"}`,
-		expired.Format(time.RFC3339Nano),
-	))
-	repository.SetIdempotencySnapshot("usr_actor", "idem-solve", updated)
-	if _, err := service.Solve(context.Background(), input); !errors.Is(err, ErrReferenceExpired) {
-		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
-	}
-	if processor.ReferenceCalls() != 0 {
-		t.Fatalf("archived replay unexpectedly read ai-redis: %d", processor.ReferenceCalls())
-	}
-}
-func TestSolveReplayMissingAIReferenceReturnsRecoverableError(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	if _, err := service.Solve(context.Background(), validSolveInput()); err != nil {
-		t.Fatalf("first Solve() error = %v", err)
-	}
-	processor.referenceFn = func(context.Context, ReferenceRequest) (ReferenceResult, error) {
-		return ReferenceResult{}, errors.Join(ErrReferenceExpired, errors.New("missing in ai-redis"))
-	}
-	if _, err := service.Solve(context.Background(), validSolveInput()); !errors.Is(err, ErrReferenceExpired) {
-		t.Fatalf("replay error = %v, want ErrReferenceExpired", err)
-	}
-}
-
-func TestSolveSameKeyDifferentRequestReturnsConflict(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	if _, err := service.Solve(context.Background(), validSolveInput()); err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	changed := validSolveInput()
-	changed.ClientOCRText = "求 2+2"
-	if _, err := service.Solve(context.Background(), changed); !errors.Is(err, ErrIdempotencyConflict) {
-		t.Fatalf("error = %v, want ErrIdempotencyConflict", err)
-	}
-	if processor.SolveCalls() != 1 || repository.ProblemCount() != 1 {
-		t.Fatalf("calls=%d problems=%d", processor.SolveCalls(), repository.ProblemCount())
-	}
-}
-
-func TestJudgeUpdatesSameProblemRecordAndCompletesSession(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-
-	result, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
-	if err != nil {
-		t.Fatalf("Judge() error = %v", err)
-	}
-	if result.Mode != ModeJudge || !result.IsCorrect || result.Score != 100 ||
-		result.ProblemRecordID != solved.ProblemRecordID || result.JudgeSessionID != solved.JudgeSessionID {
-		t.Fatalf("result = %#v", result)
-	}
-	if repository.ProblemCount() != 1 {
-		t.Fatalf("problem count = %d", repository.ProblemCount())
-	}
-	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
-	if problem.Mode != ModeJudge || problem.IsCorrect == nil || !*problem.IsCorrect ||
-		problem.Score == nil || *problem.Score != 100 || problem.AnswerText != "" {
-		t.Fatalf("problem = %#v", problem)
-	}
-	session, _ := repository.Session("usr_actor", "00000000000000000000000004", solved.JudgeSessionID)
-	if session.Status != SessionCompleted {
-		t.Fatalf("session status = %s", session.Status)
-	}
-	if processor.JudgeCalls() != 1 {
-		t.Fatalf("judge calls = %d", processor.JudgeCalls())
-	}
-}
-
-func TestJudgeReplaySameKeyReturnsFirstResult(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	first, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
-	if err != nil {
-		t.Fatalf("first Judge() error = %v", err)
-	}
-	second, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
-	if err != nil {
-		t.Fatalf("second Judge() error = %v", err)
-	}
-	if first.Score != second.Score || first.Explanation != second.Explanation || first.ProblemRecordID != second.ProblemRecordID {
-		t.Fatalf("replay mismatch: first=%#v second=%#v", first, second)
-	}
-	if processor.JudgeCalls() != 1 {
-		t.Fatalf("judge calls = %d", processor.JudgeCalls())
-	}
-}
-
-func TestJudgeNewKeyAfterCompletionIsUnavailable(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	if _, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID)); err != nil {
-		t.Fatalf("Judge() error = %v", err)
-	}
-	other := validJudgeInput(solved.JudgeSessionID)
-	other.IdempotencyKey = "idem-judge-2"
-	other.RequestID = "req-judge-2"
-	if _, err := service.Judge(context.Background(), other); !errors.Is(err, ErrJudgeSessionUnavailable) {
-		t.Fatalf("error = %v, want ErrJudgeSessionUnavailable", err)
-	}
-	if processor.JudgeCalls() != 1 {
-		t.Fatalf("judge calls = %d", processor.JudgeCalls())
-	}
-	if _, ok := repository.Idempotency("usr_actor", "idem-judge-2"); ok {
-		t.Fatal("failed second reservation was not released")
-	}
-}
-
-func TestConcurrentJudgeSubmissionsAllowOnlyOneOwner(t *testing.T) {
-	repository := newTestRepository()
-	started := make(chan struct{})
-	release := make(chan struct{})
-	processor := &fakeProcessor{
-		judgeFn: func(context.Context, JudgeAIRequest) (JudgeAIResult, error) {
-			close(started)
-			<-release
-			return defaultJudgeResult(), nil
-		},
-	}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-
-	firstDone := make(chan error, 1)
-	go func() {
-		_, judgeErr := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
-		firstDone <- judgeErr
-	}()
-	select {
-	case <-started:
-	case <-time.After(2 * time.Second):
-		t.Fatal("first judge did not reach processor")
-	}
-	second := validJudgeInput(solved.JudgeSessionID)
-	second.IdempotencyKey = "idem-judge-2"
-	second.RequestID = "req-judge-2"
-	if _, err := service.Judge(context.Background(), second); !errors.Is(err, ErrJudgeSessionBusy) {
-		t.Fatalf("second error = %v, want ErrJudgeSessionBusy", err)
-	}
-	close(release)
-	if err := <-firstDone; err != nil {
-		t.Fatalf("first Judge() error = %v", err)
-	}
-	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
-	if problem.Mode != ModeJudge || repository.ProblemCount() != 1 {
-		t.Fatalf("problem count=%d problem=%#v", repository.ProblemCount(), problem)
-	}
-}
-
-func TestJudgeExpiredSessionMarksExpiredAndPreservesSolve(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	now = now.Add(DefaultJudgeSessionTTL)
-
-	if _, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID)); !errors.Is(err, ErrJudgeSessionExpired) {
-		t.Fatalf("error = %v, want ErrJudgeSessionExpired", err)
-	}
-	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
-	if problem.Mode != ModeSolve || problem.IsCorrect != nil {
-		t.Fatalf("problem = %#v", problem)
-	}
-	session, _ := repository.Session("usr_actor", "00000000000000000000000004", solved.JudgeSessionID)
-	if session.Status != SessionExpired {
-		t.Fatalf("session status = %s", session.Status)
-	}
-	if processor.JudgeCalls() != 0 {
-		t.Fatalf("judge calls = %d", processor.JudgeCalls())
-	}
-	if _, ok := repository.Idempotency("usr_actor", "idem-judge"); ok {
-		t.Fatal("expired judge reservation was not released")
-	}
-}
-
-func TestSolveFailureLeavesNoHalfRecord(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{
-		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
-			return SolveAIResult{}, context.Canceled
-		},
-	}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	if _, err := service.Solve(context.Background(), validSolveInput()); !errors.Is(err, context.Canceled) {
-		t.Fatalf("error = %v, want context.Canceled", err)
-	}
-	if repository.ProblemCount() != 0 {
-		t.Fatalf("problem count = %d", repository.ProblemCount())
-	}
-	if _, ok := repository.Idempotency("usr_actor", "idem-solve"); ok {
-		t.Fatal("failed solve reservation was not released")
-	}
-}
-
-func TestJudgeFailureMarksFailedAndPreservesSolve(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{
-		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
-			return SolveAIResult{
-				RawQuestionText:  "证明勾股定理",
-				QuestionText:     "证明勾股定理",
-				Answer:           "按直角三角形三边关系证明。",
-				Analysis:         "示例解析",
-				KnowledgeTags:    []string{"几何"},
-				ResultSource:     ResultSourceServerAI,
-				CorrectionSource: CorrectionSourceNone,
-			}, nil
-		},
-	}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	processor.SetJudgeError(errors.New("judge unavailable"))
-
-	if _, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID)); err == nil {
-		t.Fatal("Judge() error = nil")
-	}
-	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
-	if problem.Mode != ModeSolve || problem.IsCorrect != nil {
-		t.Fatalf("problem = %#v", problem)
-	}
-	session, _ := repository.Session("usr_actor", "00000000000000000000000004", solved.JudgeSessionID)
-	if session.Status != SessionFailed {
-		t.Fatalf("session status = %s", session.Status)
-	}
-	if _, ok := repository.Idempotency("usr_actor", "idem-judge"); ok {
-		t.Fatal("failed judge reservation was not released")
-	}
-}
-
-func TestSolveFallsBackToDeterministicRuleAndDoesNotPersistAnswer(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{
-		solveFn: func(context.Context, SolveAIRequest) (SolveAIResult, error) {
-			return SolveAIResult{}, errors.New("ai unavailable")
-		},
-	}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-
-	result, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	if result.ResultSource != ResultSourceRule || result.Solution.Answer != "2" {
-		t.Fatalf("result = %#v", result)
-	}
-	problem, ok := repository.Problem("usr_actor", "00000000000000000000000004", result.ProblemRecordID)
-	if !ok {
-		t.Fatal("problem record missing")
-	}
-	if problem.AnswerText != "" {
-		t.Fatalf("temporary answer leaked into business_db: %#v", problem)
-	}
-}
-
-func TestJudgeFallsBackToDeterministicRuleWhenAIUnavailable(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	solved, err := service.Solve(context.Background(), validSolveInput())
-	if err != nil {
-		t.Fatalf("Solve() error = %v", err)
-	}
-	processor.SetJudgeError(errors.New("judge unavailable"))
-
-	result, err := service.Judge(context.Background(), validJudgeInput(solved.JudgeSessionID))
-	if err != nil {
-		t.Fatalf("Judge() error = %v", err)
-	}
-	if result.ResultSource != ResultSourceRule || !result.IsCorrect || result.Score != 100 {
-		t.Fatalf("result = %#v", result)
-	}
-	problem, _ := repository.Problem("usr_actor", "00000000000000000000000004", solved.ProblemRecordID)
-	if problem.AnswerText != "" {
-		t.Fatalf("temporary answer leaked into business_db: %#v", problem)
-	}
-}
-
-func TestSolveValidatesInputBeforeCreatingReservation(t *testing.T) {
-	repository := newTestRepository()
-	processor := &fakeProcessor{}
-	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
-	service := newTestService(t, repository, processor, &now, sequenceIDs("01", "02"))
-	input := validSolveInput()
-	input.Image = nil
-	input.MimeType = ""
-	input.ClientOCRText = ""
-
-	if _, err := service.Solve(context.Background(), input); !errors.Is(err, ErrInvalidImage) {
-		t.Fatalf("error = %v, want ErrInvalidImage", err)
-	}
-	if _, ok := repository.Idempotency("usr_actor", input.IdempotencyKey); ok {
-		t.Fatal("invalid input created an idempotency reservation")
-	}
-}
-
-func newTestRepository() *photofake.Repository {
-	repository := photofake.NewRepository()
-	repository.SetActiveSpace("usr_actor", "00000000000000000000000004")
-	return repository
-}
-
-func newTestService(
-	t *testing.T,
-	repository Repository,
-	processor Processor,
-	now *time.Time,
-	nextID func() (string, error),
-) Service {
+func newTestPhotoEnv(t *testing.T) *photoTestEnv {
 	t.Helper()
-	service, err := NewService(
-		repository,
-		processor,
-		WithClock(func() time.Time { return *now }),
-		WithIDGenerator(nextID),
-	)
+	clk := &cognorautil.FixedClock{Current: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
+	repo := photofake.New()
+	repo.SetActiveSpace("user-1", "space-1")
+	refs := redisfake.New(clk)
+	aiSvc := aifake.New()
+	solveJSON := `{"questionText":"求 2x+3=7 的解","answer":"x=2",` +
+		`"analysis":"移项得 2x=4，故 x=2","knowledgeTags":["一元一次方程","代数"],"resultSource":"SERVER_AI"}`
+	judgeJSON := `{"isCorrect":true,"score":98,"errorType":"NONE",` +
+		`"explanation":"解答步骤完整且结果正确","analysis":"与参考解一致",` +
+		`"knowledgeTags":["一元一次方程"],"resultSource":"SERVER_AI"}`
+	aiSvc.SolveEvents = []ai.FeatureEvent{
+		{Event: "meta", Stage: "received"},
+		{Event: "progress", Stage: "ocr"},
+		{Event: "delta", Field: "analysis", Delta: "解题步骤..."},
+		{Event: "final", ResultJSON: solveJSON},
+		{Event: "done"},
+	}
+	aiSvc.JudgeEvents = []ai.FeatureEvent{
+		{Event: "progress", Stage: "judge"},
+		{Event: "final", ResultJSON: judgeJSON},
+		{Event: "done"},
+	}
+	svc, err := photo.NewService(photo.Deps{
+		Repo:   repo,
+		Spaces: repo,
+		Refs:   refs,
+		AI:     aiSvc,
+		Clock:  clk,
+	})
 	if err != nil {
-		t.Fatalf("NewService() error = %v", err)
+		t.Fatalf("NewService() err = %v", err)
 	}
-	return service
+	return &photoTestEnv{svc: svc, repo: repo, refs: refs, ai: aiSvc, clk: clk}
 }
 
-func sequenceIDs(values ...string) func() (string, error) {
-	var mu sync.Mutex
-	index := 0
-	return func() (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if index >= len(values) {
-			return "", errors.New("test id sequence exhausted")
+func TestPhotoSolveAndJudgeLifecycle(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+
+	var streamed []photo.StreamEvent
+	solveRes, err := env.svc.SolveStream(ctx, photo.SolveInput{
+		ActorID:  "user-1",
+		Image:    []byte("fake-jpeg-bytes"),
+		MimeType: "image/jpeg",
+	}, func(ev photo.StreamEvent) error {
+		streamed = append(streamed, ev)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("SolveStream() err = %v", err)
+	}
+	if solveRes.Mode != photo.ModeSolve || solveRes.Solution.Answer != "x=2" {
+		t.Fatalf("unexpected solve result: %+v", solveRes)
+	}
+	if len(streamed) != 3 {
+		t.Fatalf("streamed events = %d, want 3", len(streamed))
+	}
+
+	// 验证 MySQL problem_records 不存参考答案，且状态为 SOLVE。
+	rec, err := env.svc.GetRecord(ctx, "user-1", solveRes.ProblemRecordID)
+	if err != nil {
+		t.Fatalf("GetRecord() err = %v", err)
+	}
+	if rec.Mode != photo.ModeSolve || rec.AnswerText != "" || rec.IsCorrect != nil || rec.Score != nil {
+		t.Fatalf("SOLVE record must not persist answer or judge fields: %+v", rec)
+	}
+
+	// 验证 Redis 中存在 30m 参考解。
+	ref, err := env.refs.GetPhotoRef(ctx, solveRes.JudgeSessionID)
+	if err != nil {
+		t.Fatalf("GetPhotoRef() err = %v", err)
+	}
+	if ref.ReferenceAnswer != "x=2" || ref.QuestionText != "求 2x+3=7 的解" {
+		t.Fatalf("unexpected redis photo ref: %+v", ref)
+	}
+
+	// 执行第二步判题：验证参考解通过 gRPC 传给 ai-service，且完成后立即删除 Redis 键。
+	judgeRes, err := env.svc.JudgeStream(ctx, photo.JudgeInput{
+		ActorID:        "user-1",
+		JudgeSessionID: solveRes.JudgeSessionID,
+		Image:          []byte("handwritten-ans"),
+		MimeType:       "image/png",
+	}, nil)
+	if err != nil {
+		t.Fatalf("JudgeStream() err = %v", err)
+	}
+	if judgeRes.Mode != photo.ModeJudge || !judgeRes.IsCorrect || judgeRes.Score != 98 {
+		t.Fatalf("unexpected judge result: %+v", judgeRes)
+	}
+	if env.ai.LastJudgeReq == nil ||
+		env.ai.LastJudgeReq.QuestionText != "求 2x+3=7 的解" ||
+		env.ai.LastJudgeReq.ReferenceAnswer != "x=2" ||
+		env.ai.LastJudgeReq.ReferenceAnalysis != "移项得 2x=4，故 x=2" {
+		t.Fatalf("PhotoJudge must receive Redis reference fields, got: %+v", env.ai.LastJudgeReq)
+	}
+
+	// 验证完成后 Redis 键已被立即删除，且会话状态为 COMPLETED。
+	if _, err := env.refs.GetPhotoRef(ctx, solveRes.JudgeSessionID); !errors.Is(err, apperr.ErrPhotoRefExpired) {
+		t.Fatalf("expected Redis photo_ref deleted after judge, got err = %v", err)
+	}
+	if got := env.repo.SessionStatus(solveRes.JudgeSessionID); got != photo.StatusCompleted {
+		t.Fatalf("session status = %s, want COMPLETED", got)
+	}
+
+	// 验证同一会话二次判题返回 4094。
+	_, err = env.svc.Judge(ctx, photo.JudgeInput{
+		ActorID:        "user-1",
+		JudgeSessionID: solveRes.JudgeSessionID,
+		ClientOCRText:  "x=2",
+	})
+	if !errors.Is(err, photo.ErrPhotoRefExpired) {
+		t.Fatalf("second judge err = %v, want ErrPhotoRefExpired (4094)", err)
+	}
+}
+
+func TestPhotoJudgeExpiryAndIsolation(t *testing.T) {
+	ctx := context.Background()
+
+	cases := []struct {
+		name    string
+		prepare func(env *photoTestEnv, sessID string)
+		actor   string
+		wantErr error
+	}{
+		{
+			name: "Redis 参考解过期返回 4094",
+			prepare: func(env *photoTestEnv, sessID string) {
+				_ = env.refs.DelPhotoRef(ctx, sessID)
+			},
+			actor:   "user-1",
+			wantErr: photo.ErrPhotoRefExpired,
+		},
+		{
+			name: "超过 30m 判题窗口返回 4094",
+			prepare: func(env *photoTestEnv, _ string) {
+				env.clk.Advance(31 * time.Minute)
+			},
+			actor:   "user-1",
+			wantErr: photo.ErrPhotoRefExpired,
+		},
+		{
+			name: "并发判题返回 4093",
+			prepare: func(env *photoTestEnv, sessID string) {
+				env.repo.ForceSessionStatus(sessID, photo.StatusJudging)
+			},
+			actor:   "user-1",
+			wantErr: photo.ErrSessionConflict,
+		},
+		{
+			name: "跨用户判题隔离返回 4040",
+			prepare: func(env *photoTestEnv, _ string) {
+				env.repo.SetActiveSpace("user-2", "space-2")
+			},
+			actor:   "user-2",
+			wantErr: photo.ErrNotFound,
+		},
+		{
+			name: "跨空间切换隔离返回 4040",
+			prepare: func(env *photoTestEnv, _ string) {
+				env.repo.SetActiveSpace("user-1", "space-other")
+			},
+			actor:   "user-1",
+			wantErr: photo.ErrNotFound,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestPhotoEnv(t)
+			solved, err := env.svc.Solve(ctx, photo.SolveInput{
+				ActorID:       "user-1",
+				ClientOCRText: "2+2",
+			})
+			if err != nil {
+				t.Fatalf("Solve() err = %v", err)
+			}
+			tc.prepare(env, solved.JudgeSessionID)
+			_, err = env.svc.Judge(ctx, photo.JudgeInput{
+				ActorID:        tc.actor,
+				JudgeSessionID: solved.JudgeSessionID,
+				ClientOCRText:  "4",
+			})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Judge() err = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestPhotoValidationAndRuleFallback(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("图片超过 5MB 返回 4000", func(t *testing.T) {
+		env := newTestPhotoEnv(t)
+		oversized := make([]byte, photo.MaxImageBytes+1)
+		_, err := env.svc.Solve(ctx, photo.SolveInput{
+			ActorID:  "user-1",
+			Image:    oversized,
+			MimeType: "image/jpeg",
+		})
+		if !errors.Is(err, photo.ErrImageTooLarge) {
+			t.Fatalf("err = %v, want ErrImageTooLarge", err)
 		}
-		value := values[index]
-		index++
-		return "000000000000000000000000" + value, nil
+	})
+
+	t.Run("无激活空间返回 4091", func(t *testing.T) {
+		env := newTestPhotoEnv(t)
+		_, err := env.svc.Solve(ctx, photo.SolveInput{
+			ActorID:       "user-no-space",
+			ClientOCRText: "1+1",
+		})
+		if !errors.Is(err, photo.ErrNoActiveSpace) {
+			t.Fatalf("err = %v, want ErrNoActiveSpace", err)
+		}
+	})
+
+	t.Run("AI 不可用时基础算式降级规则引擎", func(t *testing.T) {
+		env := newTestPhotoEnv(t)
+		env.ai.SolveEvents = []ai.FeatureEvent{
+			{Event: "error", ErrorCode: "UNAVAILABLE", ErrorMessage: "down"},
+		}
+		env.ai.JudgeEvents = []ai.FeatureEvent{
+			{Event: "error", ErrorCode: "UNAVAILABLE", ErrorMessage: "down"},
+		}
+		res, err := env.svc.Solve(ctx, photo.SolveInput{
+			ActorID:       "user-1",
+			ClientOCRText: "计算 12 × 3 = ?",
+		})
+		if err != nil {
+			t.Fatalf("rule fallback Solve() err = %v", err)
+		}
+		if res.ResultSource != photo.SourceRule || res.Solution.Answer != "36" {
+			t.Fatalf("unexpected fallback solve: %+v", res)
+		}
+		jRes, err := env.svc.Judge(ctx, photo.JudgeInput{
+			ActorID:        "user-1",
+			JudgeSessionID: res.JudgeSessionID,
+			ClientOCRText:  "答案是 35",
+		})
+		if err != nil {
+			t.Fatalf("rule fallback Judge() err = %v", err)
+		}
+		if jRes.ResultSource != photo.SourceRule || jRes.IsCorrect || jRes.Score != 0 {
+			t.Fatalf("unexpected fallback judge: %+v", jRes)
+		}
+	})
+
+	t.Run("判题 AI 瞬时失败时回退会话为 SOLVED 供重试", func(t *testing.T) {
+		env := newTestPhotoEnv(t)
+		solved, err := env.svc.Solve(ctx, photo.SolveInput{
+			ActorID:       "user-1",
+			ClientOCRText: "证明拉格朗日中值定理",
+		})
+		if err != nil {
+			t.Fatalf("Solve() err = %v", err)
+		}
+		env.ai.JudgeEvents = []ai.FeatureEvent{
+			{Event: "error", ErrorCode: "DEADLINE_EXCEEDED", ErrorMessage: "timeout"},
+		}
+		_, err = env.svc.Judge(ctx, photo.JudgeInput{
+			ActorID:        "user-1",
+			JudgeSessionID: solved.JudgeSessionID,
+			Image:          []byte("img"),
+			MimeType:       "image/jpeg",
+		})
+		if err == nil {
+			t.Fatal("expected timeout error")
+		}
+		if got := env.repo.SessionStatus(solved.JudgeSessionID); got != photo.StatusSolved {
+			t.Fatalf("status = %s, want SOLVED for retry", got)
+		}
+	})
+}
+
+func TestPhotoListAndGetIsolation(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+
+	r1, err := env.svc.Solve(ctx, photo.SolveInput{ActorID: "user-1", ClientOCRText: "1+1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.clk.Advance(time.Minute)
+	r2, err := env.svc.Solve(ctx, photo.SolveInput{ActorID: "user-1", ClientOCRText: "2+2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := env.svc.ListRecords(ctx, "user-1", photo.ListFilter{Page: 1, Size: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Total != 2 || !page.HasNext || len(page.Items) != 1 || page.Items[0].PublicID != r2.ProblemRecordID {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+
+	// 跨用户访问返回 4040。
+	env.repo.SetActiveSpace("user-2", "space-2")
+	if _, err := env.svc.GetRecord(ctx, "user-2", r1.ProblemRecordID); !errors.Is(err, photo.ErrNotFound) {
+		t.Fatalf("cross-user GetRecord err = %v, want ErrNotFound", err)
 	}
 }
 
-func validSolveInput() SolveInput {
-	return SolveInput{
-		ActorUserID:    "usr_actor",
-		IdempotencyKey: "idem-solve",
-		RequestID:      "req-solve",
-		Image:          []byte("question-image"),
-		MimeType:       "image/png",
-		ClientOCRText:  "求 1+1",
+func TestPhotoStreamCancelledSkipsRuleFallback(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name   string
+		events []ai.FeatureEvent
+	}{
+		{
+			name:   "cancelled 终态事件返回 context.Canceled 且不降级规则",
+			events: []ai.FeatureEvent{{Event: "cancelled"}},
+		},
+		{
+			name:   "CANCELLED 错误码返回 context.Canceled 且不降级规则",
+			events: []ai.FeatureEvent{{Event: "error", ErrorCode: "CANCELLED", ErrorMessage: "aborted"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestPhotoEnv(t)
+			env.ai.SolveEvents = tc.events
+			_, err := env.svc.Solve(ctx, photo.SolveInput{
+				ActorID:       "user-1",
+				ClientOCRText: "1 + 1",
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("Solve() err = %v, want context.Canceled", err)
+			}
+		})
 	}
 }
 
-func validJudgeInput(sessionID string) JudgeInput {
-	return JudgeInput{
-		ActorUserID:    "usr_actor",
-		IdempotencyKey: "idem-judge",
-		RequestID:      "req-judge",
-		JudgeSessionID: sessionID,
-		Image:          []byte("answer-image"),
-		MimeType:       "image/png",
-		ClientOCRText:  "1+1=2",
+func TestPhotoRecognizeOCR(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+	env.ai.OCRResp = ai.OCRResp{
+		RequestID:     "req-ocr-1",
+		Engine:        "rapidocr+math",
+		Model:         "pix2text-mfr",
+		Text:          "\\int_0^1 x^2 dx",
+		Confidence:    0.96,
+		MinConfidence: 0.91,
+		InferenceMs:   42.5,
 	}
-}
 
-type fakeProcessor struct {
-	mu             sync.Mutex
-	solveCalls     int
-	judgeCalls     int
-	referenceCalls int
-	solveFn        func(context.Context, SolveAIRequest) (SolveAIResult, error)
-	judgeFn        func(context.Context, JudgeAIRequest) (JudgeAIResult, error)
-	referenceFn    func(context.Context, ReferenceRequest) (ReferenceResult, error)
-}
-
-func (f *fakeProcessor) Solve(ctx context.Context, request SolveAIRequest) (SolveAIResult, error) {
-	f.mu.Lock()
-	f.solveCalls++
-	fn := f.solveFn
-	f.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, request)
+	res, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID:   "user-1",
+		RequestID: "req-ocr-1",
+		Image:     []byte("png-bytes"),
+		MimeType:  "image/png",
+	})
+	if err != nil {
+		t.Fatalf("RecognizeOCR() err = %v", err)
 	}
-	return SolveAIResult{
-		RawQuestionText:  "求 1＋1",
-		QuestionText:     "求 1+1",
-		Answer:           "2",
-		Analysis:         "1+1=2",
-		KnowledgeTags:    []string{"加法"},
-		JudgeSessionID:   request.JudgeSessionID,
-		ResultSource:     ResultSourceServerAI,
-		CorrectionSource: CorrectionSourceServerHarness,
-		CorrectionConfidence: func() *float64 {
-			value := 0.98
-			return &value
-		}(),
-	}, nil
-}
-
-func (f *fakeProcessor) SolveStream(
-	ctx context.Context,
-	request SolveAIRequest,
-	emit StreamEmitter,
-) (SolveAIResult, error) {
-	if err := emit(StreamEvent{Event: "progress", Stage: "ocr"}); err != nil {
-		return SolveAIResult{}, err
+	if res.Text != `\int_0^1 x^2 dx` || res.Engine != "rapidocr+math" || res.Model != "pix2text-mfr" ||
+		res.Confidence != 0.96 || res.MinConfidence != 0.91 || res.InferenceMs != 42.5 {
+		t.Fatalf("unexpected OCRResult: %+v", res)
 	}
-	if err := emit(StreamEvent{
-		Event: "delta",
-		Stage: "answer",
-		Field: "analysis",
-		Delta: "1+1=2",
+	// 严禁落库任何题记录或向 Redis 写入图片/参考解。
+	page, err := env.svc.ListRecords(ctx, "user-1", photo.ListFilter{Page: 1, Size: 10})
+	if err != nil || page.Total != 0 {
+		t.Fatalf("RecognizeOCR should not persist records: page=%+v err=%v", page, err)
+	}
+
+	// 空 mime 默认按 image/jpeg 处理。
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: []byte("jpg"),
 	}); err != nil {
-		return SolveAIResult{}, err
+		t.Fatalf("empty mime should default to jpeg, got %v", err)
 	}
-	return f.Solve(ctx, request)
-}
 
-func (f *fakeProcessor) LoadReference(
-	ctx context.Context,
-	request ReferenceRequest,
-) (ReferenceResult, error) {
-	f.mu.Lock()
-	f.referenceCalls++
-	fn := f.referenceFn
-	f.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, request)
+	// 空图、超 5 MB、不支持格式、无激活空间校验。
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{ActorID: "user-1"}); !errors.Is(err, photo.ErrInvalidInput) {
+		t.Fatalf("empty image err = %v, want ErrInvalidInput", err)
 	}
-	return ReferenceResult{
-		QuestionText:  "求 1+1",
-		Answer:        "2",
-		Analysis:      "1+1=2",
-		KnowledgeTags: []string{"加法"},
-	}, nil
-}
-
-func (f *fakeProcessor) Judge(ctx context.Context, request JudgeAIRequest) (JudgeAIResult, error) {
-	f.mu.Lock()
-	f.judgeCalls++
-	fn := f.judgeFn
-	f.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, request)
+	big := make([]byte, photo.MaxImageBytes+1)
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: big, MimeType: "image/jpeg",
+	}); !errors.Is(err, photo.ErrImageTooLarge) {
+		t.Fatalf("oversized image err = %v, want ErrImageTooLarge", err)
 	}
-	return defaultJudgeResult(), nil
-}
-
-func (f *fakeProcessor) JudgeStream(
-	ctx context.Context,
-	request JudgeAIRequest,
-	emit StreamEmitter,
-) (JudgeAIResult, error) {
-	if err := emit(StreamEvent{Event: "progress", Stage: "judge"}); err != nil {
-		return JudgeAIResult{}, err
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-1", Image: []byte("pdf"), MimeType: "application/pdf",
+	}); !errors.Is(err, photo.ErrInvalidInput) {
+		t.Fatalf("bad mime err = %v, want ErrInvalidInput", err)
 	}
-	return f.Judge(ctx, request)
-}
-
-func (f *fakeProcessor) SolveCalls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.solveCalls
-}
-
-func (f *fakeProcessor) ReferenceCalls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.referenceCalls
-}
-
-func (f *fakeProcessor) JudgeCalls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.judgeCalls
-}
-
-func (f *fakeProcessor) SetJudgeError(err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.judgeFn = func(context.Context, JudgeAIRequest) (JudgeAIResult, error) {
-		return JudgeAIResult{}, err
+	if _, err := env.svc.RecognizeOCR(ctx, photo.OCRInput{
+		ActorID: "user-no-space", Image: []byte("jpg"), MimeType: "image/jpeg",
+	}); !errors.Is(err, photo.ErrNoActiveSpace) {
+		t.Fatalf("no active space err = %v, want ErrNoActiveSpace", err)
 	}
 }
 
-func defaultJudgeResult() JudgeAIResult {
-	return JudgeAIResult{
-		IsCorrect:     true,
-		Score:         100,
-		ErrorType:     "NONE",
-		Explanation:   "计算正确",
-		Analysis:      "答案与题目一致",
-		KnowledgeTags: []string{"加法"},
-		ResultSource:  ResultSourceServerAI,
+func TestPhotoEmptyKnowledgeTagsNonNilJSON(t *testing.T) {
+	ctx := context.Background()
+	env := newTestPhotoEnv(t)
+	solveJSON := `{"questionText":"求值","answer":"42","analysis":"解析",` +
+		`"knowledgeTags":[],"resultSource":"SERVER_AI"}`
+	judgeJSON := `{"isCorrect":true,"score":100,"errorType":"NONE",` +
+		`"explanation":"正确","analysis":"好","knowledgeTags":[],"resultSource":"SERVER_AI"}`
+	env.ai.SolveEvents = []ai.FeatureEvent{
+		{Event: "final", ResultJSON: solveJSON},
+		{Event: "done"},
+	}
+	env.ai.JudgeEvents = []ai.FeatureEvent{
+		{Event: "final", ResultJSON: judgeJSON},
+		{Event: "done"},
+	}
+
+	solved, err := env.svc.Solve(ctx, photo.SolveInput{
+		ActorID: "user-1", ClientOCRText: "求值",
+	})
+	if err != nil {
+		t.Fatalf("Solve() err = %v", err)
+	}
+	assertEmptyTagsJSON(t, "SolveResult", solved)
+
+	judged, err := env.svc.Judge(ctx, photo.JudgeInput{
+		ActorID: "user-1", JudgeSessionID: solved.JudgeSessionID, ClientOCRText: "42",
+	})
+	if err != nil {
+		t.Fatalf("Judge() err = %v", err)
+	}
+	assertEmptyTagsJSON(t, "JudgeResult", judged)
+
+	rec, err := env.svc.GetRecord(ctx, "user-1", solved.ProblemRecordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertEmptyTagsJSON(t, "ProblemRecord", rec)
+}
+
+func assertEmptyTagsJSON(t *testing.T, label string, v any) {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	if !strings.Contains(s, `"knowledgeTags":[]`) || strings.Contains(s, `"knowledgeTags":null`) {
+		t.Fatalf("%s JSON serialized nil knowledgeTags: %s", label, s)
 	}
 }

@@ -36,6 +36,7 @@ import org.example.front.core.auth.AuthenticatedApiClient
 import org.example.front.core.network.AuthRequestOptions
 import org.example.front.core.network.WebSocketPurpose
 import org.example.front.core.network.SseEvent
+import org.example.front.core.network.isNoActiveSpace
 import org.example.front.core.network.requireApiData
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
@@ -53,6 +54,9 @@ import org.example.front.model.PhotoAnalyzeResult
 import org.example.front.model.PhotoJudgeRequest
 import org.example.front.model.PhotoOcrResult
 import org.example.front.model.ProfileUpdateRequest
+import org.example.front.model.QuickReaderMessage
+import org.example.front.model.ReadingSectionContent
+import org.example.front.model.ReadingSectionSummary
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
 import org.example.front.model.ReciteArticleCreateRequest
@@ -104,7 +108,10 @@ class EduApiClient(
         private const val RECOMMENDATION_GENERATE_TIMEOUT_MILLIS = 30_000L
     }
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
     private val backendUrls = authenticated.urls
     private val backendHttp get() = authenticated.httpClient
     private val idMaps = mutableMapOf<String, MutableMap<Long, String>>()
@@ -217,22 +224,6 @@ class EduApiClient(
             )
         }
 
-    /** 发送背诵评测请求（非流式），返回结构化评测结果。 */
-    suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
-        backendRequest {
-            val result = backendHttp.post(backendUrls.api("recite/review")) {
-                contentType(ContentType.Application.Json)
-                setBody(
-                    BackendReciteReviewRequest(
-                        targetText = request.standardText,
-                        asrText = request.asrText,
-                        asrConfidence = 0.90
-                    )
-                )
-            }.requireApiData<BackendReciteCheckResultDTO>()
-            toReciteAnalyzeResult(result)
-        }
-
     /** SSE 流式调用 AI 助学团聊，逐事件回调 onEvent。 */
     suspend fun streamAssistantChat(
         request: AssistantChatRequest,
@@ -295,6 +286,42 @@ class EduApiClient(
             if (error is CancellationException) throw error
             Result.failure(error)
         }
+    }
+
+    /** 断线或切回前台时，通过 after_seq / Last-Event-ID 续连运行中的 Assistant Run SSE 流。 */
+    suspend fun streamAssistantRun(
+        runId: String,
+        afterSeq: Long = 0L,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val normalized = runId.trim()
+        if (normalized.isBlank()) {
+            return Result.failure(IllegalArgumentException("runId 不能为空"))
+        }
+        val safeAfterSeq = afterSeq.coerceAtLeast(0L)
+        return try {
+            authenticated.sseClient.stream(
+                "assistant/runs/$normalized/stream?after_seq=$safeAfterSeq",
+                requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS
+            ) {
+                method = HttpMethod.Get
+                headers.append("Last-Event-ID", safeAfterSeq.toString())
+            }.collect { event ->
+                onEvent(event.toLegacyStreamEvent())
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** 显式停止后台正在运行的 Assistant Run。 */
+    suspend fun cancelAssistantRun(runId: String): Result<Unit> = backendUnit {
+        val normalized = runId.trim()
+        require(normalized.isNotBlank()) { "runId 不能为空" }
+        backendHttp.post(backendUrls.api("assistant/runs/$normalized/cancel"))
+            .requireApiData<JsonObject>()
     }
 
     /** 调用不落 Assistant 会话的一次性文本生成接口。 */
@@ -474,16 +501,7 @@ class EduApiClient(
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val articleId = request.articleId
-            ?: return analyzeRecite(request).map { result ->
-                onEvent(
-                    SseStreamEvent(
-                        event = "final",
-                        payload = json.encodeToJsonElement(result),
-                        done = true,
-                        rawData = json.encodeToString(result)
-                    )
-                )
-            }
+            ?: return Result.failure(IllegalArgumentException("recite article id is required"))
         var sessionId = ""
         return try {
             val articlePublicId = requirePublicId("recite", articleId)
@@ -730,11 +748,26 @@ class EduApiClient(
         }
     }
 
-    suspend fun confirmReciteCheck(sessionId: String): Result<Unit> = backendRequest {
+    suspend fun confirmReciteCheck(
+        sessionId: String,
+        confirmed: Boolean = true,
+        idempotencyKey: String? = null
+    ): Result<Unit> = backendRequest {
+        val trimmedSessionId = sessionId.trim()
+        val resolvedIdempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotBlank() }
+            ?: trimmedSessionId.takeIf { it.isNotBlank() }?.let { "recite-confirm-$it" }
+            ?: nextIdempotencyKey()
         backendHttp.post(
-            backendUrls.api("recite/checks/${sessionId.trim()}/confirm")
+            backendUrls.api("recite/checks/$trimmedSessionId/confirm")
         ) {
-            headers.append("Idempotency-Key", nextIdempotencyKey())
+            contentType(ContentType.Application.Json)
+            headers.append("Idempotency-Key", resolvedIdempotencyKey)
+            setBody(
+                BackendReciteConfirmRequest(
+                    idempotencyKey = resolvedIdempotencyKey,
+                    confirmed = confirmed
+                )
+            )
         }.requireApiData<JsonElement>().let { }
     }
 
@@ -999,10 +1032,12 @@ class EduApiClient(
         userId: Long,
         page: Int = 1,
         size: Int = 20,
+        sectionIndex: Int = 0,
     ): Result<SpaceCuratedContentPage> = backendRequest {
         val http = backendHttp
         val normalizedPage = page.coerceAtLeast(1)
         val normalizedSize = size.coerceIn(1, 100)
+        val normalizedSection = sectionIndex.coerceAtLeast(0)
         val materialPage = http.get(
             backendUrls.api(
                 "reading/materials?page=$normalizedPage&size=$normalizedSize"
@@ -1012,7 +1047,9 @@ class EduApiClient(
             materialPage.items.mapIndexed { index, item ->
                 async {
                     val content = http.get(
-                        backendUrls.api("reading/materials/${item.id}/content?sectionIndex=0")
+                        backendUrls.api(
+                            "reading/materials/${item.id}/content?sectionIndex=$normalizedSection"
+                        )
                     ).requireApiData<BackendReadingContentDTO>()
                     val legacyId = stablePublicId(item.id)
                     Triple(legacyId, item.id, SpaceCuratedContentItem(
@@ -1026,7 +1063,11 @@ class EduApiClient(
                         updatedAt = item.updatedAt,
                         anchor = content.current.anchor,
                         sectionIndex = content.current.index,
-                        progressPercent = content.progress
+                        sectionTitle = content.current.title.takeIf { it.isNotBlank() },
+                        pageNo = content.current.pageNo,
+                        previousSection = content.previous?.toReadingSectionSummary(),
+                        nextSection = content.next?.toReadingSectionSummary(),
+                        progressPercent = maxOf(content.progress, item.progressPercent)
                     ))
                 }
             }.awaitAll()
@@ -1040,6 +1081,34 @@ class EduApiClient(
             size = materialPage.size,
             total = materialPage.total,
             hasNext = materialPage.hasNext
+        )
+    }
+
+    /** 按章节下标读取单篇资料正文及前后邻接章节元数据。 */
+    suspend fun getReadingMaterialContent(
+        materialId: Long,
+        sectionIndex: Int = 0,
+    ): Result<ReadingSectionContent> = backendRequest {
+        val backendMaterialId = curatedContentPublicIds[materialId]
+            ?: error("阅读资料尚未加载")
+        val normalizedSection = sectionIndex.coerceAtLeast(0)
+        val content = backendHttp.get(
+            backendUrls.api(
+                "reading/materials/$backendMaterialId/content?sectionIndex=$normalizedSection"
+            )
+        ).requireApiData<BackendReadingContentDTO>()
+        ReadingSectionContent(
+            materialId = materialId,
+            title = content.material.title,
+            summary = content.material.summary,
+            sectionIndex = content.current.index,
+            pageNo = content.current.pageNo,
+            sectionTitle = content.current.title,
+            text = content.current.text,
+            anchor = content.current.anchor,
+            previousSection = content.previous?.toReadingSectionSummary(),
+            nextSection = content.next?.toReadingSectionSummary(),
+            progressPercent = maxOf(content.progress, content.material.progressPercent)
         )
     }
     suspend fun saveReadingProgress(
@@ -1064,21 +1133,30 @@ class EduApiClient(
     }
 
     /**
-     * 阅读器快捷 AI。上下文只存在 ai-redis 的短期会话中，不创建正式 Assistant 会话。
+     * 无状态阅读器快捷 AI：追问直接携带浮窗本地 messages 历史，不创建服务端会话。
      */
     suspend fun streamQuickReaderChat(
         materialId: Long,
-        quickSessionId: String,
         selectedText: String,
         anchor: String,
-        contextBefore: String,
-        contextAfter: String,
         question: String,
         action: String = "EXPLAIN",
+        messages: List<QuickReaderMessage> = emptyList(),
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         val backendMaterialId = curatedContentPublicIds[materialId]
             ?: return Result.failure(IllegalStateException("阅读资料尚未加载"))
+        val sanitizedMessages = messages
+            .mapNotNull { msg ->
+                val role = msg.role.trim().lowercase()
+                val content = msg.content.trim().take(4_000)
+                if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                    QuickReaderMessage(role = role, content = content)
+                } else {
+                    null
+                }
+            }
+            .takeLast(20)
         return try {
             authenticated.sseClient.stream(
                 "reading/materials/$backendMaterialId/quick-ai/stream",
@@ -1088,14 +1166,11 @@ class EduApiClient(
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendQuickReaderRequest(
-                        quickSessionId = quickSessionId,
-                        clientRequestId = quickSessionId,
                         selectedText = selectedText,
                         anchor = anchor,
                         action = action,
-                        contextBefore = contextBefore,
-                        contextAfter = contextAfter,
-                        question = question
+                        question = question,
+                        messages = sanitizedMessages
                     )
                 )
             }.collect { onEvent(it.toLegacyStreamEvent()) }
@@ -1104,18 +1179,6 @@ class EduApiClient(
             if (error is CancellationException) throw error
             Result.failure(error)
         }
-    }
-
-    suspend fun saveQuickReaderConversation(
-        quickSessionId: String,
-        title: String? = null
-    ): Result<String> = backendRequest {
-        backendHttp.post(
-            backendUrls.api("reading/quick-ai/$quickSessionId/save-to-assistant")
-        ) {
-            contentType(ContentType.Application.Json)
-            setBody(BackendSaveQuickReaderRequest(title = title))
-        }.requireApiData<BackendSaveQuickReaderResponse>().conversationId
     }
 
     /** 获取指定空间的工作区配置。 */
@@ -1756,6 +1819,7 @@ class EduApiClient(
             }
             val currentTasks = planTasksByPlanId[backendPlanId]
                 ?: error("No cached tasks for plan=$backendPlanId")
+            val editedIndex = currentTasks.indexOfFirst { stablePublicId(it.publicId) == planId }
             val updatedTasks = currentTasks.map { task ->
                 if (stablePublicId(task.publicId) == planId) {
                     task.copy(
@@ -1770,11 +1834,14 @@ class EduApiClient(
                     task
                 }
             }
+            val editedTask = updatedTasks.getOrNull(editedIndex)
             val dto = backendHttp.patch(backendUrls.api("plans/$backendPlanId")) {
                 contentType(ContentType.Application.Json)
                 setBody(
                     BackendPlanUpdateRequest(
                         title = request.title,
+                        planType = request.planType,
+                        startDate = request.startDate,
                         endDate = request.endDate,
                         status = request.status,
                         isLongTerm = request.isLongTerm,
@@ -1808,6 +1875,11 @@ class EduApiClient(
                 )
             }
             planTasksByPlanId[dto.publicId] = refreshed
+            refreshed.forEach { task ->
+                val taskLegacyId = stablePublicId(task.publicId)
+                planIdByTaskLegacy[taskLegacyId] = dto.publicId
+                taskPublicIdByLegacy[taskLegacyId] = task.publicId
+            }
             val prevMeta = planMetaByPlanId[dto.publicId]
             val resolvedType = dto.planType.ifBlank {
                 request.planType ?: prevMeta?.planType.orEmpty()
@@ -1824,9 +1896,25 @@ class EduApiClient(
                     ?: prevMeta?.isLongTerm
                     ?: resolvedType.equals("LONG_TERM", ignoreCase = true)
             )
-            refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
-                ?.let(::toStudyPlanItem)
-                ?: refreshed.firstOrNull()?.let(::toStudyPlanItem)
+            val matchedTask = refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
+                ?: editedTask?.let { target ->
+                    refreshed.getOrNull(editedIndex)?.takeIf {
+                        it.title == target.title &&
+                            it.date == target.date &&
+                            it.startTime == target.startTime &&
+                            it.endTime == target.endTime
+                    } ?: refreshed.firstOrNull {
+                        it.title == target.title &&
+                            it.date == target.date &&
+                            it.startTime == target.startTime &&
+                            it.endTime == target.endTime
+                    } ?: refreshed.firstOrNull {
+                        it.title == target.title && it.date == target.date
+                    }
+                }
+                ?: refreshed.getOrNull(editedIndex)
+                ?: refreshed.firstOrNull()
+            matchedTask?.let(::toStudyPlanItem)
                 ?: error("updated plan did not return the task")
         }
 
@@ -1924,6 +2012,7 @@ class EduApiClient(
     /** 判断异常是否因"没有激活的学习空间"导致。 */
     fun isNoActiveSpaceError(error: Throwable?): Boolean {
         if (error == null) return false
+        if (error.isNoActiveSpace()) return true
         val message = buildString {
             append(error.message.orEmpty())
             append(' ')
@@ -1931,6 +2020,8 @@ class EduApiClient(
         }
         return message.contains("NO_ACTIVE_SPACE", ignoreCase = true) ||
             message.contains("当前用户没有激活的学习空间") ||
+            message.contains("请先创建或激活学习空间") ||
+            message.contains("请先选择或创建学习空间") ||
             message.contains("code=4091", ignoreCase = true)
     }
 
@@ -2213,6 +2304,14 @@ private data class BackendReadingSectionDTO(
     val text: String,
     val anchor: String
 )
+
+private fun BackendReadingSectionDTO.toReadingSectionSummary(): ReadingSectionSummary =
+    ReadingSectionSummary(
+        index = index,
+        pageNo = pageNo,
+        title = title,
+        anchor = anchor
+    )
 
 @Serializable
 private data class BackendReadingContentDTO(
@@ -2513,24 +2612,11 @@ private data class BackendFeatureTextRequest(
 
 @Serializable
 private data class BackendQuickReaderRequest(
-    val quickSessionId: String,
-    val clientRequestId: String,
     val selectedText: String,
     val anchor: String,
     val action: String,
-    val contextBefore: String,
-    val contextAfter: String,
-    val question: String
-)
-
-@Serializable
-private data class BackendSaveQuickReaderRequest(
-    val title: String? = null
-)
-
-@Serializable
-private data class BackendSaveQuickReaderResponse(
-    val conversationId: String
+    val question: String,
+    val messages: List<QuickReaderMessage> = emptyList()
 )
 
 @Serializable
@@ -2575,10 +2661,9 @@ private data class BackendPhotoJudgeDTO(
 )
 
 @Serializable
-private data class BackendReciteReviewRequest(
-    val targetText: String,
-    val asrText: String,
-    val asrConfidence: Double
+private data class BackendReciteConfirmRequest(
+    val idempotencyKey: String,
+    val confirmed: Boolean
 )
 
 @Serializable
@@ -2735,6 +2820,8 @@ private data class BackendPlanCreateRequest(
 @Serializable
 private data class BackendPlanUpdateRequest(
     val title: String? = null,
+    val planType: String? = null,
+    val startDate: String? = null,
     val endDate: String? = null,
     val status: String? = null,
     val isLongTerm: Boolean? = null,

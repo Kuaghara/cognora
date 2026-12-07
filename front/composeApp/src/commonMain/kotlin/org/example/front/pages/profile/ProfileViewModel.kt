@@ -23,9 +23,15 @@ internal class ProfileViewModel(
     private val _effects = MutableSharedFlow<ProfileUiEffect>(extraBufferCapacity = 4)
     val effects: SharedFlow<ProfileUiEffect> = _effects.asSharedFlow()
 
+    private var consumedSpaceChangedToken: Long = 0L
+
     fun dispatch(intent: ProfileUiIntent) {
         when (intent) {
-            is ProfileUiIntent.Initialize -> initialize(intent.user, intent.settings)
+            is ProfileUiIntent.Initialize -> initialize(
+                user = intent.user,
+                settings = intent.settings,
+                spaceChangedToken = intent.spaceChangedToken
+            )
             is ProfileUiIntent.ExternalSettingsChanged -> {
                 _state.value = _state.value.copy(settings = intent.settings)
             }
@@ -104,9 +110,25 @@ internal class ProfileViewModel(
         }
     }
 
-    private fun initialize(user: UserProfile?, settings: org.example.front.platform.AppSettingsData) {
-        if (_state.value.isLoading) return
+    private fun initialize(
+        user: UserProfile?,
+        settings: org.example.front.platform.AppSettingsData,
+        spaceChangedToken: Long = 0L
+    ) {
         val current = _state.value
+        val sameUser = current.isInitialized &&
+            current.user?.publicId == user?.publicId &&
+            current.user?.userId == user?.userId
+        if (sameUser) {
+            _state.value = current.copy(settings = settings)
+            if (spaceChangedToken != consumedSpaceChangedToken) {
+                consumedSpaceChangedToken = spaceChangedToken
+                refresh()
+            }
+            return
+        }
+        if (current.isLoading) return
+        consumedSpaceChangedToken = spaceChangedToken
         _state.value = current.copy(
             user = user,
             settings = settings,

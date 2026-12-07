@@ -183,7 +183,10 @@ private fun AppRootContent(
     }
 
     val currentUser = uiState.currentUser
-    if (currentUser != null && !spaceUiState.hasSyncedOnce) {
+    if (
+        currentUser != null &&
+        (!spaceUiState.hasSyncedOnce || spaceUiState.userId != currentUser.userId)
+    ) {
         RootLoadingSurface()
         return
     }
@@ -376,6 +379,7 @@ private fun AppRootContent(
                         rootViewModel = viewModel,
                         currentUser = currentUser,
                         appSettings = appSettings,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
                     )
                 }
                 }
@@ -580,6 +584,7 @@ private fun PlanDestination(
         userId = user.userId,
         externalRefreshToken = spaceChangedToken,
         openTargetDateEditorSignal = openTargetDateEditorSignal,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
         onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
         onBack = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
     )
@@ -617,6 +622,10 @@ private fun ReadingDestination(
         currentPersona = currentPersona,
         workspaceConfig = workspaceConfig,
         externalRefreshToken = spaceChangedToken,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
+        onReadingDetailVisibleChanged = { isOpen ->
+            viewModel.dispatch(AppRootIntent.SetReadingDetailOpen(isOpen))
+        },
         onExit = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
     )
 }
@@ -670,10 +679,12 @@ private fun ProfileDestination(
     rootViewModel: AppRootViewModel,
     currentUser: org.example.front.model.UserProfile?,
     appSettings: AppSettingsData,
+    spaceChangedToken: Long,
 ) {
     ProfileRoute(
         user = currentUser,
         settings = appSettings,
+        spaceChangedToken = spaceChangedToken,
         onSettingsChange = { rootViewModel.dispatch(AppRootIntent.SettingsChanged(it)) },
         onProfileUpdated = { rootViewModel.dispatch(AppRootIntent.ProfileUpdated(it)) },
         onLogin = { rootViewModel.dispatch(AppRootIntent.RequestLogin) },

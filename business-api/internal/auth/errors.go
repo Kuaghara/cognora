@@ -1,20 +1,17 @@
 package auth
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+)
+
+// 包内状态信号（仅在存储与服务内部流转）。
+var errTokenReplayed = errors.New("refresh token replayed")
 
 var (
-	// ErrInvalidInput is a stable service-level validation error.
-	ErrInvalidInput = errors.New("invalid auth input")
-	// ErrInvalidCredentials intentionally covers both unknown users and wrong passwords.
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	// ErrUsernameConflict maps to the public username-conflict response.
-	ErrUsernameConflict = errors.New("username conflict")
-	// ErrInvalidRefreshToken covers unknown, expired, revoked, or device-mismatched tokens.
-	ErrInvalidRefreshToken = errors.New("invalid refresh token")
-	// ErrRefreshReplay means a token that already rotated was presented again.
-	ErrRefreshReplay = errors.New("refresh token replay")
-	// ErrCurrentPasswordIncorrect is returned when changing a password without the current password.
-	ErrCurrentPasswordIncorrect = errors.New("current password is incorrect")
-	// ErrUserNotFound is used when an authenticated principal no longer resolves to a user.
-	ErrUserNotFound = errors.New("user not found")
+	// ErrInvalidCreds 表示用户名或密码无效（对外统一遮蔽，防枚举账号）。
+	ErrInvalidCreds = apperr.Unauthenticated("用户名或密码错误")
+	// ErrTokenReplayed 表示检测到刷新令牌重放或家族已撤销（4011）。
+	ErrTokenReplayed = apperr.ErrTokenReplayed
 )

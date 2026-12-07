@@ -1,140 +1,78 @@
 package httptransport
 
 import (
-	"context"
-	"encoding/json"
 	"log/slog"
-	"net"
 	"net/http"
+	"time"
 
-	"github.com/Kuaghara/complection/business-api/internal/config"
-	servicehealth "github.com/Kuaghara/complection/business-api/internal/health"
-	"github.com/Kuaghara/complection/business-api/internal/util"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/config"
 )
 
-// Server owns the public HTTP transport.
-type Server struct {
-	httpServer *http.Server
+const (
+	defaultReadHeaderTimeout = 5 * time.Second
+	defaultIdleTimeout       = 60 * time.Second
+)
+
+// HandlerFunc 是所有业务 HTTP Handler 的统一三步签名：收参 -> 调 Service -> OK。
+type HandlerFunc func(*Context) error
+
+// API 承载 chi/v5 路由器与统一的错误捕获封装。
+type API struct {
+	router chi.Router
+	logger *slog.Logger
+	clock  cognorautil.Clock
 }
 
-// NewServer creates the HTTP health server without business API routes.
-func NewServer(cfg config.Config, readiness *servicehealth.State, logger *slog.Logger) *Server {
-	return NewServerWithAPI(cfg, readiness, logger, nil)
-}
-
-// NewServerWithAPI creates the HTTP server and optionally mounts the public API.
-func NewServerWithAPI(
-	cfg config.Config,
-	readiness *servicehealth.State,
-	logger *slog.Logger,
-	apiHandler http.Handler,
-) *Server {
-	handler := NewHandlerWithAPI(readiness, apiHandler)
-	return &Server{
-		httpServer: &http.Server{
-			Addr:              cfg.BusinessAPI.HTTPAddr,
-			Handler:           handler,
-			ReadHeaderTimeout: cfg.Shared.RequestTimeout.AsDuration(),
-			IdleTimeout:       cfg.Shared.RequestTimeout.AsDuration(),
-			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
-		},
+// NewAPI 创建挂载全局 RequestID、Panic 恢复与结构化访问日志的 API 路由器。
+func NewAPI(logger *slog.Logger, clock cognorautil.Clock) *API {
+	if clock == nil {
+		clock = cognorautil.RealClock{}
 	}
+	r := chi.NewRouter()
+	r.Use(RequestIDMiddleware)
+	r.Use(RecoverMiddleware(logger))
+	r.Use(AccessLogMiddleware(logger))
+	return &API{router: r, logger: logger, clock: clock}
 }
 
-// NewHandler exposes only health routes for focused tests.
-func NewHandler(readiness *servicehealth.State) http.Handler {
-	return NewHandlerWithAPI(readiness, nil)
-}
+// Router 返回底层 chi.Router 供各领域模块挂载路由分组。
+func (a *API) Router() chi.Router { return a.router }
 
-// NewHandlerWithAPI mounts health routes and an optional public API handler.
-func NewHandlerWithAPI(readiness *servicehealth.State, apiHandler http.Handler) http.Handler {
-	mux := http.NewServeMux()
-	if apiHandler != nil {
-		mux.Handle("/api/", apiHandler)
-	}
-	mux.HandleFunc("/healthz", methodGET(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, healthResponse{
-			Status:    "ok",
-			Service:   "business-api",
-			RequestID: requestIDFromRequest(r),
-		})
-	}))
-	mux.HandleFunc("/readyz", methodGET(func(w http.ResponseWriter, r *http.Request) {
-		status := http.StatusOK
-		state := "ready"
-		if readiness == nil || !readiness.Ready() {
-			status = http.StatusServiceUnavailable
-			state = "not_ready"
-		}
-		writeJSON(w, status, healthResponse{
-			Status:    state,
-			Service:   "business-api",
-			RequestID: requestIDFromRequest(r),
-		})
-	}))
-	return requestIDMiddleware(mux)
-}
-
-// Addr returns the configured listen address.
-func (s *Server) Addr() string {
-	return s.httpServer.Addr
-}
-
-// Serve starts serving on an already-bound listener.
-func (s *Server) Serve(listener net.Listener) error {
-	return s.httpServer.Serve(listener)
-}
-
-// Shutdown gracefully stops the HTTP server.
-func (s *Server) Shutdown(ctx context.Context) error {
-	return s.httpServer.Shutdown(ctx)
-}
-
-// Close immediately closes active connections.
-func (s *Server) Close() error {
-	return s.httpServer.Close()
-}
-
-type healthResponse struct {
-	Status    string `json:"status"`
-	Service   string `json:"service"`
-	RequestID string `json:"requestId,omitempty"`
-}
-
-func methodGET(next http.HandlerFunc) http.HandlerFunc {
+// Handle 包装统一三步 HandlerFunc，将非空错误收敛到唯一出口 writeErr。
+func (a *API) Handle(fn HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.Header().Set("Allow", http.MethodGet)
-			writeJSON(w, http.StatusMethodNotAllowed, healthResponse{
-				Status:    "method_not_allowed",
-				Service:   "business-api",
-				RequestID: requestIDFromRequest(r),
-			})
-			return
+		c := &Context{
+			w:         w,
+			r:         r,
+			userID:    userIDFromCtx(r.Context()),
+			requestID: cognorautil.RequestIDFrom(r.Context()),
+			maxBody:   maxBodyFromCtx(r.Context()),
+			clock:     a.clock,
 		}
-		next(w, r)
+		if err := fn(c); err != nil {
+			writeErr(c, a.logger, err)
+		}
 	}
 }
 
-func requestIDMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requestID := util.NormalizeRequestID(r.Header.Get(util.RequestIDHeader))
-		if requestID == "" {
-			requestID = util.NewRequestID()
-		}
-		w.Header().Set(util.RequestIDHeader, requestID)
-		next.ServeHTTP(w, r.WithContext(util.WithRequestID(r.Context(), requestID)))
-	})
-}
-
-func requestIDFromRequest(r *http.Request) string {
-	requestID, _ := util.RequestIDFromContext(r.Context())
-	return requestID
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload healthResponse) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+// NewServer 构造符合超时分层规范的 *http.Server：必设 ReadHeaderTimeout 与 IdleTimeout，
+// 严禁设置全局短 WriteTimeout（避免切断持续超过 30s 的 SSE 对话流）。
+func NewServer(addr string, cfg config.HTTPConfig, handler http.Handler) *http.Server {
+	readHeader := cfg.ReadHeaderTimeout.Std()
+	if readHeader <= 0 {
+		readHeader = defaultReadHeaderTimeout
+	}
+	idle := cfg.IdleTimeout.Std()
+	if idle <= 0 {
+		idle = defaultIdleTimeout
+	}
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeader,
+		IdleTimeout:       idle,
+	}
 }

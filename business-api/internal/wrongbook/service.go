@@ -3,250 +3,324 @@ package wrongbook
 import (
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Kuaghara/complection/business-api/internal/util"
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
 )
 
+// Deps 汇总错题本领域服务依赖（超过 3 项统一通过 Deps 注入）。
+type Deps struct {
+	Repo   Repository
+	Spaces SpaceResolver
+	AI     AIProvider
+	Clock  cognorautil.Clock
+	Logger *slog.Logger
+}
+
+// Service 编排错题本 CRUD、同源计数合并、拍照/背诵收藏、知识点查询与 F07 OCR 纠错。
 type Service struct {
-	repository Repository
+	repo   Repository
+	spaces SpaceResolver
+	ai     AIProvider
+	clock  cognorautil.Clock
+	logger *slog.Logger
 }
 
-func NewService(repository Repository) (*Service, error) {
-	if repository == nil {
-		return nil, errors.New("wrong-book repository is required")
+// NewService 构造错题本领域服务。
+func NewService(d Deps) (*Service, error) {
+	if d.Repo == nil {
+		return nil, errors.New("wrongbook repository is required")
 	}
-	return &Service{repository: repository}, nil
+	if d.Spaces == nil {
+		return nil, errors.New("wrongbook space resolver is required")
+	}
+	clk := d.Clock
+	if clk == nil {
+		clk = cognorautil.RealClock{}
+	}
+	logger := d.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{
+		repo:   d.Repo,
+		spaces: d.Spaces,
+		ai:     d.AI,
+		clock:  clk,
+		logger: logger,
+	}, nil
 }
 
-func (s *Service) List(ctx context.Context, actorUserID string, options ListOptions) (ListPage, error) {
-	actor := strings.TrimSpace(actorUserID)
-	if actor == "" {
-		return ListPage{}, ErrInvalidActor
-	}
-	options.Offset = max(options.Offset, 0)
-	if options.Limit <= 0 {
-		options.Limit = DefaultListLimit
-	}
-	options.Limit = min(options.Limit, MaxListLimit)
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return ListPage{}, err
-	}
-	items, err := s.repository.List(ctx, actor, spaceID, options)
-	if err != nil {
-		return ListPage{}, err
-	}
-	hasMore := len(items) > options.Limit
-	if hasMore {
-		items = items[:options.Limit]
-	}
-	return ListPage{Items: items, Offset: options.Offset, Limit: options.Limit, HasMore: hasMore}, nil
-}
-
-func (s *Service) Add(ctx context.Context, actorUserID string, input AddInput) (Entry, error) {
-	actor := strings.TrimSpace(actorUserID)
-	if actor == "" {
-		return Entry{}, ErrInvalidActor
-	}
-	input.ItemID = strings.TrimSpace(input.ItemID)
-	input.KnowledgeTag = strings.TrimSpace(input.KnowledgeTag)
-	input.SourceRecordID = strings.TrimSpace(input.SourceRecordID)
-	input.QuestionText = strings.TrimSpace(input.QuestionText)
-	input.WrongAnswer = strings.TrimSpace(input.WrongAnswer)
-	input.CorrectAnswer = strings.TrimSpace(input.CorrectAnswer)
-	input.Note = strings.TrimSpace(input.Note)
-	if input.KnowledgeTag == "" {
-		input.KnowledgeTag = DefaultKnowledgeTag
-	}
-	if input.ItemID == "" || input.SourceRecordID == "" {
-		return Entry{}, ErrInvalidInput
-	}
-	if input.Source != SourcePhoto && input.Source != SourceRecite {
-		return Entry{}, ErrInvalidInput
-	}
-	if input.Priority == 0 {
-		input.Priority = 3
-	}
-	if !validAddInput(input) {
-		return Entry{}, ErrInvalidInput
-	}
-	return s.addNormalized(ctx, actor, input)
-}
-
-func (s *Service) AddManual(
+// List 分页查询当前激活空间下的错题列表，支持按知识点筛选与排序。
+func (s *Service) List(
 	ctx context.Context,
-	actorUserID string,
-	input AddManualInput,
-) (Entry, error) {
-	actor := strings.TrimSpace(actorUserID)
-	if actor == "" {
-		return Entry{}, ErrInvalidActor
+	actorID string,
+	filter ListFilter,
+) (cognorautil.Page[Entry], error) {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
+	if err != nil {
+		return cognorautil.Page[Entry]{}, err
 	}
-	input.KnowledgeTag = strings.TrimSpace(input.KnowledgeTag)
-	input.QuestionText = strings.TrimSpace(input.QuestionText)
-	input.WrongAnswer = strings.TrimSpace(input.WrongAnswer)
-	input.CorrectAnswer = strings.TrimSpace(input.CorrectAnswer)
-	if input.KnowledgeTag == "" {
-		input.KnowledgeTag = DefaultKnowledgeTag
+	sort := filter.Sort
+	if sort == "" {
+		sort = SortPriority
 	}
-	if input.QuestionText == "" {
+	if !sort.Valid() {
+		return cognorautil.Page[Entry]{}, ErrInvalidInput
+	}
+	tag := strings.TrimSpace(filter.KnowledgeTag)
+	if utf8.RuneCountInString(tag) > MaxTagRunes {
+		return cognorautil.Page[Entry]{}, ErrInvalidInput
+	}
+	page, size, offset := cognorautil.NormalizePage(filter.Page, filter.Size, MaxPageSize)
+	items, total, err := s.repo.List(ctx, actor, spaceID, tag, sort, size, offset)
+	if err != nil {
+		return cognorautil.Page[Entry]{}, err
+	}
+	if items == nil {
+		items = []Entry{}
+	}
+	return cognorautil.Page[Entry]{
+		Items:   items,
+		Page:    page,
+		Size:    size,
+		Total:   total,
+		HasNext: int64(offset+len(items)) < total,
+	}, nil
+}
+
+// QueryWrongBook 为 internal/tool wrongbook_query 提供只读错题查询入口。
+func (s *Service) QueryWrongBook(
+	ctx context.Context,
+	actorID string,
+	q ToolQuery,
+) ([]Entry, error) {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
+	if err != nil {
+		return nil, err
+	}
+	sort := q.Sort
+	if sort == "" {
+		sort = SortPriority
+	}
+	if !sort.Valid() {
+		return nil, ErrInvalidInput
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = DefaultPageSize
+	}
+	if limit > MaxToolLimit {
+		limit = MaxToolLimit
+	}
+	tag := strings.TrimSpace(q.KnowledgeTag)
+	items, _, err := s.repo.List(ctx, actor, spaceID, tag, sort, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	if items == nil {
+		return []Entry{}, nil
+	}
+	return items, nil
+}
+
+// Get 查询当前激活空间下的单条错题。
+func (s *Service) Get(ctx context.Context, actorID, publicID string) (Entry, error) {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
+	if err != nil {
+		return Entry{}, err
+	}
+	id := strings.TrimSpace(publicID)
+	if !validPublicID(id) {
 		return Entry{}, ErrInvalidInput
 	}
-	itemSeed, err := util.NewPublicID()
-	if err != nil {
-		return Entry{}, fmt.Errorf("generate manual wrong-book item ID: %w", err)
+	return s.repo.Get(ctx, actor, spaceID, id)
+}
+
+// AddManual 手工新增错题（自动生成唯一 manual_ item_id）。
+func (s *Service) AddManual(ctx context.Context, actorID string, in ManualAddIn) (Entry, error) {
+	q := strings.TrimSpace(in.QuestionText)
+	if q == "" {
+		return Entry{}, ErrInvalidInput
 	}
-	itemID := "manual_" + itemSeed
-	addInput := AddInput{
+	itemID := "manual_" + cognorautil.NewPublicID()
+	return s.Add(ctx, actorID, AddIn{
 		ItemID:         itemID,
-		KnowledgeTag:   input.KnowledgeTag,
+		KnowledgeTag:   in.KnowledgeTag,
 		Source:         SourceManual,
 		SourceRecordID: itemID,
-		QuestionText:   input.QuestionText,
-		WrongAnswer:    input.WrongAnswer,
-		CorrectAnswer:  input.CorrectAnswer,
-		Priority:       input.Priority,
-	}
-	if addInput.Priority == 0 {
-		addInput.Priority = 3
-	}
-	if !validAddInput(addInput) {
-		return Entry{}, ErrInvalidInput
-	}
-	return s.addNormalized(ctx, actor, addInput)
-}
-
-func (s *Service) addNormalized(ctx context.Context, actor string, input AddInput) (Entry, error) {
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return Entry{}, err
-	}
-	created, err := s.repository.AddOrIncrement(ctx, actor, spaceID, Entry{
-		UserID: actor, SpaceID: spaceID, ItemID: input.ItemID,
-		KnowledgeTag: input.KnowledgeTag, Source: input.Source,
-		SourceRecordID: input.SourceRecordID, Priority: input.Priority,
-		QuestionText: input.QuestionText, WrongAnswer: input.WrongAnswer,
-		CorrectAnswer: input.CorrectAnswer, Note: input.Note,
+		QuestionText:   q,
+		WrongAnswer:    in.WrongAnswer,
+		CorrectAnswer:  in.CorrectAnswer,
+		Note:           in.Note,
+		Priority:       in.Priority,
 	})
+}
+
+// AddFromPhoto 将拍照解题/判题结果直接写入 MySQL wrong_book，完全不依赖 30m Redis photo_ref TTL。
+func (s *Service) AddFromPhoto(ctx context.Context, actorID string, in PhotoAddIn) (Entry, error) {
+	return s.Add(ctx, actorID, AddIn{
+		ItemID:         in.ItemID,
+		KnowledgeTag:   in.KnowledgeTag,
+		Source:         SourcePhoto,
+		SourceRecordID: in.SourceRecordID,
+		QuestionText:   in.QuestionText,
+		WrongAnswer:    in.WrongAnswer,
+		CorrectAnswer:  in.CorrectAnswer,
+		Note:           in.Note,
+		Priority:       in.Priority,
+	})
+}
+
+// AddFromRecite 在用户显式确认后将背诵薄弱项写入错题本。
+func (s *Service) AddFromRecite(ctx context.Context, actorID string, in ReciteAddIn) (Entry, error) {
+	return s.Add(ctx, actorID, AddIn{
+		ItemID:         in.ItemID,
+		KnowledgeTag:   in.KnowledgeTag,
+		Source:         SourceRecite,
+		SourceRecordID: in.SourceRecordID,
+		QuestionText:   in.QuestionText,
+		WrongAnswer:    in.WrongAnswer,
+		CorrectAnswer:  in.CorrectAnswer,
+		Note:           in.Note,
+		Priority:       in.Priority,
+	})
+}
+
+// Add 统一校验并按 (user_id, item_id) 去重合并写入错题本与知识点表。
+func (s *Service) Add(ctx context.Context, actorID string, in AddIn) (Entry, error) {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
 	if err != nil {
 		return Entry{}, err
 	}
-	return created, nil
+	entry, err := normalizeAdd(actor, spaceID, in)
+	if err != nil {
+		return Entry{}, err
+	}
+	return s.repo.AddOrMerge(ctx, actor, spaceID, entry)
 }
 
-func validAddInput(input AddInput) bool {
-	if input.Priority < MinPriority || input.Priority > MaxPriority {
-		return false
+// Update 局部更新错题的知识点标签、优先级（1..5）与备注。
+func (s *Service) Update(ctx context.Context, actorID, publicID string, in UpdateIn) (Entry, error) {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
+	if err != nil {
+		return Entry{}, err
 	}
-	return utf8.RuneCountInString(input.ItemID) <= 128 &&
-		utf8.RuneCountInString(input.KnowledgeTag) > 0 &&
-		utf8.RuneCountInString(input.KnowledgeTag) <= 128 &&
-		utf8.RuneCountInString(input.SourceRecordID) <= 128 &&
-		utf8.RuneCountInString(input.QuestionText) <= 100_000 &&
-		utf8.RuneCountInString(input.WrongAnswer) <= 100_000 &&
-		utf8.RuneCountInString(input.CorrectAnswer) <= 100_000 &&
-		utf8.RuneCountInString(input.Note) <= 2_000
-}
-
-func (s *Service) Update(ctx context.Context, actorUserID, publicID string, input UpdateInput) (Entry, error) {
-	actor := strings.TrimSpace(actorUserID)
-	publicID = strings.TrimSpace(publicID)
-	if actor == "" {
-		return Entry{}, ErrInvalidActor
-	}
-	if !validPublicID(publicID) {
+	id := strings.TrimSpace(publicID)
+	if !validPublicID(id) {
 		return Entry{}, ErrInvalidInput
 	}
-	if input.KnowledgeTag != nil {
-		tag := strings.TrimSpace(*input.KnowledgeTag)
-		if tag == "" || utf8.RuneCountInString(tag) > 128 {
-			return Entry{}, ErrInvalidInput
-		}
-		input.KnowledgeTag = &tag
-	}
-	if input.Priority != nil && (*input.Priority < MinPriority || *input.Priority > MaxPriority) {
-		return Entry{}, ErrInvalidInput
-	}
-	if input.Note != nil {
-		note := strings.TrimSpace(*input.Note)
-		if utf8.RuneCountInString(note) > 2_000 {
-			return Entry{}, ErrInvalidInput
-		}
-		input.Note = &note
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+	cur, err := s.repo.Get(ctx, actor, spaceID, id)
 	if err != nil {
 		return Entry{}, err
 	}
-	current, err := s.repository.Get(ctx, actor, spaceID, publicID)
-	if err != nil {
-		return Entry{}, err
+	if in.KnowledgeTag != nil {
+		t := strings.TrimSpace(*in.KnowledgeTag)
+		if t == "" || utf8.RuneCountInString(t) > MaxTagRunes {
+			return Entry{}, ErrInvalidInput
+		}
+		cur.KnowledgeTag = t
 	}
-	if input.KnowledgeTag != nil {
-		current.KnowledgeTag = *input.KnowledgeTag
+	if in.Priority != nil {
+		if *in.Priority < MinPriority || *in.Priority > MaxPriority {
+			return Entry{}, ErrInvalidInput
+		}
+		cur.Priority = *in.Priority
 	}
-	if input.Priority != nil {
-		current.Priority = *input.Priority
+	if in.Note != nil {
+		n := strings.TrimSpace(*in.Note)
+		if utf8.RuneCountInString(n) > MaxNoteRunes {
+			return Entry{}, ErrInvalidInput
+		}
+		cur.Note = n
 	}
-	if input.Note != nil {
-		current.Note = *input.Note
-	}
-	return s.repository.Update(ctx, actor, spaceID, current)
+	return s.repo.Update(ctx, actor, spaceID, cur)
 }
 
-func (s *Service) Delete(ctx context.Context, actorUserID, publicID string) error {
-	actor := strings.TrimSpace(actorUserID)
-	publicID = strings.TrimSpace(publicID)
-	if actor == "" {
-		return ErrInvalidActor
-	}
-	if !validPublicID(publicID) {
-		return ErrInvalidInput
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+// Delete 软删除指定错题。
+func (s *Service) Delete(ctx context.Context, actorID, publicID string) error {
+	actor, spaceID, err := s.resolveScope(ctx, actorID)
 	if err != nil {
 		return err
 	}
-	return s.repository.SoftDelete(ctx, actor, spaceID, publicID)
+	id := strings.TrimSpace(publicID)
+	if !validPublicID(id) {
+		return ErrInvalidInput
+	}
+	return s.repo.SoftDelete(ctx, actor, spaceID, id, s.clock.Now().UTC())
 }
 
-func (s *Service) CorrectQuestionBySource(
-	ctx context.Context,
-	actorUserID string,
-	sourceRecordID string,
-	correctedText string,
-) (bool, error) {
-	actor := strings.TrimSpace(actorUserID)
-	sourceRecordID = strings.TrimSpace(sourceRecordID)
-	correctedText = strings.TrimSpace(correctedText)
+// ListKnowledgeTags 查询当前用户的知识点及掌握度列表。
+func (s *Service) ListKnowledgeTags(ctx context.Context, actorID string) ([]KnowledgeTag, error) {
+	actor := strings.TrimSpace(actorID)
 	if actor == "" {
-		return false, ErrInvalidActor
+		return nil, apperr.ErrUnauthenticated
 	}
-	if sourceRecordID == "" || correctedText == "" ||
-		utf8.RuneCountInString(sourceRecordID) > 128 ||
-		utf8.RuneCountInString(correctedText) > 100_000 {
-		return false, ErrInvalidInput
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+	tags, err := s.repo.ListTags(ctx, actor, MaxTagsList)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return s.repository.CorrectQuestionBySource(
-		ctx,
-		actor,
-		spaceID,
-		sourceRecordID,
-		correctedText,
-	)
+	if tags == nil {
+		return []KnowledgeTag{}, nil
+	}
+	return tags, nil
 }
 
-func (s *Service) KnowledgeTags(ctx context.Context, actorUserID string) ([]KnowledgeTag, error) {
-	actor := strings.TrimSpace(actorUserID)
+func (s *Service) resolveScope(ctx context.Context, actorID string) (string, string, error) {
+	actor := strings.TrimSpace(actorID)
 	if actor == "" {
-		return nil, ErrInvalidActor
+		return "", "", apperr.ErrUnauthenticated
 	}
-	return s.repository.ListKnowledgeTags(ctx, actor)
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
+	if err != nil {
+		return "", "", err
+	}
+	if strings.TrimSpace(spaceID) == "" {
+		return "", "", ErrNoActiveSpace
+	}
+	return actor, spaceID, nil
+}
+
+func normalizeAdd(actor, spaceID string, in AddIn) (Entry, error) {
+	itemID := strings.TrimSpace(in.ItemID)
+	srcID := strings.TrimSpace(in.SourceRecordID)
+	tag := strings.TrimSpace(in.KnowledgeTag)
+	if tag == "" {
+		tag = DefaultTag
+	}
+	prio := in.Priority
+	if prio == 0 {
+		prio = DefaultPriority
+	}
+	q := strings.TrimSpace(in.QuestionText)
+	wrong := strings.TrimSpace(in.WrongAnswer)
+	correct := strings.TrimSpace(in.CorrectAnswer)
+	note := strings.TrimSpace(in.Note)
+	if itemID == "" || srcID == "" || !in.Source.Valid() ||
+		prio < MinPriority || prio > MaxPriority ||
+		utf8.RuneCountInString(itemID) > MaxTagRunes ||
+		utf8.RuneCountInString(srcID) > MaxTagRunes ||
+		utf8.RuneCountInString(tag) > MaxTagRunes ||
+		utf8.RuneCountInString(q) > MaxTextRunes ||
+		utf8.RuneCountInString(wrong) > MaxTextRunes ||
+		utf8.RuneCountInString(correct) > MaxTextRunes ||
+		utf8.RuneCountInString(note) > MaxNoteRunes {
+		return Entry{}, ErrInvalidInput
+	}
+	return Entry{
+		UserID:         actor,
+		SpaceID:        spaceID,
+		ItemID:         itemID,
+		KnowledgeTag:   tag,
+		Source:         in.Source,
+		SourceRecordID: srcID,
+		QuestionText:   q,
+		WrongAnswer:    wrong,
+		CorrectAnswer:  correct,
+		Note:           note,
+		Priority:       prio,
+	}, nil
 }

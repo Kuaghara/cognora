@@ -2,553 +2,276 @@ package plan
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
 	"errors"
-	"fmt"
-	"sort"
 	"strings"
 	"time"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/database"
 )
 
-const planIDAttempts = 3
-
-// Service exposes study-plan operations. Every operation resolves the active
-// space from the authenticated actor; callers must never pass a client-owned
-// userId as authority.
-type Service interface {
-	Week(ctx context.Context, actorUserID string, weekStart *time.Time) (WeekView, error)
-	Range(ctx context.Context, actorUserID string, start, end time.Time) (WeekView, error)
-	Create(ctx context.Context, actorUserID string, input CreateInput) (Plan, error)
-	Update(ctx context.Context, actorUserID, planPublicID string, input UpdateInput) (Plan, error)
-	SetTaskCompleted(
-		ctx context.Context,
-		actorUserID string,
-		planPublicID string,
-		taskPublicID string,
-		completed bool,
-	) (Task, error)
-	DeleteTask(ctx context.Context, actorUserID, planPublicID, taskPublicID string) error
-	Delete(ctx context.Context, actorUserID, planPublicID string) error
-
-	// ResolveTaskPlan locates the owning plan for a task within the actor's
-	// active space. It is used by transports that only know the task ID.
-	ResolveTaskPlan(ctx context.Context, actorUserID, taskPublicID string) (string, error)
+// Deps 聚合学习计划领域服务依赖。
+type Deps struct {
+	DB     *database.DB
+	Repo   Repository
+	Spaces SpaceResolver
+	Clock  cognorautil.Clock
 }
 
-// Option customizes deterministic service behavior for tests.
-type Option func(*service)
+// Service 编排学习计划周查询、CRUD 及可供审批执行器与工具层在 InTx 内复用的原子方法。
+type Service struct {
+	db     *database.DB
+	repo   Repository
+	spaces SpaceResolver
+	clock  cognorautil.Clock
+}
 
-// WithClock overrides the service clock.
-func WithClock(now func() time.Time) Option {
-	return func(s *service) {
-		if now != nil {
-			s.now = now
-		}
+// NewService 构造学习计划领域服务。
+func NewService(d Deps) *Service {
+	if d.Clock == nil {
+		d.Clock = cognorautil.RealClock{}
+	}
+	return &Service{
+		db:     d.DB,
+		repo:   d.Repo,
+		spaces: d.Spaces,
+		clock:  d.Clock,
 	}
 }
 
-// WithIDGenerator overrides opaque plan and task public-ID generation.
-func WithIDGenerator(generate func() (string, error)) Option {
-	return func(s *service) {
-		if generate != nil {
-			s.newID = generate
-		}
+func (s *Service) runTx(ctx context.Context, fn func(context.Context) error) error {
+	if s.db != nil {
+		return s.db.InTx(ctx, fn)
 	}
+	return fn(ctx)
 }
 
-type service struct {
-	repository Repository
-	now        func() time.Time
-	newID      func() (string, error)
-}
-
-// NewService creates a plan service with an explicit repository dependency.
-func NewService(repository Repository, options ...Option) (Service, error) {
-	if repository == nil {
-		return nil, errors.New("plan repository is required")
-	}
-	svc := &service{
-		repository: repository,
-		now:        time.Now,
-		newID:      randomPublicID,
-	}
-	for _, option := range options {
-		if option != nil {
-			option(svc)
-		}
-	}
-	return svc, nil
-}
-
-func (s *service) Week(
+// Week 按 CST（Asia/Shanghai）口径查询从 weekStart 起连续 7 天的任务视图。
+func (s *Service) Week(
 	ctx context.Context,
-	actorUserID string,
-	requestedWeekStart *time.Time,
+	actorPublicID string,
+	weekStart *time.Time,
 ) (WeekView, error) {
-	actor, err := normalizeActorID(actorUserID)
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
 	if err != nil {
 		return WeekView{}, err
 	}
-	now := s.now().UTC()
-	weekStart, err := normalizeWeekStart(requestedWeekStart, now)
+	start := TodayCST(s.clock.Now())
+	if weekStart != nil && !weekStart.IsZero() {
+		start = NormalizeDate(*weekStart)
+	}
+	end := start.AddDate(0, 0, 6)
+	tasks, err := s.repo.ListWeekTasks(ctx, sp.UserID, sp.SpaceID, start, end)
 	if err != nil {
 		return WeekView{}, err
 	}
-	weekEnd := weekStart.AddDate(0, 0, 6)
-
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return WeekView{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return WeekView{}, err
-	}
-
-	items, err := s.repository.ListWeekPlans(ctx, actor, spaceID, weekStart, weekEnd)
-	if err != nil {
-		return WeekView{}, err
-	}
-
-	tasks := make([]Task, 0)
-	for _, item := range items {
-		if item.IsDeleted || item.UserID != actor || item.SpaceID != spaceID {
-			continue
-		}
-		status := deriveStatus(item, now)
-		for _, task := range item.Tasks {
-			if task.Date.Before(weekStart) || task.Date.After(weekEnd) {
-				continue
-			}
-			task.PlanPublicID = item.PublicID
-			task.PlanStatus = status
-			tasks = append(tasks, task)
-		}
-	}
-	sortTasks(tasks)
-	return WeekView{
-		WeekStart: weekStart,
-		WeekEnd:   weekEnd,
-		Tasks:     tasks,
-	}, nil
-}
-
-func (s *service) Range(
-	ctx context.Context,
-	actorUserID string,
-	start, end time.Time,
-) (WeekView, error) {
-	actor, err := normalizeActorID(actorUserID)
-	if err != nil {
-		return WeekView{}, err
-	}
-	start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
-	end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
-	if end.Before(start) || end.Sub(start) > 366*24*time.Hour {
-		return WeekView{}, ErrInvalidInput
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return WeekView{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return WeekView{}, err
-	}
-	items, err := s.repository.ListWeekPlans(ctx, actor, spaceID, start, end)
-	if err != nil {
-		return WeekView{}, err
-	}
-	now := s.now().UTC()
-	tasks := make([]Task, 0)
-	for _, item := range items {
-		if item.IsDeleted || item.UserID != actor || item.SpaceID != spaceID {
-			continue
-		}
-		status := deriveStatus(item, now)
-		for _, task := range item.Tasks {
-			if task.Date.Before(start) || task.Date.After(end) {
-				continue
-			}
-			task.PlanPublicID = item.PublicID
-			task.PlanStatus = status
-			tasks = append(tasks, task)
-		}
-	}
-	sortTasks(tasks)
 	return WeekView{WeekStart: start, WeekEnd: end, Tasks: tasks}, nil
 }
 
-func (s *service) Create(
+// QueryPlans 为 plan_query 工具按预设时间范围与状态查询当前激活空间计划。
+func (s *Service) QueryPlans(
 	ctx context.Context,
-	actorUserID string,
-	input CreateInput,
+	actorPublicID string,
+	filter QueryFilter,
+) ([]Plan, error) {
+	if !filter.Range.Valid() {
+		return nil, apperr.Invalid("查询时间范围不合法")
+	}
+	for _, st := range filter.Statuses {
+		if !st.Valid() {
+			return nil, apperr.Invalid("计划状态筛选条件不合法")
+		}
+	}
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
+	if err != nil {
+		return nil, err
+	}
+	limit := filter.Limit
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	today := TodayCST(s.clock.Now())
+	var start, end *time.Time
+	switch filter.Range {
+	case RangeThisWeek:
+		st, en := today, today.AddDate(0, 0, 6)
+		start, end = &st, &en
+	case RangeLast7Days:
+		st, en := today.AddDate(0, 0, -6), today
+		start, end = &st, &en
+	}
+	items, err := s.repo.QueryPlans(ctx, sp.UserID, sp.SpaceID, start, end, filter.Statuses, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].UserPublicID = sp.UserPublicID
+		items[i].SpacePublicID = sp.SpacePublicID
+	}
+	return items, nil
+}
+
+// Get 读取当前激活空间内的单个学习计划。
+func (s *Service) Get(ctx context.Context, actorPublicID, planPublicID string) (Plan, error) {
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
+	if err != nil {
+		return Plan{}, err
+	}
+	item, err := s.repo.GetPlan(ctx, sp.UserID, sp.SpaceID, strings.TrimSpace(planPublicID))
+	if errors.Is(err, apperr.ErrNotFound) {
+		return Plan{}, ErrNotFound
+	}
+	if err != nil {
+		return Plan{}, err
+	}
+	item.UserPublicID = sp.UserPublicID
+	item.SpacePublicID = sp.SpacePublicID
+	return item, nil
+}
+
+// CreatePlanWithTasks 在单事务内原子写入计划与批量子任务（自动复用外层审批 InTx）。
+func (s *Service) CreatePlanWithTasks(
+	ctx context.Context,
+	actorPublicID string,
+	in CreateInput,
 ) (Plan, error) {
-	actor, err := normalizeActorID(actorUserID)
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
 	if err != nil {
 		return Plan{}, err
 	}
-	now := s.now().UTC()
-	normalized, err := prepareCreateInput(input, now)
-	if err != nil {
-		return Plan{}, err
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return Plan{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
+	now := s.clock.Now().UTC()
+	planRec, tasks, err := buildNewPlan(sp.UserID, sp.SpaceID, sp.UserPublicID, sp.SpacePublicID, in, now)
 	if err != nil {
 		return Plan{}, err
 	}
 
-	for attempt := 0; attempt < planIDAttempts; attempt++ {
-		publicID, idErr := s.nextPublicID()
-		if idErr != nil {
-			return Plan{}, fmt.Errorf("generate plan id: %w", idErr)
+	var created Plan
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		saved, cErr := s.repo.CreatePlan(txCtx, planRec)
+		if cErr != nil {
+			return cErr
 		}
-		item := Plan{
-			PublicID:    publicID,
-			UserID:      actor,
-			SpaceID:     spaceID,
-			Title:       normalized.Title,
-			Description: normalized.Description,
-			PlanType:    normalized.PlanType,
-			StartDate:   normalized.StartDate,
-			EndDate:     normalized.EndDate,
-			Status:      normalized.Status,
-			Source:      normalized.Source,
-			IsLongTerm:  normalized.IsLongTerm,
-			Tasks:       tasksToDomain(normalized.Tasks, publicID),
-			CreatedAt:   now,
-			UpdatedAt:   now,
+		for i := range tasks {
+			tasks[i].PlanID = saved.ID
+			tasks[i].PlanPublicID = saved.PublicID
+			tasks[i].PlanStatus = saved.Status
 		}
-		if err := s.assignMissingTaskIDs(&item); err != nil {
-			return Plan{}, err
+		if err := s.repo.InsertTasksBatch(txCtx, tasks); err != nil {
+			return err
 		}
-		item.Status = deriveStatus(item, now)
-		created, createErr := s.repository.CreatePlan(ctx, actor, spaceID, item)
-		if errors.Is(createErr, ErrPlanConflict) {
-			continue
-		}
-		if createErr != nil {
-			return Plan{}, createErr
-		}
-		return clonePlan(created), nil
+		saved.Tasks = tasks
+		created = saved
+		return nil
+	})
+	if err != nil {
+		return Plan{}, err
 	}
-	return Plan{}, ErrPlanConflict
+	return created, nil
 }
 
-func (s *service) Update(
+// UpdatePlan 增量更新计划字段并支持在单事务内整批替换子任务（供 PATCH 与 plan_update 工具复用）。
+func (s *Service) UpdatePlan(
 	ctx context.Context,
-	actorUserID, planPublicID string,
-	input UpdateInput,
+	actorPublicID, planPublicID string,
+	in UpdateInput,
 ) (Plan, error) {
-	actor, err := normalizeActorID(actorUserID)
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
 	if err != nil {
 		return Plan{}, err
 	}
-	publicID, err := normalizePlanID(planPublicID)
+	now := s.clock.Now().UTC()
+	var updated Plan
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		cur, findErr := s.repo.GetPlan(txCtx, sp.UserID, sp.SpaceID, strings.TrimSpace(planPublicID))
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return ErrNotFound
+		}
+		if findErr != nil {
+			return findErr
+		}
+		if err := applyPlanPatch(&cur, in, now); err != nil {
+			return err
+		}
+		if err := s.repo.UpdatePlan(txCtx, cur); err != nil {
+			return err
+		}
+		if err := s.syncUpdatedTasks(txCtx, &cur, in.Tasks, now); err != nil {
+			return err
+		}
+		cur.UserPublicID = sp.UserPublicID
+		cur.SpacePublicID = sp.SpacePublicID
+		updated = cur
+		return nil
+	})
 	if err != nil {
 		return Plan{}, err
 	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return Plan{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return Plan{}, err
-	}
-	current, err := s.repository.GetPlan(ctx, actor, spaceID, publicID)
-	if err != nil {
-		return Plan{}, err
-	}
-	if current.IsDeleted || current.UserID != actor || current.SpaceID != spaceID {
-		return Plan{}, ErrPlanNotFound
-	}
-	now := s.now().UTC()
-	updated, replaceTasks, err := prepareUpdate(current, input, now)
-	if err != nil {
-		return Plan{}, err
-	}
-	updated.UpdatedAt = now
-	if err := s.assignMissingTaskIDs(&updated); err != nil {
-		return Plan{}, err
-	}
-	stored, err := s.repository.UpdatePlan(ctx, actor, spaceID, updated, replaceTasks)
-	if err != nil {
-		return Plan{}, err
-	}
-	return clonePlan(stored), nil
+	return updated, nil
 }
 
-func (s *service) SetTaskCompleted(
+func (s *Service) syncUpdatedTasks(
 	ctx context.Context,
-	actorUserID string,
-	planPublicID string,
-	taskPublicID string,
-	completed bool,
-) (Task, error) {
-	actor, err := normalizeActorID(actorUserID)
-	if err != nil {
-		return Task{}, err
-	}
-	planID, err := normalizePlanID(planPublicID)
-	if err != nil {
-		return Task{}, err
-	}
-	taskID, err := normalizePlanID(taskPublicID)
-	if err != nil {
-		return Task{}, ErrInvalidTask
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return Task{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return Task{}, err
-	}
-	current, err := s.repository.GetPlan(ctx, actor, spaceID, planID)
-	if err != nil {
-		return Task{}, err
-	}
-	var target *Task
-	taskInputs := make([]TaskInput, 0, len(current.Tasks))
-	for index := range current.Tasks {
-		task := current.Tasks[index]
-		if task.PublicID == taskID {
-			task.IsCompleted = completed
-			target = &task
-		}
-		taskInputs = append(taskInputs, TaskInput{
-			PublicID:    task.PublicID,
-			Title:       task.Title,
-			Date:        task.Date,
-			StartTime:   task.StartTime,
-			EndTime:     task.EndTime,
-			Type:        task.Type,
-			Note:        task.Note,
-			IsCompleted: task.IsCompleted,
-		})
-	}
-	if target == nil {
-		return Task{}, ErrPlanNotFound
-	}
-	current.Tasks = make([]Task, 0, len(taskInputs))
-	for _, input := range taskInputs {
-		current.Tasks = append(current.Tasks, Task{
-			PublicID:     input.PublicID,
-			PlanPublicID: current.PublicID,
-			Title:        input.Title,
-			Date:         input.Date,
-			StartTime:    input.StartTime,
-			EndTime:      input.EndTime,
-			Type:         input.Type,
-			Note:         input.Note,
-			IsCompleted:  input.IsCompleted,
-			PlanStatus:   current.Status,
-		})
-	}
-	current.UpdatedAt = s.now().UTC()
-	stored, err := s.repository.UpdatePlan(ctx, actor, spaceID, current, true)
-	if err != nil {
-		return Task{}, err
-	}
-	for _, task := range stored.Tasks {
-		if task.PublicID == taskID {
-			return task, nil
-		}
-	}
-	return Task{}, ErrPlanNotFound
-}
-
-func (s *service) Delete(ctx context.Context, actorUserID, planPublicID string) error {
-	actor, err := normalizeActorID(actorUserID)
-	if err != nil {
-		return err
-	}
-	publicID, err := normalizePlanID(planPublicID)
-	if err != nil {
-		return err
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return err
-	}
-	return s.repository.SoftDeletePlan(ctx, actor, spaceID, publicID, s.now().UTC())
-}
-
-func (s *service) ResolveTaskPlan(
-	ctx context.Context,
-	actorUserID string,
-	taskPublicID string,
-) (string, error) {
-	actor, err := normalizeActorID(actorUserID)
-	if err != nil {
-		return "", err
-	}
-	taskID, err := normalizePlanID(taskPublicID)
-	if err != nil {
-		return "", ErrInvalidTask
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return "", err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return "", err
-	}
-	now := s.now().UTC()
-	items, err := s.repository.ListWeekPlans(
-		ctx,
-		actor,
-		spaceID,
-		dateOnly(now.AddDate(0, 0, -MaxPlanRangeDays)),
-		dateOnly(now.AddDate(0, 0, MaxPlanRangeDays)),
-	)
-	if err != nil {
-		return "", err
-	}
-	owners := make(map[string]struct{})
-	for _, item := range items {
-		if item.IsDeleted || item.UserID != actor || item.SpaceID != spaceID {
-			continue
-		}
-		for _, task := range item.Tasks {
-			if task.PublicID == taskID {
-				owners[item.PublicID] = struct{}{}
-			}
-		}
-	}
-	switch len(owners) {
-	case 1:
-		for planID := range owners {
-			return planID, nil
-		}
-	case 0:
-		return "", ErrPlanNotFound
-	default:
-		return "", ErrInvalidTask
-	}
-	return "", ErrPlanNotFound
-}
-func (s *service) DeleteTask(
-	ctx context.Context,
-	actorUserID, planPublicID, taskPublicID string,
+	cur *Plan,
+	nextTasks *[]TaskInput,
+	now time.Time,
 ) error {
-	actor, err := normalizeActorID(actorUserID)
-	if err != nil {
-		return err
-	}
-	planID, err := normalizePlanID(planPublicID)
-	if err != nil {
-		return err
-	}
-	taskID, err := normalizePlanID(taskPublicID)
-	if err != nil {
-		return ErrInvalidTask
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return err
-	}
-	current, err := s.repository.GetPlan(ctx, actor, spaceID, planID)
-	if err != nil {
-		return err
-	}
-	remaining := make([]Task, 0, len(current.Tasks))
-	found := false
-	for _, task := range current.Tasks {
-		if task.PublicID == taskID {
-			found = true
-			continue
+	if nextTasks == nil {
+		for i := range cur.Tasks {
+			cur.Tasks[i].PlanStatus = cur.Status
 		}
-		remaining = append(remaining, task)
+		return nil
 	}
-	if !found {
-		return ErrPlanNotFound
+	tasks, err := buildTasks(cur.UserID, cur.SpaceID, cur.ID, cur.PublicID, cur.Status, *nextTasks, now)
+	if err != nil {
+		return err
 	}
-	current.Tasks = remaining
-	current.UpdatedAt = s.now().UTC()
-	_, err = s.repository.UpdatePlan(ctx, actor, spaceID, current, true)
-	return err
-}
-
-func (s *service) assignMissingTaskIDs(item *Plan) error {
-	seen := make(map[string]struct{}, len(item.Tasks))
-	for index := range item.Tasks {
-		item.Tasks[index].PlanPublicID = item.PublicID
-		if item.Tasks[index].PublicID == "" {
-			publicID, err := s.nextPublicID()
-			if err != nil {
-				return fmt.Errorf("generate task id: %w", err)
-			}
-			item.Tasks[index].PublicID = publicID
-		}
-		if _, exists := seen[item.Tasks[index].PublicID]; exists {
-			return ErrPlanConflict
-		}
-		seen[item.Tasks[index].PublicID] = struct{}{}
+	if err := s.repo.SoftDeletePlanTasks(ctx, cur.UserID, cur.SpaceID, cur.ID, now); err != nil {
+		return err
 	}
-	sortTasks(item.Tasks)
+	if err := s.repo.InsertTasksBatch(ctx, tasks); err != nil {
+		return err
+	}
+	cur.Tasks = tasks
 	return nil
 }
 
-func (s *service) nextPublicID() (string, error) {
-	id, err := s.newID()
+// DeletePlan 在单事务内软删除计划及下属任务（供 HTTP DELETE 与审批 plan_delete_confirm 复用）。
+func (s *Service) DeletePlan(ctx context.Context, actorPublicID, planPublicID string) error {
+	sp, err := s.spaces.ResolveSpace(ctx, actorPublicID, "")
 	if err != nil {
-		return "", err
+		return err
 	}
-	id = strings.TrimSpace(id)
-	if !validPublicID(id) {
-		return "", errors.New("public id generator must return exactly 26 base32 characters")
-	}
-	return id, nil
-}
-
-func sortTasks(tasks []Task) {
-	sort.SliceStable(tasks, func(i, j int) bool {
-		if tasks[i].Date.Equal(tasks[j].Date) {
-			if tasks[i].StartTime == tasks[j].StartTime {
-				if tasks[i].PlanPublicID == tasks[j].PlanPublicID {
-					return tasks[i].PublicID < tasks[j].PublicID
-				}
-				return tasks[i].PlanPublicID < tasks[j].PlanPublicID
-			}
-			if tasks[i].StartTime == "" {
-				return false
-			}
-			if tasks[j].StartTime == "" {
-				return true
-			}
-			return tasks[i].StartTime < tasks[j].StartTime
+	now := s.clock.Now().UTC()
+	return s.runTx(ctx, func(txCtx context.Context) error {
+		cur, findErr := s.repo.GetPlan(txCtx, sp.UserID, sp.SpaceID, strings.TrimSpace(planPublicID))
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return ErrNotFound
 		}
-		return tasks[i].Date.Before(tasks[j].Date)
+		if findErr != nil {
+			return findErr
+		}
+		if err := s.repo.SoftDeletePlanTasks(txCtx, sp.UserID, sp.SpaceID, cur.ID, now); err != nil {
+			return err
+		}
+		return s.repo.SoftDeletePlan(txCtx, sp.UserID, sp.SpaceID, cur.ID, now)
 	})
 }
 
-var publicIDEncoding = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
-
-func randomPublicID() (string, error) {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return "", err
+// PreviewDelete 返回只读删除影响摘要，供助学团 plan_delete_preview 使用。
+func (s *Service) PreviewDelete(
+	ctx context.Context,
+	actorPublicID, planPublicID string,
+) (DeletePreview, error) {
+	item, err := s.Get(ctx, actorPublicID, planPublicID)
+	if err != nil {
+		return DeletePreview{}, err
 	}
-	// Sixteen bytes encode to exactly the 26 ASCII characters accepted by the
-	// CHAR(26) public_id columns.
-	return publicIDEncoding.EncodeToString(value[:]), nil
+	return DeletePreview{
+		PlanPublicID: item.PublicID,
+		Title:        item.Title,
+		StartDate:    item.StartDate,
+		EndDate:      item.EndDate,
+		TaskCount:    len(item.Tasks),
+	}, nil
 }
-
-

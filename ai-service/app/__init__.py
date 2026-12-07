@@ -1,3 +1,1 @@
-"""Zhijian AI service."""
-
-__version__ = "0.1.0"
+"""Cognora stateless AI runtime and local inference service."""

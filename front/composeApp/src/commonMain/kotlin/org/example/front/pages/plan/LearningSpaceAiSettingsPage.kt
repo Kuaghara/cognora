@@ -3,6 +3,7 @@ package org.example.front.pages.plan
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,7 @@ import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import org.jetbrains.compose.resources.DrawableResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -146,10 +150,18 @@ fun LearningSpaceAiSettingsPage(
     val selectedPreset = avatarPresets.firstOrNull { it.key == state.assistantAvatarKey }
         ?: avatarPresets.first()
 
+    val blockingInteraction = remember { MutableInteractionSource() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(UiTokens.Colors.background)
+            .semantics { isTraversalGroup = true }
+            .clickable(
+                interactionSource = blockingInteraction,
+                indication = null,
+                onClick = {},
+            )
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -333,7 +345,10 @@ fun LearningSpaceAiSettingsPage(
                             },
                             isError = nameError != null,
                             supportingText = {
-                                Text(nameError ?: "${normalizedName.length} / 16")
+                                Text(
+                                    text = nameError ?: "${normalizedName.length} / 16",
+                                    style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                )
                             },
                             shape = RoundedCornerShape(UiTokens.Radius.input),
                             colors = v10InputColors(),
@@ -360,10 +375,11 @@ fun LearningSpaceAiSettingsPage(
                                 fontWeight = FontWeight.SemiBold,
                                 color = UiTokens.Colors.text,
                             )
-                            V10Pill(
+                            Text(
                                 text = "${normalizedBio.length} / 100",
-                                foreground = if (bioError != null) UiTokens.Colors.error else UiTokens.Colors.primaryStrong,
-                                background = if (bioError != null) UiTokens.Colors.errorSoft else UiTokens.Colors.primarySoft,
+                                style = MaterialTheme.typography.labelMedium.tabularNums(),
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (bioError != null) UiTokens.Colors.error else UiTokens.Colors.primaryStrong,
                             )
                         }
 

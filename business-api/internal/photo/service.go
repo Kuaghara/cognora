@@ -4,777 +4,368 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/Kuaghara/cognora/business-api/internal/ai"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/redis"
 )
 
-// Service exposes photo solve and optional judge operations. It never accepts
-// client-owned user or space ids as authority.
-type Service interface {
-	Solve(ctx context.Context, input SolveInput) (SolveResult, error)
-	Judge(ctx context.Context, input JudgeInput) (JudgeResult, error)
+// Deps 汇总拍照领域服务所需的全部外部依赖（超过 3 项统一通过 Deps 注入）。
+type Deps struct {
+	Repo       Repository
+	Spaces     SpaceResolver
+	Refs       RefStore
+	AI         AIProvider
+	Clock      cognorautil.Clock
+	SessionTTL time.Duration
+	Logger     *slog.Logger
 }
 
-// StreamingService keeps the normal business transaction while forwarding
-// ai-service progress and deltas before the persisted final result.
-type StreamingService interface {
-	Service
-	SolveStream(ctx context.Context, input SolveInput, emit StreamEmitter) (SolveResult, error)
-	JudgeStream(ctx context.Context, input JudgeInput, emit StreamEmitter) (JudgeResult, error)
+// Service 编排拍照解题、30m Redis 参考解管理、可选第二步判题与题记录查询。
+type Service struct {
+	repo   Repository
+	spaces SpaceResolver
+	refs   RefStore
+	ai     AIProvider
+	clock  cognorautil.Clock
+	ttl    time.Duration
+	logger *slog.Logger
 }
 
-// Option customizes deterministic service behavior for tests and adapters.
-type Option func(*service)
-
-// WithClock overrides the service clock.
-func WithClock(now func() time.Time) Option {
-	return func(s *service) {
-		if now != nil {
-			s.now = now
-		}
-	}
-}
-
-// WithIDGenerator overrides opaque problem/session public id generation.
-func WithIDGenerator(generate func() (string, error)) Option {
-	return func(s *service) {
-		if generate != nil {
-			s.newID = generate
-		}
-	}
-}
-
-// WithJudgeSessionTTL overrides the optional-answer window.
-func WithJudgeSessionTTL(ttl time.Duration) Option {
-	return func(s *service) {
-		s.judgeSessionTTL = ttl
-	}
-}
-
-// WithIdempotencyTTL overrides how long completed responses are replayable.
-func WithIdempotencyTTL(ttl time.Duration) Option {
-	return func(s *service) {
-		s.idempotencyTTL = ttl
-	}
-}
-
-type service struct {
-	repository      Repository
-	processor       Processor
-	now             func() time.Time
-	newID           func() (string, error)
-	judgeSessionTTL time.Duration
-	idempotencyTTL  time.Duration
-}
-
-// NewService constructs the photo domain service with injected persistence and
-// ai-service dependencies.
-func NewService(repository Repository, processor Processor, options ...Option) (Service, error) {
-	if repository == nil {
+// NewService 构造拍照领域服务，校验必选依赖并填充合理默认值。
+func NewService(d Deps) (*Service, error) {
+	if d.Repo == nil {
 		return nil, errors.New("photo repository is required")
 	}
-	if processor == nil {
-		return nil, errors.New("photo processor is required")
+	if d.Spaces == nil {
+		return nil, errors.New("photo space resolver is required")
 	}
-	svc := &service{
-		repository:      repository,
-		processor:       processor,
-		now:             func() time.Time { return time.Now().UTC() },
-		newID:           randomPublicID,
-		judgeSessionTTL: DefaultJudgeSessionTTL,
-		idempotencyTTL:  DefaultIdempotencyTTL,
+	if d.Refs == nil {
+		return nil, errors.New("photo redis ref store is required")
 	}
-	for _, option := range options {
-		if option != nil {
-			option(svc)
-		}
+	if d.AI == nil {
+		return nil, errors.New("photo ai provider is required")
 	}
-	if svc.judgeSessionTTL <= 0 {
-		return nil, errors.New("judge session ttl must be positive")
+	clk := d.Clock
+	if clk == nil {
+		clk = cognorautil.RealClock{}
 	}
-	if svc.idempotencyTTL <= 0 {
-		return nil, errors.New("idempotency ttl must be positive")
+	ttl := d.SessionTTL
+	if ttl <= 0 {
+		ttl = DefaultSessionTTL
 	}
-	return svc, nil
+	logger := d.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Service{
+		repo:   d.Repo,
+		spaces: d.Spaces,
+		refs:   d.Refs,
+		ai:     d.AI,
+		clock:  clk,
+		ttl:    ttl,
+		logger: logger,
+	}, nil
 }
 
-func (s *service) Solve(ctx context.Context, input SolveInput) (SolveResult, error) {
-	return s.solve(ctx, input, nil)
+// Solve 执行同步单步拍照解题，不持久化原始图片，将临时参考解写入 Redis 30m。
+func (s *Service) Solve(ctx context.Context, in SolveInput) (SolveResult, error) {
+	return s.solve(ctx, in, nil)
 }
 
-func (s *service) SolveStream(
+// SolveStream 执行流式拍照解题，在最终落库与写 Redis 之前透传进度与增量事件。
+func (s *Service) SolveStream(
 	ctx context.Context,
-	input SolveInput,
+	in SolveInput,
 	emit StreamEmitter,
 ) (SolveResult, error) {
-	return s.solve(ctx, input, emit)
+	return s.solve(ctx, in, emit)
 }
 
-func (s *service) solve(
+func (s *Service) solve(
 	ctx context.Context,
-	input SolveInput,
+	in SolveInput,
 	emit StreamEmitter,
 ) (SolveResult, error) {
-	if ctx == nil {
-		return SolveResult{}, errors.New("nil context")
-	}
-	actor, err := normalizeActorID(input.ActorUserID)
+	actor, err := requireActor(in.ActorID)
 	if err != nil {
 		return SolveResult{}, err
 	}
-	key, err := normalizeIdempotencyKey(input.IdempotencyKey)
+	mime, ocrText, err := validateMedia(in.Image, in.MimeType, in.ClientOCRText)
 	if err != nil {
 		return SolveResult{}, err
 	}
-	requestID, err := normalizeRequestID(input.RequestID)
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
 	if err != nil {
 		return SolveResult{}, err
 	}
-	mimeType, clientOCRText, err := validateImageInput(input.Image, input.MimeType, input.ClientOCRText)
-	if err != nil {
-		return SolveResult{}, err
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return SolveResult{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return SolveResult{}, err
+	if strings.TrimSpace(spaceID) == "" {
+		return SolveResult{}, ErrNoActiveSpace
 	}
 
-	now := s.now().UTC()
-	reservation := IdempotencyRecord{
-		Key:         key,
-		Method:      solveMethod,
-		Path:        solvePath,
-		RequestHash: hashSolveInput(input),
-		ExpiresAt:   now.Add(s.idempotencyTTL),
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	claim, err := s.repository.ClaimIdempotency(ctx, actor, reservation)
-	if err != nil {
-		return SolveResult{}, err
-	}
-	if !claim.Acquired {
-		var replay solveReplaySnapshot
-		if err := decodeSnapshot(claim.Record.ResponseSnapshot, &replay); err != nil {
-			return SolveResult{}, err
-		}
-		return s.restoreSolveReplay(ctx, actor, spaceID, requestID, replay)
-	}
+	reqID := normalizeReqID(ctx, in.RequestID)
+	problemID := cognorautil.NewPublicID()
+	sessionID := cognorautil.NewPublicID()
+	now := s.clock.Now().UTC()
+	expAt := now.Add(s.ttl)
 
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
-		cleanupCtx, cancel := cleanupContext(ctx)
-		defer cancel()
-		_ = s.repository.ReleaseIdempotency(cleanupCtx, actor, key, reservation.RequestHash)
-	}()
-
-	problemID, err := s.nextID()
-	if err != nil {
-		return SolveResult{}, fmt.Errorf("generate problem record id: %w", err)
-	}
-	judgeSessionID, err := s.nextID()
-	if err != nil {
-		return SolveResult{}, fmt.Errorf("generate judge session id: %w", err)
-	}
-
-	aiRequest := SolveAIRequest{
-		RequestID:       requestID,
+	callCtx := ai.WithCallAuth(ctx, ai.CallAuth{UserID: actor, SpaceID: spaceID})
+	payload, aiErr := s.runSolveAI(callCtx, ai.PhotoSolveReq{
+		RequestID:       reqID,
 		ProblemRecordID: problemID,
-		JudgeSessionID:  judgeSessionID,
-		ActorUserID:     actor,
-		SpaceID:         spaceID,
-		Image:           append([]byte(nil), input.Image...),
-		MimeType:        mimeType,
-		ClientOCRText:   clientOCRText,
+		ImageBytes:      in.Image,
+		MimeType:        mime,
+		ClientOCRText:   ocrText,
+		JudgeSessionID:  sessionID,
+	}, emit)
+	if aiErr != nil {
+		fallback, ok := trySolveFallback(ctx, ocrText, aiErr, emit)
+		if !ok {
+			return SolveResult{}, aiErr
+		}
+		payload = fallback
 	}
-	var aiResult SolveAIResult
-	if streaming, ok := s.processor.(StreamingProcessor); ok && emit != nil {
-		aiResult, err = streaming.SolveStream(ctx, aiRequest, emit)
-	} else {
-		aiResult, err = s.processor.Solve(ctx, aiRequest)
-	}
-	if err != nil {
-		if !isRuleFallbackAllowed(ctx, err) {
-			return SolveResult{}, err
-		}
-		var fallbackOK bool
-		aiResult, fallbackOK = deterministicRuleSolve(clientOCRText)
-		if !fallbackOK {
-			return SolveResult{}, err
-		}
-		if err := emitRuleFallbackProgress(emit); err != nil {
-			return SolveResult{}, err
-		}
-	}
-	normalized, err := normalizeSolveResult(aiResult, judgeSessionID)
-	if err != nil {
-		if !isRuleFallbackAllowed(ctx, err) {
-			return SolveResult{}, err
-		}
-		var fallbackOK bool
-		aiResult, fallbackOK = deterministicRuleSolve(clientOCRText)
-		if !fallbackOK {
-			return SolveResult{}, err
-		}
-		normalized, err = normalizeSolveResult(aiResult, judgeSessionID)
-		if err != nil {
-			return SolveResult{}, err
-		}
-		if err := emitRuleFallbackProgress(emit); err != nil {
-			return SolveResult{}, err
-		}
-	}
-	completedAt := s.now().UTC()
-	expiresAt := completedAt.Add(s.judgeSessionTTL)
-	result := SolveResult{
-		Mode:            ModeSolve,
-		ProblemRecordID: problemID,
-		JudgeSessionID:  judgeSessionID,
-		QuestionText:    normalized.QuestionText,
-		Solution: Solution{
-			Answer:        normalized.Answer,
-			Analysis:      normalized.Analysis,
-			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
-		},
-		ExpiresAt:    expiresAt,
-		ResultSource: normalized.ResultSource,
-	}
-	problem := ProblemRecord{
+
+	rec := ProblemRecord{
 		PublicID:             problemID,
 		UserID:               actor,
 		SpaceID:              spaceID,
 		Mode:                 ModeSolve,
-		JudgeSessionID:       judgeSessionID,
-		RawQuestionText:      normalized.RawQuestionText,
-		QuestionText:         normalized.QuestionText,
-		AnswerText:           "", // Temporary AI/RULE reference is returned to the caller and cached by ai-service, never persisted here.
-		CorrectionSource:     normalized.CorrectionSource,
-		CorrectionConfidence: normalized.CorrectionConfidence,
-		KnowledgeTags:        append([]string(nil), normalized.KnowledgeTags...),
-		ResultSource:         normalized.ResultSource,
-		CreatedAt:            completedAt,
-		UpdatedAt:            completedAt,
+		JudgeSessionID:       sessionID,
+		RawQuestionText:      payload.RawQuestionText,
+		QuestionText:         payload.QuestionText,
+		AnswerText:           "",
+		CorrectionSource:     payload.CorrectionSource,
+		CorrectionConfidence: payload.CorrectionConfidence,
+		KnowledgeTags:        nonNilStrs(payload.KnowledgeTags),
+		ResultSource:         payload.ResultSource,
+		CreatedAt:            now,
+		UpdatedAt:            now,
 	}
-	session := JudgeSession{
-		PublicID:        judgeSessionID,
+	sess := JudgeSession{
+		PublicID:        sessionID,
 		UserID:          actor,
 		SpaceID:         spaceID,
 		ProblemRecordID: problemID,
-		QuestionText:    normalized.QuestionText,
-		Status:          SessionSolved,
-		ExpiresAt:       expiresAt,
-		CreatedAt:       completedAt,
-		UpdatedAt:       completedAt,
+		QuestionText:    payload.QuestionText,
+		Status:          StatusSolved,
+		ExpiresAt:       expAt,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
-	snapshot, err := snapshotOf(solveReplaySnapshot{
-		Version:         3,
-		Mode:            result.Mode,
-		ProblemRecordID: result.ProblemRecordID,
-		JudgeSessionID:  result.JudgeSessionID,
-		QuestionText:    result.QuestionText,
-		ExpiresAt:       &result.ExpiresAt,
-		ResultSource:    result.ResultSource,
-		Recovery:        replayRecoveryFor(result.ResultSource),
-	})
-	if err != nil {
-		return SolveResult{}, fmt.Errorf("encode redacted solve response snapshot: %w", err)
-	}
-	idempotency := claim.Record
-	idempotency.ResponseSnapshot = snapshot
-	idempotency.UpdatedAt = completedAt
-	if err := s.repository.CompleteSolve(ctx, actor, spaceID, problem, session, idempotency); err != nil {
+	if _, _, err := s.repo.CreateSolved(ctx, rec, sess); err != nil {
 		return SolveResult{}, err
 	}
-	committed = true
-	return result, nil
-}
-
-func (s *service) Judge(ctx context.Context, input JudgeInput) (JudgeResult, error) {
-	return s.judge(ctx, input, nil)
-}
-
-func (s *service) JudgeStream(
-	ctx context.Context,
-	input JudgeInput,
-	emit StreamEmitter,
-) (JudgeResult, error) {
-	return s.judge(ctx, input, emit)
-}
-
-func (s *service) judge(
-	ctx context.Context,
-	input JudgeInput,
-	emit StreamEmitter,
-) (JudgeResult, error) {
-	if ctx == nil {
-		return JudgeResult{}, errors.New("nil context")
+	// 临时参考解仅存入 Go Redis（30m TTL），绝不写入 MySQL。
+	ref := redis.PhotoRef{
+		ProblemRecordID:   problemID,
+		JudgeSessionID:    sessionID,
+		QuestionText:      payload.QuestionText,
+		ReferenceAnswer:   payload.Answer,
+		ReferenceAnalysis: payload.Analysis,
+		KnowledgeTags:     nonNilStrs(payload.KnowledgeTags),
+		ResultSource:      string(payload.ResultSource),
 	}
-	actor, err := normalizeActorID(input.ActorUserID)
-	if err != nil {
-		return JudgeResult{}, err
+	if err := s.refs.SetPhotoRef(ctx, sessionID, ref); err != nil {
+		return SolveResult{}, fmt.Errorf("store photo ref in redis: %w", err)
 	}
-	key, err := normalizeIdempotencyKey(input.IdempotencyKey)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	requestID, err := normalizeRequestID(input.RequestID)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	sessionID, err := normalizeJudgeSessionID(input.JudgeSessionID)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	mimeType, clientOCRText, err := validateImageInput(input.Image, input.MimeType, input.ClientOCRText)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	spaceID, err = normalizeSpaceID(spaceID)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-
-	now := s.now().UTC()
-	reservation := IdempotencyRecord{
-		Key:         key,
-		Method:      judgeMethod,
-		Path:        judgePath,
-		RequestHash: hashJudgeInput(input),
-		ExpiresAt:   now.Add(s.idempotencyTTL),
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	claim, err := s.repository.ClaimIdempotency(ctx, actor, reservation)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	if !claim.Acquired {
-		var replay JudgeResult
-		if err := decodeSnapshot(claim.Record.ResponseSnapshot, &replay); err != nil {
-			return JudgeResult{}, err
-		}
-		return replay, nil
-	}
-
-	began := false
-	committed := false
-	defer func() {
-		if committed {
-			return
-		}
-		cleanupCtx, cancel := cleanupContext(ctx)
-		defer cancel()
-		if began {
-			_ = s.repository.FailJudge(cleanupCtx, actor, spaceID, sessionID, s.now().UTC())
-		}
-		_ = s.repository.ReleaseIdempotency(cleanupCtx, actor, key, reservation.RequestHash)
-	}()
-
-	current, err := s.repository.BeginJudge(ctx, actor, spaceID, sessionID, reservation, now)
-	if err != nil {
-		return JudgeResult{}, err
-	}
-	began = true
-
-	aiRequest := JudgeAIRequest{
-		RequestID:       requestID,
-		ProblemRecordID: current.Problem.PublicID,
+	return SolveResult{
+		Mode:            ModeSolve,
+		ProblemRecordID: problemID,
 		JudgeSessionID:  sessionID,
-		ActorUserID:     actor,
-		SpaceID:         spaceID,
-		QuestionText:    current.Problem.QuestionText,
-		Image:           append([]byte(nil), input.Image...),
-		MimeType:        mimeType,
-		ClientOCRText:   clientOCRText,
-	}
-	var aiResult JudgeAIResult
-	if streaming, ok := s.processor.(StreamingProcessor); ok && emit != nil {
-		aiResult, err = streaming.JudgeStream(ctx, aiRequest, emit)
-	} else {
-		aiResult, err = s.processor.Judge(ctx, aiRequest)
-	}
+		QuestionText:    payload.QuestionText,
+		Solution: Solution{
+			Answer:        payload.Answer,
+			Analysis:      payload.Analysis,
+			KnowledgeTags: nonNilStrs(payload.KnowledgeTags),
+		},
+		ExpiresAt:    expAt,
+		ResultSource: payload.ResultSource,
+	}, nil
+}
+
+// Judge 执行同步第二步手写解答判题，从 Redis 读取参考解传给无状态 ai-service 并在完成后删键。
+func (s *Service) Judge(ctx context.Context, in JudgeInput) (JudgeResult, error) {
+	return s.judge(ctx, in, nil)
+}
+
+// JudgeStream 执行流式第二步手写解答判题，透传中间进度与增量事件并在落库后立即删 Redis 键。
+func (s *Service) JudgeStream(
+	ctx context.Context,
+	in JudgeInput,
+	emit StreamEmitter,
+) (JudgeResult, error) {
+	return s.judge(ctx, in, emit)
+}
+
+func (s *Service) judge(
+	ctx context.Context,
+	in JudgeInput,
+	emit StreamEmitter,
+) (JudgeResult, error) {
+	actor, err := requireActor(in.ActorID)
 	if err != nil {
-		if !isRuleFallbackAllowed(ctx, err) {
-			return JudgeResult{}, err
-		}
-		var fallbackOK bool
-		aiResult, fallbackOK = deterministicRuleJudge(current.Problem.QuestionText, clientOCRText)
-		if !fallbackOK {
-			return JudgeResult{}, err
-		}
-		if err := emitRuleFallbackProgress(emit); err != nil {
-			return JudgeResult{}, err
-		}
+		return JudgeResult{}, err
 	}
-	normalized, err := normalizeJudgeResult(aiResult)
+	sessionID := strings.TrimSpace(in.JudgeSessionID)
+	if len(sessionID) != 26 {
+		return JudgeResult{}, ErrInvalidInput
+	}
+	mime, ocrText, err := validateMedia(in.Image, in.MimeType, in.ClientOCRText)
 	if err != nil {
-		if !isRuleFallbackAllowed(ctx, err) {
-			return JudgeResult{}, err
-		}
-		var fallbackOK bool
-		aiResult, fallbackOK = deterministicRuleJudge(current.Problem.QuestionText, clientOCRText)
-		if !fallbackOK {
-			return JudgeResult{}, err
-		}
-		normalized, err = normalizeJudgeResult(aiResult)
-		if err != nil {
-			return JudgeResult{}, err
-		}
-		if err := emitRuleFallbackProgress(emit); err != nil {
-			return JudgeResult{}, err
-		}
+		return JudgeResult{}, err
 	}
-	completedAt := s.now().UTC()
-	result := JudgeResult{
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
+	if err != nil {
+		return JudgeResult{}, err
+	}
+	if strings.TrimSpace(spaceID) == "" {
+		return JudgeResult{}, ErrNoActiveSpace
+	}
+
+	now := s.clock.Now().UTC()
+	sess, rec, err := s.repo.ClaimSession(ctx, actor, spaceID, sessionID, now)
+	if err != nil {
+		return JudgeResult{}, err
+	}
+
+	ref, err := s.refs.GetPhotoRef(ctx, sessionID)
+	if err != nil {
+		s.releaseOnErr(ctx, actor, spaceID, sessionID, err)
+		return JudgeResult{}, err
+	}
+
+	reqID := normalizeReqID(ctx, in.RequestID)
+	callCtx := ai.WithCallAuth(ctx, ai.CallAuth{UserID: actor, SpaceID: spaceID})
+	judged, aiErr := s.runJudgeAI(callCtx, ai.PhotoJudgeReq{
+		RequestID:              reqID,
+		ProblemRecordID:        rec.PublicID,
+		JudgeSessionID:         sessionID,
+		ImageBytes:             in.Image,
+		MimeType:               mime,
+		ClientOCRText:          ocrText,
+		QuestionText:           ref.QuestionText,
+		ReferenceAnswer:        ref.ReferenceAnswer,
+		ReferenceAnalysis:      ref.ReferenceAnalysis,
+		ReferenceKnowledgeTags: ref.KnowledgeTags,
+	}, emit)
+	if aiErr != nil {
+		fallback, ok := tryJudgeFallback(ctx, ref.QuestionText, ocrText, aiErr, emit)
+		if !ok {
+			s.releaseOnErr(ctx, actor, spaceID, sessionID, aiErr)
+			return JudgeResult{}, aiErr
+		}
+		judged = fallback
+	}
+
+	isCorrect := judged.IsCorrect
+	score := judged.Score
+	updated := ProblemRecord{
+		PublicID:      rec.PublicID,
+		Mode:          ModeJudge,
+		AnswerText:    judged.Explanation,
+		IsCorrect:     &isCorrect,
+		Score:         &score,
+		KnowledgeTags: nonNilStrs(judged.KnowledgeTags),
+		ResultSource:  judged.ResultSource,
+	}
+	if _, err := s.repo.CompleteJudge(ctx, actor, spaceID, sess.PublicID, updated); err != nil {
+		s.releaseOnErr(ctx, actor, spaceID, sessionID, err)
+		return JudgeResult{}, err
+	}
+	// 判题事务已提交，立即清理 Redis 临时参考解（删键失败仅告警，不回滚已提交业务事实）。
+	if delErr := s.refs.DelPhotoRef(ctx, sessionID); delErr != nil {
+		s.logger.Warn("delete photo ref after judge failed",
+			slog.String("sessionId", sessionID),
+			slog.Any("err", delErr),
+		)
+	}
+	return JudgeResult{
 		Mode:            ModeJudge,
-		ProblemRecordID: current.Problem.PublicID,
+		ProblemRecordID: rec.PublicID,
 		JudgeSessionID:  sessionID,
-		IsCorrect:       normalized.IsCorrect,
-		Score:           normalized.Score,
-		ErrorType:       normalized.ErrorType,
-		Explanation:     normalized.Explanation,
-		Analysis:        normalized.Analysis,
-		KnowledgeTags:   append([]string(nil), normalized.KnowledgeTags...),
-		ResultSource:    normalized.ResultSource,
-	}
-	isCorrect := normalized.IsCorrect
-	score := normalized.Score
-	problem := cloneProblem(current.Problem)
-	problem.Mode = ModeJudge
-	problem.IsCorrect = &isCorrect
-	problem.Score = &score
-	problem.KnowledgeTags = append([]string(nil), normalized.KnowledgeTags...)
-	problem.ResultSource = normalized.ResultSource
-	problem.UpdatedAt = completedAt
-	session := cloneSession(current.Session)
-	session.Status = SessionCompleted
-	session.UpdatedAt = completedAt
-
-	snapshot, err := snapshotOf(result)
-	if err != nil {
-		return JudgeResult{}, fmt.Errorf("encode judge response snapshot: %w", err)
-	}
-	idempotency := claim.Record
-	idempotency.ResponseSnapshot = snapshot
-	idempotency.UpdatedAt = completedAt
-	if err := s.repository.CompleteJudge(ctx, actor, spaceID, problem, session, idempotency); err != nil {
-		return JudgeResult{}, err
-	}
-	committed = true
-	return result, nil
-}
-
-var _ StreamingService = (*service)(nil)
-
-type solveReplaySnapshot struct {
-	Version         int                 `json:"version,omitempty"`
-	Mode            Mode                `json:"mode"`
-	ProblemRecordID string              `json:"problemRecordId"`
-	JudgeSessionID  string              `json:"judgeSessionId"`
-	QuestionText    string              `json:"questionText"`
-	ExpiresAt       *time.Time          `json:"expiresAt,omitempty"`
-	ResultSource    ResultSource        `json:"resultSource"`
-	Recovery        solveReplayRecovery `json:"recovery,omitempty"`
-	RecoveryReason  string              `json:"recoveryReason,omitempty"`
-}
-
-type solveReplayRecovery string
-
-const (
-	solveReplayReference solveReplayRecovery = "REFERENCE"
-	solveReplayRule      solveReplayRecovery = "RULE"
-	solveReplayTombstone solveReplayRecovery = "TOMBSTONE"
-	solveReplayArchive   solveReplayRecovery = "ARCHIVE"
-)
-
-func (s *service) restoreSolveReplay(
-	ctx context.Context,
-	actor, spaceID, requestID string,
-	snapshot solveReplaySnapshot,
-) (SolveResult, error) {
-	if snapshot.Version >= 3 {
-		return s.restoreRedactedSolveReplay(ctx, actor, spaceID, requestID, snapshot)
-	}
-	if snapshot.Mode != ModeSolve ||
-		!validPublicID(snapshot.ProblemRecordID) ||
-		!validPublicID(snapshot.JudgeSessionID) ||
-		strings.TrimSpace(snapshot.QuestionText) == "" ||
-		snapshot.ExpiresAt == nil ||
-		snapshot.ExpiresAt.IsZero() {
-		return SolveResult{}, ErrIdempotencySnapshot
-	}
-	source, err := normalizeResultSource(snapshot.ResultSource)
-	if err != nil {
-		return SolveResult{}, ErrIdempotencySnapshot
-	}
-	if !s.now().UTC().Before(*snapshot.ExpiresAt) {
-		return SolveResult{}, ErrReferenceExpired
-	}
-
-	var restored SolveAIResult
-	switch source {
-	case ResultSourceRule:
-		var ok bool
-		restored, ok = deterministicRuleSolve(snapshot.QuestionText)
-		if !ok {
-			return SolveResult{}, ErrIdempotencySnapshot
-		}
-	case ResultSourceServerAI:
-		loader, ok := s.processor.(ReferenceLoader)
-		if !ok {
-			return SolveResult{}, ErrAIUnavailable
-		}
-		reference, loadErr := loader.LoadReference(ctx, ReferenceRequest{
-			RequestID:       requestID,
-			ProblemRecordID: snapshot.ProblemRecordID,
-			JudgeSessionID:  snapshot.JudgeSessionID,
-			ActorUserID:     actor,
-			SpaceID:         spaceID,
-		})
-		if loadErr != nil {
-			return SolveResult{}, loadErr
-		}
-		if strings.TrimSpace(reference.QuestionText) != strings.TrimSpace(snapshot.QuestionText) {
-			return SolveResult{}, ErrIdempotencySnapshot
-		}
-		restored = SolveAIResult{
-			RawQuestionText:  reference.QuestionText,
-			QuestionText:     reference.QuestionText,
-			Answer:           reference.Answer,
-			Analysis:         reference.Analysis,
-			KnowledgeTags:    append([]string(nil), reference.KnowledgeTags...),
-			JudgeSessionID:   snapshot.JudgeSessionID,
-			ResultSource:     source,
-			CorrectionSource: CorrectionSourceNone,
-		}
-	default:
-		return SolveResult{}, ErrReferenceExpired
-	}
-
-	normalized, err := normalizeSolveResult(restored, snapshot.JudgeSessionID)
-	if err != nil {
-		return SolveResult{}, ErrIdempotencySnapshot
-	}
-	return SolveResult{
-		Mode:            ModeSolve,
-		ProblemRecordID: snapshot.ProblemRecordID,
-		JudgeSessionID:  snapshot.JudgeSessionID,
-		QuestionText:    snapshot.QuestionText,
-		Solution: Solution{
-			Answer:        normalized.Answer,
-			Analysis:      normalized.Analysis,
-			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
-		},
-		ExpiresAt:    *snapshot.ExpiresAt,
-		ResultSource: source,
+		IsCorrect:       judged.IsCorrect,
+		Score:           judged.Score,
+		ErrorType:       judged.ErrorType,
+		Explanation:     judged.Explanation,
+		Analysis:        judged.Analysis,
+		KnowledgeTags:   nonNilStrs(judged.KnowledgeTags),
+		ResultSource:    judged.ResultSource,
 	}, nil
 }
 
-func (s *service) restoreRedactedSolveReplay(
+// GetRecord 查询当前用户激活空间下的单条拍照题记录。
+func (s *Service) GetRecord(ctx context.Context, actorID, publicID string) (ProblemRecord, error) {
+	actor, err := requireActor(actorID)
+	if err != nil {
+		return ProblemRecord{}, err
+	}
+	id := strings.TrimSpace(publicID)
+	if len(id) != 26 {
+		return ProblemRecord{}, ErrInvalidInput
+	}
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
+	if err != nil {
+		return ProblemRecord{}, err
+	}
+	rec, err := s.repo.GetRecord(ctx, actor, spaceID, id)
+	if err != nil {
+		return ProblemRecord{}, err
+	}
+	rec.KnowledgeTags = nonNilStrs(rec.KnowledgeTags)
+	return rec, nil
+}
+
+// ListRecords 分页查询当前用户激活空间下的拍照题记录列表。
+func (s *Service) ListRecords(
 	ctx context.Context,
-	actor, spaceID, requestID string,
-	snapshot solveReplaySnapshot,
-) (SolveResult, error) {
-	if snapshot.Mode != ModeSolve ||
-		!validPublicID(snapshot.ProblemRecordID) ||
-		!validPublicID(snapshot.JudgeSessionID) ||
-		strings.TrimSpace(snapshot.QuestionText) == "" {
-		return SolveResult{}, ErrIdempotencySnapshot
-	}
-	source, err := normalizeResultSource(snapshot.ResultSource)
+	actorID string,
+	filter ListFilter,
+) (cognorautil.Page[ProblemRecord], error) {
+	actor, err := requireActor(actorID)
 	if err != nil {
-		return SolveResult{}, ErrIdempotencySnapshot
+		return cognorautil.Page[ProblemRecord]{}, err
 	}
-	if snapshot.Recovery == solveReplayTombstone || snapshot.Recovery == solveReplayArchive {
-		return SolveResult{}, ErrReferenceExpired
-	}
-	if source != ResultSourceRule && snapshot.ExpiresAt == nil {
-		return SolveResult{}, ErrReferenceExpired
-	}
-	if snapshot.ExpiresAt != nil && !s.now().UTC().Before(*snapshot.ExpiresAt) {
-		return SolveResult{}, ErrReferenceExpired
-	}
-
-	var restored SolveAIResult
-	switch {
-	case source == ResultSourceRule && snapshot.Recovery == solveReplayRule:
-		var ok bool
-		restored, ok = deterministicRuleSolve(snapshot.QuestionText)
-		if !ok {
-			return SolveResult{}, ErrReferenceExpired
-		}
-	case source == ResultSourceServerAI && snapshot.Recovery == solveReplayReference:
-		loader, ok := s.processor.(ReferenceLoader)
-		if !ok {
-			return SolveResult{}, ErrAIUnavailable
-		}
-		reference, loadErr := loader.LoadReference(ctx, ReferenceRequest{
-			RequestID:       requestID,
-			ProblemRecordID: snapshot.ProblemRecordID,
-			JudgeSessionID:  snapshot.JudgeSessionID,
-			ActorUserID:     actor,
-			SpaceID:         spaceID,
-		})
-		if loadErr != nil {
-			return SolveResult{}, loadErr
-		}
-		if strings.TrimSpace(reference.QuestionText) != strings.TrimSpace(snapshot.QuestionText) {
-			return SolveResult{}, ErrReferenceExpired
-		}
-		restored = SolveAIResult{
-			RawQuestionText:  reference.QuestionText,
-			QuestionText:     reference.QuestionText,
-			Answer:           reference.Answer,
-			Analysis:         reference.Analysis,
-			KnowledgeTags:    append([]string(nil), reference.KnowledgeTags...),
-			JudgeSessionID:   snapshot.JudgeSessionID,
-			ResultSource:     source,
-			CorrectionSource: CorrectionSourceNone,
-		}
-	default:
-		return SolveResult{}, ErrReferenceExpired
-	}
-
-	normalized, err := normalizeSolveResult(restored, snapshot.JudgeSessionID)
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
 	if err != nil {
-		return SolveResult{}, ErrReferenceExpired
+		return cognorautil.Page[ProblemRecord]{}, err
 	}
-	expiresAt := time.Time{}
-	if snapshot.ExpiresAt != nil {
-		expiresAt = *snapshot.ExpiresAt
+	page, size, offset := cognorautil.NormalizePage(filter.Page, filter.Size, MaxPageSize)
+	items, total, err := s.repo.ListRecords(ctx, actor, spaceID, size, offset)
+	if err != nil {
+		return cognorautil.Page[ProblemRecord]{}, err
 	}
-	return SolveResult{
-		Mode:            ModeSolve,
-		ProblemRecordID: snapshot.ProblemRecordID,
-		JudgeSessionID:  snapshot.JudgeSessionID,
-		QuestionText:    snapshot.QuestionText,
-		Solution: Solution{
-			Answer:        normalized.Answer,
-			Analysis:      normalized.Analysis,
-			KnowledgeTags: append([]string(nil), normalized.KnowledgeTags...),
-		},
-		ExpiresAt:    expiresAt,
-		ResultSource: source,
+	if items == nil {
+		items = []ProblemRecord{}
+	}
+	for i := range items {
+		items[i].KnowledgeTags = nonNilStrs(items[i].KnowledgeTags)
+	}
+	hasNext := int64(offset+len(items)) < total
+	return cognorautil.Page[ProblemRecord]{
+		Items:   items,
+		Page:    page,
+		Size:    size,
+		Total:   total,
+		HasNext: hasNext,
 	}, nil
 }
-func replayRecoveryFor(source ResultSource) solveReplayRecovery {
-	if source == ResultSourceRule {
-		return solveReplayRule
-	}
-	return solveReplayReference
-}
-func emitRuleFallbackProgress(emit StreamEmitter) error {
-	if emit == nil {
-		return nil
-	}
-	return emit(StreamEvent{Event: "progress", Stage: "rule_fallback"})
-}
 
-func (s *service) nextID() (string, error) {
-	id, err := s.newID()
-	if err != nil {
-		return "", err
+func (s *Service) releaseOnErr(ctx context.Context, actor, spaceID, sessionID string, cause error) {
+	target := StatusSolved
+	if errors.Is(cause, ErrPhotoRefExpired) {
+		target = StatusExpired
 	}
-	id = strings.TrimSpace(id)
-	if !validPublicID(id) {
-		return "", errors.New("public id generator must return exactly 26 base32 characters")
+	cleanCtx, cancel := cognorautil.DetachContext(ctx, 3*time.Second)
+	defer cancel()
+	if err := s.repo.ReleaseSession(cleanCtx, actor, spaceID, sessionID, target); err != nil {
+		s.logger.Warn("release photo judge session failed",
+			slog.String("sessionId", sessionID),
+			slog.Any("err", err),
+		)
 	}
-	return id, nil
-}
-
-func normalizeSolveResult(result SolveAIResult, expectedSessionID string) (SolveAIResult, error) {
-	questionText, err := normalizeQuestionText(result.QuestionText)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	rawQuestionText, err := normalizeOptionalText(result.RawQuestionText, MaxQuestionTextLength)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	if rawQuestionText == "" {
-		rawQuestionText = questionText
-	}
-	answer, err := normalizeAnswerText(result.Answer)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	analysis, err := normalizeOptionalText(result.Analysis, MaxAnswerTextLength)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	tags, err := normalizeKnowledgeTags(result.KnowledgeTags)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	source, err := normalizeResultSource(result.ResultSource)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	correctionSource, correctionConfidence, err := normalizeCorrection(
-		result.CorrectionSource,
-		result.CorrectionConfidence,
-	)
-	if err != nil {
-		return SolveAIResult{}, err
-	}
-	sessionID := strings.TrimSpace(result.JudgeSessionID)
-	if sessionID == "" {
-		sessionID = expectedSessionID
-	}
-	if sessionID != expectedSessionID || !validPublicID(sessionID) {
-		return SolveAIResult{}, ErrInvalidAIResult
-	}
-	result.RawQuestionText = rawQuestionText
-	result.QuestionText = questionText
-	result.Answer = answer
-	result.Analysis = analysis
-	result.KnowledgeTags = tags
-	result.JudgeSessionID = sessionID
-	result.ResultSource = source
-	result.CorrectionSource = correctionSource
-	result.CorrectionConfidence = correctionConfidence
-	return result, nil
-}
-
-func normalizeJudgeResult(result JudgeAIResult) (JudgeAIResult, error) {
-	if result.Score < 0 || result.Score > 100 {
-		return JudgeAIResult{}, ErrInvalidAIResult
-	}
-	tags, err := normalizeKnowledgeTags(result.KnowledgeTags)
-	if err != nil {
-		return JudgeAIResult{}, err
-	}
-	source, err := normalizeResultSource(result.ResultSource)
-	if err != nil {
-		return JudgeAIResult{}, err
-	}
-	errorType, err := normalizeOptionalText(result.ErrorType, 64)
-	if err != nil {
-		return JudgeAIResult{}, err
-	}
-	explanation, err := normalizeOptionalText(result.Explanation, MaxAnswerTextLength)
-	if err != nil {
-		return JudgeAIResult{}, err
-	}
-	analysis, err := normalizeOptionalText(result.Analysis, MaxAnswerTextLength)
-	if err != nil {
-		return JudgeAIResult{}, err
-	}
-	result.KnowledgeTags = tags
-	result.ResultSource = source
-	result.ErrorType = errorType
-	result.Explanation = explanation
-	result.Analysis = analysis
-	return result, nil
 }

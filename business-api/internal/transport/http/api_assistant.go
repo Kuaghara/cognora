@@ -2,983 +2,351 @@ package httptransport
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
-	"log"
-	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
-	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
-	"github.com/Kuaghara/complection/business-api/internal/ai"
-	"github.com/Kuaghara/complection/business-api/internal/approval"
-	"github.com/Kuaghara/complection/business-api/internal/lease"
-	"github.com/Kuaghara/complection/business-api/internal/space"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/assistant"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
 )
 
-// AssistantService is the ai-service AssistantHarnessService boundary used by
-// the public HTTP transport.
-type AssistantService interface {
-	CreateConversation(
-		ctx context.Context,
-		requestID string,
-		title string,
-		lease *zhijianv1.RunLease,
-	) (*zhijianv1.Conversation, error)
-	ListConversations(
-		ctx context.Context,
-		requestID string,
-		spaceID string,
-		cursor string,
-		limit int32,
-		lease *zhijianv1.RunLease,
-	) (*zhijianv1.ConversationPage, error)
-	GetConversation(
-		ctx context.Context,
-		requestID string,
-		conversationID string,
-		lease *zhijianv1.RunLease,
-	) (*zhijianv1.Conversation, error)
-	GetMessages(
-		ctx context.Context,
-		requestID string,
-		conversationID string,
-		before string,
-		limit int32,
-		lease *zhijianv1.RunLease,
-	) (*zhijianv1.ConversationMessagePage, error)
-	RenameConversation(
-		ctx context.Context,
-		requestID string,
-		conversationID string,
-		title string,
-		lease *zhijianv1.RunLease,
-	) (*zhijianv1.Conversation, error)
-	DeleteConversation(
-		ctx context.Context,
-		requestID string,
-		conversationID string,
-		lease *zhijianv1.RunLease,
-	) (bool, error)
-	ResolveTurn(
-		ctx context.Context,
-		request ai.ResolveTurnRequest,
-	) (*zhijianv1.ResolveTurnResponse, error)
-	Chat(
-		ctx context.Context,
-		request ai.ChatRequest,
-	) (ai.HarnessEventStream, error)
-	ResumeRun(
-		ctx context.Context,
-		request ai.ResumeRunRequest,
-	) (ai.HarnessEventStream, error)
-	QuickReaderChat(
-		ctx context.Context,
-		request ai.QuickReaderChatRequest,
-	) (ai.HarnessEventStream, error)
-	SaveQuickReaderConversation(
-		ctx context.Context,
-		request ai.SaveQuickReaderConversationRequest,
-	) (*zhijianv1.Conversation, error)
-	CorrectText(
-		ctx context.Context,
-		request ai.CorrectTextRequest,
-	) (*zhijianv1.CorrectTextResponse, error)
-}
-
-type assistantConversationRequest struct {
-	SpaceID string `json:"spaceId"`
-	Title   string `json:"title"`
-}
-
-type assistantMessageRequest struct {
-	Content         string `json:"content"`
-	ClientMessageID string `json:"clientMessageId"`
-}
-
-type assistantApprovalRequest struct {
-	Decision   string `json:"decision"`
-	SequenceNo int32  `json:"sequenceNo"`
-	Content    string `json:"content"`
-}
-
-type assistantPendingApprovalDTO struct {
-	RunID      string   `json:"runId"`
-	SequenceNo int32    `json:"sequenceNo"`
-	ToolName   string   `json:"toolName"`
-	Prompt     string   `json:"prompt"`
-	Preview    any      `json:"preview"`
-	ExpiresAt  string   `json:"expiresAt"`
-	Actions    []string `json:"actions"`
-}
-
-type assistantConversationDTO struct {
-	ID                    string                         `json:"id"`
-	SpaceID               string                         `json:"spaceId"`
-	Title                 string                         `json:"title"`
-	State                 string                         `json:"state"`
-	ActiveRunID           *string                        `json:"activeRunId"`
-	LastRunID             string                         `json:"lastRunId"`
-	LastMessageAt         string                         `json:"lastMessageAt"`
-	CreatedAt             string                         `json:"createdAt"`
-	UpdatedAt             string                         `json:"updatedAt"`
-	PendingApproval       *assistantPendingApprovalDTO   `json:"pendingApproval,omitempty"`
-	PendingInputPrompt    string                         `json:"pendingInputPrompt,omitempty"`
-	PendingInputExpiresAt string                         `json:"pendingInputExpiresAt,omitempty"`
-}
-
-type assistantMessageDTO struct {
-	ID             string `json:"id"`
-	ConversationID string `json:"conversationId"`
-	Role           string `json:"role"`
-	Content        string `json:"content"`
-	RunID          string `json:"runId"`
-	CreatedAt      string `json:"createdAt"`
-}
-
-type assistantConversationPageDTO struct {
-	Items      []assistantConversationDTO `json:"items"`
-	NextCursor string                     `json:"nextCursor"`
-	HasNext    bool                       `json:"hasNext"`
-}
-
-type assistantMessagePageDTO struct {
-	Items      []assistantMessageDTO `json:"items"`
-	NextCursor string                `json:"nextCursor"`
-	HasNext    bool                  `json:"hasNext"`
-}
-
-var assistantAllowedTools = []string{
-	"request_input",
-	"plan_query",
-	"wrongbook_query",
-	"report_query",
-	"plan_generate",
-	"plan_update",
-	"plan_delete_preview",
-	"target_date_update",
-	"recite_article_create",
-	"recommendation_generate",
-}
-
-func (a *API) mountAssistantRoutes(mux *http.ServeMux) {
-	if a.assistant == nil {
+// mountAssistantRoutes 注册 docs/03 §3.4 全部 AI 助学团会话、记忆、连接解耦流与取消路由。
+func (e *routeEnv) mountAssistantRoutes(r chi.Router) {
+	if e.deps.Assistant == nil {
 		return
 	}
-	mux.HandleFunc("/api/assistant/conversations", apiMethods(
-		apiMethod{method: http.MethodGet, handler: a.requireBearer(a.handleListAssistantConversations)},
-		apiMethod{
-			method:  http.MethodPost,
-			handler: a.requireBearer(a.idempotent(a.handleCreateAssistantConversation)),
-		},
-	))
-	mux.HandleFunc("/api/assistant/conversations/{id}", apiMethods(
-		apiMethod{method: http.MethodGet, handler: a.requireBearer(a.handleGetAssistantConversation)},
-		apiMethod{
-			method:  http.MethodPatch,
-			handler: a.requireBearer(a.idempotent(a.handleRenameAssistantConversation)),
-		},
-		apiMethod{
-			method:  http.MethodDelete,
-			handler: a.requireBearer(a.idempotent(a.handleDeleteAssistantConversation)),
-		},
-	))
-	mux.HandleFunc("/api/assistant/conversations/{id}/messages", apiMethods(apiMethod{
-		method:  http.MethodGet,
-		handler: a.requireBearer(a.handleGetAssistantMessages),
-	}))
-	mux.HandleFunc("/api/assistant/conversations/{id}/messages/stream", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: a.requireBearer(a.idempotentSSE(a.handleAssistantMessageStream)),
-	}))
-	mux.HandleFunc(
-		"/api/assistant/conversations/{id}/runs/{runId}/approval",
-		apiMethods(apiMethod{
-			method:  http.MethodPost,
-			handler: a.requireBearer(a.idempotentSSE(a.handleAssistantApprovalStream)),
-		}),
-	)
-}
-
-func (a *API) handleCreateAssistantConversation(w http.ResponseWriter, r *http.Request) {
-	actor, currentSpace, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	_ = actor
-	var payload assistantConversationRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if payload.SpaceID != "" && payload.SpaceID != currentSpace.ID {
-		apiWriteError(w, r, errForbidden)
-		return
-	}
-	conversation, err := a.assistant.CreateConversation(
-		r.Context(),
-		apiServiceRequestID(r),
-		payload.Title,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversation.SpaceId = currentSpace.ID
-	apiWriteSuccess(w, r, toAssistantConversationDTO(conversation))
-}
-
-func (a *API) handleListAssistantConversations(w http.ResponseWriter, r *http.Request) {
-	_, currentSpace, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	limit, err := apiAssistantLimit(r, 20)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	page, err := a.assistant.ListConversations(
-		r.Context(),
-		apiServiceRequestID(r),
-		currentSpace.ID,
-		strings.TrimSpace(r.URL.Query().Get("cursor")),
-		limit,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	items := make([]assistantConversationDTO, 0, len(page.GetItems()))
-	for _, item := range page.GetItems() {
-		items = append(items, toAssistantConversationDTO(item))
-	}
-	apiWriteSuccess(w, r, assistantConversationPageDTO{
-		Items:      items,
-		NextCursor: page.GetNextCursor(),
-		HasNext:    page.GetHasNext(),
-	})
-}
-
-func (a *API) handleGetAssistantConversation(w http.ResponseWriter, r *http.Request) {
-	_, _, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversation, err := a.assistant.GetConversation(
-		r.Context(),
-		apiServiceRequestID(r),
-		conversationID,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, toAssistantConversationDTO(conversation))
-}
-
-func (a *API) handleRenameAssistantConversation(w http.ResponseWriter, r *http.Request) {
-	_, _, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	var payload assistantConversationRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversation, err := a.assistant.RenameConversation(
-		r.Context(),
-		apiServiceRequestID(r),
-		conversationID,
-		payload.Title,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, toAssistantConversationDTO(conversation))
-}
-
-func (a *API) handleDeleteAssistantConversation(w http.ResponseWriter, r *http.Request) {
-	_, _, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	deleted, err := a.assistant.DeleteConversation(
-		r.Context(),
-		apiServiceRequestID(r),
-		conversationID,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, map[string]any{"deleted": deleted, "conversationId": conversationID})
-}
-
-func (a *API) handleGetAssistantMessages(w http.ResponseWriter, r *http.Request) {
-	_, _, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	limit, err := apiAssistantLimit(r, 20)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	page, err := a.assistant.GetMessages(
-		r.Context(),
-		apiServiceRequestID(r),
-		conversationID,
-		strings.TrimSpace(r.URL.Query().Get("before")),
-		limit,
-		lease,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	items := make([]assistantMessageDTO, 0, len(page.GetItems()))
-	for _, item := range page.GetItems() {
-		items = append(items, toAssistantMessageDTO(item))
-	}
-	apiWriteSuccess(w, r, assistantMessagePageDTO{
-		Items:      items,
-		NextCursor: page.GetNextCursor(),
-		HasNext:    page.GetHasNext(),
-	})
-}
-
-func (a *API) handleAssistantMessageStream(w http.ResponseWriter, r *http.Request) {
-	if _, err := apiMutationIdempotencyKey(r); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	actor, currentSpace, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	var payload assistantMessageRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if strings.TrimSpace(payload.Content) == "" {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	payload.ClientMessageID = strings.TrimSpace(payload.ClientMessageID)
-	if !validQuickReaderSessionID(payload.ClientMessageID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	lease.ConversationId = conversationID
-	plan, err := a.assistant.ResolveTurn(r.Context(), ai.ResolveTurnRequest{
-		RequestID:       apiServiceRequestID(r),
-		ConversationID:  conversationID,
-		ClientMessageID: payload.ClientMessageID,
-		ProposedRunID:   lease.RunId,
-		InputKind:       zhijianv1.InputKind_INPUT_KIND_MESSAGE,
-		Lease:           lease,
-	})
-	if err != nil {
-		log.Printf(
-			"assistant message resolve failed request_id=%s conversation_id=%s: %v",
-			apiServiceRequestID(r),
-			conversationID,
-			err,
-		)
-		apiWriteError(w, r, err)
-		return
-	}
-	a.applyAssistantPlanLease(lease, plan)
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_RUNNING_CONFLICT {
-		apiWriteProblem(
-			w,
-			r,
-			http.StatusConflict,
-			apiCodeOperationRunning,
-			"the conversation already has an active Run",
-		)
-		return
-	}
-	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_WAITING_INPUT {
-		_ = stream.Write(apiSSEEvent{
-			Event:        "start",
-			Stage:        "input",
-			RunID:        plan.GetRunId(),
-			StateVersion: plan.GetStateVersion(),
+	r.Route("/assistant", func(ar chi.Router) {
+		ar.Group(func(rest chi.Router) {
+			rest.Use(e.authMW, e.genRL, e.timeoutMW, e.jsonCapMW)
+			rest.Get("/conversations", e.api.Handle(e.handleListConvs))
+			rest.With(e.dedupMW).Post("/conversations", e.api.Handle(e.handleCreateConv))
+			rest.Get("/conversations/{id}", e.api.Handle(e.handleGetConv))
+			rest.Patch("/conversations/{id}", e.api.Handle(e.handleRenameConv))
+			rest.Delete("/conversations/{id}", e.api.Handle(e.handleDeleteConv))
+			rest.Get("/conversations/{id}/messages", e.api.Handle(e.handleListMsgs))
+			rest.Post("/runs/{runId}/cancel", e.api.Handle(e.handleCancelRun))
+			rest.Get("/memory", e.api.Handle(e.handleListMemory))
+			rest.With(e.dedupMW).Put("/memory", e.api.Handle(e.handleSaveMemory))
 		})
-		_ = stream.Write(apiSSEEvent{
-			Event:        "input_required",
-			RunID:        plan.GetRunId(),
-			StateVersion: plan.GetStateVersion(),
-			Result: map[string]any{
-				"kind":      "INPUT",
-				"prompt":    plan.GetPrompt(),
-				"expiresAt": apiWaitingExpiresAt(plan.GetExpiresAt(), a.waitingInputTTL),
-				"reason":    "DUPLICATE_MESSAGE",
-			},
-		})
-		return
-	}
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_REPLAY {
-		_ = stream.Write(apiSSEEvent{Event: "start", Stage: "replay"})
-		_ = stream.Write(apiSSEEvent{
-			Event:        "final",
-			RunID:        plan.GetRunId(),
-			StateVersion: plan.GetStateVersion(),
-			Result: map[string]any{
-				"content": plan.GetReplayContent(),
-			},
-		})
-		_ = stream.Write(apiSSEEvent{Event: "done"})
-		return
-	}
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_WAITING_APPROVAL {
-		_ = stream.Write(apiSSEEvent{
-			Event:        "input_required",
-			RunID:        plan.GetRunId(),
-			StateVersion: plan.GetStateVersion(),
-			Result: map[string]any{
-				"kind":       "APPROVAL",
-				"prompt":     plan.GetPrompt(),
-				"preview":    plan.GetPreviewJson(),
-				"expiresAt":  apiWaitingExpiresAt(plan.GetExpiresAt(), a.waitingApprovalTTL),
-				"sequenceNo": plan.GetSequenceNo(),
-				"actions":    []string{"APPROVE", "REJECT"},
-			},
-		})
-		return
-	}
-	spaceContext := &zhijianv1.SpaceContext{
-		PublicId:     currentSpace.ID,
-		TemplateType: currentSpace.TemplateType,
-		DisplayName:  currentSpace.Name,
-		TargetDate:   apiAssistantDate(currentSpace.TargetDate),
-	}
-	if persona, personaErr := a.spaces.GetAssistantPersona(
-		r.Context(),
-		actor,
-		currentSpace.ID,
-	); personaErr == nil {
-		spaceContext.AssistantName = persona.AssistantName
-		spaceContext.AssistantBio = persona.Bio
-	}
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_NEW_RUN {
-		if err := a.registerRunLease(r.Context(), actor, currentSpace.ID, lease); err != nil {
-			_ = stream.Write(apiSSEEvent{
-				Event:     "error",
-				ErrorCode: "LEASE_REJECTED",
-				Message:   "run lease could not be registered",
-			})
-			return
-		}
-		streamResult, chatErr := a.assistant.Chat(r.Context(), ai.ChatRequest{
-			RequestID:            apiServiceRequestID(r),
-			ConversationID:       conversationID,
-			ClientMessageID:      payload.ClientMessageID,
-			Content:              payload.Content,
-			ExpectedStateVersion: plan.GetStateVersion(),
-			SpaceContext:         spaceContext,
-			Lease:                lease,
-		})
-		if chatErr != nil {
-			a.revokeRunLease(lease)
-			_ = stream.Write(apiSSEEvent{
-				Event:     "error",
-				ErrorCode: "ASSISTANT_UNAVAILABLE",
-				Message:   "assistant service is unavailable",
-			})
-			return
-		}
-		a.relayAssistantStream(r.Context(), stream, streamResult)
-		a.revokeRunLease(lease)
-		return
-	}
-	decision := zhijianv1.ResumeDecision_RESUME_DECISION_RECOVERY
-	if plan.GetAction() == zhijianv1.TurnAction_TURN_ACTION_RESUME_INPUT {
-		decision = zhijianv1.ResumeDecision_RESUME_DECISION_UNSPECIFIED
-	}
-	if err := a.registerRunLease(r.Context(), actor, currentSpace.ID, lease); err != nil {
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "LEASE_REJECTED",
-			Message:   "run lease could not be registered",
-		})
-		return
-	}
-	streamResult, resumeErr := a.assistant.ResumeRun(r.Context(), ai.ResumeRunRequest{
-		RequestID:            apiServiceRequestID(r),
-		ConversationID:       conversationID,
-		RunID:                plan.GetRunId(),
-		Content:              payload.Content,
-		Decision:             decision,
-		ExpectedStateVersion: plan.GetStateVersion(),
-		Lease:                lease,
-	})
-	if resumeErr != nil {
-		a.revokeRunLease(lease)
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "ASSISTANT_UNAVAILABLE",
-			Message:   "assistant service is unavailable",
-		})
-		return
-	}
-	a.relayAssistantStream(r.Context(), stream, streamResult)
-	a.revokeRunLease(lease)
-}
-
-func (a *API) handleAssistantApprovalStream(w http.ResponseWriter, r *http.Request) {
-	if _, err := apiMutationIdempotencyKey(r); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	actor, currentSpace, lease, err := a.assistantIdentity(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversationID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	runID, err := apiPathValue(r, "runId")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	var payload assistantApprovalRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	decision, protoDecision, err := apiApprovalDecision(payload.Decision)
-	if err != nil || payload.SequenceNo < 1 {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	lease.ConversationId = conversationID
-	lease.RunId = runID
-	plan, err := a.assistant.ResolveTurn(r.Context(), ai.ResolveTurnRequest{
-		RequestID:      apiServiceRequestID(r),
-		ConversationID: conversationID,
-		InputKind:      zhijianv1.InputKind_INPUT_KIND_APPROVAL,
-		RunID:          runID,
-		SequenceNo:     payload.SequenceNo,
-		Decision:       protoDecision,
-		Lease:          lease,
-	})
-	if err != nil {
-		log.Printf(
-			"assistant approval resolve failed request_id=%s run_id=%s: %v",
-			apiServiceRequestID(r),
-			runID,
-			err,
-		)
-		apiWriteError(w, r, err)
-		return
-	}
-	a.applyAssistantPlanLease(lease, plan)
-	if decision == zhijianv1.ResumeDecision_RESUME_DECISION_APPROVED {
-		if a.approvals == nil {
-			apiWriteError(w, r, errors.New("approval service is unavailable"))
-			return
-		}
-		if _, err := a.approvals.CreateFromPreview(
-			r.Context(),
-			actor,
-			currentSpace.ID,
-			conversationID,
-			runID,
-			int(plan.GetSequenceNo()),
-			plan.GetPendingToolName(),
-			[]byte(plan.GetPreviewJson()),
-			a.pendingActionTTL,
-		); err != nil && !errors.Is(err, approval.ErrConflict) {
-			log.Printf(
-				"assistant approval grant failed request_id=%s run_id=%s: %v",
-				apiServiceRequestID(r),
-				runID,
-				err,
+		// 流式端点不挂载 REST 短超时中间件，客户端断连仅退订，不取消后台 Run。
+		ar.Group(func(sr chi.Router) {
+			sr.Use(e.authMW, e.genRL, e.jsonCapMW)
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/conversations/{id}/messages/stream", e.api.Handle(e.handleSendMsgStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/conversations/{id}/runs/{runId}/approval", e.api.Handle(e.handleApprovalStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post("/runs/{runId}/resume/stream", e.api.Handle(e.handleResumeStream))
+			sr.With(e.aiMinRL, e.aiDayRL).Post(
+				"/runs/{runId}/approvals/{sequenceNo}/stream", e.api.Handle(e.handleSeqApprovalStream),
 			)
-			apiWriteError(w, r, err)
-			return
-		}
-	}
-	if err := a.registerRunLease(r.Context(), actor, currentSpace.ID, lease); err != nil {
-		log.Printf(
-			"assistant approval lease registration failed request_id=%s run_id=%s: %v",
-			apiServiceRequestID(r),
-			runID,
-			err,
-		)
-		apiWriteError(w, r, err)
-		return
-	}
-	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
-	if err != nil {
-		a.revokeRunLease(lease)
-		apiWriteError(w, r, err)
-		return
-	}
-	streamResult, err := a.assistant.ResumeRun(r.Context(), ai.ResumeRunRequest{
-		RequestID:            apiServiceRequestID(r),
-		ConversationID:       conversationID,
-		RunID:                runID,
-		Content:              payload.Content,
-		Decision:             decision,
-		SequenceNo:           payload.SequenceNo,
-		ExpectedStateVersion: plan.GetStateVersion(),
-		Lease:                lease,
-	})
-	if err != nil {
-		log.Printf(
-			"assistant approval resume failed request_id=%s run_id=%s: %v",
-			apiServiceRequestID(r),
-			runID,
-			err,
-		)
-		a.revokeRunLease(lease)
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "ASSISTANT_UNAVAILABLE",
-			Message:   "assistant service is unavailable",
+			sr.Get("/runs/{runId}/stream", e.api.Handle(e.handleSubscribeRun))
 		})
-		return
-	}
-	a.relayAssistantStream(r.Context(), stream, streamResult)
-	a.revokeRunLease(lease)
-}
-
-func (a *API) registerRunLease(
-	ctx context.Context,
-	actor string,
-	spaceID string,
-	runLease *zhijianv1.RunLease,
-) error {
-	if a.leases == nil {
-		return nil
-	}
-	expiresAt := time.Unix(runLease.GetExpiresAtUnix(), 0).UTC()
-	return a.leases.Register(ctx, lease.Record{
-		RunID:          runLease.GetRunId(),
-		LeaseID:        runLease.GetLeaseId(),
-		Generation:     uint64(runLease.GetLeaseGeneration()),
-		UserPublicID:   actor,
-		SpacePublicID:  spaceID,
-		ConversationID: runLease.GetConversationId(),
-		ExpiresAt:      expiresAt,
 	})
 }
 
-func (a *API) revokeRunLease(runLease *zhijianv1.RunLease) {
-	if a.leases == nil || runLease.GetRunId() == "" {
-		return
+func (e *routeEnv) handleListConvs(c *Context) error {
+	page, err := e.deps.Assistant.ListConversations(c.Ctx(), c.UserID(), assistant.ListConvFilter{
+		SpacePublicID: c.Query("spaceId"),
+		Cursor:        c.Query("cursor"),
+		Limit:         parseQueryInt(c, "limit", assistant.DefaultPageLimit),
+	})
+	if err != nil {
+		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_ = a.leases.Revoke(ctx, runLease.GetRunId(), uint64(runLease.GetLeaseGeneration()))
+	items := make([]convDTO, 0, len(page.Items))
+	for _, it := range page.Items {
+		items = append(items, toConvDTO(it))
+	}
+	return c.OK(convPageDTO{
+		Items:      items,
+		NextCursor: derefStr(page.NextCursor),
+		HasNext:    page.HasNext,
+	})
 }
 
-func (a *API) assistantIdentity(
-	r *http.Request,
-) (string, space.Space, *zhijianv1.RunLease, error) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		return "", space.Space{}, nil, err
+func (e *routeEnv) handleCreateConv(c *Context) error {
+	var req createConvReq
+	if err := c.Bind(&req); err != nil {
+		return err
 	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
+	conv, err := e.deps.Assistant.CreateConversation(c.Ctx(), c.UserID(), assistant.CreateConvInput{
+		SpacePublicID: req.SpaceID,
+		Title:         req.Title,
+	})
 	if err != nil {
-		return "", space.Space{}, nil, err
+		return err
 	}
-	lease, err := ai.NewRunLease(
-		actor,
-		currentSpace.ID,
-		"",
-		assistantAllowedTools,
-		a.runLeaseTTL,
+	return c.OK(toConvDTO(conv))
+}
+
+func (e *routeEnv) handleGetConv(c *Context) error {
+	detail, err := e.deps.Assistant.GetConversation(c.Ctx(), c.UserID(), c.Param("id"))
+	if err != nil {
+		return err
+	}
+	return c.OK(toConvDetailDTO(detail))
+}
+
+func (e *routeEnv) handleRenameConv(c *Context) error {
+	var req renameConvReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	conv, err := e.deps.Assistant.RenameConversation(c.Ctx(), c.UserID(), c.Param("id"), req.Title)
+	if err != nil {
+		return err
+	}
+	return c.OK(toConvDTO(conv))
+}
+
+func (e *routeEnv) handleDeleteConv(c *Context) error {
+	convID := c.Param("id")
+	if err := e.deps.Assistant.DeleteConversation(c.Ctx(), c.UserID(), convID); err != nil {
+		return err
+	}
+	return c.OK(map[string]any{"deleted": true, "id": convID})
+}
+
+func (e *routeEnv) handleListMsgs(c *Context) error {
+	page, err := e.deps.Assistant.ListMessages(c.Ctx(), c.UserID(), c.Param("id"), assistant.ListMsgFilter{
+		Before: c.Query("before"),
+		Limit:  parseQueryInt(c, "limit", assistant.DefaultPageLimit),
+	})
+	if err != nil {
+		return err
+	}
+	items := make([]msgDTO, 0, len(page.Items))
+	for _, it := range page.Items {
+		items = append(items, toMsgDTO(it))
+	}
+	return c.OK(msgPageDTO{
+		Items:      items,
+		NextCursor: derefStr(page.NextCursor),
+		HasNext:    page.HasNext,
+	})
+}
+
+func (e *routeEnv) handleCancelRun(c *Context) error {
+	run, err := e.deps.Assistant.CancelRun(c.Ctx(), c.UserID(), c.Param("runId"))
+	if err != nil {
+		return err
+	}
+	finished := ""
+	if run.FinishedAt != nil {
+		finished = fmtTime(*run.FinishedAt)
+	}
+	return c.OK(cancelRunDTO{
+		RunID:          run.ID,
+		ConversationID: run.ConversationID,
+		Status:         string(run.Status),
+		FinishedAt:     finished,
+	})
+}
+
+func (e *routeEnv) handleListMemory(c *Context) error {
+	items, err := e.deps.Assistant.ListMemory(
+		c.Ctx(), c.UserID(), c.Query("memoryType"), parseQueryInt(c, "limit", assistant.DefaultPageLimit),
 	)
 	if err != nil {
-		return "", space.Space{}, nil, err
+		return err
 	}
-	return actor, currentSpace, lease, nil
+	out := make([]memoryDTO, 0, len(items))
+	for _, it := range items {
+		out = append(out, toMemoryDTO(it))
+	}
+	return c.OK(map[string]any{"items": out})
 }
 
-func (a *API) applyAssistantPlanLease(
-	lease *zhijianv1.RunLease,
-	plan *zhijianv1.ResolveTurnResponse,
-) {
-	if plan.GetRunId() != "" {
-		lease.RunId = plan.GetRunId()
+func (e *routeEnv) handleSaveMemory(c *Context) error {
+	var req saveMemoryReq
+	if err := c.Bind(&req); err != nil {
+		return err
 	}
-	if plan.GetLeaseId() != "" {
-		lease.LeaseId = plan.GetLeaseId()
+	saved, err := e.deps.Assistant.SaveMemory(c.Ctx(), c.UserID(), assistant.SaveMemoryInput{
+		ID:                   req.ID,
+		SourceConversationID: req.SourceConversationID,
+		MemoryType:           req.MemoryType,
+		ContentJSON:          req.Content,
+	})
+	if err != nil {
+		return err
 	}
-	if plan.GetLeaseGeneration() > 0 {
-		lease.LeaseGeneration = plan.GetLeaseGeneration()
-	}
+	return c.OK(toMemoryDTO(saved))
 }
 
-func (a *API) relayAssistantStream(
-	ctx context.Context,
-	writer *apiSSEWriter,
-	stream ai.HarnessEventStream,
-) {
-	type receiveResult struct {
-		event *zhijianv1.HarnessEvent
-		err   error
+func (e *routeEnv) handleSendMsgStream(c *Context) error {
+	var req sendMsgReq
+	if err := c.Bind(&req); err != nil {
+		return err
 	}
-	received := make(chan receiveResult, 1)
-	go func() {
-		for {
-			event, err := stream.Recv()
-			select {
-			case received <- receiveResult{event: event, err: err}:
-			case <-ctx.Done():
-				return
-			}
-			if err != nil {
-				return
-			}
-		}
+	handle, err := e.deps.Assistant.SendMessage(c.Ctx(), c.UserID(), c.Param("id"), assistant.SendMsgInput{
+		Content:              req.Content,
+		ClientMessageID:      req.ClientMessageID,
+		RequestID:            c.RequestID(),
+		ExpectedStateVersion: req.ExpectedStateVersion,
+	})
+	if err != nil {
+		return err
+	}
+	return e.pipeRunStream(c, handle)
+}
+
+func (e *routeEnv) handleResumeStream(c *Context) error {
+	var req resumeRunReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	convID := strings.TrimSpace(req.ConversationID)
+	if convID == "" {
+		return apperr.Invalid("conversationId 不能为空")
+	}
+	handle, err := e.deps.Assistant.ResumeInput(c.Ctx(), c.UserID(), convID, c.Param("runId"), assistant.ResumeInputReq{
+		Content:              req.Content,
+		ClientMessageID:      req.ClientMessageID,
+		RequestID:            c.RequestID(),
+		ExpectedStateVersion: req.ExpectedStateVersion,
+	})
+	if err != nil {
+		return err
+	}
+	return e.pipeRunStream(c, handle)
+}
+
+func (e *routeEnv) handleApprovalStream(c *Context) error {
+	var req approvalReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	handle, err := e.deps.Assistant.ResolveApproval(
+		c.Ctx(), c.UserID(), c.Param("id"), c.Param("runId"),
+		assistant.ApproveInput{
+			Decision:   assistant.ApprovalAction(strings.ToUpper(strings.TrimSpace(req.Decision))),
+			SequenceNo: req.SequenceNo,
+			Content:    req.Content,
+			RequestID:  c.RequestID(),
+		},
+	)
+	if err != nil {
+		return err
+	}
+	return e.pipeRunStream(c, handle)
+}
+
+func (e *routeEnv) handleSeqApprovalStream(c *Context) error {
+	var req approvalReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	seqNum, err := strconv.ParseUint(strings.TrimSpace(c.Param("sequenceNo")), 10, 32)
+	if err != nil || seqNum == 0 {
+		return apperr.Invalid("sequenceNo 必须为正整数")
+	}
+	convID := strings.TrimSpace(req.ConversationID)
+	if convID == "" {
+		return apperr.Invalid("conversationId 不能为空")
+	}
+	handle, err := e.deps.Assistant.ResolveApproval(
+		c.Ctx(), c.UserID(), convID, c.Param("runId"),
+		assistant.ApproveInput{
+			Decision:   assistant.ApprovalAction(strings.ToUpper(strings.TrimSpace(req.Decision))),
+			SequenceNo: uint32(seqNum),
+			Content:    req.Content,
+			RequestID:  c.RequestID(),
+		},
+	)
+	if err != nil {
+		return err
+	}
+	return e.pipeRunStream(c, handle)
+}
+
+func (e *routeEnv) handleSubscribeRun(c *Context) error {
+	afterSeq, err := parseAfterSeq(c)
+	if err != nil {
+		return err
+	}
+	handle, err := e.deps.Assistant.Subscribe(c.Ctx(), c.UserID(), c.Param("runId"), afterSeq)
+	if err != nil {
+		return err
+	}
+	return e.pipeRunStream(c, handle)
+}
+
+func parseAfterSeq(c *Context) (int64, error) {
+	raw := strings.TrimSpace(c.Query("after_seq"))
+	if raw == "" {
+		raw = strings.TrimSpace(c.Header("Last-Event-ID"))
+	}
+	if raw == "" {
+		return 0, nil
+	}
+	val, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || val < 0 {
+		return 0, apperr.Invalid("after_seq 必须为非负整数")
+	}
+	return val, nil
+}
+
+type runSSEPipe struct {
+	mu      sync.Mutex
+	writer  *SSEWriter
+	lastSeq int64
+	cancel  context.CancelFunc
+	tg      *cognorautil.TaskGroup
+}
+
+// pipeRunStream 按 RunStream 原始单调 seq 输出 SSE 帧并挂载 15s 心跳，断连只退订不取消后台 Run。
+func (e *routeEnv) pipeRunStream(c *Context, handle *assistant.StreamHandle) error {
+	hb := e.deps.SSEHeartbeatInterval
+	if hb <= 0 {
+		hb = defaultSSEHeartbeat
+	}
+	hbCtx, cancel := context.WithCancel(c.Ctx())
+	pipe := &runSSEPipe{
+		writer: NewSSEWriter(c.Writer(), handle.RequestID, e.deps.SSEWriteTimeout),
+		cancel: cancel,
+		tg:     cognorautil.NewTaskGroup(e.logger),
+	}
+	defer func() {
+		cancel()
+		pipe.tg.Wait()
 	}()
-	heartbeat := a.sseHeartbeat
-	if heartbeat <= 0 {
-		heartbeat = 15 * time.Second
-	}
-	ticker := time.NewTicker(heartbeat)
-	defer ticker.Stop()
-	terminalSent := false
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := writer.Write(apiSSEEvent{Event: "heartbeat"}); err != nil {
+
+	pipe.tg.Go(hbCtx, "assistant-sse-heartbeat", func(hCtx context.Context) {
+		ticker := time.NewTicker(hb)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-hCtx.Done():
 				return
-			}
-		case item := <-received:
-			if errors.Is(item.err, io.EOF) {
-				if !terminalSent {
-					_ = writer.Write(apiSSEEvent{
-						Event:     "error",
-						ErrorCode: "STREAM_EOF",
-						Message:   "assistant stream ended without a terminal event",
-					})
-				}
-				return
-			}
-			if item.err != nil {
-				if status.Code(item.err) == codes.Canceled {
-					if !terminalSent {
-						_ = writer.Write(apiSSEEvent{Event: "cancelled"})
-					}
+			case <-ticker.C:
+				if err := pipe.sendHeartbeat(); err != nil {
+					cancel()
 					return
 				}
-				if !terminalSent {
-					_ = writer.Write(apiSSEEvent{
-						Event:     "error",
-						ErrorCode: "ASSISTANT_STREAM_FAILED",
-						Message:   "assistant stream ended unexpectedly",
-					})
-				}
-				return
-			}
-			event := item.event
-			var result any
-			if event.GetResultJson() != "" {
-				result = jsonRawValue(event.GetResultJson())
-			}
-			if err := writer.Write(apiSSEEvent{
-				Event:        event.GetEvent(),
-				RunID:        event.GetRunId(),
-				ResourceID:   event.GetResourceId(),
-				StateVersion: event.GetStateVersion(),
-				Stage:        event.GetStage(),
-				Field:        event.GetField(),
-				Delta:        event.GetDelta(),
-				Result:       result,
-				ErrorCode:    event.GetErrorCode(),
-				Message:      event.GetErrorMessage(),
-			}); err != nil {
-				return
-			}
-			if assistantTerminalEvent(event.GetEvent()) {
-				terminalSent = true
 			}
 		}
-	}
+	})
+
+	_ = handle.Stream(hbCtx, func(ev assistant.StreamEvent) error {
+		return pipe.sendEvent(ev)
+	})
+	return nil
 }
 
-func assistantTerminalEvent(event string) bool {
-	switch event {
-	case "done", "error", "cancelled", "input_required":
-		return true
-	default:
-		return false
+func (p *runSSEPipe) sendEvent(ev assistant.StreamEvent) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ev.Seq > p.lastSeq {
+		p.lastSeq = ev.Seq
 	}
+	return p.writer.WriteEvent(ev.Seq, ev.Event, ev)
 }
 
-func toAssistantConversationDTO(item *zhijianv1.Conversation) assistantConversationDTO {
-	var pendingApproval *assistantPendingApprovalDTO
-	if pending := item.GetPendingApproval(); pending != nil && strings.TrimSpace(pending.GetRunId()) != "" {
-		actions := pending.GetActions()
-		if len(actions) == 0 {
-			actions = []string{"APPROVE", "REJECT"}
-		}
-		var preview any = map[string]any{}
-		if raw := strings.TrimSpace(pending.GetPreviewJson()); raw != "" {
-			preview = jsonRawValue(raw)
-		}
-		pendingApproval = &assistantPendingApprovalDTO{
-			RunID:      pending.GetRunId(),
-			SequenceNo: pending.GetSequenceNo(),
-			ToolName:   pending.GetToolName(),
-			Prompt:     pending.GetPrompt(),
-			Preview:    preview,
-			ExpiresAt:  pending.GetExpiresAt(),
-			Actions:    actions,
-		}
-	}
-	return assistantConversationDTO{
-		ID:                    item.GetId(),
-		SpaceID:               item.GetSpaceId(),
-		Title:                 item.GetTitle(),
-		State:                 assistantConversationState(item.GetState()),
-		ActiveRunID:           assistantOptionalString(item.GetActiveRunId()),
-		LastRunID:             item.GetLastRunId(),
-		LastMessageAt:         item.GetLastMessageAt(),
-		CreatedAt:             item.GetCreatedAt(),
-		UpdatedAt:             item.GetUpdatedAt(),
-		PendingApproval:       pendingApproval,
-		PendingInputPrompt:    strings.TrimSpace(item.GetPendingInputPrompt()),
-		PendingInputExpiresAt: strings.TrimSpace(item.GetPendingInputExpiresAt()),
-	}
+func (p *runSSEPipe) sendHeartbeat() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.writer.WriteHeartbeat(p.lastSeq)
 }
-
-func assistantConversationState(state zhijianv1.ConversationState) string {
-	return strings.TrimPrefix(state.String(), "CONVERSATION_STATE_")
-}
-
-func assistantOptionalString(value string) *string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
-func toAssistantMessageDTO(item *zhijianv1.ConversationMessage) assistantMessageDTO {
-	return assistantMessageDTO{
-		ID:             item.GetId(),
-		ConversationID: item.GetConversationId(),
-		Role:           item.GetRole(),
-		Content:        item.GetContent(),
-		RunID:          item.GetRunId(),
-		CreatedAt:      item.GetCreatedAt(),
-	}
-}
-
-func apiAssistantLimit(r *http.Request, defaultValue int32) (int32, error) {
-	raw := strings.TrimSpace(r.URL.Query().Get("limit"))
-	if raw == "" {
-		return defaultValue, nil
-	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value < 1 || value > 100 {
-		return 0, errInvalidRequest
-	}
-	return int32(value), nil
-}
-
-func apiApprovalDecision(
-	value string,
-) (zhijianv1.ResumeDecision, zhijianv1.ResumeDecision, error) {
-	switch strings.ToUpper(strings.TrimSpace(value)) {
-	case "APPROVE":
-		decision := zhijianv1.ResumeDecision_RESUME_DECISION_APPROVED
-		return decision, decision, nil
-	case "REJECT":
-		decision := zhijianv1.ResumeDecision_RESUME_DECISION_REJECTED
-		return decision, decision, nil
-	default:
-		return 0, 0, errInvalidRequest
-	}
-}
-
-func apiAssistantDate(value *time.Time) string {
-	if value == nil {
-		return ""
-	}
-	return value.UTC().Format("2006-01-02")
-}
-
-func apiWaitingExpiresAt(value string, ttl time.Duration) string {
-	if strings.TrimSpace(value) != "" {
-		return value
-	}
-	if ttl <= 0 {
-		return ""
-	}
-	return time.Now().UTC().Add(ttl).Format(time.RFC3339Nano)
-}
-
-func jsonRawValue(value string) any {
-	var decoded any
-	if err := json.Unmarshal([]byte(value), &decoded); err != nil {
-		return value
-	}
-	return decoded
-}
-
-var _ AssistantService = (*ai.Client)(nil)

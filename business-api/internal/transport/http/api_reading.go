@@ -1,42 +1,35 @@
 package httptransport
 
 import (
-	"errors"
-	"net/http"
 	"strconv"
 	"strings"
-	"time"
-	"unicode/utf8"
 
-	"github.com/Kuaghara/complection/business-api/internal/ai"
-	"github.com/Kuaghara/complection/business-api/internal/reading"
-	"github.com/Kuaghara/complection/business-api/internal/util"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/reading"
 )
 
-const apiCodeQuickSessionExpired = 4097
-
-type quickReaderChatRequest struct {
-	QuickSessionID  string `json:"quickSessionId"`
-	ClientRequestID string `json:"clientRequestId"`
-	SelectedText    string `json:"selectedText"`
-	Anchor          string `json:"anchor"`
-	Action          string `json:"action"`
-	ContextBefore   string `json:"contextBefore"`
-	ContextAfter    string `json:"contextAfter"`
-	Question        string `json:"question"`
+type readingProgressReq struct {
+	Anchor  string  `json:"anchor"`
+	Percent float64 `json:"percent"`
 }
 
-type saveQuickReaderConversationRequest struct {
-	Title *string `json:"title"`
+type quickChatMsgReq struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
 }
 
-type featureTextRequest struct {
-	Scene   string `json:"scene"`
-	Prompt  string `json:"prompt"`
-	Context string `json:"context"`
+type quickAIReq struct {
+	SelectedText string            `json:"selectedText"`
+	Anchor       string            `json:"anchor"`
+	Action       string            `json:"action"`
+	Question     string            `json:"question"`
+	Messages     []quickChatMsgReq `json:"messages"`
 }
 
-type readingMaterialDTO struct {
+type readingMatDTO struct {
 	ID              string  `json:"id"`
 	Title           string  `json:"title"`
 	Summary         string  `json:"summary"`
@@ -47,14 +40,7 @@ type readingMaterialDTO struct {
 	UpdatedAt       string  `json:"updatedAt"`
 }
 
-type readingMaterialPageDTO struct {
-	Items   []readingMaterialDTO `json:"items"`
-	Page    int                  `json:"page"`
-	Size    int                  `json:"size"`
-	Total   int                  `json:"total"`
-	HasNext bool                 `json:"hasNext"`
-}
-type readingSectionDTO struct {
+type readingSecDTO struct {
 	ID     string `json:"id"`
 	Index  int    `json:"index"`
 	PageNo int    `json:"pageNo"`
@@ -64,513 +50,204 @@ type readingSectionDTO struct {
 }
 
 type readingContentDTO struct {
-	Material readingMaterialDTO `json:"material"`
-	Previous *readingSectionDTO `json:"previous,omitempty"`
-	Current  readingSectionDTO  `json:"current"`
-	Next     *readingSectionDTO `json:"next,omitempty"`
-	Progress float64            `json:"progress"`
+	Material readingMatDTO  `json:"material"`
+	Previous *readingSecDTO `json:"previous,omitempty"`
+	Current  readingSecDTO  `json:"current"`
+	Next     *readingSecDTO `json:"next,omitempty"`
+	Progress float64        `json:"progress"`
 }
 
-type readingProgressRequest struct {
-	Anchor  string  `json:"anchor"`
-	Percent float64 `json:"percent"`
+type readingProgressDTO struct {
+	MaterialID string  `json:"materialId"`
+	SectionID  string  `json:"sectionId"`
+	Anchor     string  `json:"anchor"`
+	Percent    float64 `json:"percent"`
+	UpdatedAt  string  `json:"updatedAt"`
 }
 
-func (a *API) mountReadingRoutes(mux *http.ServeMux) {
-	if a.reading != nil {
-		mux.HandleFunc("/api/reading/materials", apiMethods(apiMethod{
-			method:  http.MethodGet,
-			handler: a.requireBearer(a.handleListReadingMaterials),
-		}))
-		mux.HandleFunc("/api/reading/official-materials", apiMethods(apiMethod{
-			method:  http.MethodGet,
-			handler: a.requireBearer(a.handleListReadingMaterials),
-		}))
-		mux.HandleFunc("/api/reading/materials/{id}", apiMethods(apiMethod{
-			method:  http.MethodGet,
-			handler: a.requireBearer(a.handleGetReadingMaterial),
-		}))
-		mux.HandleFunc("/api/reading/materials/{id}/content", apiMethods(apiMethod{
-			method:  http.MethodGet,
-			handler: a.requireBearer(a.handleGetReadingContent),
-		}))
-		mux.HandleFunc("/api/reading/materials/{id}/progress", apiMethods(apiMethod{
-			method:  http.MethodPut,
-			handler: a.requireBearer(a.idempotent(a.handleSaveReadingProgress)),
-		}))
-	}
-	if a.assistant == nil {
+// mountReadingRoutes 注册只读资料、阅读进度与无状态快捷 AI 路由（严禁注册已下线的 save-to-assistant）。
+func (e *routeEnv) mountReadingRoutes(r chi.Router) {
+	if e.deps.Reading == nil {
 		return
 	}
-	if a.reading != nil {
-		mux.HandleFunc("/api/reading/materials/{id}/quick-ai/stream", apiMethods(apiMethod{
-			method:  http.MethodPost,
-			handler: a.requireBearer(a.handleQuickReaderChat),
-		}))
-	}
-	mux.HandleFunc("/api/reading/quick-ai/{quickSessionId}/save-to-assistant", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: a.requireBearer(a.idempotent(a.handleSaveQuickReaderConversation)),
-	}))
-	mux.HandleFunc("/api/ai/feature-text/stream", apiMethods(apiMethod{
-		method:  http.MethodPost,
-		handler: a.requireBearer(a.handleFeatureTextStream),
-	}))
-}
-
-func (a *API) handleListReadingMaterials(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	page, size := parseReadingPage(r)
-	paged, err := a.reading.ListMaterialsPage(r.Context(), actor, currentSpace.ID, page, size)
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	items := make([]readingMaterialDTO, 0, len(paged.Items))
-	for _, item := range paged.Items {
-		items = append(items, toReadingMaterialDTO(item))
-	}
-	apiWriteSuccess(w, r, readingMaterialPageDTO{
-		Items:   items,
-		Page:    paged.Page,
-		Size:    paged.Size,
-		Total:   paged.Total,
-		HasNext: paged.HasNext,
-	})
-}
-
-func parseReadingPage(r *http.Request) (int, int) {
-	page := 1
-	size := 20
-	if parsed, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("page"))); err == nil && parsed > 0 {
-		page = parsed
-	}
-	if parsed, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("size"))); err == nil && parsed > 0 {
-		size = parsed
-	}
-	if size > 100 {
-		size = 100
-	}
-	return page, size
-}
-func (a *API) handleGetReadingMaterial(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	materialID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	zero := 0
-	content, err := a.reading.GetContent(
-		r.Context(),
-		actor,
-		currentSpace.ID,
-		materialID,
-		"",
-		&zero,
-	)
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, toReadingMaterialDTO(content.Material))
-}
-
-func (a *API) handleGetReadingContent(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	materialID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	anchor := strings.TrimSpace(r.URL.Query().Get("anchor"))
-	var sectionIndex *int
-	if raw := strings.TrimSpace(r.URL.Query().Get("sectionIndex")); raw != "" {
-		value, parseErr := apiOptionalQueryInt(r, "sectionIndex")
-		if parseErr != nil {
-			apiWriteReadingError(w, r, parseErr)
-			return
-		}
-		sectionIndex = &value
-	}
-	content, err := a.reading.GetContent(
-		r.Context(),
-		actor,
-		currentSpace.ID,
-		materialID,
-		anchor,
-		sectionIndex,
-	)
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, toReadingContentDTO(content))
-}
-
-func (a *API) handleSaveReadingProgress(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	materialID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	var payload readingProgressRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	material, err := a.reading.SaveProgress(
-		r.Context(),
-		actor,
-		currentSpace.ID,
-		materialID,
-		reading.ProgressInput{
-			Anchor:  strings.TrimSpace(payload.Anchor),
-			Percent: payload.Percent,
-		},
-	)
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, toReadingMaterialDTO(material))
-}
-
-func (a *API) handleSaveQuickReaderConversation(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	quickSessionID, err := apiPathValue(r, "quickSessionId")
-	if err != nil || !validQuickReaderSessionID(quickSessionID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	var payload saveQuickReaderConversationRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	title := ""
-	if payload.Title != nil {
-		title = strings.TrimSpace(*payload.Title)
-		if utf8.RuneCountInString(title) > 255 {
-			apiWriteError(w, r, errInvalidRequest)
-			return
-		}
-	}
-	lease, err := ai.NewRunLease(
-		actor,
-		currentSpace.ID,
-		quickSessionID,
-		nil,
-		a.runLeaseTTL,
-	)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	conversation, err := a.assistant.SaveQuickReaderConversation(
-		r.Context(),
-		ai.SaveQuickReaderConversationRequest{
-			RequestID:      apiServiceRequestID(r),
-			QuickSessionID: quickSessionID,
-			SpaceID:        currentSpace.ID,
-			Title:          title,
-			Lease:          lease,
-		},
-	)
-	if err != nil {
-		if errors.Is(err, ai.ErrQuickReaderSessionExpired) {
-			apiWriteProblem(
-				w,
-				r,
-				http.StatusConflict,
-				apiCodeQuickSessionExpired,
-				"quick reader session is absent or expired",
-			)
-			return
-		}
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, map[string]string{"conversationId": conversation.GetId()})
-}
-
-func (a *API) handleQuickReaderChat(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	materialID, err := apiPathValue(r, "id")
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	var payload quickReaderChatRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	payload.QuickSessionID = strings.TrimSpace(payload.QuickSessionID)
-	payload.ClientRequestID = strings.TrimSpace(payload.ClientRequestID)
-	payload.SelectedText = strings.TrimSpace(payload.SelectedText)
-	payload.Anchor = strings.TrimSpace(payload.Anchor)
-	payload.Action = strings.ToUpper(strings.TrimSpace(payload.Action))
-	payload.ContextBefore = strings.TrimSpace(payload.ContextBefore)
-	payload.ContextAfter = strings.TrimSpace(payload.ContextAfter)
-	payload.Question = strings.TrimSpace(payload.Question)
-	if payload.QuickSessionID == "" {
-		if payload.ClientRequestID != "" {
-			payload.QuickSessionID = payload.ClientRequestID
-		} else {
-			payload.QuickSessionID = util.NewRequestID()
-		}
-	}
-	if !validQuickReaderSessionID(payload.QuickSessionID) ||
-		!validQuickReaderText(payload.SelectedText, 20_000) ||
-		!validQuickReaderText(payload.Question, 4_000) ||
-		payload.SelectedText == "" ||
-		payload.Anchor == "" ||
-		payload.Question == "" {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	if payload.Action != "" && !validQuickReaderAction(payload.Action) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	readerContext, err := a.reading.GetReaderContext(
-		r.Context(),
-		actor,
-		currentSpace.ID,
-		materialID,
-		payload.Anchor,
-		payload.SelectedText,
-	)
-	if err != nil {
-		apiWriteReadingError(w, r, err)
-		return
-	}
-	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	events, err := a.assistant.QuickReaderChat(r.Context(), ai.QuickReaderChatRequest{
-		RequestID:      apiServiceRequestID(r),
-		QuickSessionID: payload.QuickSessionID,
-		MaterialID:     materialID,
-		MaterialTitle:  readerContext.Material.Title,
-		SelectedText:   readerContext.SelectedText,
-		ContextBefore:  readerContext.PreviousText,
-		ContextAfter:   readerContext.NextText,
-		Question:       payload.Question,
-		Action:         payload.Action,
-		Lease:          lease,
-	})
-	if err != nil {
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "ASSISTANT_UNAVAILABLE",
-			Message:   "quick reader service is unavailable",
+	r.Route("/reading", func(rr chi.Router) {
+		rr.Group(func(rest chi.Router) {
+			rest.Use(e.authMW, e.genRL, e.timeoutMW, e.jsonCapMW)
+			rest.Get("/materials", e.api.Handle(e.handleListMaterials))
+			rest.Get("/materials/{id}", e.api.Handle(e.handleGetMaterial))
+			rest.Get("/materials/{id}/content", e.api.Handle(e.handleGetContent))
+			rest.Get("/materials/{id}/progress", e.api.Handle(e.handleGetProgress))
+			rest.With(e.dedupMW).Put("/materials/{id}/progress", e.api.Handle(e.handleSaveProgress))
 		})
-		return
-	}
-	a.relayAssistantStream(r.Context(), stream, events)
+		rr.Group(func(sr chi.Router) {
+			sr.Use(e.authMW, e.genRL, e.aiMinRL, e.aiDayRL, e.jsonCapMW)
+			sr.Post("/materials/{id}/quick-ai/stream", e.api.Handle(e.handleQuickAIStream))
+		})
+	})
 }
 
-func validQuickReaderText(value string, maxRunes int) bool {
-	return value == "" || (utf8.ValidString(value) && utf8.RuneCountInString(value) <= maxRunes)
+func (e *routeEnv) handleListMaterials(c *Context) error {
+	page, err := e.deps.Reading.ListMaterials(
+		c.Ctx(), c.UserID(), parseQueryInt(c, "page", 1), parseQueryInt(c, "size", 20),
+	)
+	if err != nil {
+		return err
+	}
+	items := make([]readingMatDTO, 0, len(page.Items))
+	for _, it := range page.Items {
+		items = append(items, toMatDTO(it))
+	}
+	return c.OK(cognorautil.Page[readingMatDTO]{
+		Items:   items,
+		Page:    page.Page,
+		Size:    page.Size,
+		Total:   page.Total,
+		HasNext: page.HasNext,
+	})
 }
 
-func validQuickReaderSessionID(value string) bool {
-	if value == "" || len(value) > 128 {
-		return false
+func (e *routeEnv) handleGetMaterial(c *Context) error {
+	mat, err := e.deps.Reading.GetMaterial(c.Ctx(), c.UserID(), c.Param("id"))
+	if err != nil {
+		return err
 	}
-	for _, character := range value {
-		if (character >= 'a' && character <= 'z') ||
-			(character >= 'A' && character <= 'Z') ||
-			(character >= '0' && character <= '9') ||
-			character == '.' || character == '_' || character == '-' {
-			continue
+	return c.OK(toMatDTO(mat))
+}
+
+func (e *routeEnv) handleGetContent(c *Context) error {
+	var idx *int
+	if raw := strings.TrimSpace(c.Query("sectionIndex")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			return apperr.Invalid("sectionIndex 必须为整数")
 		}
-		return false
+		idx = &v
 	}
-	return true
-}
-
-func validQuickReaderAction(value string) bool {
-	switch value {
-	case "EXPLAIN", "SUMMARY", "TRANSLATE", "EXTRACT_POINTS", "CREATE_RECITATION", "CUSTOM":
-		return true
-	default:
-		return false
+	content, err := e.deps.Reading.GetContent(c.Ctx(), c.UserID(), c.Param("id"), c.Query("anchor"), idx)
+	if err != nil {
+		return err
 	}
-}
-
-func apiWriteReadingError(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, reading.ErrInvalidInput):
-		apiWriteProblem(w, r, http.StatusBadRequest, apiCodeInvalid, "invalid reading request")
-	case errors.Is(err, reading.ErrSelectionMismatch):
-		apiWriteProblem(w, r, http.StatusBadRequest, apiCodeInvalid, "selected text does not belong to the requested section")
-	case errors.Is(err, reading.ErrMaterialNotFound),
-		errors.Is(err, reading.ErrSectionNotFound):
-		apiWriteProblem(w, r, http.StatusNotFound, apiCodeNotFound, "reading resource not found")
-	default:
-		apiWriteError(w, r, err)
-	}
-}
-
-func toReadingMaterialDTO(item reading.Material) readingMaterialDTO {
-	return readingMaterialDTO{
-		ID:              item.PublicID,
-		Title:           item.Title,
-		Summary:         item.Summary,
-		SourceType:      item.SourceType,
-		ParseStatus:     item.ParseStatus,
-		Version:         item.Version,
-		ProgressPercent: item.ProgressPercent,
-		UpdatedAt:       item.UpdatedAt.UTC().Format(time.RFC3339Nano),
-	}
-}
-
-func toReadingSectionDTO(section reading.Section) readingSectionDTO {
-	return readingSectionDTO{
-		ID:     section.PublicID,
-		Index:  section.Index,
-		PageNo: section.PageNo,
-		Title:  section.Title,
-		Text:   section.Text,
-		Anchor: section.Anchor,
-	}
-}
-
-func toReadingContentDTO(content reading.Content) readingContentDTO {
-	result := readingContentDTO{
-		Material: toReadingMaterialDTO(content.Material),
-		Current:  toReadingSectionDTO(content.Current),
+	out := readingContentDTO{
+		Material: toMatDTO(content.Material),
+		Current:  toSecDTO(content.Current),
 		Progress: content.Progress,
 	}
 	if content.Previous != nil {
-		previous := toReadingSectionDTO(*content.Previous)
-		result.Previous = &previous
+		s := toSecDTO(*content.Previous)
+		out.Previous = &s
 	}
 	if content.Next != nil {
-		next := toReadingSectionDTO(*content.Next)
-		result.Next = &next
+		s := toSecDTO(*content.Next)
+		out.Next = &s
 	}
-	return result
+	return c.OK(out)
 }
 
-func (a *API) handleFeatureTextStream(w http.ResponseWriter, r *http.Request) {
-	actor, err := apiActorPublicID(r)
+func (e *routeEnv) handleGetProgress(c *Context) error {
+	p, err := e.deps.Reading.GetProgress(c.Ctx(), c.UserID(), c.Param("id"))
 	if err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	currentSpace, err := a.spaces.GetCurrentSpace(r.Context(), actor)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
+	return c.OK(readingProgressDTO{
+		MaterialID: p.MaterialID,
+		SectionID:  p.SectionID,
+		Anchor:     p.Anchor,
+		Percent:    p.Percent,
+		UpdatedAt:  fmtTime(p.UpdatedAt),
+	})
+}
+
+func (e *routeEnv) handleSaveProgress(c *Context) error {
+	var req readingProgressReq
+	if err := c.Bind(&req); err != nil {
+		return err
 	}
-	var payload featureTextRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	payload.Scene = strings.TrimSpace(payload.Scene)
-	payload.Prompt = strings.TrimSpace(payload.Prompt)
-	payload.Context = strings.TrimSpace(payload.Context)
-	if (payload.Scene != "learning_summary" && payload.Scene != "learning_remark") ||
-		!validQuickReaderText(payload.Prompt, 8_000) ||
-		!validQuickReaderText(payload.Context, 20_000) ||
-		payload.Prompt == "" ||
-		payload.Context == "" {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-	lease, err := ai.NewRunLease(actor, currentSpace.ID, "", nil, a.runLeaseTTL)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	stream, err := newAPISSEWriter(w, apiServiceRequestID(r))
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	events, err := a.assistant.QuickReaderChat(r.Context(), ai.QuickReaderChatRequest{
-		RequestID:      apiServiceRequestID(r),
-		QuickSessionID: util.NewRequestID(),
-		MaterialID:     payload.Scene,
-		MaterialTitle:  "学习空间一次性生成",
-		SelectedText:   payload.Context,
-		Question:       payload.Prompt,
-		Lease:          lease,
+	mat, err := e.deps.Reading.SaveProgress(c.Ctx(), c.UserID(), c.Param("id"), reading.ProgressInput{
+		Anchor:  req.Anchor,
+		Percent: req.Percent,
 	})
 	if err != nil {
-		_ = stream.Write(apiSSEEvent{
-			Event:     "error",
-			ErrorCode: "ASSISTANT_UNAVAILABLE",
-			Message:   "feature text service is unavailable",
-		})
-		return
+		return err
 	}
-	a.relayAssistantStream(r.Context(), stream, events)
+	return c.OK(toMatDTO(mat))
+}
+
+func (e *routeEnv) handleQuickAIStream(c *Context) error {
+	var req quickAIReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	msgs := make([]reading.ChatMessage, 0, len(req.Messages))
+	for _, m := range req.Messages {
+		msgs = append(msgs, reading.ChatMessage{Role: m.Role, Content: m.Content})
+	}
+	in := reading.QuickAIInput{
+		Anchor:       req.Anchor,
+		SelectedText: req.SelectedText,
+		Action:       reading.QuickAction(strings.ToUpper(strings.TrimSpace(req.Action))),
+		Question:     req.Question,
+		Messages:     msgs,
+	}
+	// 先校验归属、锚点与选段合法性再开 SSE 流，避免开流后才报 400/404。
+	if _, err := e.deps.Reading.BuildReaderContext(
+		c.Ctx(), c.UserID(), c.Param("id"), in.Anchor, in.SelectedText,
+	); err != nil {
+		return err
+	}
+
+	sse := e.startSSE(c)
+	defer sse.close()
+	_ = sse.send("meta", map[string]any{"stage": "received"})
+
+	res, err := e.deps.Reading.StreamQuickAI(
+		c.Ctx(), c.UserID(), c.Param("id"), in,
+		func(ev reading.StreamEvent) error {
+			switch ev.Event {
+			case "final", "done", "error", "cancelled":
+				return nil
+			}
+			return sse.send(ev.Event, map[string]any{
+				"stage": ev.Stage,
+				"field": ev.Field,
+				"delta": ev.Delta,
+			})
+		},
+	)
+	if err != nil {
+		sse.sendError(err)
+		return nil
+	}
+	if err := sse.send("final", map[string]any{
+		"reply":  res.Reply,
+		"anchor": res.Anchor,
+		"action": string(res.Action),
+	}); err != nil {
+		return nil
+	}
+	_ = sse.send("done", map[string]any{})
+	return nil
+}
+
+func toMatDTO(m reading.Material) readingMatDTO {
+	return readingMatDTO{
+		ID:              m.PublicID,
+		Title:           m.Title,
+		Summary:         m.Summary,
+		SourceType:      string(m.SourceType),
+		ParseStatus:     string(m.ParseStatus),
+		Version:         m.Version,
+		ProgressPercent: m.ProgressPercent,
+		UpdatedAt:       fmtTime(m.UpdatedAt),
+	}
+}
+
+func toSecDTO(s reading.Section) readingSecDTO {
+	return readingSecDTO{
+		ID:     s.PublicID,
+		Index:  s.Index,
+		PageNo: s.PageNo,
+		Title:  s.Title,
+		Text:   s.Text,
+		Anchor: s.Anchor,
+	}
 }

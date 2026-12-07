@@ -117,6 +117,69 @@ class SseClientTest {
         }
     }
 
+    @Test
+    fun `parses sse id line as authoritative seq`() = runBlocking {
+        val engine = sseEngine(
+            """
+                id: 11
+                event: start
+                data: {"event":"start","runId":"run-1","timestamp":"2026-12-04T00:00:00Z"}
+
+                id: 12
+                event: delta
+                data: {"event":"delta","runId":"run-1","field":"reply","delta":"你好"}
+
+                id: 13
+                event: done
+                data: {"event":"done","runId":"run-1"}
+            """.trimIndent()
+        )
+        val client = ApiHttpClientFactory.create(engine)
+        try {
+            val events = SseClient(client, ApiUrls("http://business.test")).stream("stream").toList()
+
+            assertEquals(listOf(11L, 12L, 13L), events.map { it.seq })
+            assertEquals("run-1", events.first().runId)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun `dedup 4092 fails immediately without automatic retry`() = runBlocking {
+        var attempts = 0
+        val engine = MockEngine {
+            attempts += 1
+            respond(
+                content = """
+                    {
+                      "code": 4092,
+                      "message": "duplicate submission",
+                      "data": null,
+                      "requestId": "req-4092",
+                      "timestamp": "2026-12-04T00:00:00Z"
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.Conflict,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val client = ApiHttpClientFactory.create(engine)
+        try {
+            val error = assertFailsWith<ApiException> {
+                SseClient(client, ApiUrls("http://business.test"))
+                    .stream("stream", maxReconnects = 3)
+                    .toList()
+            }
+            assertEquals(1, attempts)
+            assertEquals(ApiErrorKind.IDEMPOTENCY_CONFLICT, error.error.kind)
+            assertEquals(4092, error.error.code)
+            assertEquals("请勿重复提交", error.message)
+        } finally {
+            client.close()
+        }
+    }
+
     private fun sseEngine(body: String): MockEngine = MockEngine {
         respond(
             content = body,

@@ -21,9 +21,9 @@ CREATE TABLE IF NOT EXISTS learning_spaces (
     UNIQUE KEY uk_spaces_user_id_id (user_id, id),
     UNIQUE KEY uk_spaces_one_active_per_user (active_user_id),
     KEY idx_spaces_user_active (user_id, is_deleted, is_active),
-    KEY idx_spaces_user_updated (user_id, is_deleted, updated_at),
-    KEY idx_spaces_user_template (user_id, template_type),
-    CONSTRAINT fk_spaces_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_spaces_user
+        FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT chk_spaces_is_active CHECK (is_active IN (0, 1)),
     CONSTRAINT chk_spaces_is_deleted CHECK (is_deleted IN (0, 1)),
     CONSTRAINT chk_spaces_not_active_deleted CHECK (NOT (is_active = 1 AND is_deleted = 1))

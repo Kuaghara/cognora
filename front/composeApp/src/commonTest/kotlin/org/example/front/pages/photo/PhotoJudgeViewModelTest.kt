@@ -5,8 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoJudgeRequest
+import org.example.front.model.PhotoOcrResult
 import org.example.front.model.SseStreamEvent
 import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
@@ -100,6 +102,114 @@ class PhotoJudgeViewModelTest {
         assertEquals("B. \$\\frac{1}{3}\$", useCase.lastAnalyzeRequest?.questionText)
         assertEquals("C", useCase.lastAnalyzeRequest?.ocrText)
         viewModel.dispatch(PhotoJudgeIntent.Cancel)
+    }
+
+    @Test
+    fun `cropped png question and answer images are sent with image png mimeType`() = runBlocking {
+        val ocrMimeTypes = mutableListOf<String>()
+        val analyzeRequests = mutableListOf<PhotoAnalyzeRequest>()
+        val judgeRequests = mutableListOf<PhotoJudgeRequest>()
+        val done = CompletableDeferred<Unit>()
+        val repo = object : PhotoJudgeRepository {
+            override suspend fun recognizeOcr(
+                imageBase64: String,
+                mimeType: String
+            ): Result<PhotoOcrResult> {
+                ocrMimeTypes += mimeType
+                return Result.success(PhotoOcrResult(text = "2x = 4", engine = "RAPID_OCR"))
+            }
+
+            override suspend fun cleanupQuestionText(
+                rawText: String,
+                sourceRecordId: String
+            ): Result<String> = Result.success(rawText)
+
+            override suspend fun streamAnalyze(
+                request: PhotoAnalyzeRequest,
+                onEvent: suspend (SseStreamEvent) -> Unit
+            ): Result<Unit> {
+                analyzeRequests += request
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        done = true,
+                        payload = Json.parseToJsonElement(
+                            """{"mode":"SOLVE","judgeSessionId":"js-png-1","errorType":"","explanation":"移项","standardAnswer":"x=2","analysis":"移项","knowledgeTags":null}"""
+                        )
+                    )
+                )
+                return Result.success(Unit)
+            }
+
+            override suspend fun streamJudge(
+                request: PhotoJudgeRequest,
+                onEvent: suspend (SseStreamEvent) -> Unit
+            ): Result<Unit> {
+                judgeRequests += request
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        done = true,
+                        payload = Json.parseToJsonElement(
+                            """{"mode":"JUDGE","judgeSessionId":"js-png-1","isCorrect":true,"score":100,"errorType":"","explanation":"正确","knowledgeTags":null}"""
+                        )
+                    )
+                )
+                done.complete(Unit)
+                return Result.success(Unit)
+            }
+
+            override suspend fun addToWrongBook(request: WrongBookAddRequest): Result<WrongBookItem> =
+                Result.failure(UnsupportedOperationException())
+        }
+        val platform = object : PhotoJudgePlatform {
+            override suspend fun captureImage(fromGallery: Boolean): Result<String> =
+                Result.success("raw-jpeg-bytes")
+
+            override suspend fun cropImage(image: String, box: CropBox): Result<String> =
+                Result.success("cropped-png-bytes")
+
+            override suspend fun recognizeTextOffline(image: String): Result<String> =
+                Result.failure(UnsupportedOperationException())
+        }
+        val viewModel = PhotoJudgeViewModel(
+            userId = 42L,
+            useCase = DefaultPhotoJudgeUseCase(repository = repo, platform = platform),
+            dispatcher = Dispatchers.Default
+        )
+
+        viewModel.dispatch(PhotoJudgeIntent.CaptureQuestion(fromGallery = true))
+        withTimeout(5_000) {
+            while (viewModel.uiState.value.step != PhotoJudgeStep.CropQuestion) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        viewModel.dispatch(PhotoJudgeIntent.ConfirmQuestionCrop)
+        withTimeout(5_000) {
+            while (viewModel.uiState.value.isQuestionOcrLoading || viewModel.uiState.value.croppedQuestionImageBase64 == null) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+
+        viewModel.dispatch(PhotoJudgeIntent.CaptureAnswer(fromGallery = true))
+        withTimeout(5_000) {
+            while (viewModel.uiState.value.step != PhotoJudgeStep.CropAnswer) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        viewModel.dispatch(PhotoJudgeIntent.ConfirmAnswerCrop)
+        withTimeout(5_000) {
+            while (viewModel.uiState.value.isAnswerOcrLoading || viewModel.uiState.value.croppedAnswerImageBase64 == null) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+
+        viewModel.dispatch(PhotoJudgeIntent.ConfirmRecognizedText)
+        withTimeout(5_000) { done.await() }
+
+        assertEquals(listOf("image/png", "image/png"), ocrMimeTypes)
+        assertEquals("image/png", analyzeRequests.single().mimeType)
+        assertEquals("image/png", judgeRequests.single().mimeType)
     }
 }
 

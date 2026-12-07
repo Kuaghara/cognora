@@ -1,12 +1,15 @@
 package httptransport
 
 import (
-	"net/http"
+	"strings"
 
-	"github.com/Kuaghara/complection/business-api/internal/auth"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/auth"
 )
 
-type registerRequest struct {
+type registerReq struct {
 	Username    string `json:"username"`
 	Password    string `json:"password"`
 	DisplayName string `json:"displayName"`
@@ -14,23 +17,23 @@ type registerRequest struct {
 	DeviceID    string `json:"deviceId"`
 }
 
-type loginRequest struct {
+type loginReq struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	DeviceID string `json:"deviceId"`
 }
 
-type refreshRequest struct {
+type refreshReq struct {
 	RefreshToken string `json:"refreshToken"`
 	DeviceID     string `json:"deviceId"`
 }
 
-type logoutRequest struct {
+type logoutReq struct {
 	RefreshToken string `json:"refreshToken"`
 	DeviceID     string `json:"deviceId"`
 }
 
-type updateProfileRequest struct {
+type updateProfileReq struct {
 	Username        *string `json:"username"`
 	DisplayName     *string `json:"displayName"`
 	AvatarKey       *string `json:"avatarKey"`
@@ -39,148 +42,147 @@ type updateProfileRequest struct {
 	NewPassword     *string `json:"newPassword"`
 }
 
-func (a *API) handleRegister(w http.ResponseWriter, r *http.Request) {
-	var payload registerRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if !apiRequireStrings(payload.Username, payload.Password, payload.DeviceID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-
-	session, err := a.auth.Register(r.Context(), auth.RegisterInput{
-		Username:    payload.Username,
-		Password:    payload.Password,
-		DisplayName: payload.DisplayName,
-		Grade:       payload.Grade,
-		DeviceID:    payload.DeviceID,
-	})
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, session)
+type wsTicketReq struct {
+	Purpose    string `json:"purpose"`
+	ResourceID string `json:"resourceId"`
 }
 
-func (a *API) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var payload loginRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
+func (e *routeEnv) mountAuthRoutes(r chi.Router) {
+	if e.deps.Auth == nil {
 		return
 	}
-	if !apiRequireStrings(payload.Username, payload.Password, payload.DeviceID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-
-	session, err := a.auth.Login(r.Context(), auth.LoginInput{
-		Username: payload.Username,
-		Password: payload.Password,
-		DeviceID: payload.DeviceID,
+	r.Route("/auth", func(ar chi.Router) {
+		ar.Group(func(pub chi.Router) {
+			pub.Use(e.authRL, e.timeoutMW, e.jsonCapMW)
+			pub.Post("/register", e.api.Handle(e.handleRegister))
+			pub.Post("/login", e.api.Handle(e.handleLogin))
+			pub.Post("/refresh", e.api.Handle(e.handleRefresh))
+		})
+		ar.Group(func(priv chi.Router) {
+			priv.Use(e.authMW, e.genRL, e.timeoutMW, e.jsonCapMW)
+			priv.Post("/logout", e.api.Handle(e.handleLogout))
+			priv.Post("/logout-all", e.api.Handle(e.handleLogoutAll))
+			if e.deps.User != nil {
+				priv.Get("/profile", e.api.Handle(e.handleGetProfile))
+			}
+			priv.Patch("/profile", e.api.Handle(e.handleUpdateProfile))
+			priv.Post("/ws-ticket", e.api.Handle(e.handleIssueWSTicket))
+		})
 	})
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, session)
 }
 
-func (a *API) handleRefresh(w http.ResponseWriter, r *http.Request) {
-	var payload refreshRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
+func (e *routeEnv) handleRegister(c *Context) error {
+	var req registerReq
+	if err := c.Bind(&req); err != nil {
+		return err
 	}
-	if !apiRequireStrings(payload.RefreshToken, payload.DeviceID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
-
-	session, err := a.auth.Refresh(r.Context(), auth.RefreshInput{
-		RefreshToken: payload.RefreshToken,
-		DeviceID:     payload.DeviceID,
+	sess, err := e.deps.Auth.Register(c.Ctx(), auth.RegisterInput{
+		Username:    req.Username,
+		Password:    req.Password,
+		DisplayName: req.DisplayName,
+		Grade:       req.Grade,
+		DeviceID:    req.DeviceID,
 	})
 	if err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	apiWriteSuccess(w, r, session)
+	return c.OK(sess)
 }
 
-func (a *API) handleLogout(w http.ResponseWriter, r *http.Request) {
-	userPublicID, err := apiActorPublicID(r)
+func (e *routeEnv) handleLogin(c *Context) error {
+	var req loginReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	sess, err := e.deps.Auth.Login(c.Ctx(), auth.LoginInput{
+		Username: req.Username,
+		Password: req.Password,
+		DeviceID: req.DeviceID,
+	})
 	if err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	var payload logoutRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if !apiRequireStrings(payload.RefreshToken, payload.DeviceID) {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
+	return c.OK(sess)
+}
 
-	if err := a.auth.LogoutCurrent(r.Context(), auth.LogoutCurrentInput{
-		UserPublicID: userPublicID,
-		RefreshToken: payload.RefreshToken,
-		DeviceID:     payload.DeviceID,
+func (e *routeEnv) handleRefresh(c *Context) error {
+	var req refreshReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	sess, err := e.deps.Auth.Refresh(c.Ctx(), auth.RefreshInput{
+		RefreshToken: req.RefreshToken,
+		DeviceID:     req.DeviceID,
+	})
+	if err != nil {
+		return err
+	}
+	return c.OK(sess)
+}
+
+func (e *routeEnv) handleLogout(c *Context) error {
+	var req logoutReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	if err := e.deps.Auth.Logout(c.Ctx(), c.UserID(), auth.LogoutInput{
+		RefreshToken: req.RefreshToken,
+		DeviceID:     req.DeviceID,
 	}); err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	apiWriteSuccess(w, r, map[string]bool{"revoked": true})
+	return c.OK(map[string]bool{"loggedOut": true})
 }
 
-func (a *API) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
-	userPublicID, err := apiActorPublicID(r)
-	if err != nil {
-		apiWriteError(w, r, err)
-		return
+func (e *routeEnv) handleLogoutAll(c *Context) error {
+	if err := e.deps.Auth.LogoutAll(c.Ctx(), c.UserID()); err != nil {
+		return err
 	}
-	if err := a.auth.LogoutAll(r.Context(), userPublicID); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	apiWriteSuccess(w, r, map[string]bool{"revoked": true})
+	return c.OK(map[string]bool{"loggedOut": true})
 }
 
-func (a *API) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
-	userPublicID, err := apiActorPublicID(r)
+func (e *routeEnv) handleGetProfile(c *Context) error {
+	prof, err := e.deps.User.GetProfile(c.Ctx(), c.UserID())
 	if err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	var payload updateProfileRequest
-	if err := apiDecodeJSONObject(w, r, &payload); err != nil {
-		apiWriteError(w, r, err)
-		return
-	}
-	if payload.Username == nil &&
-		payload.DisplayName == nil &&
-		payload.AvatarKey == nil &&
-		payload.Grade == nil &&
-		payload.CurrentPassword == nil &&
-		payload.NewPassword == nil {
-		apiWriteError(w, r, errInvalidRequest)
-		return
-	}
+	return c.OK(prof)
+}
 
-	profile, err := a.auth.UpdateProfile(r.Context(), userPublicID, auth.UpdateProfileInput{
-		Username:        payload.Username,
-		DisplayName:     payload.DisplayName,
-		AvatarKey:       payload.AvatarKey,
-		Grade:           payload.Grade,
-		CurrentPassword: payload.CurrentPassword,
-		NewPassword:     payload.NewPassword,
+func (e *routeEnv) handleUpdateProfile(c *Context) error {
+	var req updateProfileReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	prof, err := e.deps.Auth.UpdateProfile(c.Ctx(), c.UserID(), auth.UpdateProfileInput{
+		Username:        req.Username,
+		DisplayName:     req.DisplayName,
+		AvatarKey:       req.AvatarKey,
+		Grade:           req.Grade,
+		CurrentPassword: req.CurrentPassword,
+		NewPassword:     req.NewPassword,
 	})
 	if err != nil {
-		apiWriteError(w, r, err)
-		return
+		return err
 	}
-	apiWriteSuccess(w, r, profile)
+	return c.OK(prof)
+}
+
+func (e *routeEnv) handleIssueWSTicket(c *Context) error {
+	var req wsTicketReq
+	if err := c.Bind(&req); err != nil {
+		return err
+	}
+	purpose := auth.WSPurpose(strings.ToUpper(strings.TrimSpace(req.Purpose)))
+	if !purpose.Valid() {
+		return apperr.Invalid("无效的 WebSocket 票据用途")
+	}
+	dto, err := e.deps.Auth.IssueWSTicket(c.Ctx(), c.UserID(), auth.WSTicketInput{
+		Purpose:    purpose,
+		ResourceID: req.ResourceID,
+	})
+	if err != nil {
+		return err
+	}
+	return c.OK(dto)
 }

@@ -19,6 +19,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun ProfileRoute(
     user: UserProfile?,
     settings: AppSettingsData,
+    spaceChangedToken: Long = 0L,
     onSettingsChange: (AppSettingsData) -> Unit,
     onProfileUpdated: (UserProfile) -> Unit,
     onLogin: () -> Unit,
@@ -43,8 +44,8 @@ fun ProfileRoute(
         edgeModelManager.refreshState()
     }
 
-    LaunchedEffect(viewModel, user?.publicId, user?.userId) {
-        viewModel.dispatch(ProfileUiIntent.Initialize(user, settings))
+    LaunchedEffect(viewModel, user?.publicId, user?.userId, spaceChangedToken) {
+        viewModel.dispatch(ProfileUiIntent.Initialize(user, settings, spaceChangedToken))
     }
 
     LaunchedEffect(viewModel, settings) {

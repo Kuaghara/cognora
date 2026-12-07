@@ -15,10 +15,15 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     UNIQUE KEY uk_refresh_token_hash (token_hash),
     KEY idx_refresh_user_device (user_id, device_id, revoked_at),
     KEY idx_refresh_family (family_id, revoked_at),
-    KEY idx_refresh_expiry (expires_at),
     KEY idx_refresh_rotated_from (rotated_from),
     KEY idx_refresh_rotated_to (rotated_to),
-    CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    CONSTRAINT fk_refresh_rotated_from FOREIGN KEY (rotated_from) REFERENCES refresh_tokens (id) ON DELETE SET NULL ON UPDATE RESTRICT,
-    CONSTRAINT fk_refresh_rotated_to FOREIGN KEY (rotated_to) REFERENCES refresh_tokens (id) ON DELETE SET NULL ON UPDATE RESTRICT
+    CONSTRAINT fk_refresh_user
+        FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_refresh_rotated_from
+        FOREIGN KEY (rotated_from) REFERENCES refresh_tokens (id)
+        ON DELETE SET NULL ON UPDATE RESTRICT,
+    CONSTRAINT fk_refresh_rotated_to
+        FOREIGN KEY (rotated_to) REFERENCES refresh_tokens (id)
+        ON DELETE SET NULL ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -116,11 +116,12 @@ function Test-OptionalTool {
     }
 }
 
-Write-Host "Zhijian environment check" -ForegroundColor Cyan
+Write-Host "Cognora environment check" -ForegroundColor Cyan
 Write-Host "Repository: $repoRoot"
 Write-Host "No software will be installed by this script.`n"
 
 Test-RequiredTool -Name "go" -CommandName "go" -VersionArguments @("version")
+Test-RequiredTool -Name "golangci-lint" -CommandName "golangci-lint" -VersionArguments @("--version")
 Test-RequiredTool -Name "uv" -CommandName "uv" -VersionArguments @("--version")
 Test-RequiredTool -Name "buf" -CommandName "buf" -VersionArguments @("--version")
 Test-RequiredTool -Name "protoc" -CommandName "protoc" -VersionArguments @("--version")
@@ -168,14 +169,29 @@ else {
         "ai_service:",
         "database_dsn_env:",
         "redis_url:",
+        "cognora:",
+        "deepseek-flash",
+        "reasoning_effort:",
         "mtls_enabled:"
+    )
+    $legacyFragments = @(
+        "AI_DB_DSN",
+        "zhijian:",
+        "run_lease_ttl:",
+        "deepseek-v4-pro"
     )
     $missingFragments = @(
         $requiredFragments | Where-Object { -not $configText.Contains($_) }
     )
+    $foundLegacy = @(
+        $legacyFragments | Where-Object { $configText.Contains($_) }
+    )
 
     if ($missingFragments.Count -gt 0) {
         Add-Result "MISSING" "config/app.yaml" "File exists but required keys are missing: $($missingFragments -join ', ')"
+    }
+    elseif ($foundLegacy.Count -gt 0) {
+        Add-Result "MISSING" "config/app.yaml" "File still contains retired legacy keys: $($foundLegacy -join ', ')"
     }
     else {
         Add-Result "OK" "config/app.yaml" "$configPath"
@@ -197,22 +213,46 @@ else {
 
     $requiredEnvKeys = @(
         "COMPOSE_PROJECT_NAME",
-        "BUSINESS_DB_NAME",
-        "BUSINESS_DB_USER",
-        "BUSINESS_DB_PASSWORD",
-        "BUSINESS_DB_ROOT_PASSWORD",
-        "AI_DB_NAME",
-        "AI_DB_USER",
-        "AI_DB_PASSWORD",
-        "AI_DB_ROOT_PASSWORD",
         "JWT_SIGNING_KEY",
         "INTERNAL_AUTH_SIGNING_KEY"
     )
-    $missingEnvKeys = @($requiredEnvKeys | Where-Object { -not $envEntries.ContainsKey($_) -or [string]::IsNullOrWhiteSpace($envEntries[$_]) })
-    $placeholderKeys = @(
-        $requiredEnvKeys |
-            Where-Object { $envEntries.ContainsKey($_) -and $envEntries[$_] -match "replace_with" }
+    $mysqlKeyPairs = @(
+        @{ Primary = "MYSQL_DATABASE"; Legacy = "BUSINESS_DB_NAME" },
+        @{ Primary = "MYSQL_USER"; Legacy = "BUSINESS_DB_USER" },
+        @{ Primary = "MYSQL_PASSWORD"; Legacy = "BUSINESS_DB_PASSWORD" },
+        @{ Primary = "MYSQL_ROOT_PASSWORD"; Legacy = "BUSINESS_DB_ROOT_PASSWORD" }
     )
+    $missingEnvKeys = [System.Collections.Generic.List[string]]::new()
+    $placeholderKeys = [System.Collections.Generic.List[string]]::new()
+    $legacyDbFallbackKeys = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($key in $requiredEnvKeys) {
+        if (-not $envEntries.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($envEntries[$key])) {
+            $missingEnvKeys.Add($key)
+        }
+        elseif ($envEntries[$key] -match "replace_with") {
+            $placeholderKeys.Add($key)
+        }
+    }
+
+    foreach ($pair in $mysqlKeyPairs) {
+        $primary = $pair.Primary
+        $legacy = $pair.Legacy
+        if ($envEntries.ContainsKey($primary) -and -not [string]::IsNullOrWhiteSpace($envEntries[$primary])) {
+            if ($envEntries[$primary] -match "replace_with") {
+                $placeholderKeys.Add($primary)
+            }
+        }
+        elseif ($envEntries.ContainsKey($legacy) -and -not [string]::IsNullOrWhiteSpace($envEntries[$legacy])) {
+            $legacyDbFallbackKeys.Add("$legacy->$primary")
+            if ($envEntries[$legacy] -match "replace_with") {
+                $placeholderKeys.Add($legacy)
+            }
+        }
+        else {
+            $missingEnvKeys.Add($primary)
+        }
+    }
 
     if ($missingEnvKeys.Count -gt 0) {
         Add-Result "MISSING" ".env" "Required keys are missing or empty: $($missingEnvKeys -join ', ')"
@@ -220,11 +260,24 @@ else {
     elseif ($placeholderKeys.Count -gt 0) {
         Add-Result "WARN" ".env" "Development placeholders still need replacement: $($placeholderKeys -join ', ')"
     }
+    elseif ($legacyDbFallbackKeys.Count -gt 0) {
+        Add-Result "WARN" ".env" "Using legacy BUSINESS_DB_* fallback ($($legacyDbFallbackKeys -join ', ')); migrate to MYSQL_* per .env.example."
+    }
     else {
         Add-Result "OK" ".env" "Local environment file exists and required keys are populated."
     }
 
-    if ([string]::IsNullOrWhiteSpace($envEntries["DEEPSEEK_API_KEY"])) {
+    $retiredAiDbKeys = @(
+        "AI_DB_NAME",
+        "AI_DB_USER",
+        "AI_DB_PASSWORD",
+        "AI_DB_ROOT_PASSWORD"
+    ) | Where-Object { $envEntries.ContainsKey($_) -and -not [string]::IsNullOrWhiteSpace($envEntries[$_]) }
+    if ($retiredAiDbKeys.Count -gt 0) {
+        Add-Result "WARN" ".env legacy AI_DB_*" "Retired keys still present (single cognora DB only): $($retiredAiDbKeys -join ', ')"
+    }
+
+    if (-not $envEntries.ContainsKey("DEEPSEEK_API_KEY") -or [string]::IsNullOrWhiteSpace($envEntries["DEEPSEEK_API_KEY"])) {
         Add-Result "WARN" "LLM provider key" "DEEPSEEK_API_KEY is empty; AI features must use configured degradation paths."
     }
 }

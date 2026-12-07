@@ -1,8 +1,13 @@
-# business_db migrations
+# Cognora MySQL Migrations（单库 `cognora`）
 
-- SQL 文件按 `NNNN_lower_snake_case.sql` 命名，Runner 按文件名升序执行。
-- 每个文件只包含一条 DDL 语句，避免依赖 `multiStatements=true`。
-- `schema_migrations` 由 `internal/database` 自动创建，记录文件名、SHA-256 checksum 和执行时间。
-- 已执行迁移禁止修改；结构变化必须追加新的迁移文件。
-- MySQL 8 的 DDL 会隐式提交。Runner 仍使用事务包住 DDL 与版本记录，但失败后的正式处理策略是前向修复，不伪造自动回滚能力。
-- 原地使用 `go:embed` 是因为 Go 的 embed 不能跨父目录；`internal/database.RunMigrations` 读取这里的嵌入式文件。
+> 关联文档：[对外与内部接口及数据契约](../../docs/03-api-and-data-contracts.md) ｜ [Go 编码规范](../../docs/04-go-coding-standard.md)
+
+## 核心约定
+
+1. **全系统唯一数据库**：合并原双 MySQL 实例为单个 MySQL 8.4 实例，单库名为 **`cognora`**，由 `business-api` 统一拥有并执行迁移；`ai-service` 不连接 MySQL。
+2. **文件与事务规则**：
+   - SQL 文件按 `NNNN_lower_snake_case.sql` 命名，嵌入式 Runner 按文件名升序执行。
+   - 每个文件只包含一条 DDL 语句，避免依赖 `multiStatements=true`。
+   - `schema_migrations` 记录文件名、SHA-256 checksum 与执行时间；已执行迁移禁止修改。
+   - MySQL 8 的 DDL 会隐式提交；失败处理策略为前向修复。
+3. **单库迁移基线（Phase 1 已完成）**：本目录已完成干净重写，包含从 `0001_` 起步的单库脚本，合并业务表、`assistant_*` 表与唯一的 `assistant_pending_actions` 表，并已剔除 `approval_grants`、`run_leases`、`ws_tickets`、`idempotency_keys` 与 `photo_reference_migration_exports`。

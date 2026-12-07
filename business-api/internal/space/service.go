@@ -2,562 +2,387 @@ package space
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"sort"
 	"strings"
 	"time"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/database"
+	"github.com/Kuaghara/cognora/business-api/internal/redis"
+	"github.com/Kuaghara/cognora/business-api/internal/user"
 )
 
-const spaceIDAttempts = 3
-
-// Service exposes learning-space operations. Every method takes actorUserID
-// explicitly; callers must obtain it from authenticated middleware and must not
-// pass a client-supplied user identifier.
-type Service interface {
-	ListSpaces(ctx context.Context, actorUserID string) ([]Space, error)
-	GetCurrentSpace(ctx context.Context, actorUserID string) (Space, error)
-	CreateAndActivate(ctx context.Context, actorUserID string, input CreateSpaceInput) (Space, error)
-	UpdateSpace(ctx context.Context, actorUserID, spaceID string, input UpdateSpaceInput) (Space, error)
-	SoftDeleteSpace(ctx context.Context, actorUserID, spaceID string) error
-	ActivateSpace(ctx context.Context, actorUserID, spaceID string) (Space, error)
-
-	GetAssistantPersona(ctx context.Context, actorUserID, spaceID string) (AssistantPersona, error)
-	UpdateAssistantPersona(
-		ctx context.Context,
-		actorUserID string,
-		spaceID string,
-		input UpdateAssistantPersonaInput,
-	) (AssistantPersona, error)
-
-	GetWorkspaceConfig(ctx context.Context, actorUserID, spaceID string) (WorkspaceConfig, error)
-	UpdateWorkspaceConfig(
-		ctx context.Context,
-		actorUserID string,
-		spaceID string,
-		secondaryFeatures []string,
-	) (WorkspaceConfig, error)
-
-	GetFeatureData(ctx context.Context, actorUserID, spaceID, featureCode string) (FeatureData, error)
-	PutFeatureData(
-		ctx context.Context,
-		actorUserID string,
-		spaceID string,
-		featureCode string,
-		payload json.RawMessage,
-	) (FeatureData, error)
-	DeleteFeatureData(ctx context.Context, actorUserID, spaceID, featureCode string) error
-	ListCuratedContent(
-		ctx context.Context,
-		actorUserID string,
-		spaceID string,
-	) ([]CuratedContent, error)
+// Deps 聚合学习空间服务依赖。
+type Deps struct {
+	DB    *database.DB
+	Repo  Repository
+	Users user.Repository
+	Cache redis.Store
+	Clock cognorautil.Clock
 }
 
-// Option customizes deterministic service behavior for tests.
-type Option func(*service)
+// Service 编排学习空间、激活切换、20m Redis 热缓存失效与空间配置管理。
+type Service struct {
+	db    *database.DB
+	repo  Repository
+	users user.Repository
+	cache redis.Store
+	clock cognorautil.Clock
+}
 
-// WithClock overrides the service clock.
-func WithClock(now func() time.Time) Option {
-	return func(s *service) {
-		if now != nil {
-			s.now = now
-		}
+// NewService 构造学习空间领域服务。
+func NewService(d Deps) *Service {
+	if d.Clock == nil {
+		d.Clock = cognorautil.RealClock{}
+	}
+	return &Service{
+		db:    d.DB,
+		repo:  d.Repo,
+		users: d.Users,
+		cache: d.Cache,
+		clock: d.Clock,
 	}
 }
 
-// WithIDGenerator overrides opaque space ID generation.
-func WithIDGenerator(generate func() (string, error)) Option {
-	return func(s *service) {
-		if generate != nil {
-			s.newID = generate
-		}
+func (s *Service) runTx(ctx context.Context, fn func(context.Context) error) error {
+	if s.db != nil {
+		return s.db.InTx(ctx, fn)
+	}
+	return fn(ctx)
+}
+
+func (s *Service) invalidateCache(ctx context.Context, actorPublicID string) {
+	if s.cache != nil && actorPublicID != "" {
+		_ = s.cache.DelUserSpace(ctx, actorPublicID)
 	}
 }
 
-type service struct {
-	repository Repository
-	now        func() time.Time
-	newID      func() (string, error)
+func (s *Service) resolveUser(ctx context.Context, actorPublicID string) (user.User, error) {
+	pid := strings.TrimSpace(actorPublicID)
+	if pid == "" {
+		return user.User{}, apperr.ErrUnauthenticated
+	}
+	u, err := s.users.FindByPublicID(ctx, pid)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return user.User{}, apperr.ErrUnauthenticated
+	}
+	return u, err
 }
 
-// NewService creates a space service with an explicit repository dependency.
-func NewService(repository Repository, options ...Option) (Service, error) {
-	if repository == nil {
-		return nil, errors.New("space repository is required")
-	}
-	svc := &service{
-		repository: repository,
-		now:        func() time.Time { return time.Now().UTC() },
-		newID:      randomSpaceID,
-	}
-	for _, option := range options {
-		if option != nil {
-			option(svc)
-		}
-	}
-	return svc, nil
-}
+// Templates 返回公开教育模板目录。
+func (s *Service) Templates() []TemplateInfo { return TemplateCatalog() }
 
-func (s *service) ListSpaces(ctx context.Context, actorUserID string) ([]Space, error) {
-	actor, err := validateActorID(actorUserID)
+// List 返回用户全部未删除学习空间。
+func (s *Service) List(ctx context.Context, actorPublicID string) ([]Space, error) {
+	u, err := s.resolveUser(ctx, actorPublicID)
 	if err != nil {
 		return nil, err
 	}
-	spaces, err := s.repository.ListSpaces(ctx, actor)
+	items, err := s.repo.ListByUser(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
-
-	result := make([]Space, 0, len(spaces))
-	for _, item := range spaces {
-		if item.UserID != actor || item.IsDeleted {
-			continue
-		}
-		result = append(result, cloneSpace(item))
+	for i := range items {
+		items[i].UserPublicID = u.PublicID
 	}
-	sort.SliceStable(result, func(i, j int) bool {
-		if result[i].UpdatedAt.Equal(result[j].UpdatedAt) {
-			return result[i].ID < result[j].ID
-		}
-		return result[i].UpdatedAt.After(result[j].UpdatedAt)
-	})
-	return result, nil
+	return items, nil
 }
 
-func (s *service) GetCurrentSpace(ctx context.Context, actorUserID string) (Space, error) {
-	actor, err := validateActorID(actorUserID)
+// Current 返回当前激活空间；无激活空间返回 4091。
+func (s *Service) Current(ctx context.Context, actorPublicID string) (Space, error) {
+	u, err := s.resolveUser(ctx, actorPublicID)
 	if err != nil {
 		return Space{}, err
 	}
-	item, err := s.repository.GetCurrentSpace(ctx, actor)
+	sp, err := s.repo.FindActive(ctx, u.ID)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return Space{}, ErrNoActive
+	}
 	if err != nil {
 		return Space{}, err
 	}
-	if item.UserID != actor || item.IsDeleted || !item.IsActive {
-		return Space{}, ErrNoActiveSpace
-	}
-	return cloneSpace(item), nil
+	sp.UserPublicID = u.PublicID
+	return sp, nil
 }
 
-func (s *service) CreateAndActivate(
+// GetCurrentCached 优先读取 20m Redis 当前空间与助教人设热缓存，未命中回源 MySQL。
+func (s *Service) GetCurrentCached(
 	ctx context.Context,
-	actorUserID string,
-	input CreateSpaceInput,
+	actorPublicID string,
+) (redis.UserSpaceCache, error) {
+	pid := strings.TrimSpace(actorPublicID)
+	if pid == "" {
+		return redis.UserSpaceCache{}, apperr.ErrUnauthenticated
+	}
+	if s.cache != nil {
+		if cached, hit, err := s.cache.GetUserSpace(ctx, pid); err == nil && hit {
+			return cached, nil
+		}
+	}
+	sp, err := s.Current(ctx, pid)
+	if err != nil {
+		return redis.UserSpaceCache{}, err
+	}
+	persona := defaultPersona(sp.UserID, sp.ID)
+	if stored, found, pErr := s.repo.GetPersona(ctx, sp.UserID, sp.ID); pErr == nil && found {
+		persona = stored
+	}
+	val := redis.UserSpaceCache{
+		UserID:          sp.UserID,
+		SpaceID:         sp.ID,
+		SpacePublicID:   sp.PublicID,
+		Name:            sp.Name,
+		Description:     sp.Description,
+		TemplateType:    sp.TemplateType,
+		Goal:            sp.Goal,
+		AssistantName:   persona.AssistantName,
+		AssistantAvatar: persona.AvatarKey,
+		AssistantBio:    persona.Bio,
+	}
+	if !sp.CreatedAt.IsZero() {
+		val.CreatedAt = sp.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	if !sp.UpdatedAt.IsZero() {
+		val.UpdatedAt = sp.UpdatedAt.UTC().Format(time.RFC3339)
+	}
+	if sp.TargetDate != nil {
+		val.TargetDate = sp.TargetDate.UTC().Format("2006-01-02")
+	}
+	if s.cache != nil {
+		_ = s.cache.SetUserSpace(ctx, pid, val)
+	}
+	return val, nil
+}
+
+// ResolveSpace 校验空间归属；spacePublicID 为空时解析当前激活空间（无则返回 4091）。
+func (s *Service) ResolveSpace(
+	ctx context.Context,
+	actorPublicID, spacePublicID string,
+) (ResolvedSpace, error) {
+	u, err := s.resolveUser(ctx, actorPublicID)
+	if err != nil {
+		return ResolvedSpace{}, err
+	}
+	sid := strings.TrimSpace(spacePublicID)
+	var sp Space
+	if sid == "" {
+		sp, err = s.repo.FindActive(ctx, u.ID)
+		if errors.Is(err, apperr.ErrNotFound) {
+			return ResolvedSpace{}, ErrNoActive
+		}
+	} else {
+		sp, err = s.repo.FindByPublicID(ctx, u.ID, sid, false)
+		if errors.Is(err, apperr.ErrNotFound) {
+			return ResolvedSpace{}, ErrNotFound
+		}
+	}
+	if err != nil {
+		return ResolvedSpace{}, err
+	}
+	return ResolvedSpace{
+		UserID:        u.ID,
+		SpaceID:       sp.ID,
+		UserPublicID:  u.PublicID,
+		SpacePublicID: sp.PublicID,
+		Name:          sp.Name,
+		TemplateType:  sp.TemplateType,
+		Goal:          sp.Goal,
+		TargetDate:    sp.TargetDate,
+		IsActive:      sp.IsActive,
+	}, nil
+}
+
+// ResolveActiveSpaceID 满足 auth.SpaceResolver，优先走 20m Redis 热缓存返回当前激活空间 publicId。
+func (s *Service) ResolveActiveSpaceID(ctx context.Context, actorPublicID string) (string, error) {
+	cached, err := s.GetCurrentCached(ctx, actorPublicID)
+	if err != nil {
+		return "", err
+	}
+	return cached.SpacePublicID, nil
+}
+
+// CreateAndActivate 在单事务内取消原激活空间并创建激活新空间，提交后失效热缓存。
+func (s *Service) CreateAndActivate(
+	ctx context.Context,
+	actorPublicID string,
+	in CreateInput,
 ) (Space, error) {
-	actor, err := validateActorID(actorUserID)
+	u, err := s.resolveUser(ctx, actorPublicID)
 	if err != nil {
 		return Space{}, err
 	}
-	normalized, err := prepareCreateInput(input)
-	if err != nil {
+	tpl := NormalizeTemplate(in.TemplateType, in.Name)
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = DefaultTemplateName(tpl)
+	}
+	goal := strings.TrimSpace(in.Goal)
+	desc := strings.TrimSpace(in.Description)
+	if err := validateSpaceFields(name, goal, desc); err != nil {
 		return Space{}, err
 	}
-
-	now := s.now().UTC()
-	for attempt := 0; attempt < spaceIDAttempts; attempt++ {
-		id, idErr := s.newID()
-		if idErr != nil {
-			return Space{}, fmt.Errorf("generate space id: %w", idErr)
+	now := s.clock.Now().UTC()
+	var created Space
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		if deactErr := s.repo.DeactivateAll(txCtx, u.ID, now); deactErr != nil {
+			return deactErr
 		}
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return Space{}, errors.New("space id generator returned an empty id")
-		}
-
-		item := Space{
-			ID:           id,
-			UserID:       actor,
-			Name:         normalized.Name,
-			Description:  normalized.Description,
-			Goal:         normalized.Goal,
-			TemplateType: normalized.TemplateType,
-			TargetDate:   cloneDate(normalized.TargetDate),
+		item, createErr := s.repo.Create(txCtx, Space{
+			PublicID:     cognorautil.NewPublicID(),
+			UserID:       u.ID,
+			UserPublicID: u.PublicID,
+			Name:         name,
+			TemplateType: tpl,
+			Goal:         goal,
+			TargetDate:   normalizeDate(in.TargetDate),
+			Description:  desc,
 			IsActive:     true,
 			CreatedAt:    now,
 			UpdatedAt:    now,
-		}
-		created, createErr := s.repository.CreateAndActivateSpace(ctx, actor, item)
-		if errors.Is(createErr, ErrSpaceConflict) {
-			continue
-		}
+		})
 		if createErr != nil {
-			return Space{}, createErr
+			return createErr
 		}
-		return cloneSpace(created), nil
+		created = item
+		return nil
+	})
+	if errors.Is(err, apperr.ErrDuplicate) {
+		return Space{}, apperr.RunConflict("空间激活状态发生并发冲突，请重试")
 	}
-	return Space{}, ErrSpaceConflict
+	if err != nil {
+		return Space{}, err
+	}
+	s.invalidateCache(ctx, u.PublicID)
+	return created, nil
 }
 
-func (s *service) UpdateSpace(
+// Update 增量修改空间信息，支持 ClearTargetDate 清空倒计时，更新后失效热缓存。
+func (s *Service) Update(
 	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	input UpdateSpaceInput,
+	actorPublicID, spacePublicID string,
+	in UpdateInput,
 ) (Space, error) {
-	actor, err := validateActorID(actorUserID)
+	u, err := s.resolveUser(ctx, actorPublicID)
 	if err != nil {
 		return Space{}, err
 	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return Space{}, err
+	sid := strings.TrimSpace(spacePublicID)
+	if sid == "" {
+		return Space{}, apperr.Invalid("空间标识不能为空")
 	}
-	if input.TargetDate != nil && input.ClearTargetDate {
-		return Space{}, ErrInvalidSpaceInput
-	}
-	hasUpdate := input.Name != nil || input.Description != nil || input.Goal != nil ||
-		input.TemplateType != nil || input.TargetDate != nil || input.ClearTargetDate
-	if !hasUpdate {
-		return Space{}, ErrInvalidSpaceInput
-	}
-
-	item, err := s.getOwnedSpace(ctx, actor, id)
-	if err != nil {
-		return Space{}, err
-	}
-	if input.Name != nil {
-		name := strings.TrimSpace(*input.Name)
-		if name == "" {
-			return Space{}, ErrInvalidSpaceInput
+	now := s.clock.Now().UTC()
+	var updated Space
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		sp, findErr := s.repo.FindByPublicID(txCtx, u.ID, sid, true)
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return ErrNotFound
 		}
-		item.Name = name
-	}
-	if input.Description != nil {
-		item.Description = strings.TrimSpace(*input.Description)
-	}
-	if input.Goal != nil {
-		item.Goal = strings.TrimSpace(*input.Goal)
-	}
-	if input.TemplateType != nil {
-		item.TemplateType = normalizeTemplateType(*input.TemplateType, item.Name)
-	}
-	if input.ClearTargetDate {
-		item.TargetDate = nil
-	}
-	if input.TargetDate != nil {
-		item.TargetDate = cloneDate(input.TargetDate)
-	}
-	item.UpdatedAt = s.now().UTC()
-
-	updated, err := s.repository.UpdateSpace(ctx, actor, item)
+		if findErr != nil {
+			return findErr
+		}
+		if valErr := applySpaceUpdate(&sp, in, now); valErr != nil {
+			return valErr
+		}
+		if upErr := s.repo.Update(txCtx, sp); upErr != nil {
+			return upErr
+		}
+		sp.UserPublicID = u.PublicID
+		updated = sp
+		return nil
+	})
 	if err != nil {
 		return Space{}, err
 	}
-	return cloneSpace(updated), nil
+	s.invalidateCache(ctx, u.PublicID)
+	return updated, nil
 }
 
-func (s *service) SoftDeleteSpace(ctx context.Context, actorUserID, spaceID string) error {
-	actor, err := validateActorID(actorUserID)
+// SoftDelete 软删除空间并清除激活态及 Redis 热缓存。
+func (s *Service) SoftDelete(ctx context.Context, actorPublicID, spacePublicID string) error {
+	u, err := s.resolveUser(ctx, actorPublicID)
 	if err != nil {
 		return err
 	}
-	id, err := validateSpaceID(spaceID)
+	now := s.clock.Now().UTC()
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		sp, findErr := s.repo.FindByPublicID(txCtx, u.ID, strings.TrimSpace(spacePublicID), true)
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return ErrNotFound
+		}
+		if findErr != nil {
+			return findErr
+		}
+		return s.repo.SoftDelete(txCtx, u.ID, sp.ID, now)
+	})
 	if err != nil {
 		return err
 	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return err
-	}
-	return s.repository.SoftDeleteSpace(ctx, actor, id, s.now().UTC())
+	s.invalidateCache(ctx, u.PublicID)
+	return nil
 }
 
-func (s *service) ActivateSpace(
+// Activate 在单事务内切换当前激活空间，保障每用户最多一个激活空间并失效热缓存。
+func (s *Service) Activate(ctx context.Context, actorPublicID, spacePublicID string) (Space, error) {
+	u, err := s.resolveUser(ctx, actorPublicID)
+	if err != nil {
+		return Space{}, err
+	}
+	now := s.clock.Now().UTC()
+	var activated Space
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		sp, findErr := s.repo.FindByPublicID(txCtx, u.ID, strings.TrimSpace(spacePublicID), true)
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return ErrNotFound
+		}
+		if findErr != nil {
+			return findErr
+		}
+		if deactErr := s.repo.DeactivateAll(txCtx, u.ID, now); deactErr != nil {
+			return deactErr
+		}
+		if actErr := s.repo.SetActive(txCtx, u.ID, sp.ID, now); actErr != nil {
+			return actErr
+		}
+		sp.IsActive = true
+		sp.UpdatedAt = now
+		sp.UserPublicID = u.PublicID
+		activated = sp
+		return nil
+	})
+	if errors.Is(err, apperr.ErrDuplicate) {
+		return Space{}, apperr.RunConflict("空间激活状态发生并发冲突，请重试")
+	}
+	if err != nil {
+		return Space{}, err
+	}
+	s.invalidateCache(ctx, u.PublicID)
+	return activated, nil
+}
+
+// ClearCountdown 清空指定空间的考试倒计时目标日期。
+func (s *Service) ClearCountdown(
 	ctx context.Context,
-	actorUserID string,
-	spaceID string,
+	actorPublicID, spacePublicID string,
 ) (Space, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return Space{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return Space{}, err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return Space{}, err
-	}
-	activated, err := s.repository.ActivateSpace(ctx, actor, id, s.now().UTC())
-	if err != nil {
-		return Space{}, err
-	}
-	return cloneSpace(activated), nil
+	return s.Update(ctx, actorPublicID, spacePublicID, UpdateInput{ClearTargetDate: true})
 }
 
-func (s *service) GetAssistantPersona(
+// UpdateTargetDate 更新或清空考试目标日期（供 HTTP 与反向工具 target_date_update 复用）。
+func (s *Service) UpdateTargetDate(
 	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-) (AssistantPersona, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return AssistantPersona{}, err
+	actorPublicID, spacePublicID string,
+	targetDate *time.Time,
+) (Space, error) {
+	if strings.TrimSpace(spacePublicID) == "" {
+		res, err := s.ResolveSpace(ctx, actorPublicID, "")
+		if err != nil {
+			return Space{}, err
+		}
+		spacePublicID = res.SpacePublicID
 	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return AssistantPersona{}, err
+	if targetDate == nil {
+		return s.ClearCountdown(ctx, actorPublicID, spacePublicID)
 	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return AssistantPersona{}, err
-	}
-
-	persona, err := s.repository.GetAssistantPersona(ctx, actor, id)
-	if errors.Is(err, ErrAssistantPersonaNotFound) {
-		return AssistantPersona{
-			UserID:        actor,
-			SpaceID:       id,
-			AssistantName: DefaultAssistantName,
-		}, nil
-	}
-	if err != nil {
-		return AssistantPersona{}, err
-	}
-	return persona, nil
-}
-
-func (s *service) UpdateAssistantPersona(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	input UpdateAssistantPersonaInput,
-) (AssistantPersona, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return AssistantPersona{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return AssistantPersona{}, err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return AssistantPersona{}, err
-	}
-	normalized, err := preparePersona(input)
-	if err != nil {
-		return AssistantPersona{}, err
-	}
-	persona := AssistantPersona{
-		UserID:        actor,
-		SpaceID:       id,
-		AssistantName: normalized.AssistantName,
-		AvatarKey:     normalized.AvatarKey,
-		Bio:           normalized.Bio,
-		UpdatedAt:     s.now().UTC(),
-	}
-	if err := s.repository.UpsertAssistantPersona(ctx, actor, persona); err != nil {
-		return AssistantPersona{}, err
-	}
-	return persona, nil
-}
-
-func (s *service) GetWorkspaceConfig(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-) (WorkspaceConfig, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	item, err := s.getOwnedSpace(ctx, actor, id)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-
-	config, err := s.repository.GetWorkspaceConfig(ctx, actor, id)
-	if errors.Is(err, ErrWorkspaceConfigNotFound) {
-		return WorkspaceConfig{
-			UserID:            actor,
-			SpaceID:           id,
-			SecondaryFeatures: DefaultSecondaryFeatures(item.TemplateType),
-		}, nil
-	}
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	normalized, err := NormalizeFeatureCodes(config.SecondaryFeatures)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	if len(normalized) == 0 {
-		normalized = DefaultSecondaryFeatures(item.TemplateType)
-	}
-	config.SecondaryFeatures = normalized
-	return config, nil
-}
-
-func (s *service) UpdateWorkspaceConfig(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	secondaryFeatures []string,
-) (WorkspaceConfig, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	item, err := s.getOwnedSpace(ctx, actor, id)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	normalized, err := NormalizeFeatureCodes(secondaryFeatures)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-	if len(normalized) == 0 {
-		normalized = DefaultSecondaryFeatures(item.TemplateType)
-	}
-	config := WorkspaceConfig{
-		UserID:            actor,
-		SpaceID:           id,
-		SecondaryFeatures: normalized,
-		UpdatedAt:         s.now().UTC(),
-	}
-	if err := s.repository.UpsertWorkspaceConfig(ctx, actor, config); err != nil {
-		return WorkspaceConfig{}, err
-	}
-	return config, nil
-}
-
-func (s *service) GetFeatureData(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	featureCode string,
-) (FeatureData, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	code, err := NormalizeFeatureDataCode(featureCode)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return FeatureData{}, err
-	}
-	return s.repository.GetFeatureData(ctx, actor, id, code)
-}
-
-func (s *service) PutFeatureData(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	featureCode string,
-	payload json.RawMessage,
-) (FeatureData, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	code, err := NormalizeFeatureDataCode(featureCode)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return FeatureData{}, err
-	}
-	normalizedPayload, err := validatePayload(payload)
-	if err != nil {
-		return FeatureData{}, err
-	}
-	item := FeatureData{
-		UserID:      actor,
-		SpaceID:     id,
-		FeatureCode: code,
-		Payload:     normalizedPayload,
-		UpdatedAt:   s.now().UTC(),
-	}
-	return s.repository.PutFeatureData(ctx, actor, item, MaxFeatureDataEntries)
-}
-
-func (s *service) DeleteFeatureData(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-	featureCode string,
-) error {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return err
-	}
-	code, err := NormalizeFeatureDataCode(featureCode)
-	if err != nil {
-		return err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return err
-	}
-	return s.repository.DeleteFeatureData(ctx, actor, id, code)
-}
-
-func (s *service) ListCuratedContent(
-	ctx context.Context,
-	actorUserID string,
-	spaceID string,
-) ([]CuratedContent, error) {
-	actor, err := validateActorID(actorUserID)
-	if err != nil {
-		return nil, err
-	}
-	id, err := validateSpaceID(spaceID)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.getOwnedSpace(ctx, actor, id); err != nil {
-		return nil, err
-	}
-	return s.repository.ListCuratedContent(ctx, actor, id)
-}
-
-func (s *service) getOwnedSpace(ctx context.Context, actorUserID, spaceID string) (Space, error) {
-	item, err := s.repository.GetSpace(ctx, actorUserID, spaceID)
-	if err != nil {
-		return Space{}, err
-	}
-	if item.UserID != actorUserID || item.IsDeleted {
-		return Space{}, ErrSpaceNotFound
-	}
-	return cloneSpace(item), nil
-}
-
-func cloneSpace(item Space) Space {
-	item.TargetDate = cloneDate(item.TargetDate)
-	return item
-}
-
-var spaceIDEncoding = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
-
-func randomSpaceID() (string, error) {
-	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
-		return "", err
-	}
-	// 16 bytes encode to exactly the 26 ASCII characters allowed by the
-	// learning_spaces.public_id schema.
-	return spaceIDEncoding.EncodeToString(value[:]), nil
+	return s.Update(ctx, actorPublicID, spacePublicID, UpdateInput{TargetDate: targetDate})
 }

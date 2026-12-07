@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -194,14 +195,22 @@ fun V10ConfirmSheet(
  */
 @Composable
 fun v10InputColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = UiTokens.Colors.text,
+    unfocusedTextColor = UiTokens.Colors.text,
+    disabledTextColor = UiTokens.Colors.hint,
     focusedContainerColor = UiTokens.Colors.background,
     unfocusedContainerColor = UiTokens.Colors.background,
     disabledContainerColor = UiTokens.Colors.surfaceMuted,
     focusedBorderColor = UiTokens.Colors.primary,
-    unfocusedBorderColor = UiTokens.Colors.borderInput,
+    unfocusedBorderColor = UiTokens.Colors.borderStrong,
+    errorBorderColor = UiTokens.Colors.error,
     focusedLabelColor = UiTokens.Colors.primaryStrong,
     unfocusedLabelColor = UiTokens.Colors.hint,
+    errorLabelColor = UiTokens.Colors.error,
+    focusedPlaceholderColor = UiTokens.Colors.hint,
+    unfocusedPlaceholderColor = UiTokens.Colors.hint,
     cursorColor = UiTokens.Colors.primary,
+    errorCursorColor = UiTokens.Colors.error,
 )
 
 @Composable
@@ -214,6 +223,7 @@ fun V10SelectableChip(
 ) {
     Surface(
         modifier = modifier
+            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
             .clip(RoundedCornerShape(UiTokens.Radius.pill))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(UiTokens.Radius.pill),

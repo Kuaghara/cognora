@@ -2,259 +2,328 @@ package recommendation
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
-	"time"
 
-	"github.com/Kuaghara/complection/business-api/internal/util"
+	"github.com/Kuaghara/cognora/business-api/internal/ai"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
 )
 
-type Service struct {
-	repository Repository
-	generator  Generator
+// Deps 汇总推荐业务服务所需依赖。
+type Deps struct {
+	Repo   Repository
+	Spaces SpaceResolver
+	AI     AIGenerator
+	Clock  cognorautil.Clock
 }
 
-func NewService(repository Repository, generator Generator) (*Service, error) {
-	if repository == nil {
+// Service 编排推荐练习题的查询、删除与 AI/规则生成（供 HTTP 与 internal/tool 共用）。
+type Service struct {
+	repo   Repository
+	spaces SpaceResolver
+	ai     AIGenerator
+	clk    cognorautil.Clock
+}
+
+// NewService 构造推荐业务服务；AI 客户端可选，缺省或异常时自动降级规则模板。
+func NewService(d Deps) (*Service, error) {
+	if d.Repo == nil {
 		return nil, errors.New("recommendation repository is required")
 	}
-	if generator == nil {
-		return nil, errors.New("recommendation generator is required")
+	if d.Spaces == nil {
+		return nil, errors.New("recommendation space resolver is required")
 	}
-	return &Service{repository: repository, generator: generator}, nil
+	clk := d.Clock
+	if clk == nil {
+		clk = cognorautil.RealClock{}
+	}
+	return &Service{
+		repo:   d.Repo,
+		spaces: d.Spaces,
+		ai:     d.AI,
+		clk:    clk,
+	}, nil
 }
 
-func (s *Service) Generate(ctx context.Context, actorUserID string, input GenerateInput) (GenerateResult, error) {
-	actor := strings.TrimSpace(actorUserID)
-	if actor == "" {
-		return GenerateResult{}, ErrInvalidActor
-	}
-	tags, err := normalizeTags(input.KnowledgeTags)
-	if err != nil {
-		return GenerateResult{}, err
-	}
-	if input.Count < MinItemsPerRequest || input.Count > MaxItemsPerRequest {
-		return GenerateResult{}, ErrInvalidInput
-	}
-	key := strings.TrimSpace(input.IdempotencyKey)
-	if key == "" {
-		return GenerateResult{}, ErrInvalidInput
-	}
-	source := strings.ToUpper(strings.TrimSpace(input.Source))
-	if source == "" {
-		source = "AI"
-	}
-	if source != "AI" && source != "RULE" {
-		return GenerateResult{}, ErrInvalidInput
-	}
-	requestHash := hashRequest(tags, input.Count, source)
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
-	if err != nil {
-		return GenerateResult{}, err
-	}
-	keyHash := HashKey(key)
-	if existing, ok, err := s.repository.ClaimGroup(
-		ctx,
-		actor,
-		keyHash,
-		requestHash,
-		time.Now().UTC().Add(idempotencyTTL),
-	); err != nil {
-		return GenerateResult{}, err
-	} else if ok {
-		return existing, nil
-	}
-	completed := false
-	defer func() {
-		if !completed {
-			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = s.repository.ReleaseGroup(cleanupCtx, actor, keyHash)
-		}
-	}()
-	generated := ruleRecommendations(tags, input.Count)
-	if source == "AI" {
-		generated, err = s.generator.Generate(ctx, GenerateRequest{
-			KnowledgeTags: tags,
-			Count:         input.Count,
-			Source:        source,
-			ActorUserID:   actor,
-			SpaceID:       spaceID,
-		})
-		if err != nil {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return GenerateResult{}, ctxErr
-			}
-			generated = ruleRecommendations(tags, input.Count)
-		}
-	}
-	if len(generated) != input.Count {
-		return GenerateResult{}, ErrInvalidInput
-	}
-	for i := range generated {
-		if generated[i].Question == "" || generated[i].AnswerText == "" {
-			return GenerateResult{}, ErrInvalidInput
-		}
-		if generated[i].Priority == 0 {
-			generated[i].Priority = 3
-		}
-		if generated[i].Priority < MinPriority || generated[i].Priority > MaxPriority {
-			return GenerateResult{}, ErrInvalidInput
-		}
-		if generated[i].Source == "" {
-			generated[i].Source = source
-		}
-		if generated[i].Source != "AI" && generated[i].Source != "RULE" {
-			return GenerateResult{}, ErrInvalidInput
-		}
-		if len(generated[i].KnowledgeTags) == 0 {
-			generated[i].KnowledgeTags = tags
-		}
-		normalized, tagErr := normalizeTags(generated[i].KnowledgeTags)
-		if tagErr != nil {
-			return GenerateResult{}, tagErr
-		}
-		generated[i].KnowledgeTags = normalized
-		generated[i].KnowledgeTag = normalized[0]
-	}
-	existingItems, _ := s.repository.List(ctx, actor, spaceID)
-	existingQuestions := make(map[string]struct{}, len(existingItems))
-	for _, existingItem := range existingItems {
-		if norm := normalizeQuestionKey(existingItem.Question); norm != "" {
-			existingQuestions[norm] = struct{}{}
-		}
-	}
-	deduplicatedCount := 0
-	filtered := make([]Item, 0, len(generated))
-	for _, candidate := range generated {
-		norm := normalizeQuestionKey(candidate.Question)
-		if _, dup := existingQuestions[norm]; dup {
-			deduplicatedCount++
-			continue
-		}
-		filtered = append(filtered, candidate)
-	}
-	if len(filtered) > 0 {
-		generated = filtered
-	}
-	groupID, err := NewGroupID()
-	if err != nil {
-		return GenerateResult{}, err
-	}
-	for i := range generated {
-		publicID, idErr := util.NewPublicID()
-		if idErr != nil {
-			return GenerateResult{}, fmt.Errorf("generate recommendation public ID: %w", idErr)
-		}
-		generated[i].PublicID = publicID
-		generated[i].GroupID = groupID
-		generated[i].UserID = actor
-		generated[i].SpaceID = spaceID
-	}
-	result, err := s.repository.CompleteGroup(
-		ctx,
-		actor,
-		spaceID,
-		groupID,
-		keyHash,
-		requestHash,
-		generated,
-		GenerateResult{GroupID: groupID, Items: generated, DeduplicatedCount: deduplicatedCount},
-	)
-	if err != nil {
-		return GenerateResult{}, err
-	}
-	completed = true
-	return result, nil
-}
-
-func ruleRecommendations(tags []string, count int) []Item {
-	items := make([]Item, 0, count)
-	for index := 0; index < count; index++ {
-		tag := tags[index%len(tags)]
-		items = append(items, Item{
-			Question:      fmt.Sprintf("复习「%s」：写出核心定义，并完成一道相关练习。", tag),
-			AnswerText:    fmt.Sprintf("先复述「%s」的定义和适用条件，再对照教材例题检查步骤。", tag),
-			KnowledgeTags: []string{tag},
-			KnowledgeTag:  tag,
-			Reason:        "AI 暂时不可用，按当前知识点生成规则复习任务。",
-			Priority:      3,
-			Source:        "RULE",
-		})
-	}
-	return items
-}
-
-func (s *Service) List(ctx context.Context, actorUserID string) ([]Item, error) {
-	actor := strings.TrimSpace(actorUserID)
+// List 查询当前用户激活学习空间内的推荐练习题（最多 50 条，按优先级与时间倒序）。
+func (s *Service) List(ctx context.Context, userID string) ([]Item, error) {
+	actor := strings.TrimSpace(userID)
 	if actor == "" {
 		return nil, ErrInvalidActor
 	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	return s.repository.List(ctx, actor, spaceID)
+	return s.repo.List(ctx, actor, spaceID, KeepPerSpace)
 }
 
-func (s *Service) Delete(ctx context.Context, actorUserID, publicID string) error {
-	actor := strings.TrimSpace(actorUserID)
-	if actor == "" || strings.TrimSpace(publicID) == "" {
+// Delete 删除当前用户激活学习空间内的指定推荐题。
+func (s *Service) Delete(ctx context.Context, userID, publicID string) error {
+	actor := strings.TrimSpace(userID)
+	if actor == "" {
 		return ErrInvalidActor
 	}
-	spaceID, err := s.repository.ResolveActiveSpaceID(ctx, actor)
+	id := strings.TrimSpace(publicID)
+	if id == "" {
+		return ErrInvalidInput
+	}
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
 	if err != nil {
 		return err
 	}
-	return s.repository.Delete(ctx, actor, spaceID, publicID)
+	return s.repo.Delete(ctx, actor, spaceID, id)
 }
 
-func normalizeTags(raw []string) ([]string, error) {
+// Generate 为当前用户激活学习空间生成并落库推荐题（供 HTTP 接口调用）。
+func (s *Service) Generate(
+	ctx context.Context,
+	userID string,
+	input GenerateInput,
+) (GenerateResult, error) {
+	actor := strings.TrimSpace(userID)
+	if actor == "" {
+		return GenerateResult{}, ErrInvalidActor
+	}
+	spaceID, err := s.spaces.ResolveActiveSpace(ctx, actor)
+	if err != nil {
+		return GenerateResult{}, err
+	}
+	return s.GenerateForSpace(ctx, actor, spaceID, input)
+}
+
+// GenerateForSpace 为指定用户与空间生成并原子落库推荐题（供 internal/tool recommendation_generate 复用）。
+func (s *Service) GenerateForSpace(
+	ctx context.Context,
+	userID, spaceID string,
+	input GenerateInput,
+) (GenerateResult, error) {
+	actor := strings.TrimSpace(userID)
+	if actor == "" {
+		return GenerateResult{}, ErrInvalidActor
+	}
+	space := strings.TrimSpace(spaceID)
+	if space == "" {
+		return GenerateResult{}, ErrNoActiveSpace
+	}
+	tags, src, err := validateInput(input)
+	if err != nil {
+		return GenerateResult{}, err
+	}
+
+	items, usedSrc, err := s.buildItems(ctx, actor, space, tags, input.Count, src)
+	if err != nil {
+		return GenerateResult{}, err
+	}
+
+	items, dedup := s.filterDupes(ctx, actor, space, items)
+	groupID := s.newID()
+	for i := range items {
+		items[i].PublicID = s.newID()
+		items[i].GroupID = groupID
+		items[i].UserID = actor
+		items[i].SpaceID = space
+	}
+
+	saved, err := s.repo.SaveBatch(ctx, actor, space, items, KeepPerSpace)
+	if err != nil {
+		return GenerateResult{}, err
+	}
+	return GenerateResult{
+		GroupID:           groupID,
+		Items:             saved,
+		Source:            usedSrc,
+		DeduplicatedCount: dedup,
+	}, nil
+}
+
+func (s *Service) buildItems(
+	ctx context.Context,
+	userID, spaceID string,
+	tags []string,
+	count int,
+	src Source,
+) ([]Item, Source, error) {
+	if src == SourceRule || s.ai == nil {
+		return ruleItems(tags, count), SourceRule, nil
+	}
+
+	reqID := cognorautil.RequestIDFrom(ctx)
+	if reqID == "" {
+		reqID = cognorautil.NewPrefixedID("req")
+	}
+	callCtx := ai.WithCallAuth(ctx, ai.CallAuth{
+		UserID:  userID,
+		SpaceID: spaceID,
+	})
+	resp, err := s.ai.GenerateRecommendations(callCtx, ai.RecommendReq{
+		RequestID:     reqID,
+		KnowledgeTags: tags,
+		Count:         int32(count),
+		Source:        string(SourceAI),
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, "", ctx.Err()
+		}
+		// AI 不可用时无缝回退规则模板，不阻塞学习闭环。
+		return ruleItems(tags, count), SourceRule, nil
+	}
+
+	items, err := convertAIItems(resp.Items, tags, count)
+	if err != nil {
+		return nil, "", err
+	}
+	return items, SourceAI, nil
+}
+
+func (s *Service) filterDupes(
+	ctx context.Context,
+	userID, spaceID string,
+	items []Item,
+) ([]Item, int) {
+	existing, err := s.repo.List(ctx, userID, spaceID, KeepPerSpace)
+	if err != nil || len(existing) == 0 {
+		return items, 0
+	}
+	seen := make(map[string]struct{}, len(existing))
+	for _, it := range existing {
+		if k := normQuestion(it.Question); k != "" {
+			seen[k] = struct{}{}
+		}
+	}
+
+	filtered := make([]Item, 0, len(items))
+	dedup := 0
+	for _, it := range items {
+		k := normQuestion(it.Question)
+		if _, dup := seen[k]; dup {
+			dedup++
+			continue
+		}
+		seen[k] = struct{}{}
+		filtered = append(filtered, it)
+	}
+	if len(filtered) == 0 {
+		return items, dedup
+	}
+	return filtered, dedup
+}
+
+func (s *Service) newID() string {
+	id, err := cognorautil.NewULID(s.clk.Now().UTC())
+	if err != nil {
+		return cognorautil.NewPublicID()
+	}
+	return id
+}
+
+func validateInput(in GenerateInput) ([]string, Source, error) {
+	tags, err := cleanTags(in.KnowledgeTags, MaxInputTags)
+	if err != nil {
+		return nil, "", err
+	}
+	if in.Count < MinCount || in.Count > MaxCount {
+		return nil, "", ErrInvalidInput
+	}
+	src := Source(strings.ToUpper(strings.TrimSpace(string(in.Source))))
+	if src == "" {
+		src = SourceAI
+	}
+	if !src.Valid() {
+		return nil, "", ErrInvalidInput
+	}
+	return tags, src, nil
+}
+
+func convertAIItems(raw []ai.RecommendItem, fallbackTags []string, limit int) ([]Item, error) {
+	if len(raw) == 0 {
+		return nil, ErrSchemaInvalid
+	}
+	if len(raw) > limit {
+		raw = raw[:limit]
+	}
+
+	out := make([]Item, 0, len(raw))
+	for _, it := range raw {
+		q := strings.TrimSpace(it.Question)
+		ans := strings.TrimSpace(it.AnswerText)
+		reason := strings.TrimSpace(it.Reason)
+		if q == "" || ans == "" || reason == "" {
+			return nil, ErrSchemaInvalid
+		}
+		prio := int(it.Priority)
+		if prio == 0 {
+			prio = DefaultPriority
+		}
+		if prio < MinPriority || prio > MaxPriority {
+			return nil, ErrSchemaInvalid
+		}
+		tags := it.KnowledgeTags
+		if len(tags) == 0 {
+			tags = fallbackTags
+		}
+		cleaned, err := cleanTags(tags, MaxItemTags)
+		if err != nil {
+			return nil, ErrSchemaInvalid
+		}
+		out = append(out, Item{
+			KnowledgeTag:  cleaned[0],
+			KnowledgeTags: cleaned,
+			Question:      q,
+			AnswerText:    ans,
+			Reason:        reason,
+			Priority:      prio,
+			Source:        SourceAI,
+		})
+	}
+	return out, nil
+}
+
+func ruleItems(tags []string, count int) []Item {
+	out := make([]Item, 0, count)
+	for i := 0; i < count; i++ {
+		tag := tags[i%len(tags)]
+		out = append(out, Item{
+			KnowledgeTag:  tag,
+			KnowledgeTags: []string{tag},
+			Question:      fmt.Sprintf("复习「%s」：写出核心定义，并完成一道针对性巩固练习。", tag),
+			AnswerText:    fmt.Sprintf("先复述「%s」的定义与适用条件，再对照例题核对关键推导步骤。", tag),
+			Reason:        "基于当前薄弱知识点生成的规则巩固任务。",
+			Priority:      DefaultPriority,
+			Source:        SourceRule,
+		})
+	}
+	return out
+}
+
+func cleanTags(raw []string, maxLen int) ([]string, error) {
 	if len(raw) == 0 {
 		return nil, ErrInvalidInput
 	}
-	result := make([]string, 0, len(raw))
-	seen := map[string]struct{}{}
-	for _, value := range raw {
-		tag := strings.TrimSpace(value)
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, v := range raw {
+		tag := strings.TrimSpace(v)
 		if tag == "" {
 			return nil, ErrInvalidInput
 		}
-		if _, exists := seen[tag]; exists {
+		if _, dup := seen[tag]; dup {
 			continue
 		}
 		seen[tag] = struct{}{}
-		result = append(result, tag)
-		if len(result) == 10 {
+		out = append(out, tag)
+		if len(out) == maxLen {
 			break
 		}
 	}
-	if len(result) == 0 {
+	if len(out) == 0 {
 		return nil, ErrInvalidInput
 	}
-	return result, nil
+	return out, nil
 }
 
-func HashKey(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
-}
-
-func hashRequest(tags []string, count int, source string) string {
-	normalized := append([]string(nil), tags...)
-	sort.Strings(normalized)
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%v|%d|%s", normalized, count, source)))
-	return hex.EncodeToString(sum[:])
-}
-
-func NewGroupID() (string, error) {
-	return randomPublicID()
-}
-
-func normalizeQuestionKey(raw string) string {
+func normQuestion(raw string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(raw)), " "))
 }

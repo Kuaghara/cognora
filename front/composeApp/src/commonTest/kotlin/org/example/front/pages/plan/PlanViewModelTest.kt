@@ -39,24 +39,32 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `complete task should remove it from ui state`() = runBlocking {
-        val task = planTask(id = 21L)
+    fun `complete task should update it in place and keep day summary counts accurate`() = runBlocking {
+        val task1 = planTask(id = 21L)
+        val task2 = planTask(id = 22L)
         val useCase = FakePlanUseCase().apply {
-            completeResult = Result.success(task.copy(status = "COMPLETED"))
+            completeResult = Result.success(task1.copy(status = "COMPLETED"))
         }
         val viewModel = createViewModel(
             useCase = useCase,
-            initialState = loadedState(tasks = listOf(task))
+            initialState = loadedState(tasks = listOf(task1, task2))
         )
 
-        viewModel.dispatch(PlanUiIntent.CompleteTask(task))
+        viewModel.dispatch(PlanUiIntent.CompleteTask(task1))
 
         val state = withTimeout(5_000) {
             viewModel.state.first {
-                it.completingTaskId == null && it.tasks.none { taskItem -> taskItem.id == task.id }
+                it.completingTaskId == null &&
+                    it.tasks.firstOrNull { item -> item.id == task1.id }?.let { item ->
+                        isCompletedPlanStatus(item.status)
+                    } == true
             }
         }
-        assertTrue(state.tasks.isEmpty())
+        assertEquals(2, state.tasks.size)
+        assertEquals(2, state.selectedTasks.size)
+        assertEquals(1, state.selectedTasks.count { isCompletedPlanStatus(it.status) })
+        assertEquals("COMPLETED", state.tasks.first { it.id == task1.id }.status)
+        assertEquals("PENDING", state.tasks.first { it.id == task2.id }.status)
         assertEquals(null, state.errorMessage)
     }
 
@@ -159,6 +167,27 @@ class PlanViewModelTest {
         assertEquals(null, data.warning)
     }
 
+    @Test
+    fun `load should retain completed tasks so completed counts stay visible`() = runBlocking {
+        val repository = FakePlanRepository().apply {
+            weekPlansResult = Result.success(
+                WeekPlansResponse(
+                    weekStart = TODAY.toString(),
+                    weekEnd = TODAY.toString(),
+                    tasks = listOf(
+                        rawPlanItem(id = 51L, planType = "REVIEW", status = "PENDING"),
+                        rawPlanItem(id = 52L, planType = "RECITE", status = "COMPLETED")
+                    )
+                )
+            )
+        }
+        val data = DefaultPlanUseCase(repository).load(USER_ID, TODAY).getOrThrow()
+
+        assertEquals(2, data.tasks.size)
+        assertEquals(1, data.tasks.count { isCompletedPlanStatus(it.status) })
+        assertEquals(listOf(51L, 52L), data.tasks.map { it.id })
+    }
+
     private fun createViewModel(
         useCase: PlanUseCase = FakePlanUseCase(),
         initialState: PlanUiState = PlanUiState(
@@ -208,7 +237,8 @@ private fun LocalDate.minusOneDay(): LocalDate {
 
 private fun rawPlanItem(
     id: Long,
-    planType: String
+    planType: String,
+    status: String = "PENDING"
 ): StudyPlanItem {
     return StudyPlanItem(
         id = id,
@@ -218,7 +248,7 @@ private fun rawPlanItem(
         startDate = TODAY.toString(),
         endDate = TODAY.toString(),
         isLongTerm = false,
-        status = "PENDING",
+        status = status,
         createdAt = TODAY.toString(),
         updatedAt = TODAY.toString()
     )

@@ -1,0 +1,188 @@
+syntax = "proto3";
+
+package cognora.v1;
+
+option go_package = "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1";
+option py_generic_services = false;
+
+message PingAssistantHarnessRequest {
+  string request_id = 1;
+}
+
+message PingAssistantHarnessResponse {
+  string request_id = 1;
+  string service = 2;
+  string status = 3;
+}
+
+// TurnMode selects the stateless execution mode for AssistantHarnessService.ExecuteTurn.
+enum TurnMode {
+  TURN_MODE_UNSPECIFIED = 0;
+  TURN_MODE_NEW_MESSAGE = 1;
+  TURN_MODE_RESUME_INPUT = 2;
+  TURN_MODE_APPROVAL_SUMMARY = 3;
+}
+
+// ApprovalDecision records the user decision committed by business-api before summary generation.
+enum ApprovalDecision {
+  APPROVAL_DECISION_UNSPECIFIED = 0;
+  APPROVAL_DECISION_APPROVED = 1;
+  APPROVAL_DECISION_REJECTED = 2;
+}
+
+message SpaceContext {
+  string public_id = 1;
+  string template_type = 2;
+  string display_name = 3;
+  string assistant_name = 4;
+  string assistant_bio = 5;
+  string target_date = 6;
+  string goal = 7;
+}
+
+// ChatMessage carries a role/content turn for stateless conversation or quick-reader history.
+message ChatMessage {
+  string role = 1;
+  string content = 2;
+}
+
+// ApprovalOutcome passes the locally committed approval result from business-api
+// when TurnMode is TURN_MODE_APPROVAL_SUMMARY (no write or approval tools are injected).
+message ApprovalOutcome {
+  int32 sequence_no = 1;
+  string tool_name = 2;
+  ApprovalDecision decision = 3;
+  string result_json = 4;
+  string preview_json = 5;
+}
+
+message ExecuteTurnRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string run_id = 3;
+  TurnMode turn_mode = 4;
+  SpaceContext space_context = 5;
+  string summary = 6;
+  repeated ChatMessage recent_messages = 7;
+  string user_input = 8;
+  string pending_input_prompt = 9;
+  ApprovalOutcome approval_outcome = 10;
+}
+
+message InterpretReportRequest {
+  string request_id = 1;
+  string report_json = 2;
+}
+
+message GenerateRecommendationsRequest {
+  string request_id = 1;
+  repeated string knowledge_tags = 2;
+  int32 count = 3;
+  string source = 4;
+}
+
+message RecommendationDraft {
+  string question = 1;
+  string answer_text = 2;
+  repeated string knowledge_tags = 3;
+  string reason = 4;
+  int32 priority = 5;
+}
+
+message GenerateRecommendationsResponse {
+  string request_id = 1;
+  repeated RecommendationDraft items = 2;
+  string source = 3;
+  string model = 4;
+}
+
+// QuickReaderChatRequest is completely stateless; follow-up turns pass local history_messages.
+message QuickReaderChatRequest {
+  string request_id = 1;
+  string material_id = 2;
+  string material_title = 3;
+  string selected_text = 4;
+  string context_before = 5;
+  string context_after = 6;
+  string action = 7;
+  string question = 8;
+  repeated ChatMessage history_messages = 9;
+}
+
+enum TextKind {
+  TEXT_KIND_UNSPECIFIED = 0;
+  TEXT_KIND_QUESTION = 1;
+  TEXT_KIND_ANSWER = 2;
+  TEXT_KIND_NOTE = 3;
+}
+
+enum CorrectionType {
+  CORRECTION_TYPE_UNSPECIFIED = 0;
+  CORRECTION_TYPE_TYPO = 1;
+  CORRECTION_TYPE_PUNCTUATION = 2;
+  CORRECTION_TYPE_FORMAT = 3;
+}
+
+enum CorrectionSource {
+  CORRECTION_SOURCE_UNSPECIFIED = 0;
+  CORRECTION_SOURCE_SERVER_HARNESS = 1;
+}
+
+message TextCorrection {
+  string from = 1;
+  string to = 2;
+  CorrectionType type = 3;
+}
+
+message CorrectTextRequest {
+  string request_id = 1;
+  string raw_text = 2;
+  string source_record_id = 3;
+  TextKind text_kind = 4;
+}
+
+message CorrectTextResponse {
+  string raw_text = 1;
+  string corrected_text = 2;
+  repeated TextCorrection corrections = 3;
+  double confidence = 4;
+  CorrectionSource source = 5;
+  bool needs_confirmation = 6;
+}
+
+// HarnessEvent streams lifecycle, tool, delta, input_required, final, and usage events.
+// Event names: start, stage, tool_call, tool_result, delta, input_required, final, done, error, cancelled.
+message HarnessEvent {
+  string event = 1;
+  string request_id = 2;
+  string run_id = 3;
+  string stage = 4;
+  string field = 5;
+  string delta = 6;
+  int64 seq = 7;
+  string error_code = 8;
+  string error_message = 9;
+  string result_json = 10;
+  string resource_id = 11;
+  int64 state_version = 12;
+  int64 input_tokens = 13;
+  int64 output_tokens = 14;
+  int64 cache_hit_tokens = 15;
+}
+
+// AssistantHarnessService is the stateless Go -> Python AI orchestration contract.
+// Authentication uses mTLS plus gRPC metadata `authorization: Bearer <delegated-jwt>`.
+service AssistantHarnessService {
+  rpc PingAssistantHarness(PingAssistantHarnessRequest) returns (PingAssistantHarnessResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ExecuteTurn(ExecuteTurnRequest) returns (stream HarnessEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc InterpretReport(InterpretReportRequest) returns (stream HarnessEvent);
+  rpc GenerateRecommendations(GenerateRecommendationsRequest) returns (GenerateRecommendationsResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc QuickReaderChat(QuickReaderChatRequest) returns (stream HarnessEvent);
+  rpc CorrectText(CorrectTextRequest) returns (CorrectTextResponse);
+}

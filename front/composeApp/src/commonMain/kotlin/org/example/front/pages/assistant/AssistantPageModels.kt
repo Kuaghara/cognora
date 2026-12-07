@@ -54,7 +54,8 @@ data class AssistantApprovalPrompt(
     val sequenceNo: Int,
     val prompt: String,
     val preview: String,
-    val expiresAt: String? = null
+    val expiresAt: String? = null,
+    val toolName: String = ""
 )
 
 data class AssistantPageUiState(
@@ -71,10 +72,16 @@ data class AssistantPageUiState(
     val isResolvingApproval: Boolean = false,
     val conversations: List<AssistantConversationSummary> = emptyList(),
     val activeConversationId: String? = null,
+    val activeRunId: String? = null,
+    val lastEventSeq: Long = 0L,
     val conversationsLoading: Boolean = false,
     val conversationsHasNext: Boolean = false,
     val conversationsLoadingMore: Boolean = false,
     val historyHasNext: Boolean = false,
     val historyLoading: Boolean = false,
+    val isResyncing: Boolean = false,
     val statusMessage: String?
-)
+) {
+    val showResyncBanner: Boolean
+        get() = isSending && isResyncing
+}

@@ -74,16 +74,19 @@ class SseClient(
                         }
 
                         val channel = response.bodyAsChannel()
+                        var eventId: Long? = null
                         var eventName: String? = null
                         val dataLines = mutableListOf<String>()
 
                         suspend fun emitFrame(): Boolean {
                             if (dataLines.isEmpty()) {
+                                eventId = null
                                 eventName = null
                                 return false
                             }
-                            val event = parse(eventName, dataLines.joinToString("\n"))
+                            val event = parse(eventName, dataLines.joinToString("\n"), eventId)
                             emit(event)
+                            eventId = null
                             eventName = null
                             dataLines.clear()
                             return event.terminal
@@ -104,6 +107,10 @@ class SseClient(
                             }
                             when {
                                 line.startsWith(":") -> Unit
+                                line.startsWith("id:") -> {
+                                    eventId = line.substringAfter("id:").removePrefix(" ").trim().toLongOrNull()
+                                }
+
                                 line.startsWith("event:") -> {
                                     eventName = line.substringAfter("event:").removePrefix(" ")
                                 }
@@ -151,7 +158,7 @@ class SseClient(
         }
     }
 
-    fun parse(eventName: String?, rawData: String): SseEvent {
+    fun parse(eventName: String?, rawData: String, eventId: Long? = null): SseEvent {
         val parsedJson = if (rawData.isBlank() || rawData == "[DONE]") {
             null
         } else {
@@ -179,7 +186,7 @@ class SseClient(
                 ?: objectData?.stringValue("run_id"),
             resourceId = objectData?.stringValue("resourceId")
                 ?: objectData?.stringValue("resource_id"),
-            seq = objectData?.longValue("seq"),
+            seq = eventId ?: objectData?.longValue("seq"),
             timestamp = objectData?.stringValue("timestamp"),
             terminal = name in TERMINAL_EVENTS,
         )

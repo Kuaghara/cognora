@@ -58,7 +58,7 @@ fun AssistantRoute(
 
     DisposableEffect(stateHolder) {
         onDispose {
-            stateHolder.dispatch(AssistantUiIntent.Cancel)
+            stateHolder.dispatch(AssistantUiIntent.DetachStream)
         }
     }
 

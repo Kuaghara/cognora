@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package cognora.v1;
+
+option go_package = "github.com/Kuaghara/cognora/api/proto/gen/go/cognora/v1;cognorav1";
+option py_generic_services = false;
+
+message CheckRequest {
+  string service = 1;
+}
+
+enum HealthStatus {
+  HEALTH_STATUS_UNSPECIFIED = 0;
+  HEALTH_STATUS_SERVING = 1;
+  HEALTH_STATUS_NOT_SERVING = 2;
+  HEALTH_STATUS_UNKNOWN = 3;
+}
+
+message CheckResponse {
+  HealthStatus status = 1;
+  string service = 2;
+}
+
+// HealthService exposes lightweight internal gRPC readiness checks.
+service HealthService {
+  rpc Check(CheckRequest) returns (CheckResponse);
+}

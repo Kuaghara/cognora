@@ -40,6 +40,27 @@ data class ApiError(
 ) {
     val requiresLogin: Boolean
         get() = kind == ApiErrorKind.UNAUTHORIZED || kind == ApiErrorKind.REFRESH_REPLAY
+
+    val isDedupConflict: Boolean
+        get() = kind == ApiErrorKind.IDEMPOTENCY_CONFLICT || code == 4092
+
+    val isNoActiveSpace: Boolean
+        get() = kind == ApiErrorKind.NO_ACTIVE_SPACE || code == 4091
+}
+
+fun Throwable?.isDedupConflict(): Boolean {
+    return (this as? ApiException)?.error?.isDedupConflict == true
+}
+
+fun Throwable?.isNoActiveSpace(): Boolean {
+    var current = this
+    while (current != null) {
+        if ((current as? ApiException)?.error?.isNoActiveSpace == true) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
 }
 
 class ApiException(
@@ -48,6 +69,8 @@ class ApiException(
 ) : Exception(error.message, cause)
 
 object ApiErrorMapper {
+    const val DEDUP_CONFLICT_MESSAGE: String = "请勿重复提交"
+
     fun fromEnvelope(
         httpStatus: Int,
         code: Int,
@@ -55,11 +78,16 @@ object ApiErrorMapper {
         requestId: String?,
     ): ApiError {
         val kind = kindForCode(code) ?: kindForStatus(httpStatus)
+        val message = if (kind == ApiErrorKind.IDEMPOTENCY_CONFLICT) {
+            DEDUP_CONFLICT_MESSAGE
+        } else {
+            serverMessage?.takeIf(String::isNotBlank) ?: defaultMessage(kind)
+        }
         return ApiError(
             kind = kind,
             httpStatus = httpStatus,
             code = code,
-            message = serverMessage?.takeIf(String::isNotBlank) ?: defaultMessage(kind),
+            message = message,
             requestId = requestId?.takeIf(String::isNotBlank),
         )
     }
@@ -132,7 +160,7 @@ object ApiErrorMapper {
         ApiErrorKind.FORBIDDEN -> "无权执行此操作"
         ApiErrorKind.NOT_FOUND -> "请求的资源不存在"
         ApiErrorKind.NO_ACTIVE_SPACE -> "请先选择或创建学习空间"
-        ApiErrorKind.IDEMPOTENCY_CONFLICT -> "请求冲突，请刷新后重试"
+        ApiErrorKind.IDEMPOTENCY_CONFLICT -> DEDUP_CONFLICT_MESSAGE
         ApiErrorKind.CONFLICT_IN_PROGRESS -> "同一操作正在执行中"
         ApiErrorKind.JUDGE_SESSION_EXPIRED -> "判题会话已过期或完成"
         ApiErrorKind.INVALID_STATE, ApiErrorKind.STALE_LEASE -> "当前状态不允许此操作"

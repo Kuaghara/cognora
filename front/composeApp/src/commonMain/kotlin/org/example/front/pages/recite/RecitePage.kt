@@ -8,19 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -28,10 +27,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import front.composeapp.generated.resources.Res
@@ -41,13 +41,15 @@ import front.composeapp.generated.resources.ic_v10_plus
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
-import org.example.front.pages.common.V10HorizontalDivider
 import org.example.front.pages.common.V10IconBadge
 import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
 import org.example.front.pages.common.V10ProgressBar
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -152,7 +154,7 @@ private fun ArticleList(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
                 Text(
-                    text = "选择文章或从阅读资料创建",
+                    text = "选择要背诵的文章",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = UiTokens.Colors.text,
@@ -169,19 +171,8 @@ private fun ArticleList(
             item { NoticeCard(state.statusMessage.orEmpty()) }
         }
         if (state.isArticleLoading) {
-            item {
-                V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Text("正在加载背诵文章…", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+            items(2, key = { "recite-skeleton-$it" }) {
+                V10SkeletonCard(lineCount = 3)
             }
         }
         if (!state.isArticleLoading && state.articles.isEmpty()) {
@@ -231,34 +222,37 @@ private fun EmptyArticleState(onCreate: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 520.dp)
-            .padding(top = UiTokens.Spacing.space40),
+            .padding(
+                horizontal = UiTokens.Spacing.space16,
+                vertical = UiTokens.Spacing.space40,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(
-            UiTokens.Spacing.space16,
-            Alignment.CenterVertically,
-        ),
+        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
     ) {
         V10IconBadge(
             icon = Res.drawable.ic_feature_mic,
             contentDescription = null,
-            size = 64.dp,
+            tint = UiTokens.Colors.memorize,
+            background = UiTokens.Colors.memorizeSoft,
+            size = 56.dp,
         )
         Text(
             text = "还没有背诵文章",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = UiTokens.Colors.text,
+            textAlign = TextAlign.Center,
         )
         Text(
-            text = "手动录入一段原文，或从阅读资料创建。",
+            text = "手动录入一段诗文、考点或英语段落，立即开始分段背诵。",
             style = MaterialTheme.typography.bodySmall,
             color = UiTokens.Colors.hint,
+            textAlign = TextAlign.Center,
         )
         V10PrimaryButton(
             text = "新建背诵文章",
             onClick = onCreate,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(min = 180.dp, max = 280.dp),
         )
     }
 }
@@ -286,7 +280,7 @@ private fun ArticleCard(
                 )
                 Text(
                     text = "${article.content.length} 字",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabularNums(),
                     color = UiTokens.Colors.hint,
                 )
             }
@@ -464,7 +458,7 @@ private fun RecordingContent(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = formatElapsed(state.elapsedSeconds),
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineLarge.tabularNums(),
                         fontWeight = FontWeight.Bold,
                         color = UiTokens.Colors.text,
                     )
@@ -519,17 +513,24 @@ private fun RecordingContent(
                     ) {
                         Text(
                             text = "第 ${state.currentSegmentIndex + 1}/${state.segments.size.coerceAtLeast(1)} 段",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.tabularNums(),
                             color = UiTokens.Colors.hint,
                         )
-                        Text(
-                            text = if (state.showHintText) "隐藏提示" else "显示提示",
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                 .clickable { onIntent(ReciteUiIntent.ToggleHint) }
-                                .padding(UiTokens.Spacing.space4),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                                .padding(horizontal = UiTokens.Spacing.space10),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (state.showHintText) "隐藏提示" else "显示提示",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
                     }
                     Text(
                         text = if (state.showHintText) {
@@ -549,31 +550,53 @@ private fun RecordingContent(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "上一段",
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                 .clickable { onIntent(ReciteUiIntent.PreviousSegment) }
-                                .padding(UiTokens.Spacing.space6),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
-                        Text(
-                            text = "全文",
+                                .padding(horizontal = UiTokens.Spacing.space12),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "上一段",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                 .clickable { onIntent(ReciteUiIntent.OpenFullText) }
-                                .padding(UiTokens.Spacing.space6),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.hint,
-                        )
-                        Text(
-                            text = "下一段",
+                                .padding(horizontal = UiTokens.Spacing.space12),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "全文",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = UiTokens.Colors.textSecondary,
+                            )
+                        }
+                        Box(
                             modifier = Modifier
+                                .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                                .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                                 .clickable { onIntent(ReciteUiIntent.NextSegment) }
-                                .padding(UiTokens.Spacing.space6),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = UiTokens.Colors.primaryStrong,
-                        )
+                                .padding(horizontal = UiTokens.Spacing.space12),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "下一段",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                        }
                     }
                 }
             }
@@ -612,172 +635,200 @@ private fun ResultContent(
     state: ReciteUiState,
     onIntent: (ReciteUiIntent) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(UiTokens.Spacing.pageHorizontal),
-        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
-    ) {
-        if (state.isSubmitting) {
-            V10Card(
-                color = UiTokens.Colors.primarySoft,
-                contentPadding = PaddingValues(UiTokens.Spacing.space16),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Column {
-                        Text(
-                            text = "正在分析背诵结果",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = state.streamProgress ?: "正在逐段比对…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = UiTokens.Colors.hint,
-                        )
-                    }
-                }
-            }
-            if (state.liveTranscript.isNotBlank()) {
-                NoticeCard("实时转写：${state.liveTranscript}")
-            }
-        }
-        state.result?.let { result ->
-            ScoreResultHero(result)
-            V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
-                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
-                    Text(
-                        text = "原文与识别",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = UiTokens.Colors.text,
-                    )
-                    Text(
-                        text = "漏词 ${result.missingWords.size} · 错词 ${result.wrongWords.size}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UiTokens.Colors.hint,
-                    )
-                    if (result.missingWords.isNotEmpty()) {
-                        ResultLine(
-                            title = "遗漏",
-                            value = result.missingWords.take(8).joinToString("、"),
-                            color = UiTokens.Colors.warning,
-                        )
-                    }
-                    if (result.wrongWords.isNotEmpty()) {
-                        ResultLine(
-                            title = "识别差异",
-                            value = result.wrongWords.take(8).joinToString("、"),
-                            color = UiTokens.Colors.error,
-                        )
-                    }
-                    if (result.lowConfidenceWords.isNotEmpty()) {
-                        ResultLine(
-                            title = "低置信词",
-                            value = result.lowConfidenceWords.take(8).joinToString("、"),
-                            color = UiTokens.Colors.warning,
-                        )
-                    }
-                    ResultLine(
-                        title = "准确率判定",
-                        value = if (result.lowAccuracy) "低于 90%，建议加强复习" else "达到 90%",
-                        color = if (result.lowAccuracy) UiTokens.Colors.warning else UiTokens.Colors.success,
-                    )
-                    ResultLine(
-                        title = "建议来源",
-                        value = when (result.suggestionSource) {
-                            "RULE" -> "规则"
-                            "SERVER_AI" -> "服务端 AI"
-                            "HYBRID" -> "规则 + AI"
-                            else -> result.suggestionSource.ifBlank { "规则" }
-                        },
-                        color = UiTokens.Colors.hint,
-                    )
-                }
-            }
-            V10Card(
-                color = UiTokens.Colors.surface,
-                contentPadding = PaddingValues(UiTokens.Spacing.space16),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
-                    Text(
-                        text = "建议",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = UiTokens.Colors.text,
-                    )
-                    Text(
-                        text = result.suggestion.ifBlank {
-                            "最后一句停顿较长，建议单独复习后再完整背诵一次。"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UiTokens.Colors.textSecondary,
-                    )
-                }
-            }
-        } ?: Text(
-            text = state.statusMessage ?: "暂无有效结果，请重新背诵。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = UiTokens.Colors.hint,
-        )
-
-        if (state.streamSuggestion.isNotBlank()) {
-            NoticeCard(state.streamSuggestion)
-        }
-        if (state.isConfirmed) {
-            CandidateActionsCard(
-                state = state,
-                onIntent = onIntent,
-            )
-        }
-        Box(modifier = Modifier.weight(1f))
-        if (state.result != null && !state.isConfirmed) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-            ) {
-                V10PrimaryButton(
-                    text = "放弃本次",
-                    onClick = { onIntent(ReciteUiIntent.CancelResult) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !state.isConfirming,
-                    variant = AppButtonVariant.SECONDARY,
-                )
-                V10PrimaryButton(
-                    text = if (state.isConfirming) "正在保存..." else "确认并保存",
-                    onClick = { onIntent(ReciteUiIntent.ConfirmResult) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !state.isConfirming,
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space16,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space20,
+            ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space16),
         ) {
-            V10PrimaryButton(
-                text = "重新背诵",
-                onClick = { onIntent(ReciteUiIntent.Retry) },
-                modifier = Modifier.weight(1f),
-                enabled = !state.isConfirming,
-                variant = AppButtonVariant.SECONDARY,
-            )
-            V10PrimaryButton(
-                text = "换一篇",
-                onClick = { onIntent(ReciteUiIntent.ChooseOther) },
-                modifier = Modifier.weight(1f),
-                enabled = !state.isConfirming,
-            )
+            if (state.isSubmitting) {
+                item(key = "recite-submitting") {
+                    V10Card(
+                        color = UiTokens.Colors.primarySoft,
+                        borderColor = UiTokens.Colors.primary.copy(alpha = 0.25f),
+                        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
+                            Text(
+                                text = "正在分析背诵结果",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.primaryStrong,
+                            )
+                            Text(
+                                text = state.streamProgress ?: "正在逐段比对原文与录音转写…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+                if (state.liveTranscript.isNotBlank()) {
+                    item(key = "recite-live-transcript") {
+                        NoticeCard("实时转写：${state.liveTranscript}")
+                    }
+                }
+            }
+
+            val result = state.result
+            if (result != null) {
+                item(key = "recite-score-hero") {
+                    ScoreResultHero(result)
+                }
+                item(key = "recite-diff-card") {
+                    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+                            Text(
+                                text = "原文与识别",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.text,
+                            )
+                            Text(
+                                text = "漏词 ${result.missingWords.size} · 错词 ${result.wrongWords.size}",
+                                style = MaterialTheme.typography.bodySmall.tabularNums(),
+                                color = UiTokens.Colors.hint,
+                            )
+                            if (result.missingWords.isNotEmpty()) {
+                                ResultLine(
+                                    title = "遗漏",
+                                    value = result.missingWords.take(8).joinToString("、"),
+                                    color = UiTokens.Colors.warning,
+                                )
+                            }
+                            if (result.wrongWords.isNotEmpty()) {
+                                ResultLine(
+                                    title = "识别差异",
+                                    value = result.wrongWords.take(8).joinToString("、"),
+                                    color = UiTokens.Colors.error,
+                                )
+                            }
+                            if (result.lowConfidenceWords.isNotEmpty()) {
+                                ResultLine(
+                                    title = "低置信词",
+                                    value = result.lowConfidenceWords.take(8).joinToString("、"),
+                                    color = UiTokens.Colors.warning,
+                                )
+                            }
+                            ResultLine(
+                                title = "准确率判定",
+                                value = if (result.lowAccuracy) "低于 90%，建议加强复习" else "达到 90%",
+                                color = if (result.lowAccuracy) UiTokens.Colors.warning else UiTokens.Colors.success,
+                            )
+                            ResultLine(
+                                title = "分析方式",
+                                value = formatReciteSuggestionSource(result.suggestionSource),
+                                color = UiTokens.Colors.hint,
+                            )
+                        }
+                    }
+                }
+                item(key = "recite-suggestion-card") {
+                    V10Card(
+                        color = UiTokens.Colors.surface,
+                        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
+                            Text(
+                                text = "复习建议",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = UiTokens.Colors.text,
+                            )
+                            Text(
+                                text = result.suggestion.ifBlank {
+                                    "最后一句停顿较长，建议单独复习后再完整背诵一次。"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+            } else if (!state.isSubmitting) {
+                item(key = "recite-empty-result") {
+                    Text(
+                        text = state.statusMessage ?: "暂无有效结果，请重新背诵。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = UiTokens.Colors.hint,
+                    )
+                }
+            }
+
+            if (state.streamSuggestion.isNotBlank()) {
+                item(key = "recite-stream-suggestion") {
+                    NoticeCard(state.streamSuggestion)
+                }
+            }
+            if (state.isConfirmed) {
+                item(key = "recite-candidate-actions") {
+                    CandidateActionsCard(
+                        state = state,
+                        onIntent = onIntent,
+                    )
+                }
+            }
+        }
+
+        FooterDock {
+            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                if (state.result != null && !state.isConfirmed) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                    ) {
+                        V10PrimaryButton(
+                            text = "放弃本次",
+                            onClick = { onIntent(ReciteUiIntent.CancelResult) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isConfirming,
+                            variant = AppButtonVariant.SECONDARY,
+                        )
+                        V10PrimaryButton(
+                            text = if (state.isConfirming) "正在保存..." else "确认并保存",
+                            onClick = { onIntent(ReciteUiIntent.ConfirmResult) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !state.isConfirming,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                ) {
+                    V10PrimaryButton(
+                        text = "重新背诵",
+                        onClick = { onIntent(ReciteUiIntent.Retry) },
+                        modifier = Modifier.weight(1f),
+                        enabled = !state.isConfirming,
+                        variant = AppButtonVariant.SECONDARY,
+                    )
+                    V10PrimaryButton(
+                        text = "换一篇",
+                        onClick = { onIntent(ReciteUiIntent.ChooseOther) },
+                        modifier = Modifier.weight(1f),
+                        enabled = !state.isConfirming,
+                    )
+                }
+            }
         }
     }
 }
+
+internal fun formatReciteSuggestionSource(source: String): String =
+    when (source.trim().uppercase()) {
+        "RULE" -> "本地规则比对"
+        "SERVER_AI" -> "智能诊断建议"
+        "HYBRID" -> "规则比对 + 智能诊断"
+        else -> "规则比对"
+    }
 
 @Composable
 private fun CandidateActionsCard(
@@ -860,15 +911,16 @@ private fun ScoreResultHero(result: ReciteAnalyzeResult) {
                     style = MaterialTheme.typography.labelLarge,
                     color = UiTokens.Colors.darkMuted,
                 )
-                V10Pill(
-                    text = result.comparisonVersion.ifBlank { "音素感知比对" },
-                    foreground = UiTokens.Colors.accent,
-                    background = UiTokens.Colors.darkSurface,
+                Text(
+                    text = if (score >= 90) "已达标" else "待巩固",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.accent,
                 )
             }
             Text(
                 text = "${formatOneDecimal(score)}%",
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.displaySmall.tabularNums(),
                 fontWeight = FontWeight.Bold,
                 color = UiTokens.Colors.darkText,
             )

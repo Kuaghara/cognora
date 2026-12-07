@@ -1,4 +1,4 @@
-// Package migrations owns the embedded business_db SQL migrations.
+// Package migrations owns the embedded single-database cognora MySQL migrations.
 package migrations
 
 import "embed"

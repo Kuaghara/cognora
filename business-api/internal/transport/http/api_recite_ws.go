@@ -3,33 +3,26 @@ package httptransport
 import (
 	"context"
 	"encoding/base64"
-	"io"
-	"net/http"
+	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	zhijianv1 "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1"
-	"github.com/Kuaghara/complection/business-api/internal/ai"
-	"github.com/Kuaghara/complection/business-api/internal/recite"
-	"github.com/Kuaghara/complection/business-api/internal/util"
-	"github.com/Kuaghara/complection/business-api/internal/wsticket"
-	"golang.org/x/net/websocket"
+	"github.com/gorilla/websocket"
+
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/recite"
 )
 
-const (
-	reciteWSMaxAudioBytes = 25 << 20
-	reciteWSMaxTextBytes  = 1 << 20
-)
-
-type reciteWSMessage struct {
+type reciteWSMsg struct {
 	Type            string  `json:"type"`
 	Data            string  `json:"data,omitempty"`
-	MIMEType        string  `json:"mimeType,omitempty"`
+	MimeType        string  `json:"mimeType,omitempty"`
+	Language        string  `json:"language,omitempty"`
 	SampleRateHz    *int32  `json:"sampleRateHz,omitempty"`
 	Channels        *int32  `json:"channels,omitempty"`
-	Language        string  `json:"language,omitempty"`
 	Text            string  `json:"text,omitempty"`
 	Confidence      float64 `json:"confidence,omitempty"`
 	ReciteSessionID string  `json:"reciteSessionId,omitempty"`
@@ -37,371 +30,243 @@ type reciteWSMessage struct {
 	Message         string  `json:"message,omitempty"`
 }
 
-type reciteWSTicketContextKey struct{}
+func (e *routeEnv) handleReciteWS(c *Context) error {
+	tok := extractBearer(c.Header(headerAuth))
+	if tok == "" {
+		tok = strings.TrimSpace(c.Query("ticket"))
+	}
+	resID := strings.TrimSpace(c.Header("X-WS-Resource-ID"))
+	if resID == "" {
+		resID = strings.TrimSpace(c.Query("resourceId"))
+	}
+	ticket, err := e.deps.Recite.ConsumeWSTicket(c.Ctx(), tok, resID)
+	if err != nil {
+		return err
+	}
+	if err := e.allowASR(c.Ctx(), ticket.UserID); err != nil {
+		return err
+	}
+	conn, err := UpgradeWS(c.Writer(), c.Request(), e.deps.WSConfig)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = conn.Close() }()
 
-func (a *API) mountReciteWebSocket(mux *http.ServeMux) {
-	if a.tickets == nil || a.inference == nil || a.recite == nil {
-		return
-	}
-	wsServer := websocket.Server{
-		Handler: websocket.Handler(a.handleReciteWebSocket),
-		Handshake: func(_ *websocket.Config, _ *http.Request) error {
-			return nil
-		},
-	}
-	mux.HandleFunc("/api/analyze/recite/stream", func(w http.ResponseWriter, r *http.Request) {
-		ticket := bearerValue(r.Header.Get("Authorization"))
-		resourceID := strings.TrimSpace(r.Header.Get("X-WS-Resource-ID"))
-		if ticket == "" || resourceID == "" {
-			apiWriteProblem(
-				w,
-				r,
-				http.StatusUnauthorized,
-				apiCodeWSTicketInvalid,
-				"websocket ticket and resource binding are required",
-			)
-			return
-		}
-		consumed, err := a.tickets.Consume(r.Context(), wsticket.ConsumeInput{
-			Ticket:     ticket,
-			Purpose:    wsticket.PurposeRecite,
-			ResourceID: resourceID,
-		})
-		if err != nil {
-			apiWriteProblem(
-				w,
-				r,
-				http.StatusUnauthorized,
-				apiCodeWSTicketInvalid,
-				"websocket ticket is invalid, expired, used, or does not match",
-			)
-			return
-		}
-		ctx := context.WithValue(r.Context(), reciteWSTicketContextKey{}, consumed)
-		wsServer.ServeHTTP(w, r.WithContext(ctx))
-	})
+	e.serveReciteWS(c.Ctx(), conn, c.RequestID(), ticket)
+	return nil
 }
 
-func (a *API) handleReciteWebSocket(conn *websocket.Conn) {
-	defer func() { _ = conn.Close() }()
-	conn.MaxPayloadBytes = 36 << 20
-	request := conn.Request()
-	consumed, ok := request.Context().Value(reciteWSTicketContextKey{}).(wsticket.ConsumedTicket)
-	if !ok {
-		_ = websocket.JSON.Send(conn, reciteWSMessage{
-			Type:      "error",
-			ErrorCode: "WS_TICKET_INVALID",
-			Message:   "websocket ticket is missing from handshake context",
-		})
-		return
+type wsSender struct {
+	mu           sync.Mutex
+	conn         *websocket.Conn
+	writeTimeout time.Duration
+}
+
+func (s *wsSender) sendJSON(msg reciteWSMsg) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(s.writeTimeout))
+	return s.conn.WriteJSON(msg)
+}
+
+func (s *wsSender) sendPing() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(s.writeTimeout))
+}
+
+func (e *routeEnv) serveReciteWS(
+	ctx context.Context,
+	conn *websocket.Conn,
+	reqID string,
+	ticket recite.WSTicketInfo,
+) {
+	wTimeout := e.deps.WSConfig.WriteTimeout
+	if wTimeout <= 0 {
+		wTimeout = defaultWSWriteTimeout
 	}
-	resourceID := consumed.ResourceID
-	wsRequestID := apiServiceRequestID(request)
-	lease, err := ai.NewRunLease(
-		consumed.UserPublicID,
-		consumed.SpacePublicID,
-		consumed.ResourceID,
-		nil,
-		a.runLeaseTTL,
-	)
-	if err != nil {
-		_ = websocket.JSON.Send(conn, reciteWSMessage{
-			Type:      "error",
-			ErrorCode: "WS_LEASE_FAILED",
-			Message:   "websocket lease could not be created",
-		})
-		return
+	pingEvery := e.deps.WSConfig.PingInterval
+	if pingEvery <= 0 {
+		pingEvery = defaultWSPingInterval
 	}
-	_ = websocket.JSON.Send(conn, reciteWSMessage{
+	sender := &wsSender{conn: conn, writeTimeout: wTimeout}
+	_ = sender.sendJSON(reciteWSMsg{
 		Type:            "ready",
-		ReciteSessionID: resourceID,
+		ReciteSessionID: ticket.ResourceID,
 	})
 
-	audio := make([]byte, 0, 256<<10)
-	mimeType := "audio/wav"
-	language := "auto"
-	var sampleRate, channels *int32
-	streamingInference, canStream := a.inference.(ai.ASRStreamingInference)
-	var (
-		asrStream         ai.ASRStreamSession
-		finalCh           chan ai.ASRStreamChunk
-		streamErr         chan error
-		sendMu            sync.Mutex
-		streamUnavailable bool
-	)
-	defer func() {
-		if asrStream != nil {
-			asrStream.Close()
-		}
-	}()
-	send := func(message reciteWSMessage) error {
-		sendMu.Lock()
-		defer sendMu.Unlock()
-		return websocket.JSON.Send(conn, message)
-	}
+	wsCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	var lastPongAt atomic.Int64
-	lastPongAt.Store(time.Now().UnixNano())
-	heartbeatDone := make(chan struct{})
-	defer close(heartbeatDone)
-	pingInterval := positiveDurationOr(a.websocketPingInterval, 25*time.Second)
-	pongTimeout := positiveDurationOr(a.websocketPongTimeout, 45*time.Second)
-	go func() {
-		ticker := time.NewTicker(pingInterval)
+	tg := cognorautil.NewTaskGroup(e.logger)
+	tg.Go(wsCtx, "recite-ws-ping", func(pCtx context.Context) {
+		ticker := time.NewTicker(pingEvery)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-heartbeatDone:
+			case <-pCtx.Done():
 				return
-			case now := <-ticker.C:
-				lastPong := time.Unix(0, lastPongAt.Load())
-				if now.Sub(lastPong) > pongTimeout {
-					_ = conn.Close()
-					return
-				}
-				if err := send(reciteWSMessage{Type: "ping"}); err != nil {
+			case <-ticker.C:
+				if err := sender.sendPing(); err != nil {
+					cancel()
 					return
 				}
 			}
 		}
-	}()
-	ensureStream := func() bool {
-		if asrStream != nil {
-			return true
-		}
-		if !canStream || streamUnavailable {
-			return false
-		}
-		session, err := streamingInference.OpenASRStream(
-			request.Context(),
-			ai.ASRStreamOpenRequest{
-				RequestID:  wsRequestID,
-				MIMEType:   mimeType,
-				Language:   language,
-				SampleRate: sampleRate,
-				Channels:   channels,
-				Lease:      lease,
-			},
-		)
-		if err != nil {
-			streamUnavailable = true
-			return false
-		}
-		asrStream = session
-		finalCh = make(chan ai.ASRStreamChunk, 1)
-		streamErr = make(chan error, 1)
-		go func() {
-			for {
-				chunk, recvErr := session.Recv()
-				if recvErr != nil {
-					if recvErr == io.EOF {
-						streamErr <- io.ErrUnexpectedEOF
-					} else {
-						streamErr <- recvErr
-					}
-					return
-				}
-				if chunk.IsFinal {
-					finalCh <- chunk
-					return
-				}
-				_ = send(reciteWSMessage{
-					Type:            "partial",
-					Text:            chunk.Text,
-					Confidence:      chunk.Confidence,
-					ReciteSessionID: resourceID,
-				})
-			}
-		}()
-		return true
-	}
-	for {
-		var message reciteWSMessage
-		if err := websocket.JSON.Receive(conn, &message); err != nil {
+	})
+
+	chunks := make(chan []byte, 32)
+	meta := recite.ASRStreamMeta{RequestID: reqID, MimeType: "audio/wav", Language: "auto"}
+	var (
+		started   bool
+		streamRes recite.ASRResult
+		streamErr error
+		streamTG  = cognorautil.NewTaskGroup(e.logger)
+	)
+	ensureStart := func() {
+		if started {
 			return
 		}
-		switch strings.ToLower(strings.TrimSpace(message.Type)) {
-		case "start":
-			if value := strings.TrimSpace(message.MIMEType); value != "" {
-				mimeType = value
-			}
-			if value := strings.TrimSpace(message.Language); value != "" {
-				language = value
-			}
-			sampleRate = message.SampleRateHz
-			channels = message.Channels
-			ensureStream()
-		case "audio":
-			chunk, decodeErr := base64.StdEncoding.DecodeString(message.Data)
-			if decodeErr != nil || len(chunk) == 0 {
-				_ = send(reciteWSMessage{
-					Type:      "error",
-					ErrorCode: "AUDIO_CHUNK_INVALID",
-					Message:   "audio chunk is not valid base64",
-				})
-				return
-			}
-			if len(audio)+len(chunk) > reciteWSMaxAudioBytes {
-				_ = send(reciteWSMessage{
-					Type:      "error",
-					ErrorCode: "AUDIO_TOO_LARGE",
-					Message:   "audio stream exceeds the size limit",
-				})
-				return
-			}
-			audio = append(audio, chunk...)
-			if !ensureStream() {
-				continue
-			}
-			if err := asrStream.SendAudio(chunk); err != nil {
-				asrStream.Close()
-				asrStream = nil
-				streamUnavailable = true
-			}
-		case "pong":
-			lastPongAt.Store(time.Now().UnixNano())
-		case "finish":
-			if len(audio) == 0 {
-				_ = send(reciteWSMessage{
-					Type:      "error",
-					ErrorCode: "AUDIO_REQUIRED",
-					Message:   "at least one audio chunk is required",
-				})
-				return
-			}
-			if asrStream != nil {
-				final, ok := finishASRStream(request.Context(), asrStream, finalCh, streamErr)
-				if ok && strings.TrimSpace(final.Text) != "" {
-					asr := recite.ASRResult{
-						Text:       final.Text,
-						Confidence: final.Confidence,
-					}
-					if err := a.recite.SubmitTranscript(
-						request.Context(),
-						consumed.UserPublicID,
-						consumed.ResourceID,
-						asr,
-					); err != nil {
-						_ = send(reciteWSMessage{
-							Type:      "error",
-							ErrorCode: "TRANSCRIPT_REJECTED",
-							Message:   "transcript does not match an active recite session",
-						})
-						return
-					}
-					_ = send(reciteWSMessage{
-						Type:            "finished",
-						Text:            asr.Text,
-						Confidence:      asr.Confidence,
-						ReciteSessionID: resourceID,
+		started = true
+		metaCopy := meta
+		streamTG.Go(wsCtx, "recite-ws-asr", func(sCtx context.Context) {
+			streamRes, streamErr = e.deps.Recite.StreamAudio(
+				sCtx, ticket, metaCopy, chunks,
+				func(p recite.ASRPartial) error {
+					return sender.sendJSON(reciteWSMsg{
+						Type:            "partial",
+						Text:            p.Text,
+						Confidence:      p.Confidence,
+						ReciteSessionID: ticket.ResourceID,
 					})
-					return
-				}
-				asrStream.Close()
-				asrStream = nil
-				streamUnavailable = true
-			}
-			a.finishReciteWebSocket(
-				request.Context(),
-				send,
-				consumed,
-				lease,
-				audio,
-				mimeType,
-				language,
-				sampleRate,
-				channels,
+				},
 			)
-			return
-		default:
-			if len(message.Text) > reciteWSMaxTextBytes {
-				return
+			// StreamAudio 提前失败时立即取消上下文并打断读阻塞，防止 chunks 满载死锁。
+			if streamErr != nil {
+				cancel()
+				_ = conn.SetReadDeadline(time.Now())
 			}
-		}
-	}
-}
-
-func finishASRStream(
-	ctx context.Context,
-	stream ai.ASRStreamSession,
-	finalCh <-chan ai.ASRStreamChunk,
-	streamErr <-chan error,
-) (ai.ASRStreamChunk, bool) {
-	if err := stream.Finish(); err != nil {
-		return ai.ASRStreamChunk{}, false
-	}
-	select {
-	case final := <-finalCh:
-		return final, true
-	case <-streamErr:
-		return ai.ASRStreamChunk{}, false
-	case <-ctx.Done():
-		return ai.ASRStreamChunk{}, false
-	}
-}
-
-func (a *API) finishReciteWebSocket(
-	ctx context.Context,
-	send func(reciteWSMessage) error,
-	consumed wsticket.ConsumedTicket,
-	lease *zhijianv1.RunLease,
-	audio []byte,
-	mimeType, language string,
-	sampleRate, channels *int32,
-) {
-	response, err := a.inference.TranscribeAsr(ctx, ai.AsrRequest{
-		RequestID:  util.NewRequestID(),
-		Audio:      append([]byte(nil), audio...),
-		MIMEType:   mimeType,
-		Language:   language,
-		SampleRate: sampleRate,
-		Channels:   channels,
-		Lease:      lease,
-	})
-	if err != nil {
-		_ = send(reciteWSMessage{
-			Type:      "error",
-			ErrorCode: "ASR_FAILED",
-			Message:   "audio transcription failed",
 		})
+	}
+
+	readErr := readWSFrames(wsCtx, conn, &meta, &started, chunks, ensureStart)
+	close(chunks)
+	streamTG.Wait()
+	cancel()
+	tg.Wait()
+
+	if streamErr != nil {
+		sendWSErr(sender, streamErr)
 		return
 	}
-	lowConfidence := make([]string, 0)
-	for _, segment := range response.GetSegments() {
-		if segment.GetConfidence() > 0 && segment.GetConfidence() < 0.75 {
-			if text := strings.TrimSpace(segment.GetText()); text != "" {
-				lowConfidence = append(lowConfidence, text)
-			}
-		}
-	}
-	asr := recite.ASRResult{
-		Text:               response.GetText(),
-		Confidence:         response.GetConfidence(),
-		LowConfidenceWords: lowConfidence,
-	}
-	if err := a.recite.SubmitTranscript(
-		ctx,
-		consumed.UserPublicID,
-		consumed.ResourceID,
-		asr,
-	); err != nil {
-		_ = send(reciteWSMessage{
-			Type:      "error",
-			ErrorCode: "TRANSCRIPT_REJECTED",
-			Message:   "transcript does not match an active recite session",
-		})
+	if readErr != nil {
+		sendWSErr(sender, readErr)
 		return
 	}
-	_ = send(reciteWSMessage{
+	_ = sender.sendJSON(reciteWSMsg{
 		Type:            "finished",
-		Text:            asr.Text,
-		Confidence:      asr.Confidence,
-		ReciteSessionID: consumed.ResourceID,
+		Text:            streamRes.Text,
+		Confidence:      streamRes.Confidence,
+		ReciteSessionID: ticket.ResourceID,
 	})
 }
 
-func bearerValue(header string) string {
-	parts := strings.Fields(header)
+func readWSFrames(
+	ctx context.Context,
+	conn *websocket.Conn,
+	meta *recite.ASRStreamMeta,
+	started *bool,
+	chunks chan<- []byte,
+	ensureStart func(),
+) error {
+	for {
+		msgType, data, err := conn.ReadMessage()
+		if err != nil {
+			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				return nil
+			}
+			return err
+		}
+		if msgType == websocket.BinaryMessage {
+			ensureStart()
+			if err := pushChunk(ctx, chunks, data); err != nil {
+				return err
+			}
+			continue
+		}
+		var msg reciteWSMsg
+		if err := json.Unmarshal(data, &msg); err != nil {
+			return apperr.Invalid("WebSocket 消息格式不合法")
+		}
+		switch strings.ToLower(strings.TrimSpace(msg.Type)) {
+		case "start":
+			if !*started {
+				if v := strings.TrimSpace(msg.MimeType); v != "" {
+					meta.MimeType = v
+				}
+				if v := strings.TrimSpace(msg.Language); v != "" {
+					meta.Language = v
+				}
+				meta.SampleRateHz = msg.SampleRateHz
+				meta.Channels = msg.Channels
+				ensureStart()
+			}
+		case "audio":
+			raw, err := base64.StdEncoding.DecodeString(msg.Data)
+			if err != nil || len(raw) == 0 {
+				return apperr.Invalid("音频分片 Base64 编码不合法")
+			}
+			ensureStart()
+			if err := pushChunk(ctx, chunks, raw); err != nil {
+				return err
+			}
+		case "finish":
+			ensureStart()
+			return nil
+		case "pong":
+			continue
+		}
+	}
+}
+
+func pushChunk(ctx context.Context, ch chan<- []byte, data []byte) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case ch <- data:
+		return nil
+	}
+}
+
+func (s *wsSender) sendClose() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.conn.WriteControl(
+		websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+		time.Now().Add(s.writeTimeout),
+	)
+}
+
+func sendWSErr(sender *wsSender, err error) {
+	code := "5000"
+	msg := apperr.ErrInternal.Message
+	var bizErr *apperr.Error
+	if errors.As(err, &bizErr) {
+		code = stringInt(bizErr.Code)
+		msg = bizErr.Message
+	}
+	_ = sender.sendJSON(reciteWSMsg{Type: "error", ErrorCode: code, Message: msg})
+	sender.sendClose()
+}
+
+func stringInt(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+func extractBearer(raw string) string {
+	parts := strings.Fields(strings.TrimSpace(raw))
 	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 		return parts[1]
 	}

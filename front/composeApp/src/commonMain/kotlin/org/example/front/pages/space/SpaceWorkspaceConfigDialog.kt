@@ -43,6 +43,7 @@ import org.example.front.pages.plan.supportedSecondaryFeatureMeta
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun SpaceWorkspaceConfigDialog(
@@ -153,7 +154,7 @@ internal fun SpaceWorkspaceConfigDialog(
                                     ) {
                                         Text(
                                             text = "${index + 1}",
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.tabularNums(),
                                             fontWeight = FontWeight.Bold,
                                             color = if (isPinnedOnHome) UiTokens.Colors.onPrimary else UiTokens.Colors.textSecondary,
                                         )
@@ -330,7 +331,7 @@ private fun ConfigActionPill(
 
     Surface(
         modifier = modifier
-            .defaultMinSize(minHeight = UiTokens.Sizes.chipHeight)
+            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
             .clip(RoundedCornerShape(UiTokens.Radius.radius10))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(UiTokens.Radius.radius10),

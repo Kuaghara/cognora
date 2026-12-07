@@ -107,8 +107,11 @@ class SpaceUseCases(
             ?.ifEmpty { defaultSpaceTemplateOptions() }
             ?: fallback.templateOptions.ifEmpty { defaultSpaceTemplateOptions() }
 
+        val requiresOnboarding = (noActiveSpace && currentSpace == null) ||
+            (spacesResult.isSuccess && currentSpace == null && spaces.isEmpty())
+
         val errorMessage = when {
-            noActiveSpace -> null
+            requiresOnboarding || noActiveSpace -> null
             currentResult.isFailure -> currentError?.message
             spacesResult.isFailure -> spacesResult.exceptionOrNull()?.message
             else -> null
@@ -120,7 +123,7 @@ class SpaceUseCases(
             templateOptions = templateOptions,
             assistantPersonaBySpace = personaMap,
             workspaceConfigBySpace = workspaceConfigMap,
-            requiresOnboarding = noActiveSpace && currentSpace == null && spaces.isEmpty(),
+            requiresOnboarding = requiresOnboarding,
             errorMessage = errorMessage,
             partialErrors = partialErrors
         )

@@ -1,115 +1,115 @@
-"""Ordered Harness events with a hard single-terminal invariant."""
+"""Bounded async EventBus with backpressure and safe cancellation teardown."""
 
 from __future__ import annotations
 
 import asyncio
-from typing import Literal
+from collections.abc import AsyncIterator
+from contextlib import suppress
+from dataclasses import dataclass, replace
+from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
-
-HarnessEventType = Literal[
-    "start",
-    "stage",
-    "tool_call",
-    "tool_result",
-    "delta",
-    "final",
-    "done",
-    "input_required",
-    "error",
-    "cancelled",
-]
-TERMINAL_EVENTS = frozenset({"done", "input_required", "error", "cancelled"})
-EVENT_STREAM_CLOSED = object()
+DEFAULT_BUS_SIZE = 256
 
 
-class DuplicateTerminalEventError(RuntimeError):
-    """A producer attempted to emit after a terminal event or emit a second terminal."""
+class EventKind(StrEnum):
+    """Standard Cognora HarnessEvent names."""
+
+    START = "start"
+    STAGE = "stage"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    DELTA = "delta"
+    INPUT_REQUIRED = "input_required"
+    FINAL = "final"
+    DONE = "done"
+    ERROR = "error"
+    CANCELLED = "cancelled"
 
 
-class HarnessEvent(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+@dataclass(frozen=True, slots=True)
+class HarnessEvent:
+    """Strongly typed internal event mirroring cognora.v1.HarnessEvent."""
 
-    event: HarnessEventType
-    request_id: str
-    run_id: str
-    seq: int = Field(ge=1)
+    event: EventKind
+    request_id: str = ""
+    run_id: str = ""
     stage: str = ""
     field: str = ""
     delta: str = ""
+    seq: int = 0
     error_code: str = ""
     error_message: str = ""
     result_json: str = ""
     resource_id: str = ""
-    state_version: int = Field(default=1, ge=1)
+    state_version: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_hit_tokens: int = 0
 
 
 class EventBus:
-    """Queue events for streaming while enforcing exactly one terminal event."""
+    """Bounded asyncio.Queue event stream with producer-first close semantics."""
 
-    def __init__(self, *, request_id: str, run_id: str, state_version: int = 1) -> None:
-        self._request_id = request_id
-        self._run_id = run_id
-        self._state_version = state_version
-        self._seq = 0
-        self._terminal: HarnessEventType | None = None
+    def __init__(self, maxsize: int = DEFAULT_BUS_SIZE) -> None:
+        if maxsize <= 0:
+            raise ValueError("EventBus maxsize must be positive")
+        self._queue: asyncio.Queue[HarnessEvent | None] = asyncio.Queue(maxsize=maxsize)
         self._closed = False
-        self._queue: asyncio.Queue[HarnessEvent | object] = asyncio.Queue()
+        self._seq = 0
 
     @property
-    def queue(self) -> asyncio.Queue[HarnessEvent | object]:
-        return self._queue
+    def maxsize(self) -> int:
+        """Return configured bounded queue capacity."""
+        return self._queue.maxsize
 
     @property
-    def terminal_event(self) -> HarnessEventType | None:
-        return self._terminal
+    def closed(self) -> bool:
+        """Return True after close/finish/abort has completed."""
+        return self._closed
 
-    @property
-    def terminal_emitted(self) -> bool:
-        return self._terminal is not None
-
-    def emit(
-        self,
-        event: HarnessEventType,
-        *,
-        stage: str = "",
-        field: str = "",
-        delta: str = "",
-        error_code: str = "",
-        error_message: str = "",
-        result_json: str = "",
-        resource_id: str = "",
-    ) -> HarnessEvent:
+    async def emit(self, event: HarnessEvent) -> None:
+        """Await backpressure and enqueue one sequenced event."""
         if self._closed:
-            raise DuplicateTerminalEventError("event stream is already closed")
-        if self._terminal is not None:
-            raise DuplicateTerminalEventError("event emitted after a terminal event")
+            return
         self._seq += 1
-        item = HarnessEvent(
-            event=event,
-            request_id=self._request_id,
-            run_id=self._run_id,
-            seq=self._seq,
-            stage=stage,
-            field=field,
-            delta=delta,
-            error_code=error_code,
-            error_message=error_message,
-            result_json=result_json,
-            resource_id=resource_id,
-            state_version=self._state_version,
-        )
-        if event in TERMINAL_EVENTS:
-            self._terminal = event
-        self._queue.put_nowait(item)
-        return item
+        stamped = replace(event, seq=self._seq) if event.seq == 0 else event
+        await self._queue.put(stamped)
 
-    def set_state_version(self, state_version: int) -> None:
-        if state_version < 1:
-            raise ValueError("state_version must be positive")
-        self._state_version = state_version
+    async def finish(self) -> None:
+        """Signal normal stream completion after all emitted events are drained."""
+        if self._closed:
+            return
+        self._closed = True
+        await self._queue.put(None)
 
-    def close(self) -> None:
-        if not self._closed:
-            self._closed = True
-            self._queue.put_nowait(EVENT_STREAM_CLOSED)
+    async def close(self, producer: asyncio.Task[object] | None = None) -> None:
+        """Mark closed, cancel producer, drain queue, and emit end sentinel."""
+        self._closed = True
+        try:
+            if producer is not None and not producer.done():
+                cur = asyncio.current_task()
+                cancels = cur.cancelling() if cur is not None else 0
+                producer.cancel()
+                self._drain_queue()
+                try:
+                    await producer
+                except asyncio.CancelledError:
+                    if (cur is not None and cur.cancelling() > cancels) or not producer.done():
+                        raise
+        finally:
+            self._drain_queue()
+            with suppress(asyncio.QueueFull):
+                self._queue.put_nowait(None)
+
+    def _drain_queue(self) -> None:
+        while not self._queue.empty():
+            with suppress(asyncio.QueueEmpty):
+                self._queue.get_nowait()
+
+    async def __aiter__(self) -> AsyncIterator[HarnessEvent]:
+        """Yield queued events until closing sentinel arrives."""
+        while True:
+            item = await self._queue.get()
+            if item is None:
+                break
+            yield item

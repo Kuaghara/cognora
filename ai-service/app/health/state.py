@@ -1,32 +1,39 @@
-"""Thread-safe liveness and readiness state."""
+"""In-memory liveness and readiness state for ai-service."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from threading import Lock
+from dataclasses import dataclass, field
 
 
-@dataclass(frozen=True, slots=True)
-class HealthSnapshot:
-    ready: bool
-    draining: bool
-
-
+@dataclass(slots=True)
 class HealthState:
-    def __init__(self) -> None:
-        self._lock = Lock()
-        self._ready = False
-        self._draining = False
+    """Mutable process liveness and readiness flags."""
 
-    def mark_ready(self) -> None:
-        with self._lock:
-            self._ready = True
-            self._draining = False
+    service_name: str = "cognora-ai-service"
+    live: bool = True
+    ready: bool = False
+    reason: str = "starting"
+    checks: dict[str, str] = field(default_factory=dict)
 
-    def begin_shutdown(self) -> None:
-        with self._lock:
-            self._draining = True
+    def mark_ready(self, checks: dict[str, str] | None = None) -> None:
+        """Mark the service ready to serve gRPC traffic."""
+        self.ready = True
+        self.reason = "ready"
+        if checks:
+            self.checks.update(checks)
 
-    def snapshot(self) -> HealthSnapshot:
-        with self._lock:
-            return HealthSnapshot(ready=self._ready, draining=self._draining)
+    def mark_not_ready(self, reason: str = "shutting_down") -> None:
+        """Mark the service unready during startup rollback or shutdown."""
+        self.ready = False
+        self.reason = reason
+
+    def snapshot(self, *, probe: str) -> dict[str, object]:
+        """Return JSON-serializable status body for HTTP health endpoints."""
+        ok = self.live if probe == "live" else self.ready
+        return {
+            "service": self.service_name,
+            "probe": probe,
+            "status": "ok" if ok else "not_ready",
+            "reason": self.reason,
+            "checks": dict(self.checks),
+        }

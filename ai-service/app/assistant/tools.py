@@ -1,519 +1,390 @@
-"""Pydantic-backed Tool Registry with permissions, risk, and idempotency policy."""
+"""Tool schemas, intent-based pruning, local-dict dedup, and dispatch."""
 
 from __future__ import annotations
 
-import hashlib
 import json
-import re
-from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.assistant.errors import (
-    ApprovalPreviewRequiredError,
-    ToolArgumentsInvalidError,
-    ToolNotExposedError,
-    ToolNotFoundError,
-    ToolPermissionDeniedError,
-)
-from app.assistant.models import (
-    IdempotencyPolicy,
-    PendingAction,
-    ToolAccessGrant,
-    ToolExecutionPolicy,
-    ToolRisk,
-)
-from app.harness.context import ToolContext, ToolDefinitionContext
+from app.assistant.models import TurnMode
+from app.clients.business_tool import ALLOWED_REVERSE_TOOLS, ToolCallResult
+from app.clients.errors import ToolClientError
+from app.providers.types import ToolSpec
+from app.util.ids import hash_json
 
-_TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,127}$")
-_INTERNAL_ONLY_NAMES = frozenset({"plan_create", "plan_delete_confirm"})
+_LOG = logging.getLogger(__name__)
+
+CONTROL_TOOLS = frozenset({"request_input"})
+APPROVAL_TOOLS = frozenset({"plan_generate", "plan_delete_preview"})
+
+_TOOL_CFG = ConfigDict(populate_by_name=True, extra="forbid")
 
 
-class JsonModel(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        frozen=True,
-        populate_by_name=True,
-        str_strip_whitespace=True,
-    )
+class RequestInputArgs(BaseModel):
+    """Ask the user a follow-up question (pauses Run in WAITING_INPUT)."""
+
+    model_config = _TOOL_CFG
+    prompt: str = Field(min_length=1)
+    reason: str = ""
 
 
-class PlanQueryInput(JsonModel):
+class PlanQueryArgs(BaseModel):
+    """Read-only query for user study plans."""
+
+    model_config = _TOOL_CFG
     range: Literal["THIS_WEEK", "LAST_7_DAYS", "ALL"] = "THIS_WEEK"
-    statuses: list[Literal["PENDING", "DONE", "OVERDUE"]] = Field(
-        default_factory=list,
-        max_length=3,
-    )
-    limit: int = Field(default=20, ge=1, le=100)
+    statuses: list[str] = Field(default_factory=list)
+    limit: int = Field(default=20, ge=1, le=50)
 
 
-class WrongBookQueryInput(JsonModel):
-    sort: Literal["RECENT", "PRIORITY"] = "RECENT"
+class WrongbookQueryArgs(BaseModel):
+    """Read-only query for wrongbook records."""
+
+    model_config = _TOOL_CFG
+    sort: Literal["RECENT", "PRIORITY"] = "PRIORITY"
     knowledge_tag: str | None = Field(default=None, alias="knowledgeTag")
-    limit: int = Field(default=5, ge=1, le=50)
+    limit: int = Field(default=20, ge=1, le=50)
 
 
-class ReportQueryInput(JsonModel):
+class ReportQueryArgs(BaseModel):
+    """Read-only 7-day study report query."""
+
+    model_config = _TOOL_CFG
     range: Literal["LAST_7_DAYS"] = "LAST_7_DAYS"
     knowledge_tag: str | None = Field(default=None, alias="knowledgeTag")
 
 
-class PlanGenerateInput(JsonModel):
-    goal: str = Field(min_length=1, max_length=200)
-    date_range: str = Field(
-        min_length=21,
-        max_length=21,
-        pattern=r"^\d{4}-\d{2}-\d{2}/\d{4}-\d{2}-\d{2}$",
-        alias="dateRange",
-    )
-    task_count_per_day: int = Field(default=3, ge=1, le=10, alias="taskCountPerDay")
-    duration_minutes: int = Field(default=90, ge=15, le=480, alias="durationMinutes")
-    preferred_time_slot: str | None = Field(
-        default=None,
-        max_length=64,
-        alias="preferredTimeSlot",
-    )
-    knowledge_tags: list[str] = Field(
-        default_factory=list,
-        max_length=10,
-        alias="knowledgeTags",
-    )
+class PlanUpdateArgs(BaseModel):
+    """Low-risk reversible AUTO update to an existing plan."""
+
+    model_config = _TOOL_CFG
+    plan_public_id: str = Field(alias="planPublicId", min_length=1)
+    title: str | None = None
+    end_date: str | None = Field(default=None, alias="endDate")
+    status: str | None = None
 
 
-class PlanTask(JsonModel):
-    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    title: str = Field(min_length=1, max_length=200)
-    duration_minutes: int = Field(ge=15, le=480, alias="durationMinutes")
-    start_time: str | None = Field(
-        default=None,
-        pattern=r"^\d{2}:\d{2}$",
-        alias="startTime",
-    )
-    end_time: str | None = Field(
-        default=None,
-        pattern=r"^\d{2}:\d{2}$",
-        alias="endTime",
-    )
+class TargetDateArgs(BaseModel):
+    """Low-risk reversible AUTO update to exam target date."""
+
+    model_config = _TOOL_CFG
+    exam_date: str | None = Field(default=None, alias="examDate")
 
 
-class PlanDraft(JsonModel):
-    title: str = Field(min_length=1, max_length=200)
-    start_date: str = Field(alias="startDate")
-    end_date: str = Field(alias="endDate")
-    tasks: list[PlanTask] = Field(min_length=1, max_length=300)
-    knowledge_tags: list[str] = Field(
-        default_factory=list,
-        max_length=10,
-        alias="knowledgeTags",
-    )
+class ReciteArticleArgs(BaseModel):
+    """Low-risk reversible AUTO creation of a recite article."""
+
+    model_config = _TOOL_CFG
+    title: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1)
 
 
-class PlanUpdateInput(JsonModel):
-    plan_public_id: str = Field(min_length=1, max_length=128, alias="planPublicId")
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    end_date: str | None = Field(
-        default=None,
-        pattern=r"^\d{4}-\d{2}-\d{2}$",
-        alias="endDate",
-    )
-    status: Literal["PENDING", "DONE", "OVERDUE"] | None = None
+class RecommendGenArgs(BaseModel):
+    """Low-risk AUTO recommendation generation."""
 
-    @model_validator(mode="after")
-    def require_change(self) -> PlanUpdateInput:
-        if self.title is None and self.end_date is None and self.status is None:
-            raise ValueError("at least one mutable field is required")
-        return self
-
-
-class PlanDeletePreviewInput(JsonModel):
-    plan_public_id: str = Field(min_length=1, max_length=128, alias="planPublicId")
-
-
-class TargetDateUpdateInput(JsonModel):
-    exam_date: str | None = Field(
-        default=None,
-        pattern=r"^\d{4}-\d{2}-\d{2}$",
-        alias="examDate",
-    )
-    clear_target_date: bool = Field(default=False, alias="clearTargetDate")
-
-    @model_validator(mode="after")
-    def require_target_date_change(self) -> TargetDateUpdateInput:
-        if self.exam_date is None and not self.clear_target_date:
-            raise ValueError("examDate or clearTargetDate is required")
-        if self.exam_date is not None and self.clear_target_date:
-            raise ValueError("examDate and clearTargetDate cannot both be set")
-        return self
-
-
-class ReciteArticleCreateInput(JsonModel):
-    title: str = Field(min_length=1, max_length=200)
-    content: str = Field(min_length=1, max_length=100_000)
-
-
-class RecommendationGenerateInput(JsonModel):
-    knowledge_tags: list[str] = Field(
-        min_length=1,
-        max_length=10,
-        alias="knowledgeTags",
-    )
-    count: int = Field(default=5, ge=1, le=5)
+    model_config = _TOOL_CFG
+    knowledge_tags: list[str] = Field(alias="knowledgeTags", min_length=1, max_length=10)
+    count: int = Field(default=3, ge=1, le=5)
     source: Literal["AI", "RULE"] = "AI"
 
 
-class RequestInputInput(JsonModel):
-    prompt: str = Field(min_length=1, max_length=1000)
-    reason: str | None = Field(default=None, max_length=500)
+class PlanGenerateArgs(BaseModel):
+    """High-risk approval trigger that drafts a new study plan."""
+
+    model_config = _TOOL_CFG
+    goal: str = Field(min_length=1)
+    date_range: int = Field(alias="dateRange", ge=1, le=30)
+    task_count_per_day: int = Field(default=2, alias="taskCountPerDay", ge=1, le=8)
+    duration_minutes: int = Field(default=30, alias="durationMinutes", ge=5, le=240)
+    knowledge_tags: list[str] = Field(default_factory=list, alias="knowledgeTags")
 
 
-class PlanCreateInternalInput(JsonModel):
-    draft: PlanDraft
+class PlanDeleteArgs(BaseModel):
+    """High-risk approval trigger that previews deleting a study plan."""
+
+    model_config = _TOOL_CFG
+    plan_public_id: str = Field(alias="planPublicId", min_length=1)
 
 
-class PlanDeleteConfirmInternalInput(JsonModel):
-    plan_public_id: str = Field(min_length=1, max_length=128, alias="planPublicId")
-    sequence_no: int = Field(ge=1, alias="sequenceNo")
+_TOOL_REGISTRY: dict[str, tuple[type[BaseModel], str]] = {
+    "request_input": (RequestInputArgs, "Ask the user for missing details before continuing."),
+    "plan_query": (PlanQueryArgs, "Query study plans in the active learning space."),
+    "wrongbook_query": (WrongbookQueryArgs, "Query wrongbook items by recency or priority."),
+    "report_query": (ReportQueryArgs, "Query the 7-day study report metrics."),
+    "plan_update": (PlanUpdateArgs, "Update title, endDate, or status of an existing study plan."),
+    "target_date_update": (TargetDateArgs, "Update or clear the exam target countdown date."),
+    "recite_article_create": (ReciteArticleArgs, "Create a new recitation article."),
+    "recommendation_generate": (
+        RecommendGenArgs,
+        "Generate 1 to 5 practice recommendations when explicitly requested.",
+    ),
+    "plan_generate": (
+        PlanGenerateArgs,
+        "Draft a study plan (<= 30 days) for explicit user approval.",
+    ),
+    "plan_delete_preview": (
+        PlanDeleteArgs,
+        "Preview deleting a study plan for explicit user approval.",
+    ),
+}
+
+_REPORT_ZH = ("周报", "学习报告", "报告", "学情", "统计", "进度", "汇总", "总结", "趋势")
+_REPORT_EXTRA = ("最近一周", "report", "weekly", "stats")
+_PLAN_VERBS_ZH = ("生成", "制定", "安排", "规划", "创建", "新建", "设计", "做一份", "排")
+_PLAN_VERBS_EN = ("create", "generate", "make")
+
+_INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "plan_query": ("计划", "安排", "任务", "plan", "schedule", "task"),
+    "wrongbook_query": ("错题", "薄弱", "wrong", "mistake"),
+    "report_query": (*_REPORT_ZH, *_REPORT_EXTRA),
+    "plan_update": ("修改计划", "调整计划", "更新计划", "延期", "update plan", "reschedule"),
+    "target_date_update": ("倒计时", "考试日期", "目标日期", "exam date", "target date"),
+    "recite_article_create": ("背诵", "新建文章", "添加背诵", "recite", "memorize"),
+    "recommendation_generate": ("推荐", "练习题", "出题", "recommend", "practice"),
+    "plan_generate": ("制定计划", "生成计划", "新计划", "学习计划", "create plan", "study plan"),
+    "plan_delete_preview": ("删除计划", "删掉计划", "取消计划", "delete plan", "remove plan"),
+}
+
+_INTENT_PAIRS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "plan_generate": (("计划", "plan"), (*_PLAN_VERBS_ZH, *_PLAN_VERBS_EN)),
+}
 
 
-class ToolDefinition(JsonModel):
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True,
-        extra="forbid",
-        frozen=True,
-        populate_by_name=True,
-        str_strip_whitespace=True,
-    )
+class BusinessToolCaller(Protocol):
+    """Narrow async protocol satisfied by BusinessToolClient and fakes."""
 
-    name: str = Field(pattern=_TOOL_NAME.pattern)
-    description: str = Field(min_length=1, max_length=500)
-    input_model: type[BaseModel]
-    permissions: frozenset[str] = frozenset()
-    risk: ToolRisk
-    execution_policy: ToolExecutionPolicy
-    idempotency: IdempotencyPolicy
-    output_model: type[BaseModel] | None = None
-
-    @property
-    def exposed_to_model(self) -> bool:
-        return (
-            self.execution_policy is not ToolExecutionPolicy.INTERNAL_ONLY
-            and self.name not in _INTERNAL_ONLY_NAMES
-        )
-
-    @property
-    def requires_approval(self) -> bool:
-        return self.execution_policy is ToolExecutionPolicy.REQUIRE_APPROVAL
-
-    @model_validator(mode="after")
-    def validate_internal_boundary(self) -> ToolDefinition:
-        if self.name in _INTERNAL_ONLY_NAMES and self.exposed_to_model:
-            raise ValueError("plan_create and plan_delete_confirm must remain internal")
-        if self.execution_policy is ToolExecutionPolicy.INTERNAL_ONLY and self.name not in (
-            _INTERNAL_ONLY_NAMES
-        ):
-            raise ValueError("only approval execution tools may be internal-only")
-        return self
-
-
-class ToolPreparation(JsonModel):
-    status: Literal["EXECUTE", "AWAIT_APPROVAL"]
-    tool_name: str
-    validated_arguments: dict[str, Any]
-    args_hash: str = Field(min_length=64, max_length=64)
-    idempotency_key: str | None = None
-    pending_action: PendingAction | None = None
-    state_version: int | None = Field(default=None, ge=1)
-
-
-class ToolRegistry:
-    def __init__(self, definitions: tuple[ToolDefinition, ...]) -> None:
-        registry: dict[str, ToolDefinition] = {}
-        for definition in definitions:
-            if definition.name in registry:
-                raise ValueError(f"duplicate tool definition: {definition.name}")
-            registry[definition.name] = definition
-        self._definitions = registry
-
-    def get(self, name: str) -> ToolDefinition:
-        definition = self._definitions.get(name)
-        if definition is None:
-            raise ToolNotFoundError(f"tool {name!r} is not registered")
-        return definition
-
-    def model_definitions(self) -> tuple[ToolDefinition, ...]:
-        return tuple(
-            definition for definition in self._definitions.values() if definition.exposed_to_model
-        )
-
-    def model_tool_names(self) -> tuple[str, ...]:
-        return tuple(definition.name for definition in self.model_definitions())
-
-    def to_tool_context(self) -> ToolContext:
-        return ToolContext(
-            definitions=tuple(
-                ToolDefinitionContext(
-                    name=definition.name,
-                    description=definition.description,
-                    json_schema=json.dumps(
-                        definition.input_model.model_json_schema(),
-                        ensure_ascii=False,
-                        sort_keys=True,
-                        separators=(",", ":"),
-                    ),
-                )
-                for definition in self.model_definitions()
-            ),
-            permission_summary=tuple(
-                sorted(
-                    {
-                        permission
-                        for definition in self.model_definitions()
-                        for permission in definition.permissions
-                    }
-                )
-            ),
-        )
-
-    def prepare(
+    async def execute(
         self,
-        tool_name: str,
-        arguments: dict[str, Any],
         *,
-        access: ToolAccessGrant,
+        request_id: str,
         run_id: str,
-        sequence_no: int | None = None,
-        approval_preview: dict[str, Any] | None = None,
-        approval_ttl: timedelta = timedelta(minutes=15),
-        idempotency_request_key: str | None = None,
-        now: datetime | None = None,
-    ) -> ToolPreparation:
-        definition = self.get(tool_name)
-        if not definition.exposed_to_model:
-            raise ToolNotExposedError(f"tool {tool_name!r} is internal-only")
-        if tool_name not in access.allowed_tools:
-            raise ToolPermissionDeniedError(f"tool {tool_name!r} is not allowed by the lease")
-        missing = definition.permissions - access.permissions
-        if missing:
-            raise ToolPermissionDeniedError(
-                f"tool {tool_name!r} requires permissions: {', '.join(sorted(missing))}"
-            )
-        if approval_ttl <= timedelta(0):
-            raise ToolArgumentsInvalidError("approval_ttl must be positive")
-
-        validated = self._validate_arguments(definition, arguments)
-        args_hash = compute_args_hash(validated)
-        idempotency_key = _idempotency_key(
-            definition,
-            run_id=run_id,
-            args_hash=args_hash,
-            request_key=idempotency_request_key,
-        )
-        if not definition.requires_approval:
-            return ToolPreparation(
-                status="EXECUTE",
-                tool_name=tool_name,
-                validated_arguments=validated,
-                args_hash=args_hash,
-                idempotency_key=idempotency_key,
-            )
-
-        if sequence_no is None or sequence_no < 1:
-            raise ToolArgumentsInvalidError("approval tools require a positive sequence_no")
-        if approval_preview is None:
-            raise ApprovalPreviewRequiredError("approval tools require a safe preview")
-        timestamp = now or datetime.now(UTC)
-        pending_action = PendingAction(
-            run_id=run_id,
-            sequence_no=sequence_no,
-            tool_name=tool_name,
-            arguments=validated,
-            args_hash=args_hash,
-            preview=approval_preview,
-            idempotency_key=idempotency_key,
-            created_at=timestamp,
-            expires_at=timestamp + approval_ttl,
-        )
-        return ToolPreparation(
-            status="AWAIT_APPROVAL",
-            tool_name=tool_name,
-            validated_arguments=validated,
-            args_hash=args_hash,
-            idempotency_key=idempotency_key,
-            pending_action=pending_action,
-        )
-
-    @staticmethod
-    def model_result(preparation: ToolPreparation) -> dict[str, Any]:
-        if preparation.status == "AWAIT_APPROVAL":
-            action = preparation.pending_action
-            if action is None:
-                raise RuntimeError("approval preparation is missing its pending action")
-            return {
-                "approvalRequired": True,
-                "preview": action.preview,
-                "expiresAt": action.expires_at.isoformat(),
-                "sequenceNo": action.sequence_no,
-            }
-        return {
-            "approvalRequired": False,
-            "argumentsHash": preparation.args_hash,
-        }
-
-    @staticmethod
-    def _validate_arguments(
-        definition: ToolDefinition,
-        arguments: dict[str, Any],
-    ) -> dict[str, Any]:
-        try:
-            model = definition.input_model.model_validate(arguments)
-        except ValidationError as exc:
-            raise ToolArgumentsInvalidError(
-                f"arguments for tool {definition.name!r} are invalid"
-            ) from exc
-        return model.model_dump(mode="json", by_alias=True, exclude_none=True)
+        tool_name: str,
+        arguments_json: str,
+        idempotency_key: str,
+        arguments_hash: str,
+    ) -> ToolCallResult:
+        """Invoke a permitted reverse business tool."""
+        ...
 
 
-def compute_args_hash(arguments: dict[str, Any]) -> str:
-    canonical = json.dumps(
-        arguments,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+@dataclass(frozen=True, slots=True)
+class ToolOutcome:
+    """Result produced by ToolDispatcher for one model tool call."""
+
+    tool_name: str
+    result_json: str
+    is_error: bool = False
+    pause_kind: str = ""
+    pause_payload_json: str = ""
+    deduplicated: bool = False
 
 
-def _idempotency_key(
-    definition: ToolDefinition,
+def _matches_intent(name: str, text: str) -> bool:
+    if any(kw in text for kw in _INTENT_KEYWORDS[name]):
+        return True
+    pair = _INTENT_PAIRS.get(name)
+    if pair is None:
+        return False
+    nouns, verbs = pair
+    return any(n in text for n in nouns) and any(v in text for v in verbs)
+
+
+def _intent_text(
+    mode: TurnMode,
+    user_input: str,
+    pending_prompt: str,
+    recent_texts: Sequence[str],
+) -> str:
+    parts = [user_input]
+    if mode is TurnMode.RESUME_INPUT:
+        if pending_prompt:
+            parts.append(pending_prompt)
+        parts.extend(t for t in recent_texts if t)
+    return "\n".join(parts).lower()
+
+
+def select_tools(
+    mode: TurnMode,
+    user_input: str,
     *,
-    run_id: str,
-    args_hash: str,
-    request_key: str | None,
-) -> str | None:
-    if definition.idempotency is IdempotencyPolicy.NONE:
-        return None
-    if definition.idempotency is IdempotencyPolicy.ARGS_HASH:
-        return f"{run_id}:{definition.name}:{args_hash}"
-    if not request_key:
-        raise ToolArgumentsInvalidError(
-            f"tool {definition.name!r} requires an idempotency request key"
+    allowed_tools: tuple[str, ...] | None = None,
+    pending_prompt: str = "",
+    recent_texts: Sequence[str] = (),
+) -> tuple[ToolSpec, ...]:
+    """Return intent-pruned ToolSpecs; APPROVAL_SUMMARY always receives zero tools."""
+    if mode is TurnMode.APPROVAL_SUMMARY:
+        return ()
+    text = _intent_text(mode, user_input, pending_prompt, recent_texts)
+    picked: list[str] = ["request_input"]
+    for name in _INTENT_KEYWORDS:
+        if _matches_intent(name, text):
+            picked.append(name)
+    if len(picked) == 1:
+        picked.extend(["plan_query", "wrongbook_query", "report_query"])
+    if allowed_tools is not None:
+        allow_set = set(allowed_tools) | CONTROL_TOOLS | APPROVAL_TOOLS
+        picked = [name for name in picked if name in allow_set]
+    specs: list[ToolSpec] = []
+    for name in picked:
+        model_cls, desc = _TOOL_REGISTRY[name]
+        specs.append(
+            ToolSpec(
+                name=name,
+                description=desc,
+                parameters=model_cls.model_json_schema(by_alias=True),
+            )
         )
-    return f"{run_id}:{definition.name}:{request_key}"
+    return tuple(specs)
 
 
-def default_tool_registry() -> ToolRegistry:
-    plan_read = frozenset({"plan:read"})
-    plan_write = frozenset({"plan:write"})
-    return ToolRegistry(
-        (
-            ToolDefinition(
-                name="request_input",
-                description="Pause and ask the user for information required to continue.",
-                input_model=RequestInputInput,
-                risk=ToolRisk.READ_ONLY,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.NONE,
-            ),
-            ToolDefinition(
-                name="plan_query",
-                description="Read the current space's study plans.",
-                input_model=PlanQueryInput,
-                permissions=plan_read,
-                risk=ToolRisk.READ_ONLY,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.NONE,
-            ),
-            ToolDefinition(
-                name="wrongbook_query",
-                description="Read wrong-book entries for the current space.",
-                input_model=WrongBookQueryInput,
-                permissions=frozenset({"wrongbook:read"}),
-                risk=ToolRisk.READ_ONLY,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.NONE,
-            ),
-            ToolDefinition(
-                name="report_query",
-                description="Read the user's recent study report.",
-                input_model=ReportQueryInput,
-                permissions=frozenset({"report:read"}),
-                risk=ToolRisk.READ_ONLY,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.NONE,
-            ),
-            ToolDefinition(
-                name="plan_generate",
-                description="Generate a plan draft and freeze it for explicit approval.",
-                input_model=PlanGenerateInput,
-                permissions=plan_write,
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.REQUIRE_APPROVAL,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="plan_update",
-                description="Update mutable fields of an existing plan.",
-                input_model=PlanUpdateInput,
-                permissions=plan_write,
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="plan_delete_preview",
-                description="Preview deletion of a plan without deleting it.",
-                input_model=PlanDeletePreviewInput,
-                permissions=frozenset({"plan:delete"}),
-                risk=ToolRisk.DESTRUCTIVE_WRITE,
-                execution_policy=ToolExecutionPolicy.REQUIRE_APPROVAL,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="target_date_update",
-                description="Update the current space's target exam date.",
-                input_model=TargetDateUpdateInput,
-                permissions=frozenset({"space:write"}),
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="recite_article_create",
-                description="Create a recitation article in the current space.",
-                input_model=ReciteArticleCreateInput,
-                permissions=frozenset({"recite:write"}),
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="recommendation_generate",
-                description="Generate and save at most five practice recommendations.",
-                input_model=RecommendationGenerateInput,
-                permissions=frozenset({"recommendation:write"}),
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.AUTO,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="plan_create",
-                description="Internal frozen-plan execution capability.",
-                input_model=PlanCreateInternalInput,
-                permissions=frozenset({"plan:write", "plan:approve"}),
-                risk=ToolRisk.REVERSIBLE_WRITE,
-                execution_policy=ToolExecutionPolicy.INTERNAL_ONLY,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
-            ToolDefinition(
-                name="plan_delete_confirm",
-                description="Internal frozen plan-deletion execution capability.",
-                input_model=PlanDeleteConfirmInternalInput,
-                permissions=frozenset({"plan:delete", "plan:approve"}),
-                risk=ToolRisk.DESTRUCTIVE_WRITE,
-                execution_policy=ToolExecutionPolicy.INTERNAL_ONLY,
-                idempotency=IdempotencyPolicy.ARGS_HASH,
-            ),
+class ToolDispatcher:
+    """Validate, locally deduplicate, and dispatch assistant tool invocations."""
+
+    def __init__(self, caller: BusinessToolCaller | None = None) -> None:
+        self._caller = caller
+        self._cache: dict[tuple[str, str], ToolOutcome] = {}
+
+    async def dispatch(
+        self,
+        *,
+        request_id: str,
+        run_id: str,
+        tool_name: str,
+        arguments_json: str,
+        allowed_tools: tuple[str, ...] | None = None,
+    ) -> ToolOutcome:
+        """Validate args, check local Run dedup cache, and execute or emit pause."""
+        if tool_name not in _TOOL_REGISTRY:
+            return _err_outcome(tool_name, "4030", f"tool '{tool_name}' is not registered")
+        if (
+            allowed_tools is not None
+            and tool_name in ALLOWED_REVERSE_TOOLS
+            and tool_name not in allowed_tools
+        ):
+            return _err_outcome(tool_name, "4030", f"tool '{tool_name}' is not permitted")
+        validated, err = _validate_args(tool_name, arguments_json)
+        if err is not None or validated is None:
+            return _err_outcome(tool_name, "4000", err or "invalid tool arguments")
+        norm_dict = validated.model_dump(by_alias=True, exclude_none=True)
+        args_hash = hash_json(norm_dict)
+        cache_key = (tool_name, args_hash)
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return ToolOutcome(
+                tool_name=cached.tool_name,
+                result_json=cached.result_json,
+                is_error=cached.is_error,
+                pause_kind=cached.pause_kind,
+                pause_payload_json=cached.pause_payload_json,
+                deduplicated=True,
+            )
+        outcome = await self._execute_validated(
+            request_id=request_id,
+            run_id=run_id,
+            tool_name=tool_name,
+            norm_dict=norm_dict,
+            args_hash=args_hash,
         )
-    )
+        if not outcome.is_error:
+            self._cache[cache_key] = outcome
+        return outcome
+
+    async def _execute_validated(
+        self,
+        *,
+        request_id: str,
+        run_id: str,
+        tool_name: str,
+        norm_dict: dict[str, object],
+        args_hash: str,
+    ) -> ToolOutcome:
+        if tool_name == "request_input":
+            payload = json.dumps(
+                {"kind": "INPUT", "prompt": norm_dict["prompt"], "reason": norm_dict.get("reason")},
+                ensure_ascii=False,
+            )
+            return ToolOutcome(
+                tool_name=tool_name,
+                result_json=payload,
+                pause_kind="INPUT",
+                pause_payload_json=payload,
+            )
+        if tool_name in APPROVAL_TOOLS:
+            payload = json.dumps(
+                {
+                    "kind": "APPROVAL",
+                    "approvalRequired": True,
+                    "toolName": tool_name,
+                    "payloadHash": args_hash,
+                    "arguments": norm_dict,
+                },
+                ensure_ascii=False,
+            )
+            return ToolOutcome(
+                tool_name=tool_name,
+                result_json=payload,
+                pause_kind="APPROVAL",
+                pause_payload_json=payload,
+            )
+        return await self._call_remote(
+            request_id=request_id,
+            run_id=run_id,
+            tool_name=tool_name,
+            norm_dict=norm_dict,
+            args_hash=args_hash,
+        )
+
+    async def _call_remote(
+        self,
+        *,
+        request_id: str,
+        run_id: str,
+        tool_name: str,
+        norm_dict: dict[str, object],
+        args_hash: str,
+    ) -> ToolOutcome:
+        if self._caller is None:
+            return _err_outcome(tool_name, "5023", "business tool client is not configured")
+        try:
+            res = await self._caller.execute(
+                request_id=request_id,
+                run_id=run_id,
+                tool_name=tool_name,
+                arguments_json=json.dumps(norm_dict, ensure_ascii=False),
+                idempotency_key=f"{run_id}:{tool_name}:{args_hash[:12]}",
+                arguments_hash=args_hash,
+            )
+        except ToolClientError as exc:
+            _LOG.warning("reverse tool call failed", exc_info=True, extra={"tool_name": tool_name})
+            return _err_outcome(tool_name, exc.code, "business tool call failed")
+        if res.is_error:
+            return _err_outcome(
+                tool_name, res.error_code or "4000", res.error_message or "rejected"
+            )
+        return ToolOutcome(tool_name=tool_name, result_json=res.result_json or "{}")
+
+
+def _validate_args(tool_name: str, raw_json: str) -> tuple[BaseModel | None, str | None]:
+    model_cls = _TOOL_REGISTRY[tool_name][0]
+    try:
+        parsed = json.loads(raw_json or "{}")
+    except json.JSONDecodeError:
+        return None, "arguments must be valid JSON object"
+    if not isinstance(parsed, dict):
+        return None, "arguments must be a JSON object"
+    try:
+        return model_cls.model_validate(parsed), None
+    except ValidationError as exc:
+        issues = [
+            f"{'.'.join(str(p) for p in item['loc'])}: {item['msg']}" for item in exc.errors()[:4]
+        ]
+        return None, "invalid arguments: " + "; ".join(issues)
+
+
+def _err_outcome(tool_name: str, code: str, message: str) -> ToolOutcome:
+    payload = json.dumps({"isError": True, "code": code, "message": message}, ensure_ascii=False)
+    return ToolOutcome(tool_name=tool_name, result_json=payload, is_error=True)

@@ -1,14 +1,13 @@
 package org.example.front.pages.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -16,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,8 +30,9 @@ import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_back
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SelectableChip
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
@@ -64,6 +63,7 @@ internal fun ProfileEditorOverlay(
                 .background(UiTokens.Colors.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
         ) {
         V10AppBar(
             title = "个人资料",
@@ -101,26 +101,15 @@ internal fun ProfileEditorOverlay(
                         },
                         contentPadding = PaddingValues(UiTokens.Spacing.space14),
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isSaving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.heightIn(max = 18.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                            Text(
-                                text = visibleError ?: "正在同步资料",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (visibleError != null) {
-                                    UiTokens.Colors.error
-                                } else {
-                                    UiTokens.Colors.info
-                                },
-                            )
-                        }
+                        Text(
+                            text = visibleError ?: "正在同步资料…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (visibleError != null) {
+                                UiTokens.Colors.error
+                            } else {
+                                UiTokens.Colors.info
+                            },
+                        )
                     }
                 }
             }
@@ -179,23 +168,15 @@ internal fun ProfileEditorOverlay(
                         }
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                         ) {
                             items(AvatarOptions.take(6), key = { it.key }) { option ->
-                                V10Pill(
+                                V10SelectableChip(
                                     text = option.title,
-                                    modifier = Modifier.clickable(enabled = !isSaving) {
+                                    selected = form.avatarKey == option.key,
+                                    enabled = !isSaving,
+                                    onClick = {
                                         onIntent(ProfileUiIntent.AvatarSelected(option.key))
-                                    },
-                                    foreground = if (form.avatarKey == option.key) {
-                                        UiTokens.Colors.onPrimary
-                                    } else {
-                                        UiTokens.Colors.primaryStrong
-                                    },
-                                    background = if (form.avatarKey == option.key) {
-                                        UiTokens.Colors.primary
-                                    } else {
-                                        UiTokens.Colors.primarySoft
                                     },
                                 )
                             }
@@ -306,6 +287,7 @@ private fun ProfileField(
             androidx.compose.ui.text.input.VisualTransformation.None
         },
         shape = RoundedCornerShape(UiTokens.Radius.control),
+        colors = v10InputColors(),
         modifier = Modifier.fillMaxWidth(),
     )
 }

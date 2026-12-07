@@ -17,6 +17,8 @@ sealed interface AssistantUiIntent {
     data class ToggleMessageTrace(val messageId: Long) : AssistantUiIntent
     data object Send : AssistantUiIntent
     data object Cancel : AssistantUiIntent
+    data object DetachStream : AssistantUiIntent
+    data object ResumeActiveRun : AssistantUiIntent
     data class ResolveApproval(val approved: Boolean) : AssistantUiIntent
     data object LoadConversations : AssistantUiIntent
     data object LoadMoreConversations : AssistantUiIntent
@@ -41,6 +43,14 @@ interface AssistantRepository {
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> = Result.failure(UnsupportedOperationException("assistant stream is not configured"))
+
+    suspend fun streamRun(
+        runId: String,
+        afterSeq: Long = 0L,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("assistant run stream is not configured"))
+
+    suspend fun cancelRun(runId: String): Result<Unit> = Result.success(Unit)
 
     suspend fun streamApproval(
         userId: Long,
@@ -102,6 +112,15 @@ class NetworkAssistantRepository(
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> = apiClient.streamAssistantChat(request, onEvent)
+
+    override suspend fun streamRun(
+        runId: String,
+        afterSeq: Long,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = apiClient.streamAssistantRun(runId, afterSeq, onEvent)
+
+    override suspend fun cancelRun(runId: String): Result<Unit> =
+        apiClient.cancelAssistantRun(runId)
 
     override suspend fun streamApproval(
         userId: Long,
@@ -181,6 +200,14 @@ class AssistantChatUseCases(
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> = repository.streamReply(request, onEvent)
+
+    suspend fun streamRun(
+        runId: String,
+        afterSeq: Long = 0L,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> = repository.streamRun(runId, afterSeq, onEvent)
+
+    suspend fun cancelRun(runId: String): Result<Unit> = repository.cancelRun(runId)
 
     suspend fun streamApproval(
         userId: Long,

@@ -1,219 +1,167 @@
 package database
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"sort"
 	"strings"
-	"time"
 
-	embeddedmigrations "github.com/Kuaghara/complection/business-api/migrations"
+	"github.com/jmoiron/sqlx"
+
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
 )
 
-const schemaLockName = "zhijian.business.schema_migrations"
+const createMigrationsTableSQL = `
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    filename   VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    checksum   CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (filename)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
 
-var migrationFilePattern = regexp.MustCompile(`^(\d{4})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$`)
-
-// Migration is one immutable, forward-only SQL file.
-type Migration struct {
-	Version  string
-	SQL      string
-	Checksum string
-}
-
-// AppliedMigration is the durable checksum record for one executed migration.
-type AppliedMigration struct {
-	Version  string
-	Checksum string
-}
-
-// MigrationReport describes one runner invocation.
-type MigrationReport struct {
-	Applied []string
-	Skipped []string
-}
-
-type migrationStore interface {
-	Acquire(ctx context.Context) error
-	Release(ctx context.Context) error
-	Close() error
-	EnsureVersionTable(ctx context.Context) error
-	Applied(ctx context.Context) (map[string]AppliedMigration, error)
-	Apply(ctx context.Context, migration Migration, appliedAt time.Time) error
-}
-
-// LoadMigrations reads, validates, checksums, and sorts SQL files by filename.
-func LoadMigrations(fsys fs.FS) ([]Migration, error) {
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		return nil, fmt.Errorf("read migrations directory: %w", err)
+// Migrate 按文件名升序执行嵌入式单库迁移，并校验已执行脚本的 SHA-256 校验和。
+func Migrate(ctx context.Context, db *sqlx.DB, files fs.FS) (int, error) {
+	if db == nil {
+		return 0, errors.New("database is nil")
+	}
+	if files == nil {
+		return 0, errors.New("migrations filesystem is nil")
+	}
+	if _, err := db.ExecContext(ctx, createMigrationsTableSQL); err != nil {
+		return 0, fmt.Errorf("create schema_migrations: %w", err)
 	}
 
-	loaded := make([]Migration, 0, len(entries))
-	seenVersions := make(map[string]string)
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+	applied, err := loadApplied(ctx, db)
+	if err != nil {
+		return 0, err
+	}
+	names, err := fs.Glob(files, "*.sql")
+	if err != nil {
+		return 0, fmt.Errorf("glob migrations: %w", err)
+	}
+	sort.Strings(names)
+
+	count := 0
+	for _, name := range names {
+		raw, readErr := fs.ReadFile(files, name)
+		if readErr != nil {
+			return count, fmt.Errorf("read migration %s: %w", name, readErr)
+		}
+		checksum := cognorautil.SHA256Hex(string(raw))
+		if existing, ok := applied[name]; ok {
+			if existing != checksum {
+				return count, fmt.Errorf(
+					"migration %s checksum mismatch: got %s, recorded %s",
+					name,
+					checksum,
+					existing,
+				)
+			}
 			continue
 		}
-		name := entry.Name()
-		match := migrationFilePattern.FindStringSubmatch(name)
-		if match == nil {
-			return nil, fmt.Errorf("migration filename %q must match NNNN_lower_snake_case.sql", name)
+		stmt, parseErr := extractSingleDDL(name, string(raw))
+		if parseErr != nil {
+			return count, parseErr
 		}
-		version := match[1]
-		if previous, exists := seenVersions[version]; exists {
-			return nil, fmt.Errorf("migration version %s is duplicated by %s and %s", version, previous, name)
+		if _, execErr := db.ExecContext(ctx, stmt); execErr != nil {
+			return count, fmt.Errorf("apply migration %s: %w", name, execErr)
 		}
-		seenVersions[version] = name
-
-		content, err := fs.ReadFile(fsys, name)
-		if err != nil {
-			return nil, fmt.Errorf("read migration %s: %w", name, err)
+		if _, recErr := db.ExecContext(
+			ctx,
+			"INSERT INTO schema_migrations (filename, checksum) VALUES (?, ?)",
+			name,
+			checksum,
+		); recErr != nil {
+			return count, fmt.Errorf("record migration %s: %w", name, recErr)
 		}
-		content = normalizeSQLLineEndings(content)
-		if len(strings.TrimSpace(string(content))) == 0 {
-			return nil, fmt.Errorf("migration %s is empty", name)
-		}
-		sum := sha256.Sum256(content)
-		loaded = append(loaded, Migration{
-			Version:  name,
-			SQL:      string(content),
-			Checksum: hex.EncodeToString(sum[:]),
-		})
+		count++
 	}
-	if len(loaded) == 0 {
-		return nil, errors.New("no SQL migrations found")
-	}
-	sortMigrations(loaded)
-	return loaded, nil
+	return count, nil
 }
 
-// RunMigrations applies every embedded business_db migration that has not
-// already been recorded in schema_migrations.
-func RunMigrations(ctx context.Context, db *sql.DB) (report MigrationReport, err error) {
-	loaded, err := LoadMigrations(embeddedmigrations.Files)
+func loadApplied(ctx context.Context, db *sqlx.DB) (map[string]string, error) {
+	rows, err := db.QueryContext(
+		ctx,
+		"SELECT filename, checksum FROM schema_migrations ORDER BY filename ASC LIMIT 10000",
+	)
 	if err != nil {
-		return MigrationReport{}, err
+		return nil, fmt.Errorf("load applied migrations: %w", err)
 	}
-	store, err := newMySQLMigrationStore(ctx, db)
-	if err != nil {
-		return MigrationReport{}, err
-	}
-	defer func() {
-		if closeErr := store.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("close migration connection: %w", closeErr))
+	defer rows.Close()
+
+	applied := make(map[string]string)
+	for rows.Next() {
+		var name, sum string
+		if scanErr := rows.Scan(&name, &sum); scanErr != nil {
+			return nil, fmt.Errorf("scan schema_migrations: %w", scanErr)
 		}
-	}()
-	return runMigrations(ctx, loaded, store, time.Now)
+		applied[name] = sum
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate schema_migrations: %w", err)
+	}
+	return applied, nil
 }
 
-func runMigrations(ctx context.Context, migrations []Migration, store migrationStore, now func() time.Time) (report MigrationReport, err error) {
-	normalized, err := normalizeMigrations(migrations)
-	if err != nil {
-		return MigrationReport{}, err
-	}
-
-	if err := store.Acquire(ctx); err != nil {
-		return MigrationReport{}, fmt.Errorf("acquire migration lock: %w", err)
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if releaseErr := store.Release(releaseCtx); releaseErr != nil {
-			err = errors.Join(err, fmt.Errorf("release migration lock: %w", releaseErr))
-		}
-	}()
-
-	if err := store.EnsureVersionTable(ctx); err != nil {
-		return MigrationReport{}, fmt.Errorf("ensure schema_migrations: %w", err)
-	}
-	applied, err := store.Applied(ctx)
-	if err != nil {
-		return MigrationReport{}, fmt.Errorf("read applied migrations: %w", err)
-	}
-
-	byVersion := make(map[string]Migration, len(normalized))
-	for _, migration := range normalized {
-		byVersion[migration.Version] = migration
-	}
-	for version, record := range applied {
-		migration, exists := byVersion[version]
-		if !exists {
-			return MigrationReport{}, fmt.Errorf("applied migration %s is missing from the embedded set", version)
-		}
-		if record.Checksum != migration.Checksum {
-			return MigrationReport{}, fmt.Errorf(
-				"migration checksum mismatch for %s: database=%s embedded=%s",
-				version,
-				record.Checksum,
-				migration.Checksum,
-			)
-		}
-	}
-
-	for _, migration := range normalized {
-		if _, exists := applied[migration.Version]; exists {
-			report.Skipped = append(report.Skipped, migration.Version)
+// extractSingleDDL 去除注释行并校验单文件仅包含一条 DDL 语句，避免依赖 multiStatements=true。
+func extractSingleDDL(name, raw string) (string, error) {
+	var buf strings.Builder
+	for _, line := range strings.Split(raw, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "--") || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		if err := store.Apply(ctx, migration, now().UTC()); err != nil {
-			return report, fmt.Errorf("apply migration %s: %w", migration.Version, err)
-		}
-		applied[migration.Version] = AppliedMigration{Version: migration.Version, Checksum: migration.Checksum}
-		report.Applied = append(report.Applied, migration.Version)
+		buf.WriteString(line)
+		buf.WriteByte('\n')
 	}
-	return report, nil
+	body := strings.TrimSpace(buf.String())
+	if body == "" {
+		return "", fmt.Errorf("migration %s is empty", name)
+	}
+	parts := splitBySemicolon(body)
+	if len(parts) != 1 {
+		return "", fmt.Errorf("migration %s has %d statements, want exactly 1", name, len(parts))
+	}
+	return parts[0], nil
 }
 
-func normalizeMigrations(migrations []Migration) ([]Migration, error) {
-	if len(migrations) == 0 {
-		return nil, errors.New("no migrations supplied")
-	}
-	normalized := append([]Migration(nil), migrations...)
-	sortMigrations(normalized)
-
-	seenVersions := make(map[string]struct{}, len(normalized))
-	for index := range normalized {
-		migration := &normalized[index]
-		if !migrationFilePattern.MatchString(migration.Version) {
-			return nil, fmt.Errorf("migration version %q is invalid", migration.Version)
-		}
-		if _, exists := seenVersions[migration.Version]; exists {
-			return nil, fmt.Errorf("migration version %s is duplicated", migration.Version)
-		}
-		seenVersions[migration.Version] = struct{}{}
-
-		migration.SQL = string(normalizeSQLLineEndings([]byte(migration.SQL)))
-		if strings.TrimSpace(migration.SQL) == "" {
-			return nil, fmt.Errorf("migration %s is empty", migration.Version)
-		}
-		sum := sha256.Sum256([]byte(migration.SQL))
-		checksum := hex.EncodeToString(sum[:])
-		if migration.Checksum == "" {
-			migration.Checksum = checksum
+func splitBySemicolon(sql string) []string {
+	var (
+		out   []string
+		buf   strings.Builder
+		quote byte
+	)
+	for i := 0; i < len(sql); i++ {
+		ch := sql[i]
+		if quote != 0 {
+			buf.WriteByte(ch)
+			if ch == '\\' && i+1 < len(sql) {
+				i++
+				buf.WriteByte(sql[i])
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
 			continue
 		}
-		if migration.Checksum != checksum {
-			return nil, fmt.Errorf("migration %s checksum does not match its SQL", migration.Version)
+		switch ch {
+		case '\'', '"', '`':
+			quote = ch
+			buf.WriteByte(ch)
+		case ';':
+			if s := strings.TrimSpace(buf.String()); s != "" {
+				out = append(out, s)
+			}
+			buf.Reset()
+		default:
+			buf.WriteByte(ch)
 		}
 	}
-	return normalized, nil
-}
-
-func sortMigrations(migrations []Migration) {
-	sort.Slice(migrations, func(i, j int) bool {
-		return migrations[i].Version < migrations[j].Version
-	})
-}
-
-func normalizeSQLLineEndings(content []byte) []byte {
-	content = bytes.ReplaceAll(content, []byte("\r\n"), []byte("\n"))
-	return bytes.ReplaceAll(content, []byte("\r"), []byte("\n"))
+	if s := strings.TrimSpace(buf.String()); s != "" {
+		out = append(out, s)
+	}
+	return out
 }

@@ -37,7 +37,10 @@ class PhotoJudgeViewModel(
         edgeModelFallbackAllowed = allowed
     }
 
-    private val streamJson = Json { ignoreUnknownKeys = true }
+    private val streamJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     private val _uiState = MutableStateFlow(PhotoJudgeUiState())
     val uiState: StateFlow<PhotoJudgeUiState> = _uiState.asStateFlow()
@@ -444,7 +447,10 @@ class PhotoJudgeViewModel(
                 ocrText = answerTextForAi,
                 standardAnswer = null,
                 imageBase64 = questionCropImage,
-                mimeType = if (questionCropImage.isNotBlank()) "image/jpeg" else ""
+                mimeType = resolvePhotoMimeType(
+                    croppedImage = current.croppedQuestionImageBase64,
+                    effectiveImage = questionCropImage
+                )
             )
             val streamSession = StreamSession(throttleWindowMs = 60L)
             var streamedFinal: PhotoAnalyzeResult? = null
@@ -603,7 +609,10 @@ class PhotoJudgeViewModel(
                 answerText = answerTextForAi,
                 judgeSessionId = judgeSessionId,
                 imageBase64 = answerCropImage,
-                mimeType = if (answerCropImage.isNotBlank()) "image/jpeg" else ""
+                mimeType = resolvePhotoMimeType(
+                    croppedImage = snapshot.croppedAnswerImageBase64,
+                    effectiveImage = answerCropImage
+                )
             )
         ) { event ->
             if (sessionId != streamSessionId) return@streamJudge
@@ -886,4 +895,14 @@ private fun photoStateMessage(state: StreamSessionState?): String? {
         StreamSessionState.Finalizing -> "正在整理最终结果..."
         else -> null
     }
+}
+
+private fun resolvePhotoMimeType(
+    croppedImage: String?,
+    effectiveImage: String
+): String {
+    if (effectiveImage.isBlank()) return ""
+    if (!croppedImage.isNullOrBlank()) return "image/png"
+    if (effectiveImage.startsWith("iVBOR")) return "image/png"
+    return "image/jpeg"
 }

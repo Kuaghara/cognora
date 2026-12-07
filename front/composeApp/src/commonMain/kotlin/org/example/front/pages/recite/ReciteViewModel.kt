@@ -21,6 +21,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
+import org.example.front.core.network.ApiErrorMapper
+import org.example.front.core.network.isDedupConflict
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
 import org.example.front.model.RecommendationGenerateRequest
@@ -43,7 +45,10 @@ internal class ReciteViewModel(
     private val _effects = MutableSharedFlow<ReciteUiEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<ReciteUiEffect> = _effects.asSharedFlow()
 
-    private val streamJson = Json { ignoreUnknownKeys = true }
+    private val streamJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
     private var customArticles: List<ReciteArticle> = emptyList()
     private var articleLoaded = false
     private var loadJob: Job? = null
@@ -251,7 +256,7 @@ internal class ReciteViewModel(
         audioChunkChannel = capture
         voiceEngine.setAudioChunkListener { chunk -> capture.trySend(chunk) }
         _state.update { it.copy(statusMessage = "正在准备录音...") }
-        recordingStartJob = viewModelScope.launch {
+        recordingStartJob = viewModelScope.launch(dispatcher) {
             val result = voiceEngine.start()
             if (generation != recordingGeneration) {
                 runCatching { voiceEngine.stop() }
@@ -321,7 +326,7 @@ internal class ReciteViewModel(
         val streamSession = StreamSession(throttleWindowMs = 60L)
         var streamedFinal: ReciteAnalyzeResult? = null
         var streamCancelled = false
-        liveStreamJob = viewModelScope.launch {
+        liveStreamJob = viewModelScope.launch(dispatcher) {
             try {
                 val streamResult = repository.streamLiveAudioAnalyze(
                     request = request,
@@ -508,7 +513,7 @@ internal class ReciteViewModel(
                 isConfirmed = false,
                 statusMessage = "录音已停止，正在生成评测..."
             )
-            viewModelScope.launch {
+            viewModelScope.launch(dispatcher) {
                 voiceEngine.setAudioChunkListener(null)
                 runCatching { voiceEngine.stop() }
                 audioChunkChannel?.close()
@@ -534,7 +539,7 @@ internal class ReciteViewModel(
             statusMessage = "录音已停止，正在分析..."
         )
 
-        analysisJob = viewModelScope.launch {
+        analysisJob = viewModelScope.launch(dispatcher) {
             try {
                 voiceEngine.setAudioChunkListener(null)
                 val capture = audioChunkChannel
@@ -835,13 +840,24 @@ internal class ReciteViewModel(
                 }
                 showMessage("已加入错题本。")
             }.onFailure { error ->
+                val message = if (error.isDedupConflict()) {
+                    ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                } else {
+                    "加入错题本失败：${error.message.orEmpty()}"
+                }
                 _state.update {
                     it.copy(
                         isAddingWrongBook = false,
-                        candidateActionMessage = "加入错题本失败：${error.message.orEmpty()}",
+                        candidateActionMessage = message,
                     )
                 }
-                showMessage("加入错题本失败，请重试。")
+                showMessage(
+                    if (error.isDedupConflict()) {
+                        ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                    } else {
+                        "加入错题本失败，请重试。"
+                    }
+                )
             }
         }
     }
@@ -871,13 +887,24 @@ internal class ReciteViewModel(
                 }
                 showMessage("推荐练习已生成。")
             }.onFailure { error ->
+                val message = if (error.isDedupConflict()) {
+                    ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                } else {
+                    "生成推荐失败：${error.message.orEmpty()}"
+                }
                 _state.update {
                     it.copy(
                         isGeneratingRecommendation = false,
-                        candidateActionMessage = "生成推荐失败：${error.message.orEmpty()}",
+                        candidateActionMessage = message,
                     )
                 }
-                showMessage("生成推荐练习失败，请重试。")
+                showMessage(
+                    if (error.isDedupConflict()) {
+                        ApiErrorMapper.DEDUP_CONFLICT_MESSAGE
+                    } else {
+                        "生成推荐练习失败，请重试。"
+                    }
+                )
             }
         }
     }
@@ -925,6 +952,8 @@ internal class ReciteViewModel(
         voiceEngine.setAudioChunkListener(null)
         audioChunkChannel?.close()
         audioChunkChannel = null
+        liveStreamJob?.cancel()
+        liveStreamJob = null
         analysisJob?.cancel()
         analysisJob = null
         if (_state.value.isSubmitting) {

@@ -6,6 +6,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.example.front.core.edge.EdgeDeviceCapabilities
+import org.example.front.core.edge.EdgeDeviceTier
+import org.example.front.core.edge.formatEdgeRamGb
+import org.example.front.core.edge.unsupportedTierReason
 import org.example.front.model.UserProfile
 import org.example.front.platform.AppSettingsData
 import kotlin.test.Test
@@ -111,6 +115,68 @@ class ProfileViewModelTest {
         assertFalse(failedState.isRefreshing)
     }
 
+    @Test
+    fun `edge model ram copy is consistent and tier guidance avoids raw internal code`() {
+        val caps = EdgeDeviceCapabilities(
+            is64Bit = true,
+            osApiLevel = 34,
+            totalRamMb = 4_700L,
+            availableStorageMb = 10_000L,
+            cpuCores = 8,
+            supportsVulkan = true,
+        )
+        val ramGb = formatEdgeRamGb(caps.totalRamMb)
+        assertEquals(5L, ramGb)
+        val reason = unsupportedTierReason(caps, EdgeDeviceTier.T0)
+        assertTrue(reason.contains("当前约 5 GB"), "Unexpected reason: $reason")
+        assertFalse(reason.contains("当前约 4 GB"))
+
+        assertEquals("仅云端模式", formatEdgeTierGuidance(EdgeDeviceTier.T0))
+        assertEquals("云端优先", formatEdgeTierGuidance(EdgeDeviceTier.T1))
+        assertEquals("标准端侧", formatEdgeTierGuidance(EdgeDeviceTier.T2))
+        assertEquals("高性能端侧", formatEdgeTierGuidance(EdgeDeviceTier.T3))
+        assertFalse(formatEdgeTierGuidance(EdgeDeviceTier.T0).contains("T0"))
+    }
+
+    @Test
+    fun `spaceChangedToken refresh reloads learningSummary for new space`() = runBlocking {
+        val useCase = FakeProfileUseCase()
+        val viewModel = createViewModel(useCase)
+        val user = testUser()
+
+        viewModel.dispatch(
+            ProfileUiIntent.Initialize(
+                user = user,
+                settings = AppSettingsData(),
+                spaceChangedToken = 1L
+            )
+        )
+        awaitInitialized(viewModel)
+        assertEquals(4, viewModel.state.value.learningSummary.weekPlannedCount)
+
+        useCase.nextSummary = ProfileLearningSummary(
+            todayTaskCount = 5,
+            activeLongTermCount = 3,
+            weekPlannedCount = 12,
+            todayCreatedCount = 2
+        )
+        viewModel.dispatch(
+            ProfileUiIntent.Initialize(
+                user = user,
+                settings = AppSettingsData(),
+                spaceChangedToken = 2L
+            )
+        )
+        val updated = withTimeout(5_000) {
+            viewModel.state.first {
+                !it.isRefreshing && it.learningSummary.weekPlannedCount == 12
+            }
+        }
+        assertEquals(5, updated.learningSummary.todayTaskCount)
+        assertEquals(3, updated.learningSummary.activeLongTermCount)
+        assertEquals(2, useCase.loadCalls)
+    }
+
     private fun createViewModel(useCase: ProfileUseCase): ProfileViewModel {
         return ProfileViewModel(
             useCase = useCase,
@@ -127,24 +193,27 @@ class ProfileViewModelTest {
 
 private class FakeProfileUseCase : ProfileUseCase {
     var loadFailure: Throwable? = null
+    var loadCalls: Int = 0
     var saveCalls: Int = 0
     var lastSavedForm: ProfileEditForm? = null
+    var nextSummary: ProfileLearningSummary = ProfileLearningSummary(
+        todayTaskCount = 2,
+        activeLongTermCount = 1,
+        weekPlannedCount = 4,
+        todayCreatedCount = 1
+    )
 
     override suspend fun loadProfile(
         user: UserProfile?,
         cachedAvatarBase64: String?
     ): Result<ProfileLoadResult> {
+        loadCalls += 1
         loadFailure?.let { return Result.failure(it) }
         return Result.success(
             ProfileLoadResult(
                 user = user,
                 customAvatarBase64 = cachedAvatarBase64,
-                learningSummary = ProfileLearningSummary(
-                    todayTaskCount = 2,
-                    activeLongTermCount = 1,
-                    weekPlannedCount = 4,
-                    todayCreatedCount = 1
-                )
+                learningSummary = nextSummary
             )
         )
     }

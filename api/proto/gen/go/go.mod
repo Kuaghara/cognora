@@ -1,6 +1,6 @@
-module github.com/Kuaghara/complection/api/proto/gen/go
+module github.com/Kuaghara/cognora/api/proto/gen/go
 
-go 1.23
+go 1.27
 
 require (
 	google.golang.org/grpc v1.67.1

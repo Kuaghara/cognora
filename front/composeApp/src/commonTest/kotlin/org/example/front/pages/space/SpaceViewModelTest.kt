@@ -6,6 +6,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.example.front.core.network.ApiErrorMapper
+import org.example.front.core.network.ApiException
+import org.example.front.core.network.isNoActiveSpace
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceCreateRequest
@@ -20,6 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SpaceViewModelTest {
 
@@ -98,6 +102,45 @@ class SpaceViewModelTest {
         assertNull(state.activeMutation)
     }
 
+    @Test
+    fun `freshly registered user with zero spaces and 4091 routes cleanly to onboarding without error`() = runBlocking {
+        val repository = FakeSpaceRepository().apply {
+            spaces = emptyList()
+            currentSpaceId = 0L
+            noActiveSpaceError = ApiException(
+                ApiErrorMapper.fromEnvelope(
+                    httpStatus = 409,
+                    code = 4091,
+                    serverMessage = "请先创建或激活学习空间",
+                    requestId = "req-new-user-4091"
+                )
+            )
+        }
+        val viewModel = createViewModel(repository)
+
+        viewModel.dispatch(SpaceUiIntent.BindUser(101L))
+
+        val onboardingState = viewModel.awaitState { it.hasSyncedOnce && !it.isLoading }
+        assertTrue(onboardingState.requiresOnboarding)
+        assertTrue(onboardingState.spaces.isEmpty())
+        assertNull(onboardingState.currentSpace)
+        assertNull(onboardingState.errorMessage)
+        assertNull(onboardingState.visibleErrorText)
+
+        viewModel.dispatch(
+            SpaceUiIntent.CreateSpace(
+                templateType = SPACE_TEMPLATE_POSTGRAD,
+                name = "考研冲刺空间"
+            )
+        )
+
+        val readyState = viewModel.awaitState { !it.isMutating && !it.requiresOnboarding }
+        val activeSpace = assertNotNull(readyState.currentSpace)
+        assertEquals("考研冲刺空间", activeSpace.name)
+        assertEquals(1, readyState.spaces.size)
+        assertNull(readyState.errorMessage)
+    }
+
     private fun createViewModel(repository: FakeSpaceRepository): SpaceViewModel {
         return SpaceViewModel(
             useCases = SpaceUseCases(repository),
@@ -120,13 +163,14 @@ private class FakeSpaceRepository : SpaceRepository {
     var currentSpaceId: Long = 1L
     var activateCalls: Int = 0
     var failUpdateSpace: Boolean = false
+    var noActiveSpaceError: Throwable = IllegalStateException("当前没有激活空间")
 
     override suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> =
         Result.success(spaces)
 
     override suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> {
         val current = spaces.firstOrNull { it.id == currentSpaceId }
-            ?: return Result.failure(IllegalStateException("当前没有激活空间"))
+            ?: return Result.failure(noActiveSpaceError)
         return Result.success(current)
     }
 
@@ -216,7 +260,7 @@ private class FakeSpaceRepository : SpaceRepository {
     )
 
     override fun isNoActiveSpaceError(error: Throwable?): Boolean =
-        error?.message?.contains("没有激活空间") == true
+        error.isNoActiveSpace() || error?.message?.contains("没有激活空间") == true
 }
 
 private fun space(

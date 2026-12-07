@@ -19,10 +19,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.example.front.core.edge.EdgeTextFallback
 import org.example.front.core.edge.EdgeTextOutcome
 import org.example.front.core.edge.UnavailableEdgeTextFallback
+import org.example.front.model.QuickReaderMessage
 import org.example.front.model.SpaceCuratedContentItem
 import org.example.front.model.SseStreamEvent
 import org.example.front.pages.common.stream.StreamSessionState
-import kotlin.time.Clock
 
 internal class LearningSpaceViewModel(
     userId: Long,
@@ -48,8 +48,39 @@ internal class LearningSpaceViewModel(
             LearningSpaceUiIntent.OpenCuratedLibrary -> openCuratedLibrary()
             LearningSpaceUiIntent.RefreshCurated -> loadCurated()
             LearningSpaceUiIntent.LoadMoreCurated -> loadCurated(append = true)
+            is LearningSpaceUiIntent.UpdateCuratedSearch -> {
+                _state.update { it.copy(curated = it.curated.copy(searchQuery = intent.query)) }
+            }
+            is LearningSpaceUiIntent.SelectCuratedTab -> {
+                _state.update {
+                    it.copy(
+                        curated = it.curated.copy(
+                            activeTab = intent.tab,
+                            hasUserSelectedTab = true
+                        )
+                    )
+                }
+            }
             is LearningSpaceUiIntent.OpenReader -> openReader(intent.item)
-            LearningSpaceUiIntent.SaveReadingProgress -> saveReadingProgress()
+            is LearningSpaceUiIntent.SwitchReaderSection -> switchReaderSection(intent.sectionIndex)
+            LearningSpaceUiIntent.OpenSectionSheet -> {
+                _state.update {
+                    if (it.reader.item == null) {
+                        it
+                    } else {
+                        it.copy(
+                            reader = it.reader.copy(
+                                showSectionSheet = true,
+                                showQuickAi = false
+                            )
+                        )
+                    }
+                }
+            }
+            LearningSpaceUiIntent.DismissSectionSheet -> {
+                _state.update { it.copy(reader = it.reader.copy(showSectionSheet = false)) }
+            }
+            LearningSpaceUiIntent.SaveReadingProgress -> saveReadingProgress(explicitFeedback = true)
             LearningSpaceUiIntent.OpenFeatureArrange -> {
                 _state.update { it.copy(subPage = LearningSpaceSubPage.FeatureArrange) }
             }
@@ -96,7 +127,13 @@ internal class LearningSpaceViewModel(
             is LearningSpaceUiIntent.UpdateQuickQuestion -> {
                 _state.update { it.copy(reader = it.reader.copy(question = intent.value)) }
             }
-            is LearningSpaceUiIntent.AskQuickAi -> askQuickAi(intent.prompt, intent.action)
+            is LearningSpaceUiIntent.AskQuickAi -> {
+                askQuickAi(
+                    prompt = intent.prompt,
+                    action = intent.action,
+                    isPreset = intent.isPreset
+                )
+            }
             LearningSpaceUiIntent.ToggleMinimizeQuickAi -> {
                 _state.update {
                     it.copy(
@@ -108,7 +145,6 @@ internal class LearningSpaceViewModel(
             }
             LearningSpaceUiIntent.CancelQuickAi -> cancelQuickAi(closeDialog = false)
             LearningSpaceUiIntent.DismissQuickAi -> cancelQuickAi(closeDialog = true)
-            LearningSpaceUiIntent.SaveQuickAiConversation -> saveQuickAiConversation()
             LearningSpaceUiIntent.ClearError -> {
                 _state.update { it.copy(errorMessage = null) }
             }
@@ -223,13 +259,24 @@ internal class LearningSpaceViewModel(
                         page.items
                     }
                     val retainedItem = current.reader.item
+                    val nextTab = if (current.curated.hasUserSelectedTab) {
+                        current.curated.activeTab
+                    } else if (rows.any { it.progressPercent > 0.0 }) {
+                        CuratedLibraryTab.Recent
+                    } else {
+                        CuratedLibraryTab.All
+                    }
                     current.copy(
-                        curated = CuratedUiState(
+                        curated = current.curated.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
                             items = rows,
                             page = page.page,
                             size = page.size,
                             total = page.total,
-                            hasNext = page.hasNext
+                            hasNext = page.hasNext,
+                            activeTab = nextTab,
+                            error = null
                         ),
                         reader = if (
                             retainedItem != null && rows.none { it.id == retainedItem.id }
@@ -253,24 +300,114 @@ internal class LearningSpaceViewModel(
     }
 
     private fun openReader(item: SpaceCuratedContentItem) {
+        quickAiJob?.cancel()
+        quickAiJob = null
         _state.update {
             it.copy(
                 subPage = LearningSpaceSubPage.CuratedReader,
                 reader = LearningSpaceReaderUiState(
                     item = item,
                     selectedText = "",
-                    anchor = item.anchor,
-                    quickSessionId = "reader-${item.id}-${Clock.System.now().toEpochMilliseconds()}"
+                    anchor = item.anchor
                 )
             )
         }
-        saveReadingProgress()
+        saveReadingProgress(explicitFeedback = false)
     }
 
-    private fun saveReadingProgress() {
+    private fun switchReaderSection(targetSectionIndex: Int) {
+        val snapshot = _state.value
+        val item = snapshot.reader.item ?: return
+        if (snapshot.reader.isLoadingSection || targetSectionIndex < 0) return
+        if (targetSectionIndex == item.sectionIndex) {
+            _state.update { it.copy(reader = it.reader.copy(showSectionSheet = false)) }
+            return
+        }
+        quickAiJob?.cancel()
+        quickAiJob = null
+        _state.update {
+            it.copy(
+                reader = it.reader.copy(
+                    isLoadingSection = true,
+                    sectionError = null,
+                    showSectionSheet = false,
+                    selectedText = "",
+                    selectionStart = -1,
+                    selectionEnd = -1,
+                    contextBefore = "",
+                    contextAfter = "",
+                    showQuickAi = false,
+                    isQuickAiMinimized = false,
+                    quickMessages = emptyList(),
+                    pendingQuestion = "",
+                    answer = "",
+                    citations = emptyList(),
+                    isStreaming = false,
+                    streamState = null,
+                    streamStatus = null,
+                    error = null
+                )
+            )
+        }
+        viewModelScope.launch(dispatcher) {
+            val result = useCases.loadReadingSection(
+                materialId = item.id,
+                sectionIndex = targetSectionIndex
+            )
+            if (_state.value.reader.item?.id != item.id) return@launch
+            val section = result.getOrNull()
+            if (section == null) {
+                val message = result.exceptionOrNull()?.message ?: "章节加载失败"
+                _state.update { current ->
+                    current.copy(
+                        reader = current.reader.copy(
+                            isLoadingSection = false,
+                            sectionError = message
+                        )
+                    )
+                }
+                emit(LearningSpaceUiEffect.ShowMessage(message))
+                return@launch
+            }
+            val nextPercent = estimateSectionProgressPercent(
+                currentPercent = maxOf(item.progressPercent, section.progressPercent),
+                sectionIndex = section.sectionIndex,
+                hasNext = section.nextSection != null
+            )
+            val updatedItem = item.copy(
+                content = section.text,
+                anchor = section.anchor,
+                sectionIndex = section.sectionIndex,
+                sectionTitle = section.sectionTitle.takeIf { it.isNotBlank() },
+                pageNo = section.pageNo,
+                previousSection = section.previousSection,
+                nextSection = section.nextSection,
+                progressPercent = nextPercent
+            )
+            _state.update { current ->
+                current.copy(
+                    curated = current.curated.copy(
+                        items = current.curated.items.map { existing ->
+                            if (existing.id == updatedItem.id) updatedItem else existing
+                        }
+                    ),
+                    reader = current.reader.copy(
+                        item = updatedItem,
+                        anchor = section.anchor,
+                        isLoadingSection = false,
+                        sectionError = null
+                    )
+                )
+            }
+            saveReadingProgress(explicitFeedback = false)
+        }
+    }
+
+    private fun saveReadingProgress(explicitFeedback: Boolean = false) {
         val reader = _state.value.reader
         val item = reader.item ?: return
         val anchor = reader.anchor?.takeIf { it.isNotBlank() } ?: return
+        val targetPercent = maxOf(item.progressPercent, 1.0)
         _state.update {
             it.copy(reader = it.reader.copy(isSavingProgress = true, progressError = null))
         }
@@ -278,19 +415,45 @@ internal class LearningSpaceViewModel(
             val result = useCases.saveReadingProgress(
                 materialId = item.id,
                 anchor = anchor,
-                percent = maxOf(item.progressPercent, 1.0)
+                percent = targetPercent
             )
             _state.update { current ->
                 if (current.reader.item?.id != item.id) {
                     current
                 } else {
+                    val updatedItem = if (result.isSuccess) {
+                        current.reader.item.copy(
+                            anchor = anchor,
+                            progressPercent = targetPercent
+                        )
+                    } else {
+                        current.reader.item
+                    }
                     current.copy(
+                        curated = if (result.isSuccess) {
+                            current.curated.copy(
+                                items = current.curated.items.map { existing ->
+                                    if (existing.id == updatedItem.id) updatedItem else existing
+                                }
+                            )
+                        } else {
+                            current.curated
+                        },
                         reader = current.reader.copy(
+                            item = updatedItem,
                             isSavingProgress = false,
                             progressError = result.exceptionOrNull()?.message
                         )
                     )
                 }
+            }
+            if (explicitFeedback) {
+                val feedback = if (result.isSuccess) {
+                    "阅读进度已保存"
+                } else {
+                    result.exceptionOrNull()?.message ?: "进度保存失败"
+                }
+                emit(LearningSpaceUiEffect.ShowMessage(feedback))
             }
         }
     }
@@ -399,14 +562,20 @@ internal class LearningSpaceViewModel(
             ?.let { body.substring(it.first, it.last + 1) }
             .orEmpty()
         _state.update { current ->
+            val trimmedSelection = selected.take(12_000)
+            val selectionChanged = trimmedSelection != current.reader.selectedText
             current.copy(
                 reader = current.reader.copy(
-                    selectedText = selected.take(12_000),
+                    selectedText = trimmedSelection,
                     selectionStart = start,
                     selectionEnd = end,
                     contextBefore = before.take(2_000),
                     contextAfter = after.take(2_000),
-                    anchor = "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
+                    anchor = item.anchor
+                        ?.takeIf { it.isNotBlank() }
+                        ?: current.reader.anchor?.takeIf { it.isNotBlank() }
+                        ?: "section-${item.sectionIndex + 1}-paragraph-${selectedIndex + 1}",
+                    quickMessages = if (selectionChanged) emptyList() else current.reader.quickMessages,
                     error = null
                 )
             )
@@ -430,13 +599,16 @@ internal class LearningSpaceViewModel(
 
     private fun paragraphRanges(body: String): List<IntRange> {
         if (body.isBlank()) return emptyList()
+        val separator = if (body.contains("\n\n")) "\n\n" else "\n"
         val ranges = mutableListOf<IntRange>()
         var index = 0
-        for (paragraph in body.split("\n\n")) {
+        for (paragraph in body.split(separator)) {
             val start = index
             val end = start + paragraph.length - 1
-            ranges += start..end
-            index += paragraph.length + 2
+            if (paragraph.isNotBlank()) {
+                ranges += start..end
+            }
+            index += paragraph.length + separator.length
         }
         return ranges
     }
@@ -446,12 +618,22 @@ internal class LearningSpaceViewModel(
             if (it.reader.item == null) {
                 it
             } else {
-                it.copy(reader = it.reader.copy(showQuickAi = true))
+                it.copy(
+                    reader = it.reader.copy(
+                        showQuickAi = true,
+                        isQuickAiMinimized = false,
+                        showSectionSheet = false
+                    )
+                )
             }
         }
     }
 
-    private fun askQuickAi(prompt: String, action: String = "EXPLAIN") {
+    private fun askQuickAi(
+        prompt: String,
+        action: String = "EXPLAIN",
+        isPreset: Boolean = false
+    ) {
         val snapshot = _state.value
         val item = snapshot.reader.item ?: return
         val anchor = snapshot.reader.anchor?.takeIf { it.isNotBlank() } ?: run {
@@ -473,6 +655,7 @@ internal class LearningSpaceViewModel(
                     reader = it.reader.copy(
                         showQuickAi = true,
                         isQuickAiMinimized = false,
+                        activeQuickAction = action,
                         error = "请先选择要提问的正文"
                     )
                 )
@@ -481,41 +664,45 @@ internal class LearningSpaceViewModel(
         }
         val normalized = prompt.trim()
         if (normalized.isBlank() || snapshot.reader.isStreaming) return
-        val sessionId = snapshot.reader.quickSessionId.ifBlank {
-            "reader-${item.id}-${Clock.System.now().toEpochMilliseconds()}"
-        }
+        val historyMessages = snapshot.reader.quickMessages.takeLast(20)
 
         _state.update {
             it.copy(
                 reader = it.reader.copy(
                     showQuickAi = true,
                     isQuickAiMinimized = false,
+                    showSectionSheet = false,
+                    activeQuickAction = action,
                     citations = emptyList(),
-                    question = normalized,
+                    pendingQuestion = normalized,
+                    question = if (isPreset) it.reader.question else "",
                     answer = "",
                     error = null,
-                    saveError = null,
-                    savedConversationId = null,
                     isStreaming = true,
                     streamState = StreamSessionState.Connecting,
-                    streamStatus = "正在连接 AI 伴读…",
-                    quickSessionId = sessionId
+                    streamStatus = "正在连接 AI 伴读…"
                 )
             )
         }
 
         quickAiJob = viewModelScope.launch(dispatcher) {
+            var streamErrorMessage: String? = null
             val result = try {
                 useCases.streamQuickReaderChat(
                     materialId = item.id,
-                    quickSessionId = sessionId,
                     selectedText = selectedText,
-                    contextBefore = snapshot.reader.contextBefore,
-                    contextAfter = snapshot.reader.contextAfter,
                     anchor = anchor,
                     question = normalized,
                     action = action,
-                    onEvent = ::handleQuickAiEvent
+                    messages = historyMessages,
+                    onEvent = { event ->
+                        if (event.isError) {
+                            streamErrorMessage = event.message?.takeIf { it.isNotBlank() }
+                                ?: event.error?.takeIf { it.isNotBlank() }
+                                ?: "AI 伴读失败"
+                        }
+                        handleQuickAiEvent(event)
+                    }
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -531,13 +718,29 @@ internal class LearningSpaceViewModel(
                 _state.update { it.copy(reader = it.reader.copy(isStreaming = false)) }
                 return@launch
             }
-            if (result.isSuccess) {
+            val effectiveError = streamErrorMessage
+                ?: result.exceptionOrNull()?.message
+                ?: currentBeforeFallback.reader.error?.takeIf {
+                    currentBeforeFallback.reader.streamState == StreamSessionState.Error
+                }
+            val streamFailed = result.isFailure ||
+                streamErrorMessage != null ||
+                currentBeforeFallback.reader.streamState == StreamSessionState.Error
+            if (!streamFailed) {
                 _state.update { current ->
                     if (current.reader.item?.id != item.id) {
                         current
                     } else {
+                        val completedAnswer = current.reader.answer.trim()
+                        val updatedMessages = appendQuickTurn(
+                            existing = historyMessages,
+                            question = normalized,
+                            answer = completedAnswer
+                        )
                         current.copy(
                             reader = current.reader.copy(
+                                quickMessages = updatedMessages,
+                                pendingQuestion = "",
                                 isStreaming = false,
                                 streamState = StreamSessionState.Done,
                                 streamStatus = null
@@ -548,7 +751,7 @@ internal class LearningSpaceViewModel(
                 return@launch
             }
 
-            val serverMessage = result.exceptionOrNull()?.message ?: "AI 伴读失败"
+            val serverMessage = effectiveError ?: "AI 伴读失败"
             if (edgeFallback.isEnabled()) {
                 _state.update { current ->
                     if (current.reader.item?.id != item.id) {
@@ -576,6 +779,12 @@ internal class LearningSpaceViewModel(
                         when (edgeOutcome) {
                             is EdgeTextOutcome.Success -> current.copy(
                                 reader = current.reader.copy(
+                                    quickMessages = appendQuickTurn(
+                                        existing = historyMessages,
+                                        question = normalized,
+                                        answer = edgeOutcome.text.trim()
+                                    ),
+                                    pendingQuestion = "",
                                     answer = edgeOutcome.text,
                                     isStreaming = false,
                                     streamState = StreamSessionState.Done,
@@ -588,6 +797,7 @@ internal class LearningSpaceViewModel(
                                 val combined = "$serverMessage（端侧回退不可用：${edgeOutcome.reason}）"
                                 current.copy(
                                     reader = current.reader.copy(
+                                        pendingQuestion = "",
                                         isStreaming = false,
                                         streamState = StreamSessionState.Error,
                                         streamStatus = combined,
@@ -607,6 +817,7 @@ internal class LearningSpaceViewModel(
                 } else {
                     current.copy(
                         reader = current.reader.copy(
+                            pendingQuestion = "",
                             isStreaming = false,
                             streamState = StreamSessionState.Error,
                             streamStatus = serverMessage,
@@ -621,15 +832,13 @@ internal class LearningSpaceViewModel(
     private suspend fun handleQuickAiEvent(event: SseStreamEvent) {
         _state.update { current ->
             val reader = current.reader.copy(
-                quickSessionId = event.resourceId
-                    ?.takeIf { it.isNotBlank() }
-                    ?: current.reader.quickSessionId,
                 answer = event.delta
                     ?.takeIf { it.isNotEmpty() }
                     ?.let { current.reader.answer + it }
                     ?: current.reader.answer,
                 streamState = when {
                     event.isError -> StreamSessionState.Error
+                    current.reader.streamState == StreamSessionState.Error -> StreamSessionState.Error
                     event.done || event.event == "final" -> StreamSessionState.Done
                     current.reader.streamState == StreamSessionState.Connecting ->
                         StreamSessionState.Streaming
@@ -637,11 +846,13 @@ internal class LearningSpaceViewModel(
                 },
                 error = event.message
                     ?.takeIf { event.isError && it.isNotBlank() }
+                    ?: event.error?.takeIf { event.isError && it.isNotBlank() }
                     ?: current.reader.error
             )
             val payloadObj = event.payload as? JsonObject
             val resultObj = (payloadObj?.get("result") as? JsonObject) ?: payloadObj
-            val finalContent = (resultObj?.get("content") as? JsonPrimitive)?.content
+            val finalContent = (resultObj?.get("reply") as? JsonPrimitive)?.content
+                ?: (resultObj?.get("content") as? JsonPrimitive)?.content
                 ?: (resultObj?.get("text") as? JsonPrimitive)?.content
             val citations = (resultObj?.get("citations") as? kotlinx.serialization.json.JsonArray)
                 ?.mapNotNull { entry ->
@@ -661,6 +872,23 @@ internal class LearningSpaceViewModel(
         }
     }
 
+    private fun appendQuickTurn(
+        existing: List<QuickReaderMessage>,
+        question: String,
+        answer: String
+    ): List<QuickReaderMessage> {
+        val updated = existing.toMutableList()
+        val trimmedQuestion = question.trim().take(4_000)
+        if (trimmedQuestion.isNotBlank()) {
+            updated += QuickReaderMessage(role = "user", content = trimmedQuestion)
+        }
+        val trimmedAnswer = answer.trim().take(4_000)
+        if (trimmedAnswer.isNotBlank()) {
+            updated += QuickReaderMessage(role = "assistant", content = trimmedAnswer)
+        }
+        return updated.takeLast(20)
+    }
+
     private fun cancelQuickAi(closeDialog: Boolean) {
         quickAiJob?.cancel()
         quickAiJob = null
@@ -668,6 +896,12 @@ internal class LearningSpaceViewModel(
             it.copy(
                 reader = it.reader.copy(
                     showQuickAi = if (closeDialog) false else it.reader.showQuickAi,
+                    isQuickAiMinimized = if (closeDialog) false else it.reader.isQuickAiMinimized,
+                    quickMessages = if (closeDialog) emptyList() else it.reader.quickMessages,
+                    pendingQuestion = "",
+                    answer = if (closeDialog) "" else it.reader.answer,
+                    citations = if (closeDialog) emptyList() else it.reader.citations,
+                    error = if (closeDialog) null else it.reader.error,
                     isStreaming = false,
                     streamState = if (it.reader.isStreaming) {
                         StreamSessionState.Cancelled
@@ -677,47 +911,6 @@ internal class LearningSpaceViewModel(
                     streamStatus = if (it.reader.isStreaming) "已取消本次 AI 伴读" else it.reader.streamStatus
                 )
             )
-        }
-    }
-
-    private fun saveQuickAiConversation() {
-        val snapshot = _state.value
-        val item = snapshot.reader.item ?: return
-        val sessionId = snapshot.reader.quickSessionId
-        if (
-            snapshot.reader.isSavingConversation ||
-            snapshot.reader.savedConversationId != null ||
-            sessionId.isBlank()
-        ) {
-            return
-        }
-        _state.update {
-            it.copy(
-                reader = it.reader.copy(
-                    isSavingConversation = true,
-                    saveError = null
-                )
-            )
-        }
-        viewModelScope.launch(dispatcher) {
-            val result = useCases.saveQuickReaderConversation(
-                quickSessionId = sessionId,
-                title = item.title
-            )
-            _state.update { current ->
-                if (current.reader.item?.id != item.id) {
-                    current
-                } else {
-                    current.copy(
-                        reader = current.reader.copy(
-                            isSavingConversation = false,
-                            savedConversationId = result.getOrNull(),
-                            saveError = result.exceptionOrNull()?.message
-                                ?: if (result.isFailure) "保存为对话失败" else null
-                        )
-                    )
-                }
-            }
         }
     }
 

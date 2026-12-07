@@ -1,512 +1,313 @@
-// Package auth implements the authentication domain service.
 package auth
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
-	"github.com/Kuaghara/complection/business-api/internal/user"
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/cognorautil"
+	"github.com/Kuaghara/cognora/business-api/internal/database"
+	"github.com/Kuaghara/cognora/business-api/internal/redis"
+	"github.com/Kuaghara/cognora/business-api/internal/security"
+	"github.com/Kuaghara/cognora/business-api/internal/user"
 )
 
-const (
-	// DefaultRefreshTokenTTL matches the approved 30-day refresh lifetime.
-	DefaultRefreshTokenTTL = 30 * 24 * time.Hour
-	defaultAvatarKey       = "book"
-	maxDeviceIDRunes       = 128
-	maxProfileTextRunes    = 80
-)
-
-// Dependencies contains the replaceable boundaries required by Service.
-type Dependencies struct {
-	Repository            Repository
-	PasswordHasher        PasswordHasher
-	AccessTokenIssuer     AccessTokenIssuer
-	RefreshTokenGenerator RefreshTokenGenerator
-	PublicIDGenerator     PublicIDGenerator
-	Clock                 Clock
+// Deps 聚合认证领域服务依赖（超过 3 项统一通过 Deps 结构体注入）。
+type Deps struct {
+	DB          *database.DB
+	Users       user.Repository
+	Tokens      Repository
+	Redis       redis.Store
+	Spaces      SpaceResolver
+	Signer      *security.AccessSigner
+	AccessTTL   time.Duration
+	RefreshTTL  time.Duration
+	WSTicketTTL time.Duration
+	Clock       cognorautil.Clock
 }
 
-// Option customizes Service behavior.
-type Option func(*Service) error
-
-// WithRefreshTokenTTL overrides the default refresh-token lifetime.
-func WithRefreshTokenTTL(ttl time.Duration) Option {
-	return func(service *Service) error {
-		if ttl <= 0 {
-			return fmt.Errorf("refresh token TTL must be positive")
-		}
-		service.refreshTokenTTL = ttl
-		return nil
-	}
-}
-
-// Service implements registration, login, refresh rotation, logout, and profile
-// updates without depending on HTTP, JWT, bcrypt, or database implementations.
+// Service 编排认证会话、刷新家族防重放、资料改密与一次性 Redis WS 票据。
 type Service struct {
-	repository            Repository
-	passwordHasher        PasswordHasher
-	accessTokenIssuer     AccessTokenIssuer
-	refreshTokenGenerator RefreshTokenGenerator
-	publicIDGenerator     PublicIDGenerator
-	clock                 Clock
-	refreshTokenTTL       time.Duration
+	db          *database.DB
+	users       user.Repository
+	tokens      Repository
+	redis       redis.Store
+	spaces      SpaceResolver
+	signer      *security.AccessSigner
+	accessTTL   time.Duration
+	refreshTTL  time.Duration
+	wsTicketTTL time.Duration
+	clock       cognorautil.Clock
 }
 
-// NewService constructs an authentication service.
-func NewService(dependencies Dependencies, options ...Option) (*Service, error) {
-	if dependencies.Repository == nil {
-		return nil, errors.New("auth repository is required")
+// NewService 构造认证领域服务。
+func NewService(d Deps) *Service {
+	if d.AccessTTL <= 0 {
+		d.AccessTTL = defaultAccessTTL
 	}
-	if dependencies.PasswordHasher == nil {
-		return nil, errors.New("password hasher is required")
+	if d.RefreshTTL <= 0 {
+		d.RefreshTTL = defaultRefreshTTL
 	}
-	if dependencies.AccessTokenIssuer == nil {
-		return nil, errors.New("access token issuer is required")
+	if d.WSTicketTTL <= 0 {
+		d.WSTicketTTL = defaultTicketTTL
 	}
-	if dependencies.RefreshTokenGenerator == nil {
-		return nil, errors.New("refresh token generator is required")
+	if d.Clock == nil {
+		d.Clock = cognorautil.RealClock{}
 	}
-	if dependencies.PublicIDGenerator == nil {
-		return nil, errors.New("public ID generator is required")
+	return &Service{
+		db:          d.DB,
+		users:       d.Users,
+		tokens:      d.Tokens,
+		redis:       d.Redis,
+		spaces:      d.Spaces,
+		signer:      d.Signer,
+		accessTTL:   d.AccessTTL,
+		refreshTTL:  d.RefreshTTL,
+		wsTicketTTL: d.WSTicketTTL,
+		clock:       d.Clock,
 	}
-	if dependencies.Clock == nil {
-		dependencies.Clock = systemClock{}
-	}
-
-	service := &Service{
-		repository:            dependencies.Repository,
-		passwordHasher:        dependencies.PasswordHasher,
-		accessTokenIssuer:     dependencies.AccessTokenIssuer,
-		refreshTokenGenerator: dependencies.RefreshTokenGenerator,
-		publicIDGenerator:     dependencies.PublicIDGenerator,
-		clock:                 dependencies.Clock,
-		refreshTokenTTL:       DefaultRefreshTokenTTL,
-	}
-	for _, option := range options {
-		if option == nil {
-			continue
-		}
-		if err := option(service); err != nil {
-			return nil, err
-		}
-	}
-	return service, nil
 }
 
-// Register creates a user and its first refresh family atomically.
-func (s *Service) Register(ctx context.Context, input RegisterInput) (SessionDTO, error) {
-	username, err := normalizeUsername(input.Username)
-	if err != nil {
-		return SessionDTO{}, err
+func (s *Service) runTx(ctx context.Context, fn func(context.Context) error) error {
+	if s.db != nil {
+		return s.db.InTx(ctx, fn)
 	}
-	deviceID, err := normalizeDeviceID(input.DeviceID)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	if err := validatePassword(input.Password); err != nil {
-		return SessionDTO{}, err
-	}
-	displayName := strings.TrimSpace(input.DisplayName)
-	if displayName == "" {
-		displayName = username
-	}
-	if err := validateProfileText(displayName, "display name"); err != nil {
-		return SessionDTO{}, err
-	}
-	grade := strings.TrimSpace(input.Grade)
-	if err := validateOptionalProfileText(grade, "grade"); err != nil {
-		return SessionDTO{}, err
-	}
+	return fn(ctx)
+}
 
-	passwordHash, err := s.passwordHasher.Hash(input.Password)
+// ResolveActorID 将对外用户 publicId 解析为内部数据库主键。
+func (s *Service) ResolveActorID(ctx context.Context, actorPublicID string) (uint64, error) {
+	pid := strings.TrimSpace(actorPublicID)
+	if pid == "" {
+		return 0, apperr.ErrUnauthenticated
+	}
+	u, err := s.users.FindByPublicID(ctx, pid)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return 0, apperr.ErrUnauthenticated
+	}
 	if err != nil {
-		return SessionDTO{}, fmt.Errorf("hash password: %w", err)
+		return 0, err
 	}
-	if passwordHash == "" {
-		return SessionDTO{}, errors.New("password hasher returned an empty hash")
+	return u.ID, nil
+}
+
+// Register 校验并创建用户，在同一本地事务内签发首个设备刷新令牌。
+func (s *Service) Register(ctx context.Context, in RegisterInput) (Session, error) {
+	username := user.NormalizeUsername(in.Username)
+	if err := user.ValidateUsername(username); err != nil {
+		return Session{}, err
 	}
-	publicID, err := s.publicIDGenerator.NewPublicID()
+	if err := validatePassword(in.Password); err != nil {
+		return Session{}, err
+	}
+	deviceID, err := normalizeDeviceID(in.DeviceID)
 	if err != nil {
-		return SessionDTO{}, fmt.Errorf("generate public ID: %w", err)
+		return Session{}, err
 	}
-	if publicID == "" {
-		return SessionDTO{}, errors.New("public ID generator returned an empty ID")
+	display := strings.TrimSpace(in.DisplayName)
+	if utf8.RuneCountInString(display) > user.MaxDisplayRunes {
+		return Session{}, apperr.Invalid("昵称不能超过 64 个字符")
+	}
+	grade := strings.TrimSpace(in.Grade)
+	if utf8.RuneCountInString(grade) > user.MaxGradeRunes {
+		return Session{}, apperr.Invalid("年级不能超过 32 个字符")
+	}
+	hash, err := security.HashPassword(in.Password)
+	if err != nil {
+		return Session{}, apperr.Invalid("密码格式不合法")
+	}
+	rawRefresh, refreshHash, err := security.GenerateRefreshToken()
+	if err != nil {
+		return Session{}, apperr.Internal(err)
 	}
 
 	now := s.clock.Now().UTC()
 	account := user.User{
-		PublicID:     publicID,
+		PublicID:     cognorautil.NewPublicID(),
 		Username:     username,
-		PasswordHash: passwordHash,
-		DisplayName:  displayName,
-		AvatarKey:    defaultAvatarKey,
+		PasswordHash: hash,
+		DisplayName:  display,
+		AvatarKey:    user.DefaultAvatarKey,
 		Grade:        grade,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	issuedAccess, err := s.issueAccessToken(ctx, account, now)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	refresh, rawRefresh, err := s.generateRefreshToken(now)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	refresh.UserID = 0
-	refresh.DeviceID = deviceID
-	familyID, err := s.refreshTokenGenerator.NewFamilyID()
-	if err != nil {
-		return SessionDTO{}, fmt.Errorf("generate refresh family: %w", err)
-	}
-	refresh.FamilyID = familyID
-
-	stored, err := s.repository.CreateUserWithRefreshToken(ctx, account, refresh)
-	if err != nil {
-		if errors.Is(err, user.ErrUsernameConflict) {
-			return SessionDTO{}, ErrUsernameConflict
+	var created user.User
+	err = s.runTx(ctx, func(txCtx context.Context) error {
+		u, createErr := s.users.Create(txCtx, account)
+		if createErr != nil {
+			return createErr
 		}
-		return SessionDTO{}, err
-	}
-	return newSessionDTO(issuedAccess, rawRefresh, stored), nil
-}
-
-// Login verifies credentials and starts a refresh family for the device.
-func (s *Service) Login(ctx context.Context, input LoginInput) (SessionDTO, error) {
-	username, err := normalizeUsername(input.Username)
-	if err != nil {
-		return SessionDTO{}, ErrInvalidCredentials
-	}
-	deviceID, err := normalizeDeviceID(input.DeviceID)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	if err := validatePassword(input.Password); err != nil {
-		return SessionDTO{}, ErrInvalidCredentials
-	}
-
-	account, err := s.repository.FindUserByNormalizedUsername(ctx, username)
-	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return SessionDTO{}, ErrInvalidCredentials
-		}
-		return SessionDTO{}, err
-	}
-	matches, err := s.passwordHasher.Verify(account.PasswordHash, input.Password)
-	if err != nil {
-		return SessionDTO{}, fmt.Errorf("verify password: %w", err)
-	}
-	if !matches {
-		return SessionDTO{}, ErrInvalidCredentials
-	}
-
-	now := s.clock.Now().UTC()
-	issuedAccess, err := s.issueAccessToken(ctx, account, now)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	refresh, rawRefresh, err := s.generateRefreshToken(now)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	familyID, err := s.refreshTokenGenerator.NewFamilyID()
-	if err != nil {
-		return SessionDTO{}, fmt.Errorf("generate refresh family: %w", err)
-	}
-	refresh.UserID = account.ID
-	refresh.DeviceID = deviceID
-	refresh.FamilyID = familyID
-	if err := s.repository.CreateRefreshToken(ctx, refresh); err != nil {
-		return SessionDTO{}, err
-	}
-	return newSessionDTO(issuedAccess, rawRefresh, account), nil
-}
-
-// Refresh atomically rotates one refresh token and returns a new token pair.
-func (s *Service) Refresh(ctx context.Context, input RefreshInput) (SessionDTO, error) {
-	if strings.TrimSpace(input.RefreshToken) == "" {
-		return SessionDTO{}, ErrInvalidRefreshToken
-	}
-	deviceID, err := normalizeDeviceID(input.DeviceID)
-	if err != nil {
-		return SessionDTO{}, ErrInvalidRefreshToken
-	}
-
-	now := s.clock.Now().UTC()
-	next, rawRefresh, err := s.generateRefreshToken(now)
-	if err != nil {
-		return SessionDTO{}, err
-	}
-	next.DeviceID = deviceID
-	result, err := s.repository.RotateRefreshToken(ctx, RotateRefreshTokenRequest{
-		CurrentTokenHash: s.refreshTokenGenerator.Hash(input.RefreshToken),
-		DeviceID:         deviceID,
-		NextToken:        next,
-		Now:              now,
+		created = u
+		_, tokErr := s.tokens.CreateToken(txCtx, RefreshToken{
+			UserID:    u.ID,
+			DeviceID:  deviceID,
+			FamilyID:  cognorautil.NewPublicID(),
+			TokenHash: refreshHash,
+			ExpiresAt: now.Add(s.refreshTTL),
+			CreatedAt: now,
+		})
+		return tokErr
 	})
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrRefreshReplay):
-			return SessionDTO{}, ErrRefreshReplay
-		case errors.Is(err, ErrInvalidRefreshToken):
-			return SessionDTO{}, ErrInvalidRefreshToken
-		default:
-			return SessionDTO{}, err
-		}
+	if errors.Is(err, apperr.ErrDuplicate) {
+		return Session{}, user.ErrUsernameTaken
 	}
-
-	issuedAccess, err := s.issueAccessToken(ctx, result.User, now)
 	if err != nil {
-		return SessionDTO{}, err
+		return Session{}, err
 	}
-	return newSessionDTO(issuedAccess, rawRefresh, result.User), nil
+	return s.buildSession(created, rawRefresh)
 }
 
-// LogoutCurrent revokes the refresh family bound to the supplied device token
-// only when it belongs to the authenticated user.
-func (s *Service) LogoutCurrent(ctx context.Context, input LogoutCurrentInput) error {
-	if strings.TrimSpace(input.RefreshToken) == "" {
-		return ErrInvalidRefreshToken
-	}
-	deviceID, err := normalizeDeviceID(input.DeviceID)
+// Login 校验账号密码并为当前设备建立新的刷新家族。
+func (s *Service) Login(ctx context.Context, in LoginInput) (Session, error) {
+	username := user.NormalizeUsername(in.Username)
+	deviceID, err := normalizeDeviceID(in.DeviceID)
 	if err != nil {
-		return ErrInvalidRefreshToken
+		return Session{}, err
 	}
-	account, err := s.findAuthenticatedUser(ctx, input.UserPublicID)
+	if username == "" || in.Password == "" {
+		return Session{}, ErrInvalidCreds
+	}
+	u, err := s.users.FindByUsername(ctx, username)
+	if errors.Is(err, apperr.ErrNotFound) {
+		return Session{}, ErrInvalidCreds
+	}
 	if err != nil {
-		return err
+		return Session{}, err
 	}
-	err = s.repository.RevokeRefreshFamily(
-		ctx,
-		account.ID,
-		s.refreshTokenGenerator.Hash(input.RefreshToken),
-		deviceID,
-		s.clock.Now().UTC(),
-	)
-	if errors.Is(err, ErrInvalidRefreshToken) {
-		return ErrInvalidRefreshToken
+	if err := security.CheckPassword(u.PasswordHash, in.Password); err != nil {
+		return Session{}, ErrInvalidCreds
 	}
-	return err
-}
-
-// LogoutAll revokes every refresh family owned by the authenticated public ID.
-func (s *Service) LogoutAll(ctx context.Context, userPublicID string) error {
-	account, err := s.findAuthenticatedUser(ctx, userPublicID)
+	rawRefresh, refreshHash, err := security.GenerateRefreshToken()
 	if err != nil {
-		return err
+		return Session{}, apperr.Internal(err)
 	}
-	return s.repository.RevokeAllRefreshTokens(ctx, account.ID, s.clock.Now().UTC())
-}
-
-// UpdateProfile updates public profile fields and optionally changes the
-// password. A password change verifies the current password and revokes every
-// refresh family in the same repository transaction.
-func (s *Service) UpdateProfile(ctx context.Context, userPublicID string, input UpdateProfileInput) (user.ProfileDTO, error) {
-	account, err := s.findAuthenticatedUser(ctx, userPublicID)
-	if err != nil {
-		return user.ProfileDTO{}, err
-	}
-
-	patch, err := normalizeProfilePatch(input)
-	if err != nil {
-		return user.ProfileDTO{}, err
-	}
-
-	var passwordHash *string
-	var revokeAt *time.Time
-	if input.NewPassword != nil {
-		if input.CurrentPassword == nil || *input.CurrentPassword == "" {
-			return user.ProfileDTO{}, ErrCurrentPasswordIncorrect
-		}
-		if err := validatePassword(*input.NewPassword); err != nil {
-			return user.ProfileDTO{}, err
-		}
-		matches, verifyErr := s.passwordHasher.Verify(account.PasswordHash, *input.CurrentPassword)
-		if verifyErr != nil {
-			return user.ProfileDTO{}, fmt.Errorf("verify current password: %w", verifyErr)
-		}
-		if !matches {
-			return user.ProfileDTO{}, ErrCurrentPasswordIncorrect
-		}
-		hashed, hashErr := s.passwordHasher.Hash(*input.NewPassword)
-		if hashErr != nil {
-			return user.ProfileDTO{}, fmt.Errorf("hash new password: %w", hashErr)
-		}
-		if hashed == "" {
-			return user.ProfileDTO{}, errors.New("password hasher returned an empty hash")
-		}
-		passwordHash = &hashed
-		now := s.clock.Now().UTC()
-		revokeAt = &now
-	} else if input.CurrentPassword != nil {
-		return user.ProfileDTO{}, ErrInvalidInput
-	}
-
-	if patchIsEmpty(patch) && passwordHash == nil {
-		return user.ProfileDTO{}, ErrInvalidInput
-	}
-
-	updated, err := s.repository.ApplyProfileUpdate(ctx, ApplyProfileUpdateRequest{
-		UserID:              account.ID,
-		Patch:               patch,
-		PasswordHash:        passwordHash,
-		UpdatedAt:           s.clock.Now().UTC(),
-		RevokeAllSessionsAt: revokeAt,
-	})
-	if err != nil {
-		if errors.Is(err, user.ErrUsernameConflict) {
-			return user.ProfileDTO{}, ErrUsernameConflict
-		}
-		if errors.Is(err, user.ErrNotFound) {
-			return user.ProfileDTO{}, ErrUserNotFound
-		}
-		return user.ProfileDTO{}, err
-	}
-	return updated.ToProfileDTO(), nil
-}
-
-func (s *Service) generateRefreshToken(now time.Time) (RefreshTokenRecord, string, error) {
-	material, err := s.refreshTokenGenerator.NewToken()
-	if err != nil {
-		return RefreshTokenRecord{}, "", fmt.Errorf("generate refresh token: %w", err)
-	}
-	if material.ID == "" || material.Raw == "" || material.Hash == "" {
-		return RefreshTokenRecord{}, "", errors.New("refresh token generator returned incomplete material")
-	}
-	record := RefreshTokenRecord{
-		ID:        material.ID,
-		TokenHash: material.Hash,
+	now := s.clock.Now().UTC()
+	if _, err := s.tokens.CreateToken(ctx, RefreshToken{
+		UserID:    u.ID,
+		DeviceID:  deviceID,
+		FamilyID:  cognorautil.NewPublicID(),
+		TokenHash: refreshHash,
+		ExpiresAt: now.Add(s.refreshTTL),
 		CreatedAt: now,
-		ExpiresAt: now.Add(s.refreshTokenTTL),
+	}); err != nil {
+		return Session{}, err
 	}
-	return record, material.Raw, nil
+	return s.buildSession(u, rawRefresh)
 }
 
-func (s *Service) issueAccessToken(ctx context.Context, account user.User, now time.Time) (IssuedAccessToken, error) {
-	issued, err := s.accessTokenIssuer.Issue(ctx, AccessTokenPrincipal{
-		PublicID: account.PublicID,
-		Username: account.Username,
-	}, now)
+// Refresh 在单事务行锁内轮换刷新令牌；若旧令牌被重放则提交整族撤销并返回 4011。
+func (s *Service) Refresh(ctx context.Context, in RefreshInput) (Session, error) {
+	rawTok := strings.TrimSpace(in.RefreshToken)
+	deviceID, err := normalizeDeviceID(in.DeviceID)
+	if err != nil || rawTok == "" {
+		return Session{}, apperr.ErrUnauthenticated
+	}
+	rawNext, nextHash, err := security.GenerateRefreshToken()
 	if err != nil {
-		return IssuedAccessToken{}, fmt.Errorf("issue access token: %w", err)
+		return Session{}, apperr.Internal(err)
 	}
-	if issued.Token == "" || issued.ExpiresIn <= 0 {
-		return IssuedAccessToken{}, errors.New("access token issuer returned invalid token metadata")
+
+	now := s.clock.Now().UTC()
+	var (
+		account  user.User
+		replayed bool
+	)
+	txErr := s.runTx(ctx, func(txCtx context.Context) error {
+		cur, lockErr := s.tokens.LockTokenByHash(txCtx, cognorautil.SHA256Hex(rawTok))
+		if errors.Is(lockErr, apperr.ErrNotFound) {
+			return apperr.ErrUnauthenticated
+		}
+		if lockErr != nil {
+			return lockErr
+		}
+		// 检测到已轮换或已撤销令牌再次出现：必须在事务提交中保留整族撤销记录，再返回 4011。
+		if cur.RotatedTo != nil || cur.RevokedAt != nil {
+			replayed = true
+			return s.tokens.RevokeFamily(txCtx, cur.FamilyID, now)
+		}
+		if cur.DeviceID != deviceID || !now.Before(cur.ExpiresAt) {
+			return apperr.ErrUnauthenticated
+		}
+		u, findErr := s.users.FindByID(txCtx, cur.UserID)
+		if errors.Is(findErr, apperr.ErrNotFound) {
+			return apperr.ErrUnauthenticated
+		}
+		if findErr != nil {
+			return findErr
+		}
+		account = u
+		rotFrom := cur.ID
+		nextRec, createErr := s.tokens.CreateToken(txCtx, RefreshToken{
+			UserID:      cur.UserID,
+			DeviceID:    cur.DeviceID,
+			FamilyID:    cur.FamilyID,
+			TokenHash:   nextHash,
+			RotatedFrom: &rotFrom,
+			ExpiresAt:   now.Add(s.refreshTTL),
+			CreatedAt:   now,
+		})
+		if createErr != nil {
+			return createErr
+		}
+		return s.tokens.MarkRotated(txCtx, cur.ID, nextRec.ID, now)
+	})
+	if txErr != nil {
+		return Session{}, txErr
 	}
-	return issued, nil
+	if replayed {
+		return Session{}, ErrTokenReplayed.WithCause(errTokenReplayed)
+	}
+	return s.buildSession(account, rawNext)
 }
 
-func (s *Service) findAuthenticatedUser(ctx context.Context, publicID string) (user.User, error) {
-	if strings.TrimSpace(publicID) == "" {
-		return user.User{}, ErrUserNotFound
-	}
-	account, err := s.repository.FindUserByPublicID(ctx, publicID)
+// Logout 注销当前设备所属刷新家族；令牌不存在时幂等成功，跨用户/跨设备不执行误撤。
+func (s *Service) Logout(ctx context.Context, actorPublicID string, in LogoutInput) error {
+	userID, err := s.ResolveActorID(ctx, actorPublicID)
 	if err != nil {
-		if errors.Is(err, user.ErrNotFound) {
-			return user.User{}, ErrUserNotFound
+		return err
+	}
+	deviceID, err := normalizeDeviceID(in.DeviceID)
+	if err != nil || strings.TrimSpace(in.RefreshToken) == "" {
+		return apperr.Invalid("刷新令牌和设备标识不能为空")
+	}
+	now := s.clock.Now().UTC()
+	return s.runTx(ctx, func(txCtx context.Context) error {
+		cur, lockErr := s.tokens.LockTokenByHash(txCtx, cognorautil.SHA256Hex(strings.TrimSpace(in.RefreshToken)))
+		if errors.Is(lockErr, apperr.ErrNotFound) {
+			return nil
 		}
-		return user.User{}, err
-	}
-	return account, nil
-}
-
-func normalizeUsername(raw string) (string, error) {
-	username := user.NormalizeUsername(raw)
-	if err := user.ValidateNormalizedUsername(username); err != nil {
-		return "", ErrInvalidInput
-	}
-	return username, nil
-}
-
-func normalizeDeviceID(raw string) (string, error) {
-	deviceID := strings.TrimSpace(raw)
-	if deviceID == "" || utf8.RuneCountInString(deviceID) > maxDeviceIDRunes {
-		return "", ErrInvalidInput
-	}
-	for _, r := range deviceID {
-		if unicode.IsControl(r) {
-			return "", ErrInvalidInput
+		if lockErr != nil {
+			return lockErr
 		}
-	}
-	return deviceID, nil
-}
-
-func validatePassword(password string) error {
-	if password == "" {
-		return ErrInvalidInput
-	}
-	return nil
-}
-
-func validateProfileText(value, field string) error {
-	if value == "" || utf8.RuneCountInString(value) > maxProfileTextRunes {
-		return fmt.Errorf("%w: invalid %s", ErrInvalidInput, field)
-	}
-	for _, r := range value {
-		if unicode.IsControl(r) {
-			return fmt.Errorf("%w: invalid %s", ErrInvalidInput, field)
+		if cur.UserID != userID || cur.DeviceID != deviceID {
+			return apperr.ErrForbidden
 		}
-	}
-	return nil
+		return s.tokens.RevokeFamily(txCtx, cur.FamilyID, now)
+	})
 }
 
-func validateOptionalProfileText(value, field string) error {
-	if value == "" {
-		return nil
+// LogoutAll 撤销当前用户的全部设备刷新令牌。
+func (s *Service) LogoutAll(ctx context.Context, actorPublicID string) error {
+	userID, err := s.ResolveActorID(ctx, actorPublicID)
+	if err != nil {
+		return err
 	}
-	return validateProfileText(value, field)
+	return s.tokens.RevokeAllTokens(ctx, userID, s.clock.Now().UTC())
 }
 
-func normalizeProfilePatch(input UpdateProfileInput) (user.ProfilePatch, error) {
-	var patch user.ProfilePatch
-	if input.Username != nil {
-		username, err := normalizeUsername(*input.Username)
-		if err != nil {
-			return user.ProfilePatch{}, err
-		}
-		patch.Username = &username
+func (s *Service) buildSession(account user.User, rawRefresh string) (Session, error) {
+	access, err := s.signer.SignAccess(account.PublicID)
+	if err != nil {
+		return Session{}, apperr.Internal(err)
 	}
-	if input.DisplayName != nil {
-		displayName := strings.TrimSpace(*input.DisplayName)
-		if err := validateProfileText(displayName, "display name"); err != nil {
-			return user.ProfilePatch{}, err
-		}
-		patch.DisplayName = &displayName
-	}
-	if input.AvatarKey != nil {
-		avatarKey := strings.TrimSpace(*input.AvatarKey)
-		if err := validateProfileText(avatarKey, "avatar key"); err != nil {
-			return user.ProfilePatch{}, err
-		}
-		patch.AvatarKey = &avatarKey
-	}
-	if input.Grade != nil {
-		grade := strings.TrimSpace(*input.Grade)
-		if err := validateOptionalProfileText(grade, "grade"); err != nil {
-			return user.ProfilePatch{}, err
-		}
-		patch.Grade = &grade
-	}
-	return patch, nil
-}
-
-func patchIsEmpty(patch user.ProfilePatch) bool {
-	return patch.Username == nil && patch.DisplayName == nil && patch.AvatarKey == nil && patch.Grade == nil
-}
-
-func newSessionDTO(access IssuedAccessToken, rawRefresh string, account user.User) SessionDTO {
-	return SessionDTO{
-		AccessToken:          access.Token,
+	return Session{
+		AccessToken:          access,
 		RefreshToken:         rawRefresh,
-		AccessTokenExpiresIn: access.ExpiresIn,
-		User:                 account.ToProfileDTO(),
-	}
+		AccessTokenExpiresIn: int64(s.accessTTL / time.Second),
+		User:                 account.ToProfile(),
+	}, nil
 }
-
-type systemClock struct{}
-
-func (systemClock) Now() time.Time { return time.Now() }

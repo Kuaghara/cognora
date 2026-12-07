@@ -1,14 +1,43 @@
-"""LLM provider construction and deterministic test doubles."""
+"""Stateless LLM provider adapters for Cognora ai-service."""
 
-from app.providers.errors import ProviderConfigurationError
-from app.providers.factory import ProviderFactory
-from app.providers.fake import FakeChatChunk, FakeChatModel, FakeChatModelProvider, FakeModelError
+from app.providers.anthropic_adapter import AnthropicProvider
+from app.providers.errors import (
+    ProviderAuthError,
+    ProviderConfigError,
+    ProviderError,
+    ProviderRateLimitError,
+    ProviderUpstreamError,
+)
+from app.providers.factory import build_provider
+from app.providers.openai_compat import OpenAiCompatProvider
+from app.providers.types import (
+    ChatChunk,
+    ChatMsg,
+    ChatProvider,
+    ChatRequest,
+    ChatResponse,
+    MessageRole,
+    TokenUsage,
+    ToolCall,
+    ToolSpec,
+)
 
 __all__ = [
-    "FakeChatChunk",
-    "FakeChatModel",
-    "FakeChatModelProvider",
-    "FakeModelError",
-    "ProviderConfigurationError",
-    "ProviderFactory",
+    "AnthropicProvider",
+    "ChatChunk",
+    "ChatMsg",
+    "ChatProvider",
+    "ChatRequest",
+    "ChatResponse",
+    "MessageRole",
+    "OpenAiCompatProvider",
+    "ProviderAuthError",
+    "ProviderConfigError",
+    "ProviderError",
+    "ProviderRateLimitError",
+    "ProviderUpstreamError",
+    "TokenUsage",
+    "ToolCall",
+    "ToolSpec",
+    "build_provider",
 ]

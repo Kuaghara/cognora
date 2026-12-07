@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,14 +63,18 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10BottomSheet
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10IconBadge
 import org.example.front.pages.common.V10IconButton
 import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SegmentedControl
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FooterDock
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import kotlin.time.Clock
@@ -112,105 +115,40 @@ internal fun AddPlanActionSheet(
     onSelectLongTerm: () -> Unit,
     onSelectCountdown: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    V10BottomSheet(
+        title = "新建学习安排",
+        subtitle = "选择计划类型，自动同步至当前空间时间轴",
+        onDismiss = onDismiss,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(UiTokens.Colors.shadowScrim)
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = false, onClick = {}),
-                shape = RoundedCornerShape(
-                    topStart = UiTokens.Radius.sheet,
-                    topEnd = UiTokens.Radius.sheet,
-                ),
-                color = UiTokens.Colors.background,
-                shadowElevation = UiTokens.Elevation.modal,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(
-                            start = UiTokens.Spacing.pageHorizontal,
-                            top = UiTokens.Spacing.space10,
-                            end = UiTokens.Spacing.pageHorizontal,
-                            bottom = UiTokens.Spacing.space20,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .size(width = UiTokens.Spacing.space36, height = UiTokens.Spacing.space4)
-                            .clip(CircleShape)
-                            .background(UiTokens.Colors.borderStrong),
-                    )
+        PlanActionSheetOption(
+            icon = Res.drawable.ic_feature_checklist,
+            tint = UiTokens.Colors.primary,
+            iconBackground = UiTokens.Colors.primarySoft,
+            title = AddPlanMode.Today.label,
+            subtitle = "安排单日可执行的小任务，完成后立刻打卡",
+            badgeText = "单日",
+            onClick = onSelectToday,
+        )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
-                            Text(
-                                text = "新建学习安排",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = UiTokens.Colors.text,
-                            )
-                            Text(
-                                text = "选择计划类型，自动同步至当前空间时间轴",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = UiTokens.Colors.hint,
-                            )
-                        }
-                        V10IconButton(
-                            icon = Res.drawable.ic_v10_close,
-                            contentDescription = "关闭新建菜单",
-                            onClick = onDismiss,
-                        )
-                    }
+        PlanActionSheetOption(
+            icon = Res.drawable.ic_feature_calendar,
+            tint = UiTokens.Colors.reading,
+            iconBackground = UiTokens.Colors.readingSoft,
+            title = AddPlanMode.LongTerm.label,
+            subtitle = "按起止日期持续推进，每天自动进入清单",
+            badgeText = "周期",
+            onClick = onSelectLongTerm,
+        )
 
-                    PlanActionSheetOption(
-                        icon = Res.drawable.ic_feature_checklist,
-                        tint = UiTokens.Colors.primary,
-                        iconBackground = UiTokens.Colors.primarySoft,
-                        title = AddPlanMode.Today.label,
-                        subtitle = "安排单日可执行的小任务，完成后立刻打卡",
-                        badgeText = "单日",
-                        onClick = onSelectToday,
-                    )
-
-                    PlanActionSheetOption(
-                        icon = Res.drawable.ic_feature_calendar,
-                        tint = UiTokens.Colors.reading,
-                        iconBackground = UiTokens.Colors.readingSoft,
-                        title = AddPlanMode.LongTerm.label,
-                        subtitle = "按起止日期持续推进，每天自动进入清单",
-                        badgeText = "周期",
-                        onClick = onSelectLongTerm,
-                    )
-
-                    PlanActionSheetOption(
-                        icon = Res.drawable.ic_feature_timer,
-                        tint = UiTokens.Colors.memorize,
-                        iconBackground = UiTokens.Colors.memorizeSoft,
-                        title = if (hasCountdown) "编辑目标倒数日" else AddPlanMode.Countdown.label,
-                        subtitle = "设定考试或里程碑节点，顶部持续追踪剩余天数",
-                        badgeText = "D-Day",
-                        onClick = onSelectCountdown,
-                    )
-                }
-            }
-        }
+        PlanActionSheetOption(
+            icon = Res.drawable.ic_feature_timer,
+            tint = UiTokens.Colors.memorize,
+            iconBackground = UiTokens.Colors.memorizeSoft,
+            title = if (hasCountdown) "编辑目标倒数日" else AddPlanMode.Countdown.label,
+            subtitle = "设定考试或里程碑节点，顶部持续追踪剩余天数",
+            badgeText = "D-Day",
+            onClick = onSelectCountdown,
+        )
     }
 }
 
@@ -439,10 +377,13 @@ internal fun AddPlanDialog(
                                     null
                                 },
                                 supportingText = {
-                                    Text("${title.length} / 60")
+                                    Text(
+                                        text = "${title.length} / 60",
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                    )
                                 },
                                 shape = RoundedCornerShape(UiTokens.Radius.input),
-                                colors = v10PlanInputColors(),
+                                colors = v10InputColors(),
                             )
 
                             Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6)) {
@@ -852,9 +793,14 @@ internal fun AddCountdownDialog(
                                 } else {
                                     null
                                 },
-                                supportingText = { Text("${goalInput.length} / 40") },
+                                supportingText = {
+                                    Text(
+                                        text = "${goalInput.length} / 40",
+                                        style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                    )
+                                },
                                 shape = RoundedCornerShape(UiTokens.Radius.input),
-                                colors = v10PlanInputColors(),
+                                colors = v10InputColors(),
                             )
 
                             LazyRow(
@@ -893,7 +839,7 @@ internal fun AddCountdownDialog(
                                 )
                                 Text(
                                     text = formatFullPlanDate(targetDate),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.tabularNums(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = UiTokens.Colors.primaryStrong,
                                 )
@@ -944,40 +890,45 @@ internal fun AddCountdownDialog(
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space6),
+                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
                                 ) {
                                     PlanStepButton(
-                                        text = "-30天",
+                                        text = "-30 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch -= 30 },
                                     )
                                     PlanStepButton(
-                                        text = "-7天",
+                                        text = "-7 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch -= 7 },
                                     )
                                     PlanStepButton(
-                                        text = "-1天",
+                                        text = "-1 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch -= 1 },
                                     )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                                ) {
                                     PlanStepButton(
-                                        text = "+1天",
+                                        text = "+1 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch += 1 },
                                     )
                                     PlanStepButton(
-                                        text = "+7天",
+                                        text = "+7 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch += 7 },
                                     )
                                     PlanStepButton(
-                                        text = "+30天",
+                                        text = "+30 天",
                                         enabled = !isSubmitting,
                                         modifier = Modifier.weight(1f),
                                         onClick = { targetEpoch += 30 },
@@ -1047,70 +998,15 @@ private fun PlanModeSegmentedBar(
     enabled: Boolean,
     onSelectLongTerm: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(UiTokens.Radius.radius16))
-            .background(UiTokens.Colors.surfaceMuted)
-            .padding(UiTokens.Spacing.space4),
-        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
-    ) {
-        PlanSegmentItem(
-            label = "单次今日任务",
-            selected = !isLongTerm,
-            enabled = enabled,
-            modifier = Modifier.weight(1f),
-            onClick = { onSelectLongTerm(false) },
-        )
-        PlanSegmentItem(
-            label = "长期习惯计划",
-            selected = isLongTerm,
-            enabled = enabled,
-            modifier = Modifier.weight(1f),
-            onClick = { onSelectLongTerm(true) },
-        )
-    }
-}
-
-@Composable
-private fun PlanSegmentItem(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = modifier
-            .defaultMinSize(minHeight = UiTokens.Sizes.touchTarget)
-            .clip(RoundedCornerShape(UiTokens.Radius.radius12))
-            .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(UiTokens.Radius.radius12),
-        color = if (selected) UiTokens.Colors.background else Color.Transparent,
-        border = if (selected) {
-            BorderStroke(UiTokens.Sizes.hairline, UiTokens.Colors.border)
-        } else {
-            null
-        },
-        shadowElevation = UiTokens.Elevation.none,
-    ) {
-        Box(
-            modifier = Modifier.padding(
-                horizontal = UiTokens.Spacing.space12,
-                vertical = UiTokens.Spacing.space10,
-            ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) UiTokens.Colors.primaryStrong else UiTokens.Colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    V10SegmentedControl(
+        options = listOf(
+            false to "单次今日任务",
+            true to "长期习惯计划",
+        ),
+        selectedOption = isLongTerm,
+        enabled = enabled,
+        onSelect = onSelectLongTerm,
+    )
 }
 
 @Composable
@@ -1207,7 +1103,7 @@ private fun CountdownPreviewHeroCard(
             ) {
                 Text(
                     text = formatFullPlanDate(targetDate),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tabularNums(),
                     color = UiTokens.Colors.darkMuted,
                 )
                 Text(
@@ -1220,7 +1116,7 @@ private fun CountdownPreviewHeroCard(
                 )
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabularNums(),
                     color = if (daysRemaining < 0) UiTokens.Colors.errorSoft else UiTokens.Colors.onDarkSoft,
                 )
             }
@@ -1228,7 +1124,7 @@ private fun CountdownPreviewHeroCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = badgeText,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.tabularNums(),
                     fontWeight = FontWeight.Bold,
                     color = if (daysRemaining < 0) UiTokens.Colors.errorSoft else UiTokens.Colors.accent,
                 )
@@ -1370,7 +1266,7 @@ private fun PlanQuickChip(
 ) {
     Surface(
         modifier = modifier
-            .defaultMinSize(minHeight = UiTokens.Sizes.chipHeight)
+            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
             .clip(RoundedCornerShape(UiTokens.Radius.pill))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(UiTokens.Radius.pill),
@@ -1384,13 +1280,13 @@ private fun PlanQuickChip(
         Box(
             modifier = Modifier.padding(
                 horizontal = UiTokens.Spacing.space12,
-                vertical = UiTokens.Spacing.space8,
+                vertical = UiTokens.Spacing.space10,
             ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) UiTokens.Colors.onPrimary else UiTokens.Colors.textSecondary,
                 maxLines = 1,
@@ -1410,7 +1306,7 @@ private fun PlanStepButton(
 ) {
     Surface(
         modifier = modifier
-            .defaultMinSize(minHeight = UiTokens.Sizes.chipHeight)
+            .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
             .clip(RoundedCornerShape(UiTokens.Radius.radius10))
             .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(UiTokens.Radius.radius10),
@@ -1420,14 +1316,14 @@ private fun PlanStepButton(
     ) {
         Box(
             modifier = Modifier.padding(
-                horizontal = UiTokens.Spacing.space6,
-                vertical = UiTokens.Spacing.space8,
+                horizontal = UiTokens.Spacing.space8,
+                vertical = UiTokens.Spacing.space10,
             ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 fontWeight = FontWeight.Medium,
                 color = if (enabled) UiTokens.Colors.primaryStrong else UiTokens.Colors.hint,
                 maxLines = 1,
@@ -1458,7 +1354,7 @@ private fun DateAdjustRow(
             )
             Text(
                 text = formatFullPlanDate(date),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.tabularNums(),
                 color = UiTokens.Colors.primaryStrong,
             )
         }
@@ -1493,18 +1389,6 @@ private fun DateAdjustRow(
         }
     }
 }
-
-@Composable
-private fun v10PlanInputColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = UiTokens.Colors.background,
-    unfocusedContainerColor = UiTokens.Colors.background,
-    disabledContainerColor = UiTokens.Colors.surfaceMuted,
-    focusedBorderColor = UiTokens.Colors.primary,
-    unfocusedBorderColor = UiTokens.Colors.borderInput,
-    focusedLabelColor = UiTokens.Colors.primaryStrong,
-    unfocusedLabelColor = UiTokens.Colors.hint,
-    cursorColor = UiTokens.Colors.primary,
-)
 
 private fun formatFullPlanDate(date: LocalDate): String {
     val month = date.month.ordinal + 1

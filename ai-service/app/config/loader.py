@@ -1,4 +1,4 @@
-"""Load ai-service and shared settings from the repository YAML file."""
+"""YAML configuration loading and ${ENV} resolution for ai-service."""
 
 from __future__ import annotations
 
@@ -10,99 +10,96 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from app.config.models import AiServiceSettings, Settings, SharedSettings
+from app.config.models import AiServiceConfig, AppSettings, SharedConfig
+from app.util.env import resolve_env_refs
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "app.yaml"
+MIN_SECRET_BYTES = 32
+_SHARED_KEYS = frozenset({"grpc", "internal_auth", "request_timeout", "stream_idle_timeout"})
 
 
 class ConfigError(RuntimeError):
-    """Configuration is absent, malformed, or selected incorrectly."""
+    """Raised when configuration cannot be loaded or fails validation."""
 
 
-def default_config_path() -> Path:
-    return DEFAULT_CONFIG_PATH
+def _default_config_path() -> Path:
+    candidates = (
+        Path(__file__).resolve().parents[3] / "config" / "app.yaml",
+        Path("/app/config/app.yaml"),
+        Path("config/app.yaml"),
+    )
+    for path in candidates:
+        if path.exists():
+            return path
+    return candidates[0]
+
+
+def _resolve_tree(node: Any, env: Mapping[str, str]) -> Any:
+    if isinstance(node, str):
+        return resolve_env_refs(node, env=env, strict=False)
+    if isinstance(node, list):
+        return [_resolve_tree(item, env) for item in node]
+    if isinstance(node, dict):
+        return {k: _resolve_tree(v, env) for k, v in node.items()}
+    return node
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        raise ConfigError(f"config file not found: {path}")
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ConfigError(f"failed to read config file {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ConfigError("config root must be a YAML mapping")
+    return raw
 
 
 def load_settings(
-    *,
-    config_path: str | Path | None = None,
+    config_path: Path | str | None = None,
     profile: str | None = None,
-    environ: Mapping[str, str] | None = None,
-) -> Settings:
-    """Load one profile while validating only the ai-service and shared sections."""
-
-    environment = os.environ if environ is None else environ
-    if config_path is not None:
-        path = Path(config_path)
-    else:
-        env_config_file = environment.get("APP_CONFIG_FILE", "").strip()
-        path = Path(env_config_file) if env_config_file else default_config_path()
-
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise ConfigError(f"configuration file not found: {path}") from exc
-    except OSError as exc:
-        raise ConfigError(f"cannot read configuration file {path}: {exc.strerror or exc}") from exc
-    except yaml.YAMLError as exc:
-        raise ConfigError(f"configuration file is not valid YAML: {path}") from exc
-
-    if not isinstance(raw, dict):
-        raise ConfigError("configuration root must be a mapping")
-
-    selected_profile = _select_profile(raw=raw, profile=profile, environ=environment)
-    profiles = raw.get("profiles")
-    if not isinstance(profiles, dict):
-        raise ConfigError("configuration must contain a profiles mapping")
-
-    profile_data = profiles.get(selected_profile)
-    if not isinstance(profile_data, dict):
-        raise ConfigError(f"profile '{selected_profile}' is not configured")
-
-    ai_service_data = profile_data.get("ai_service")
-    shared_data = raw.get("shared")
-    if not isinstance(ai_service_data, dict):
-        raise ConfigError(f"profile '{selected_profile}' is missing ai_service")
-    if not isinstance(shared_data, dict):
-        raise ConfigError("configuration is missing shared")
-
-    try:
-        ai_service = AiServiceSettings.model_validate(ai_service_data)
-        shared = SharedSettings.model_validate(shared_data)
-    except ValidationError as exc:
-        details = _validation_details(exc)
-        raise ConfigError(f"invalid ai-service configuration: {details}") from exc
-
-    return Settings(profile=selected_profile, ai_service=ai_service, shared=shared)
-
-
-def _select_profile(
+    env: Mapping[str, str] | None = None,
     *,
-    raw: Mapping[str, Any],
-    profile: str | None,
-    environ: Mapping[str, str],
-) -> str:
-    default_profile = raw.get("app_profile")
-    environment_profile = environ.get("APP_PROFILE")
-    selected = profile if profile is not None else environment_profile
+    require_auth_secret: bool = False,
+) -> AppSettings:
+    """Load and validate AppSettings from config/app.yaml and environment."""
+    source = os.environ if env is None else env
+    path_raw = config_path or source.get("APP_CONFIG_FILE")
+    path = Path(path_raw) if path_raw else _default_config_path()
+    doc = _read_yaml(path)
 
-    if selected is None:
-        selected = default_profile
-    if not isinstance(selected, str) or not selected.strip():
-        raise ConfigError("app_profile or APP_PROFILE must be a non-empty string")
-    if selected != selected.strip() or any(character.isspace() for character in selected):
-        raise ConfigError("APP_PROFILE must not contain whitespace")
+    active = (profile or source.get("APP_PROFILE") or str(doc.get("app_profile", "local"))).strip()
+    profiles = doc.get("profiles")
+    if not isinstance(profiles, dict) or active not in profiles:
+        raise ConfigError(f"profile '{active}' not found in {path}")
+    prof_doc = profiles[active]
+    if not isinstance(prof_doc, dict) or "ai_service" not in prof_doc:
+        raise ConfigError(f"profile '{active}' missing ai_service section")
 
-    profiles = raw.get("profiles")
-    if not isinstance(profiles, dict) or selected not in profiles:
-        raise ConfigError(f"profile '{selected}' does not exist")
+    raw_shared = doc.get("shared") or {}
+    if not isinstance(raw_shared, dict):
+        raise ConfigError("shared section must be a mapping")
+    shared_subset = {k: v for k, v in raw_shared.items() if k in _SHARED_KEYS}
 
-    return selected
+    ai_raw = _resolve_tree(prof_doc["ai_service"], source)
+    shared_raw = _resolve_tree(shared_subset, source)
+    secret = source.get("INTERNAL_AUTH_SIGNING_KEY", "").strip()
+    if require_auth_secret and len(secret.encode("utf-8")) < MIN_SECRET_BYTES:
+        raise ConfigError(f"INTERNAL_AUTH_SIGNING_KEY must be at least {MIN_SECRET_BYTES} bytes")
+    if secret and len(secret.encode("utf-8")) < MIN_SECRET_BYTES:
+        raise ConfigError(f"INTERNAL_AUTH_SIGNING_KEY must be at least {MIN_SECRET_BYTES} bytes")
+    fake_flag = source.get("COGNORA_FAKE_MODE", "").strip().lower() in {"1", "true", "yes"}
 
+    try:
+        ai_cfg = AiServiceConfig.model_validate(ai_raw)
+        shared_cfg = SharedConfig.model_validate(shared_raw)
+    except ValidationError as exc:
+        raise ConfigError(f"invalid ai-service configuration: {exc}") from exc
 
-def _validation_details(error: ValidationError) -> str:
-    parts: list[str] = []
-    for item in error.errors(include_input=False, include_url=False):
-        location = ".".join(str(component) for component in item["loc"])
-        parts.append(f"{location}: {item['msg']}")
-    return "; ".join(parts)
+    return AppSettings(
+        profile=active,
+        ai_service=ai_cfg,
+        shared=shared_cfg,
+        internal_auth_secret=secret,
+        fake_mode=fake_flag,
+    )

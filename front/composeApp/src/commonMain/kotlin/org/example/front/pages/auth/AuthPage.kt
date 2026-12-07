@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +41,7 @@ import front.composeapp.generated.resources.Res
 import front.composeapp.generated.resources.ic_v10_back
 import front.composeapp.generated.resources.ic_v10_close
 import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButton
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.components.FullScreenScaffold
@@ -73,14 +75,12 @@ fun AuthPage(
             V10AppBar(
                 title = if (isLogin) "欢迎回来" else "创建账号",
                 subtitle = if (isLogin) "登录后恢复学习进度" else "开始建立你的学习空间",
-                navigationIcon = Res.drawable.ic_v10_back,
-                navigationDescription = "返回",
-                onNavigationClick = {
-                    if (isLogin) {
-                        onClose?.invoke()
-                    } else {
-                        onModeChange(AuthMode.Login)
-                    }
+                navigationIcon = if (isLogin) null else Res.drawable.ic_v10_back,
+                navigationDescription = "返回登录",
+                onNavigationClick = if (isLogin) {
+                    null
+                } else {
+                    { onModeChange(AuthMode.Login) }
                 },
                 actionIcon = if (isLogin && onClose != null) {
                     Res.drawable.ic_v10_close
@@ -88,38 +88,59 @@ fun AuthPage(
                     null
                 },
                 actionDescription = "暂不登录",
-                onActionClick = onClose,
+                onActionClick = if (isLogin) onClose else null,
             )
         },
     ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = UiTokens.Spacing.space22,
-                    top = UiTokens.Spacing.space30,
+                    top = UiTokens.Spacing.space28,
                     end = UiTokens.Spacing.space22,
                     bottom = UiTokens.Spacing.space24,
                 ),
         ) {
-            Surface(
-                modifier = Modifier.size(58.dp),
-                shape = RoundedCornerShape(UiTokens.Radius.radius19),
-                color = UiTokens.Colors.primary,
-                contentColor = UiTokens.Colors.onPrimary,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Surface(
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(UiTokens.Radius.radius19),
+                    color = UiTokens.Colors.primary,
+                    contentColor = UiTokens.Colors.onPrimary,
                 ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = "知",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = UiTokens.Typography.readingSerif,
+                            ),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
                     Text(
-                        text = "知",
-                        style = MaterialTheme.typography.headlineMedium.copy(
+                        text = "知间",
+                        style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = UiTokens.Typography.readingSerif,
                         ),
                         fontWeight = FontWeight.Bold,
+                        color = UiTokens.Colors.text,
+                    )
+                    Text(
+                        text = "Cognora · AI 学习工作台",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UiTokens.Colors.hint,
                     )
                 }
             }
@@ -200,11 +221,14 @@ fun AuthPage(
                             PasswordVisualTransformation()
                         },
                         trailingContent = {
-                            TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                            TextButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                modifier = Modifier.defaultMinSize(minHeight = UiTokens.Sizes.iconButton),
+                            ) {
                                 Text(
                                     text = if (passwordVisible) "隐藏" else "显示",
                                     color = UiTokens.Colors.primaryStrong,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                 )
                             }
                         },
@@ -225,13 +249,14 @@ fun AuthPage(
                                 PasswordVisualTransformation()
                             },
                             trailingContent = {
-                                TextButton(onClick = {
-                                    confirmPasswordVisible = !confirmPasswordVisible
-                                }) {
+                                TextButton(
+                                    onClick = { confirmPasswordVisible = !confirmPasswordVisible },
+                                    modifier = Modifier.defaultMinSize(minHeight = UiTokens.Sizes.iconButton),
+                                ) {
                                     Text(
                                         text = if (confirmPasswordVisible) "隐藏" else "显示",
                                         color = UiTokens.Colors.primaryStrong,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelMedium,
                                     )
                                 }
                             },
@@ -352,17 +377,7 @@ private fun AuthTextField(
                 keyboardType = keyboardType,
                 imeAction = imeAction,
             ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = UiTokens.Colors.background,
-                unfocusedContainerColor = UiTokens.Colors.background,
-                disabledContainerColor = UiTokens.Colors.surfaceMuted,
-                focusedBorderColor = UiTokens.Colors.primary,
-                unfocusedBorderColor = UiTokens.Colors.authBorder,
-                disabledBorderColor = UiTokens.Colors.border,
-                focusedTextColor = UiTokens.Colors.text,
-                unfocusedTextColor = UiTokens.Colors.text,
-                cursorColor = UiTokens.Colors.primary,
-            ),
+            colors = v10InputColors(),
         )
     }
 }

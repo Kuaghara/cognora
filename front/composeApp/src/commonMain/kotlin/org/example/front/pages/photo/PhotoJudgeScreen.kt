@@ -8,28 +8,24 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,21 +45,40 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
-import org.example.front.model.PhotoAnalyzeResult
-import front.composeapp.generated.resources.ic_v10_spark
-import front.composeapp.generated.resources.ic_feature_checklist
 import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_feature_checklist
 import front.composeapp.generated.resources.ic_feature_photo
 import front.composeapp.generated.resources.ic_v10_close
+import front.composeapp.generated.resources.ic_v10_spark
+import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.pages.assistant.AssistantMarkdownText
 import org.example.front.pages.common.V10AppBar
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10IconBadge
-import org.example.front.pages.common.V10Pill
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SkeletonBlock
+import org.example.front.pages.common.v10InputColors
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
+
+internal fun normalizePhotoErrorMessage(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val lower = trimmed.lowercase()
+    val isExpiredSession = lower.contains("4094") ||
+        trimmed.contains("过期") ||
+        lower.contains("expired") ||
+        (lower.contains("session") && (lower.contains("not found") || lower.contains("invalid")))
+    return if (isExpiredSession) {
+        "判题参考已过期，请重新拍照解题"
+    } else {
+        trimmed
+    }
+}
+
+internal fun isExpiredJudgeSessionError(raw: String?): Boolean {
+    return normalizePhotoErrorMessage(raw) == "判题参考已过期，请重新拍照解题"
+}
 
 @Composable
 fun PhotoJudgeScreen(
@@ -128,11 +143,18 @@ fun PhotoJudgeScreen(
                     )
                 }
             }
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            val normalizedError = normalizePhotoErrorMessage(uiState.errorMessage)
+            if (normalizedError != null) {
+                val isExpired = isExpiredJudgeSessionError(uiState.errorMessage)
                 item {
                     InlineNotice(
-                        text = uiState.errorMessage.orEmpty(),
+                        text = normalizedError,
                         tone = PhotoNoticeTone.Error,
+                        action = if (isExpired) {
+                            "重新拍题" to { onIntent(PhotoJudgeIntent.AnalyzeAnother) }
+                        } else {
+                            null
+                        },
                     )
                 }
             } else if (
@@ -215,10 +237,10 @@ fun PhotoJudgeScreen(
 
                 PhotoJudgeStep.ConfirmAnswer -> {
                     item {
-                        V10Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16)) {
+                        V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
                             Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14)) {
                                 Text(
-                                    text = "确认识别文字",
+                                    text = "核对题目与解答",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = UiTokens.Colors.text,
@@ -233,6 +255,7 @@ fun PhotoJudgeScreen(
                                     label = { Text("题目") },
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
+                                    colors = v10InputColors(),
                                 )
                                 OutlinedTextField(
                                     modifier = Modifier.fillMaxWidth(),
@@ -244,9 +267,10 @@ fun PhotoJudgeScreen(
                                     label = { Text("我的解答") },
                                     minLines = 3,
                                     shape = RoundedCornerShape(UiTokens.Radius.control),
+                                    colors = v10InputColors(),
                                 )
                                 V10PrimaryButton(
-                                    text = "确认并开始判题",
+                                    text = "开始判题",
                                     onClick = {
                                         onIntent(PhotoJudgeIntent.ConfirmRecognizedText)
                                     },
@@ -458,7 +482,7 @@ private fun RecognizedQuestionCard(
     engine: String?,
     onTextChange: (String) -> Unit,
 ) {
-    V10Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16)) {
+    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
         Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -466,35 +490,45 @@ private fun RecognizedQuestionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "题目已识别",
+                    text = "已识别题干",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.text,
                 )
-                V10Pill(
-                    text = if (loading) "服务端识别中" else ocrEngineLabel(engine),
-                    foreground = UiTokens.Colors.success,
-                    background = UiTokens.Colors.successSoft,
+                Text(
+                    text = if (loading) "正在识别…" else ocrEngineLabel(engine),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = UiTokens.Colors.success,
                 )
             }
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier.fillMaxWidth(),
-                readOnly = loading,
-                minLines = 3,
-                shape = RoundedCornerShape(UiTokens.Radius.control),
-            )
+            if (loading && text.isBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                    V10SkeletonBlock(widthFraction = 0.85f)
+                    V10SkeletonBlock(widthFraction = 0.62f)
+                }
+            } else {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = onTextChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    readOnly = loading,
+                    minLines = 2,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(UiTokens.Radius.control),
+                    colors = v10InputColors(),
+                )
+            }
         }
     }
 }
 
 private fun ocrEngineLabel(engine: String?): String {
     return when {
-        engine.isNullOrBlank() -> "服务端 OCR"
+        engine.isNullOrBlank() -> "识别完成"
         engine.contains("pix2text", ignoreCase = true) ||
-            engine.contains("math", ignoreCase = true) -> "公式增强 OCR"
-        else -> "服务端 OCR"
+            engine.contains("math", ignoreCase = true) -> "公式识别完成"
+        else -> "识别完成"
     }
 }
 
@@ -506,38 +540,35 @@ private fun CaptureAnswerPanel(
     onSkip: () -> Unit,
     skipEnabled: Boolean,
 ) {
-    V10Card(contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16)) {
-        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14)) {
-            Text(
-                text = "补充我的解答",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = UiTokens.Colors.text,
+    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+            V10PrimaryButton(
+                text = "直接查看 AI 解题",
+                onClick = onSkip,
+                enabled = skipEnabled,
+                modifier = Modifier.fillMaxWidth(),
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .background(
-                        UiTokens.Colors.surface,
-                        RoundedCornerShape(UiTokens.Radius.radius18),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (preview != null) {
+            HorizontalDivider(
+                color = UiTokens.Colors.border,
+                thickness = UiTokens.Sizes.hairline,
+            )
+            Text(
+                text = "或补充手写解答进行判题（可选）",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
+            )
+            if (preview != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(UiTokens.Radius.radius18)),
+                ) {
                     Image(
                         bitmap = preview,
                         contentDescription = "手写解答照片",
-                        modifier = Modifier.fillMaxSize().clip(
-                            RoundedCornerShape(UiTokens.Radius.radius18)
-                        ),
+                        modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Text(
-                        text = "拍摄手写解答，确保步骤完整、字迹清晰",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = UiTokens.Colors.hint,
                     )
                 }
             }
@@ -546,24 +577,18 @@ private fun CaptureAnswerPanel(
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
             ) {
                 V10PrimaryButton(
-                    text = "相册",
+                    text = "相册选解答",
                     onClick = onPickFromGallery,
                     modifier = Modifier.weight(1f),
                     variant = AppButtonVariant.SECONDARY,
                 )
                 V10PrimaryButton(
-                    text = "拍照并判题",
+                    text = "拍解答判题",
                     onClick = onCapture,
                     modifier = Modifier.weight(1f),
+                    variant = AppButtonVariant.SOFT,
                 )
             }
-            V10PrimaryButton(
-                text = "跳过，仅保留解题结果",
-                onClick = onSkip,
-                enabled = skipEnabled,
-                modifier = Modifier.fillMaxWidth(),
-                variant = AppButtonVariant.TEXT,
-            )
         }
     }
 }
@@ -606,14 +631,21 @@ private fun InlineNotice(
                 color = foreground,
             )
             action?.let { (label, onClick) ->
-                Text(
-                    text = label,
+                Box(
                     modifier = Modifier
+                        .defaultMinSize(minHeight = UiTokens.Sizes.iconButton)
+                        .clip(RoundedCornerShape(UiTokens.Radius.radius10))
                         .clickable(onClick = onClick)
-                        .padding(UiTokens.Spacing.space4),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = UiTokens.Colors.primaryStrong,
-                )
+                        .padding(horizontal = UiTokens.Spacing.space10),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = UiTokens.Colors.primaryStrong,
+                    )
+                }
             }
         }
     }
@@ -627,21 +659,16 @@ private fun CropBlock(
     onBoxChange: (CropBox) -> Unit,
     onConfirm: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(UiTokens.Radius.card),
-        colors = CardDefaults.cardColors(containerColor = UiTokens.Colors.background),
-        border = androidx.compose.foundation.BorderStroke(
-            UiTokens.Sizes.hairline,
-            UiTokens.Colors.borderCard
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
+    V10Card(
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
     ) {
-        Column(
-            modifier = Modifier.padding(UiTokens.Spacing.space16),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+            )
             if (preview != null) {
                 CropEditor(
                     preview = preview,
@@ -651,7 +678,7 @@ private fun CropBlock(
                 Text(
                     text = "拖动四角调整范围，拖动框内可整体移动",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = UiTokens.Colors.hint,
                 )
             } else {
                 Box(
@@ -660,10 +687,18 @@ private fun CropBlock(
                         .height(140.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("未获取到预览图，请返回重拍", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = "未获取到预览图，请返回重拍",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UiTokens.Colors.hint,
+                    )
                 }
             }
-            Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) { Text("确认裁剪并继续") }
+            V10PrimaryButton(
+                text = "确认裁剪并继续",
+                onClick = onConfirm,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -791,7 +826,6 @@ private fun CropEditor(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ResultBlock(
     uiState: PhotoJudgeUiState,
@@ -855,31 +889,23 @@ private fun ResultProgressCard(uiState: PhotoJudgeUiState) {
     V10Card(
         color = UiTokens.Colors.primarySoft,
         borderColor = UiTokens.Colors.primary.copy(alpha = 0.18f),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16),
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.dp,
-                color = UiTokens.Colors.primary,
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Text(
+                text = if (uiState.isSavingWrongBook) "正在保存到错题本" else "AI 正在分析",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.primaryStrong,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)) {
-                Text(
-                    text = if (uiState.isSavingWrongBook) "正在保存到错题本" else "AI 正在分析",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.primaryStrong,
-                )
-                Text(
-                    text = localizePhotoProgressText(uiState.streamProgress)
-                        ?: "结果会实时生成，请稍候。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = UiTokens.Colors.hint,
-                )
-            }
+            Text(
+                text = localizePhotoProgressText(uiState.streamProgress)
+                    ?: "结果会实时生成，请稍候。",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.textSecondary,
+            )
+            V10SkeletonBlock(widthFraction = 0.85f)
+            V10SkeletonBlock(widthFraction = 0.6f)
         }
     }
 }
@@ -952,7 +978,7 @@ private fun ResultHero(result: PhotoAnalyzeResult) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = result.score.toString(),
-                                style = MaterialTheme.typography.displaySmall,
+                                style = MaterialTheme.typography.displaySmall.tabularNums(),
                                 fontWeight = FontWeight.Bold,
                                 color = UiTokens.Colors.darkText,
                             )
@@ -966,10 +992,11 @@ private fun ResultHero(result: PhotoAnalyzeResult) {
                         }
                     }
                 } else {
-                    V10Pill(
+                    Text(
                         text = statusLabel,
-                        foreground = statusForeground,
-                        background = statusBackground,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (correct == false) UiTokens.Colors.warningSoft else UiTokens.Colors.accent,
                     )
                 }
             }
@@ -1050,11 +1077,10 @@ private fun ResultAnswerCard(result: PhotoAnalyzeResult) {
                 }
             }
             SelectionContainer {
-                Text(
-                    text = formattedAnswer,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.primaryStrong,
+                AssistantMarkdownText(
+                    markdown = formattedAnswer,
+                    textColor = UiTokens.Colors.primaryStrong,
+                    strongColor = UiTokens.Colors.primaryStrong,
                 )
             }
         }
@@ -1069,35 +1095,23 @@ private fun ResultAnalysisCard(result: PhotoAnalyzeResult) {
     val formattedAnalysis = remember(analysis) { formatMathPreview(analysis) }
 
     V10Card(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space18),
+        contentPadding = PaddingValues(UiTokens.Spacing.space18),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "详细解析",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = UiTokens.Colors.text,
-                )
-                V10Pill(
-                    text = "逐步推导",
-                    foreground = UiTokens.Colors.info,
-                    background = UiTokens.Colors.infoSoft,
-                )
-            }
+            Text(
+                text = "详细解析",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+            )
             HorizontalDivider(
                 color = UiTokens.Colors.border,
                 thickness = UiTokens.Sizes.hairline,
             )
             SelectionContainer {
-                Text(
-                    text = formattedAnalysis,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = UiTokens.Colors.readerText,
+                AssistantMarkdownText(
+                    markdown = formattedAnalysis,
+                    textColor = UiTokens.Colors.readerText,
                 )
             }
         }
@@ -1133,7 +1147,7 @@ private fun ResultCheckCard(result: PhotoAnalyzeResult) {
     V10Card(
         color = background,
         borderColor = foreground.copy(alpha = 0.18f),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16),
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
@@ -1153,17 +1167,15 @@ private fun ResultCheckCard(result: PhotoAnalyzeResult) {
                     fontWeight = FontWeight.SemiBold,
                     color = foreground,
                 )
-                Text(
-                    text = formattedBody,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = UiTokens.Colors.readerText,
+                AssistantMarkdownText(
+                    markdown = formattedBody,
+                    textColor = UiTokens.Colors.readerText,
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ResultKnowledgeCard(result: PhotoAnalyzeResult) {
     val tags = result.knowledgeTags
@@ -1174,43 +1186,31 @@ private fun ResultKnowledgeCard(result: PhotoAnalyzeResult) {
     if (tags.isEmpty()) return
 
     V10Card(
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(UiTokens.Spacing.space16),
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "知识点",
+                    text = "涉及知识点",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = UiTokens.Colors.text,
                 )
                 Text(
                     text = "共 ${tags.size} 个",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.tabularNums(),
                     color = UiTokens.Colors.hint,
                 )
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-            ) {
-                tags.forEachIndexed { index, tag ->
-                    val colors = when (index % 3) {
-                        0 -> UiTokens.Colors.primaryStrong to UiTokens.Colors.primarySoft
-                        1 -> UiTokens.Colors.info to UiTokens.Colors.infoSoft
-                        else -> UiTokens.Colors.math to UiTokens.Colors.mathSoft
-                    }
-                    V10Pill(
-                        text = tag,
-                        foreground = colors.first,
-                        background = colors.second,
-                    )
-                }
-            }
+            Text(
+                text = tags.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = UiTokens.Colors.primaryStrong,
+            )
         }
     }
 }
@@ -1244,78 +1244,49 @@ private fun ResultActions(
 ) {
     val result = uiState.result
     val judged = result?.mode == "JUDGE"
+    val canJudgeFollowUp = result != null && !judged && result.judgeSessionId.isNotBlank()
 
     Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
         HorizontalDivider(
             color = UiTokens.Colors.border,
             thickness = UiTokens.Sizes.hairline,
         )
-        Text(
-            text = "接下来",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = UiTokens.Colors.textSecondary,
-        )
-        if (judged) {
+        if (canJudgeFollowUp) {
+            Text(
+                text = "30 分钟内可补拍手写解答判题，本题解析可随时加入错题本。",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
+            )
             V10PrimaryButton(
-                text = if (uiState.isSavingWrongBook) "保存中…" else "保存到错题本",
-                onClick = { onIntent(PhotoJudgeIntent.AddToWrongBook) },
+                text = "拍解答判题",
+                onClick = { onIntent(PhotoJudgeIntent.RetakeAnswer) },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !uiState.isSavingWrongBook,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
             ) {
                 V10PrimaryButton(
-                    text = "再来一题",
+                    text = if (uiState.isSavingWrongBook) "保存中…" else "加入错题本",
+                    onClick = { onIntent(PhotoJudgeIntent.AddToWrongBook) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !uiState.isSavingWrongBook,
+                    variant = AppButtonVariant.SECONDARY,
+                )
+                V10PrimaryButton(
+                    text = "再拍一题",
                     onClick = { onIntent(PhotoJudgeIntent.AnalyzeAnother) },
                     modifier = Modifier.weight(1f),
                     variant = AppButtonVariant.SECONDARY,
-                )
-                V10PrimaryButton(
-                    text = "生成同类练习",
-                    onClick = { onIntent(PhotoJudgeIntent.OpenSimilarPractice) },
-                    modifier = Modifier.weight(1f),
-                    variant = AppButtonVariant.SECONDARY,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
-            ) {
-                V10PrimaryButton(
-                    text = "重拍题目",
-                    onClick = { onIntent(PhotoJudgeIntent.RetakeQuestion) },
-                    modifier = Modifier.weight(1f),
-                    variant = AppButtonVariant.TEXT,
-                )
-                V10PrimaryButton(
-                    text = "重拍答案",
-                    onClick = { onIntent(PhotoJudgeIntent.RetakeAnswer) },
-                    modifier = Modifier.weight(1f),
-                    variant = AppButtonVariant.TEXT,
                 )
             }
         } else {
             if (result != null) {
-                if (result.judgeSessionId.isNotBlank()) {
-                    V10PrimaryButton(
-                        text = "追加手写解答判题",
-                        onClick = { onIntent(PhotoJudgeIntent.RetakeAnswer) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 V10PrimaryButton(
-                    text = if (uiState.isSavingWrongBook) "保存中…" else "保存到错题本",
+                    text = if (uiState.isSavingWrongBook) "保存中…" else "加入错题本",
                     onClick = { onIntent(PhotoJudgeIntent.AddToWrongBook) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !uiState.isSavingWrongBook,
-                    variant = if (result.judgeSessionId.isNotBlank()) {
-                        AppButtonVariant.SECONDARY
-                    } else {
-                        AppButtonVariant.PRIMARY
-                    },
                 )
             }
             Row(
@@ -1323,24 +1294,20 @@ private fun ResultActions(
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
             ) {
                 V10PrimaryButton(
-                    text = "再来一题",
+                    text = "再拍一题",
                     onClick = { onIntent(PhotoJudgeIntent.AnalyzeAnother) },
                     modifier = Modifier.weight(1f),
                     variant = if (result != null) AppButtonVariant.SECONDARY else AppButtonVariant.PRIMARY,
                 )
-                V10PrimaryButton(
-                    text = "生成同类练习",
-                    onClick = { onIntent(PhotoJudgeIntent.OpenSimilarPractice) },
-                    modifier = Modifier.weight(1f),
-                    variant = AppButtonVariant.SECONDARY,
-                )
+                if (result != null) {
+                    V10PrimaryButton(
+                        text = "同类练习",
+                        onClick = { onIntent(PhotoJudgeIntent.OpenSimilarPractice) },
+                        modifier = Modifier.weight(1f),
+                        variant = AppButtonVariant.TEXT,
+                    )
+                }
             }
-            V10PrimaryButton(
-                text = "重拍题目",
-                onClick = { onIntent(PhotoJudgeIntent.RetakeQuestion) },
-                modifier = Modifier.fillMaxWidth(),
-                variant = AppButtonVariant.TEXT,
-            )
         }
     }
 }

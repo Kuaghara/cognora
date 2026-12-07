@@ -1,10 +1,14 @@
 package org.example.front.pages.assistant
 
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.datetime.TimeZone
 import org.example.front.ui.theme.UiTokens
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AssistantMarkdownTest {
@@ -118,5 +122,189 @@ class AssistantMarkdownTest {
         val parsed = parseApprovalPreview(rawPreview)
         assertEquals(1, parsed.tasks.size)
         assertEquals("19:00–19:30", parsed.tasks[0].timeRangeLabel)
+    }
+
+    @Test
+    fun htmlLineBreaksAreConvertedInProseBulletsAndTableCells() {
+        val raw = """
+            第一行<br>第二行 <br/> 第三行<BR />第四行
+
+            - 重点一<br>补充说明
+
+            | 阶段 | 任务安排 |
+            |---|---|
+            | 上午 | 数学错题<br>英语阅读 <br /> 复盘总结 |
+            | 晚上 | 政治背诵<br/>整理笔记 |
+        """.trimIndent()
+
+        val blocks = parseAssistantMarkdownBlocks(raw)
+        assertEquals(3, blocks.size)
+
+        val paragraph = assertIs<MarkdownBlock.Paragraph>(blocks[0])
+        assertEquals("第一行\n第二行\n第三行\n第四行", paragraph.text)
+
+        val bullet = assertIs<MarkdownBlock.BulletItem>(blocks[1])
+        assertEquals("重点一\n补充说明", bullet.text)
+
+        val table = assertIs<MarkdownBlock.Table>(blocks[2])
+        assertEquals(2, table.rows.size)
+        assertEquals("数学错题\n英语阅读\n复盘总结", table.rows[0][1])
+        assertEquals("政治背诵\n整理笔记", table.rows[1][1])
+        assertFalse(table.rows[0][1].contains("<br", ignoreCase = true))
+    }
+
+    @Test
+    fun horizontalRulesAndH4HeadingsAreParsedCleanly() {
+        val raw = """
+            # 一级标题
+            ## 二级标题
+            ### 三级标题
+            #### 四级细化标题
+            ---
+            段落一
+            ***
+            * * *
+            ___
+            段落二
+        """.trimIndent()
+
+        val blocks = parseAssistantMarkdownBlocks(raw)
+        assertEquals(10, blocks.size)
+        assertEquals(MarkdownBlock.Heading(1, "一级标题"), blocks[0])
+        assertEquals(MarkdownBlock.Heading(2, "二级标题"), blocks[1])
+        assertEquals(MarkdownBlock.Heading(3, "三级标题"), blocks[2])
+        assertEquals(MarkdownBlock.Heading(4, "四级细化标题"), blocks[3])
+        assertIs<MarkdownBlock.Divider>(blocks[4])
+        assertEquals(MarkdownBlock.Paragraph("段落一"), blocks[5])
+        assertIs<MarkdownBlock.Divider>(blocks[6])
+        assertIs<MarkdownBlock.Divider>(blocks[7])
+        assertIs<MarkdownBlock.Divider>(blocks[8])
+        assertEquals(MarkdownBlock.Paragraph("段落二"), blocks[9])
+    }
+
+    @Test
+    fun fencedCodeBlocksPreserveIndentationAndLiteralHtmlTags() {
+        val raw = """
+            示例实现：
+
+            ```kotlin
+            fun add(a: Int, b: Int): Int {
+                // keep literal <br> inside code
+                return a + b
+            }
+            ```
+
+            ```
+            plain block
+            ```
+        """.trimIndent()
+
+        val blocks = parseAssistantMarkdownBlocks(raw)
+        assertEquals(3, blocks.size)
+        assertIs<MarkdownBlock.Paragraph>(blocks[0])
+
+        val kotlinBlock = assertIs<MarkdownBlock.CodeBlock>(blocks[1])
+        assertEquals("kotlin", kotlinBlock.language)
+        assertEquals(
+            "fun add(a: Int, b: Int): Int {\n    // keep literal <br> inside code\n    return a + b\n}",
+            kotlinBlock.code,
+        )
+
+        val plainBlock = assertIs<MarkdownBlock.CodeBlock>(blocks[2])
+        assertNull(plainBlock.language)
+        assertEquals("plain block", plainBlock.code)
+    }
+
+    @Test
+    fun unclosedStreamingCodeFenceRendersAsCodeBlockWithoutRawBackticks() {
+        val partial = "```python\nx = 1\ny = 2"
+        val blocks = parseAssistantMarkdownBlocks(partial)
+
+        assertEquals(1, blocks.size)
+        val codeBlock = assertIs<MarkdownBlock.CodeBlock>(blocks[0])
+        assertEquals("python", codeBlock.language)
+        assertEquals("x = 1\ny = 2", codeBlock.code)
+    }
+
+    @Test
+    fun inlineItalicWorksAlongsideBoldWithoutBreakingMathExpressions() {
+        val rendered = parseInlineMarkdown(
+            text = "请区分 **二次函数** 与 *一次函数*，注意 2 * 3 = 6、2*3*4 与 a*b*c",
+            strongColor = UiTokens.Colors.text,
+            codeColor = UiTokens.Colors.primaryStrong,
+            codeBackground = UiTokens.Colors.primarySoft,
+        )
+
+        assertEquals(
+            "请区分 二次函数 与 一次函数，注意 2 * 3 = 6、2*3*4 与 a*b*c",
+            rendered.text,
+        )
+        assertTrue(
+            rendered.spanStyles.any {
+                it.item.fontWeight == FontWeight.SemiBold &&
+                    rendered.text.substring(it.start, it.end) == "二次函数"
+            }
+        )
+        assertTrue(
+            rendered.spanStyles.any {
+                it.item.fontStyle == FontStyle.Italic &&
+                    rendered.text.substring(it.start, it.end) == "一次函数"
+            }
+        )
+        assertEquals(2, rendered.spanStyles.size)
+    }
+
+    @Test
+    fun unclosedAsteriskDoesNotSwallowFollowingBoldSpan() {
+        val rendered = parseInlineMarkdown(
+            text = "*提示前缀 **核心结论** 结束",
+            strongColor = UiTokens.Colors.text,
+            codeColor = UiTokens.Colors.primaryStrong,
+            codeBackground = UiTokens.Colors.primarySoft,
+        )
+
+        assertEquals("*提示前缀 核心结论 结束", rendered.text)
+        assertEquals(1, rendered.spanStyles.size)
+        assertEquals(FontWeight.SemiBold, rendered.spanStyles[0].item.fontWeight)
+    }
+
+    @Test
+    fun composerQuickPromptsUseProvidedListAndFallbackWhenEmpty() {
+        val custom = resolveComposerQuickPrompts(
+            listOf(
+                QuickPrompt(label = "解导数", content = "帮我梳理导数压轴题思路"),
+                QuickPrompt(label = "  ", content = "ignored"),
+            )
+        )
+        assertEquals(listOf("解导数" to "帮我梳理导数压轴题思路"), custom)
+
+        val fallback = resolveComposerQuickPrompts(emptyList())
+        assertEquals(5, fallback.size)
+        assertEquals("看周报", fallback.first().first)
+    }
+
+    @Test
+    fun assistantBubbleWidthScalesProportionallyOnWideScreensUpTo520Dp() {
+        val phoneWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 328f, isAssistant = true)
+        val mumuWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 608f, isAssistant = true)
+        val tabletWidth = computeAssistantBubbleMaxWidthDp(containerWidthDp = 900f, isAssistant = true)
+
+        assertTrue(phoneWidth in 240f..286f)
+        assertTrue(mumuWidth > 480f && mumuWidth <= 520f)
+        assertEquals(520f, tabletWidth)
+    }
+
+    @Test
+    fun resyncBannerShowsOnlyWhileSendingAndResyncing() {
+        val base = AssistantPageUiState(
+            messages = emptyList(),
+            inputText = "",
+            isSending = true,
+            isResyncing = true,
+            statusMessage = "正在同步最新生成结果…",
+        )
+        assertTrue(base.showResyncBanner)
+        assertFalse(base.copy(isResyncing = false).showResyncBanner)
+        assertFalse(base.copy(isSending = false).showResyncBanner)
     }
 }

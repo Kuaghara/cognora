@@ -1,21 +1,53 @@
+// Package auth 实现注册、登录、刷新令牌家族轮换防重放、注销、改密与 60s Redis WS 票据签发。
 package auth
 
 import (
-	"context"
+	"strings"
 	"time"
+	"unicode/utf8"
 
-	"github.com/Kuaghara/complection/business-api/internal/user"
+	"github.com/Kuaghara/cognora/business-api/internal/apperr"
+	"github.com/Kuaghara/cognora/business-api/internal/user"
 )
 
-// SessionDTO is the token response shared by register, login, and refresh.
-type SessionDTO struct {
-	AccessToken          string          `json:"accessToken"`
-	RefreshToken         string          `json:"refreshToken"`
-	AccessTokenExpiresIn int64           `json:"accessTokenExpiresIn"`
-	User                 user.ProfileDTO `json:"user"`
+const (
+	// MinPasswordRunes 限制用户密码最小字符数。
+	MinPasswordRunes = 8
+	// MaxDeviceIDRunes 对齐 refresh_tokens.device_id VARCHAR(128)。
+	MaxDeviceIDRunes = 128
+	// MaxResourceRunes 限制 WS 票据资源标识长度。
+	MaxResourceRunes  = 64
+	defaultAccessTTL  = 15 * time.Minute
+	defaultRefreshTTL = 30 * 24 * time.Hour
+	defaultTicketTTL  = 60 * time.Second
+)
+
+// WSPurpose 标识一次性 WebSocket 票据授权的业务用途。
+type WSPurpose string
+
+const (
+	// PurposeRecite 授权背诵流式音频 WebSocket。
+	PurposeRecite WSPurpose = "RECITE"
+	// PurposeReading 授权阅读器流式通道。
+	PurposeReading WSPurpose = "READING"
+	// PurposeAssistant 授权助学流式通道。
+	PurposeAssistant WSPurpose = "ASSISTANT"
+)
+
+// Valid 校验 WebSocket 票据用途是否合法。
+func (p WSPurpose) Valid() bool {
+	return p == PurposeRecite || p == PurposeReading || p == PurposeAssistant
 }
 
-// RegisterInput is the domain input for account registration.
+// Session 为注册、登录与刷新令牌共用的对外会话响应结构。
+type Session struct {
+	AccessToken          string       `json:"accessToken"`
+	RefreshToken         string       `json:"refreshToken"`
+	AccessTokenExpiresIn int64        `json:"accessTokenExpiresIn"`
+	User                 user.Profile `json:"user"`
+}
+
+// RegisterInput 表示用户注册入参。
 type RegisterInput struct {
 	Username    string
 	Password    string
@@ -24,28 +56,26 @@ type RegisterInput struct {
 	DeviceID    string
 }
 
-// LoginInput is the domain input for password login.
+// LoginInput 表示账号密码登录入参。
 type LoginInput struct {
 	Username string
 	Password string
 	DeviceID string
 }
 
-// RefreshInput rotates a refresh token for one device.
+// RefreshInput 表示单设备刷新令牌轮换入参。
 type RefreshInput struct {
 	RefreshToken string
 	DeviceID     string
 }
 
-// LogoutCurrentInput identifies the refresh family to revoke.
-type LogoutCurrentInput struct {
-	UserPublicID string
+// LogoutInput 表示注销当前设备家族入参。
+type LogoutInput struct {
 	RefreshToken string
 	DeviceID     string
 }
 
-// UpdateProfileInput contains optional profile and password changes. Current
-// password is required only when NewPassword is non-nil.
+// UpdateProfileInput 表示资料更新与可选改密入参（改密必须校验旧密码并撤销全设备会话）。
 type UpdateProfileInput struct {
 	Username        *string
 	DisplayName     *string
@@ -55,115 +85,44 @@ type UpdateProfileInput struct {
 	NewPassword     *string
 }
 
-// IssuedAccessToken is the adapter-neutral result of access-token creation.
-type IssuedAccessToken struct {
-	Token     string
-	ExpiresIn int64
+// WSTicketInput 表示签发 60s 一次性 WS 票据入参。
+type WSTicketInput struct {
+	Purpose    WSPurpose
+	ResourceID string
 }
 
-// AccessTokenPrincipal contains only stable public identity. Implementations
-// must not receive or serialize the internal database ID.
-type AccessTokenPrincipal struct {
-	PublicID string
-	Username string
+// WSTicketDTO 为 WS 票据签发响应（明文仅返回一次，Redis 只存 SHA-256 哈希）。
+type WSTicketDTO struct {
+	Ticket    string    `json:"ticket"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
-// PasswordHasher isolates password hashing from the unfinished security package.
-type PasswordHasher interface {
-	Hash(password string) (string, error)
-	Verify(passwordHash, password string) (bool, error)
+// RefreshToken 为 refresh_tokens 表持久化实体，绝不保存明文令牌。
+type RefreshToken struct {
+	ID          uint64     `db:"id"`
+	UserID      uint64     `db:"user_id"`
+	DeviceID    string     `db:"device_id"`
+	FamilyID    string     `db:"family_id"`
+	TokenHash   string     `db:"token_hash"`
+	RotatedFrom *uint64    `db:"rotated_from"`
+	RotatedTo   *uint64    `db:"rotated_to"`
+	LastUsedAt  *time.Time `db:"last_used_at"`
+	ExpiresAt   time.Time  `db:"expires_at"`
+	RevokedAt   *time.Time `db:"revoked_at"`
+	CreatedAt   time.Time  `db:"created_at"`
 }
 
-// AccessTokenIssuer isolates JWT implementation details from the domain service.
-type AccessTokenIssuer interface {
-	Issue(ctx context.Context, principal AccessTokenPrincipal, now time.Time) (IssuedAccessToken, error)
+func normalizeDeviceID(raw string) (string, error) {
+	id := strings.TrimSpace(raw)
+	if id == "" || utf8.RuneCountInString(id) > MaxDeviceIDRunes {
+		return "", apperr.Invalid("设备标识不合法")
+	}
+	return id, nil
 }
 
-// GeneratedRefreshToken contains the one-time plaintext token plus its storage
-// hash. Only Hash may cross the Repository boundary.
-type GeneratedRefreshToken struct {
-	ID   string
-	Raw  string
-	Hash string
-}
-
-// RefreshTokenGenerator creates opaque refresh-token material and hashes input
-// tokens for lookup. Hash must be deterministic.
-type RefreshTokenGenerator interface {
-	NewFamilyID() (string, error)
-	NewToken() (GeneratedRefreshToken, error)
-	Hash(raw string) string
-}
-
-// PublicIDGenerator creates immutable external user identifiers.
-type PublicIDGenerator interface {
-	NewPublicID() (string, error)
-}
-
-// Clock makes token expiry and rotation tests deterministic.
-type Clock interface {
-	Now() time.Time
-}
-
-// RefreshTokenRecord is the persistence representation. It deliberately has no
-// plaintext token field: only TokenHash may be stored.
-type RefreshTokenRecord struct {
-	ID          string
-	UserID      int64
-	DeviceID    string
-	FamilyID    string
-	TokenHash   string
-	RotatedFrom *string
-	RotatedTo   *string
-	LastUsedAt  *time.Time
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-}
-
-// RotateRefreshTokenRequest asks the repository to atomically consume one
-// token and insert its successor.
-type RotateRefreshTokenRequest struct {
-	CurrentTokenHash string
-	DeviceID         string
-	NextToken        RefreshTokenRecord
-	Now              time.Time
-}
-
-// RotateRefreshTokenResult returns the already-authorized user and family.
-type RotateRefreshTokenResult struct {
-	User     user.User
-	FamilyID string
-}
-
-// ApplyProfileUpdateRequest updates profile fields, optionally changes the
-// password hash, and optionally revokes every refresh family in one transaction.
-type ApplyProfileUpdateRequest struct {
-	UserID              int64
-	Patch               user.ProfilePatch
-	PasswordHash        *string
-	UpdatedAt           time.Time
-	RevokeAllSessionsAt *time.Time
-}
-
-// Repository is the authentication persistence boundary. Implementations must
-// use database transactions/row locks for CreateUserWithRefreshToken,
-// RotateRefreshToken, and ApplyProfileUpdate when those operations touch more
-// than one row. RotateRefreshToken must serialize refreshes for one token and
-// revoke the entire family when a rotated token is replayed.
-type Repository interface {
-	// CreateUserWithRefreshToken atomically enforces username/publicId
-	// uniqueness and sets the persisted user ID on the refresh record.
-	CreateUserWithRefreshToken(ctx context.Context, account user.User, refresh RefreshTokenRecord) (user.User, error)
-	FindUserByNormalizedUsername(ctx context.Context, username string) (user.User, error)
-	FindUserByPublicID(ctx context.Context, publicID string) (user.User, error)
-	CreateRefreshToken(ctx context.Context, refresh RefreshTokenRecord) error
-	RotateRefreshToken(ctx context.Context, request RotateRefreshTokenRequest) (RotateRefreshTokenResult, error)
-	// RevokeRefreshFamily is idempotent when the token is already absent. A
-	// present token with a mismatched user or device must not revoke anything.
-	RevokeRefreshFamily(ctx context.Context, userID int64, tokenHash, deviceID string, at time.Time) error
-	RevokeAllRefreshTokens(ctx context.Context, userID int64, at time.Time) error
-	// ApplyProfileUpdate atomically updates the profile, optional password hash,
-	// and optional refresh-token revocation.
-	ApplyProfileUpdate(ctx context.Context, request ApplyProfileUpdateRequest) (user.User, error)
+func validatePassword(raw string) error {
+	if utf8.RuneCountInString(raw) < MinPasswordRunes || len(raw) > 72 {
+		return apperr.Invalid("密码长度须在 8 到 72 字节之间")
+	}
+	return nil
 }

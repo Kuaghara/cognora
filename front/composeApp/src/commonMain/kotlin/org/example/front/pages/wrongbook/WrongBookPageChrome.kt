@@ -8,19 +8,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import org.example.front.pages.common.V10Card
 import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SkeletonCard
 import org.example.front.ui.components.AppButtonVariant
 import org.example.front.ui.theme.UiTokens
+import org.example.front.ui.theme.tabularNums
 
 @Composable
 internal fun SelectionDeleteBar(
@@ -46,7 +45,7 @@ internal fun SelectionDeleteBar(
             Text(
                 text = "已选 $selectedCount 项",
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabularNums(),
                 fontWeight = FontWeight.SemiBold,
                 color = UiTokens.Colors.text,
             )
@@ -86,24 +85,14 @@ internal fun NoticeBar(text: String) {
 
 @Composable
 internal fun LoadingPane() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = UiTokens.Spacing.space12),
+        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = UiTokens.Colors.primary,
-            )
-            Text(
-                text = "正在加载错题…",
-                style = MaterialTheme.typography.bodySmall,
-                color = UiTokens.Colors.hint,
-            )
+        repeat(3) {
+            V10SkeletonCard(lineCount = 3)
         }
     }
 }

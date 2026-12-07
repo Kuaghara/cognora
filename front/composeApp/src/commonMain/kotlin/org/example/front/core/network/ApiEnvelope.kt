@@ -16,5 +16,6 @@ object ApiJson {
     val default: Json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        coerceInputValues = true
     }
 }

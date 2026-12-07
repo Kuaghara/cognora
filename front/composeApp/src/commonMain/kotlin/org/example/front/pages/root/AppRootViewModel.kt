@@ -84,7 +84,8 @@ data class AppRootUiState(
     val showSpaceManage: Boolean = false,
     val showAiSettings: Boolean = false,
     val aiSettingsTargetSpaceId: Long? = null,
-    val openTargetDateEditorSignal: Long = 0L
+    val openTargetDateEditorSignal: Long = 0L,
+    val isReadingDetailOpen: Boolean = false
 ) {
     val currentTab: RootTab?
         get() = destination.tab
@@ -102,9 +103,8 @@ data class AppRootUiState(
             AppDestination.LearningHome,
             AppDestination.Plan,
             AppDestination.Reading,
-            AppDestination.Assistant,
             AppDestination.Profile
-        )
+        ) && !(destination == AppDestination.Reading && isReadingDetailOpen)
 
     val canSwipeRootTabs: Boolean
         get() = destination in setOf(
@@ -112,7 +112,7 @@ data class AppRootUiState(
             AppDestination.Plan,
             AppDestination.Reading,
             AppDestination.Profile
-        )
+        ) && !(destination == AppDestination.Reading && isReadingDetailOpen)
 }
 
 sealed interface AppRootIntent {
@@ -144,6 +144,7 @@ sealed interface AppRootIntent {
     data object CloseSpaceManage : AppRootIntent
     data class OpenAiSettings(val spaceId: Long? = null) : AppRootIntent
     data object CloseAiSettings : AppRootIntent
+    data class SetReadingDetailOpen(val isOpen: Boolean) : AppRootIntent
 }
 
 enum class AppNavigationMode {
@@ -239,7 +240,7 @@ class AppRootViewModel(
             AppRootIntent.OpenAssistant -> openProtectedDestination(
                 PendingAction.OpenAssistant,
                 AppDestination.Assistant,
-                AppNavigationMode.Tab
+                AppNavigationMode.Push
             )
             AppRootIntent.OpenReport -> openProtectedDestination(
                 PendingAction.OpenReport,
@@ -289,6 +290,11 @@ class AppRootViewModel(
                     showAiSettings = false,
                     aiSettingsTargetSpaceId = null
                 )
+            }
+            is AppRootIntent.SetReadingDetailOpen -> {
+                if (_state.value.isReadingDetailOpen != intent.isOpen) {
+                    _state.value = _state.value.copy(isReadingDetailOpen = intent.isOpen)
+                }
             }
         }
     }
@@ -402,7 +408,12 @@ class AppRootViewModel(
             wrongBookEntry = wrongBookEntry,
             showSpaceSwitcher = false,
             showSpaceManage = false,
-            showAiSettings = false
+            showAiSettings = false,
+            isReadingDetailOpen = if (destination == AppDestination.Reading) {
+                _state.value.isReadingDetailOpen
+            } else {
+                false
+            }
         )
         emit(AppRootEffect.Navigate(destination, mode))
     }
@@ -440,7 +451,14 @@ class AppRootViewModel(
     private fun onDestinationChanged(destination: AppDestination) {
         if (destination == AppDestination.Splash) return
         if (destination == AppDestination.Auth && _state.value.currentUser != null) return
-        _state.value = _state.value.copy(destination = destination)
+        _state.value = _state.value.copy(
+            destination = destination,
+            isReadingDetailOpen = if (destination == AppDestination.Reading) {
+                _state.value.isReadingDetailOpen
+            } else {
+                false
+            }
+        )
     }
 
     private fun swipeToNext() {
@@ -490,7 +508,12 @@ class AppRootViewModel(
             destination = destination,
             showSpaceSwitcher = false,
             showSpaceManage = false,
-            showAiSettings = false
+            showAiSettings = false,
+            isReadingDetailOpen = if (destination == AppDestination.Reading) {
+                _state.value.isReadingDetailOpen
+            } else {
+                false
+            }
         )
         emit(AppRootEffect.Navigate(destination, mode))
     }
