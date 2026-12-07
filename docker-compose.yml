@@ -1,0 +1,216 @@
+name: "${COMPOSE_PROJECT_NAME:-zhijian}"
+
+services:
+  business-mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: "${BUSINESS_DB_NAME:?BUSINESS_DB_NAME is required}"
+      MYSQL_USER: "${BUSINESS_DB_USER:?BUSINESS_DB_USER is required}"
+      MYSQL_PASSWORD: "${BUSINESS_DB_PASSWORD:?BUSINESS_DB_PASSWORD is required}"
+      MYSQL_ROOT_PASSWORD: "${BUSINESS_DB_ROOT_PASSWORD:?BUSINESS_DB_ROOT_PASSWORD is required}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - business-mysql-data:/var/lib/mysql
+    networks:
+      - business-db-net
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -u \"$${MYSQL_USER}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  ai-mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: "${AI_DB_NAME:?AI_DB_NAME is required}"
+      MYSQL_USER: "${AI_DB_USER:?AI_DB_USER is required}"
+      MYSQL_PASSWORD: "${AI_DB_PASSWORD:?AI_DB_PASSWORD is required}"
+      MYSQL_ROOT_PASSWORD: "${AI_DB_ROOT_PASSWORD:?AI_DB_ROOT_PASSWORD is required}"
+      TZ: "${TZ:-Asia/Shanghai}"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - ai-mysql-data:/var/lib/mysql
+    networks:
+      - ai-db-net
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -u \"$${MYSQL_USER}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+
+  ai-redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - ai-redis-data:/data
+    networks:
+      - ai-cache-net
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    stop_grace_period: 10s
+    security_opt:
+      - no-new-privileges:true
+
+  business-api:
+    build:
+      context: .
+      dockerfile: business-api/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: "${TZ:-Asia/Shanghai}"
+      APP_PROFILE: docker
+      APP_CONFIG_FILE: /app/config/app.yaml
+      BUSINESS_DB_DSN: "${BUSINESS_DB_USER}:${BUSINESS_DB_PASSWORD}@tcp(business-mysql:3306)/${BUSINESS_DB_NAME}?parseTime=true&charset=utf8mb4&loc=UTC"
+      JWT_SIGNING_KEY: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY is required}"
+      INTERNAL_AUTH_SIGNING_KEY: "${INTERNAL_AUTH_SIGNING_KEY:?INTERNAL_AUTH_SIGNING_KEY is required}"
+      MTLS_CERT_PATH: /app/config/certs/business-api.crt
+      MTLS_KEY_PATH: /app/config/certs/business-api.key
+      MTLS_CA_CERT_PATH: /app/config/certs/dev-ca.crt
+    ports:
+      - "${BUSINESS_API_HTTP_PORT:-18080}:${BUSINESS_API_INTERNAL_HTTP_PORT:-8080}"
+    expose:
+      - "${BUSINESS_API_INTERNAL_HTTP_PORT:-8080}"
+      - "${BUSINESS_API_INTERNAL_GRPC_PORT:-9092}"
+    volumes:
+      - ./config/app.yaml:/app/config/app.yaml:ro
+      - ./config/certs/business-api.crt:/app/config/certs/business-api.crt:ro
+      - ./config/certs/business-api.key:/app/config/certs/business-api.key:ro
+      - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
+    networks:
+      - business-db-net
+      - service-net
+    depends_on:
+      business-mysql:
+        condition: service_healthy
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+  # The business-api runtime image is distroless and has no shell/wget.
+  # This sidecar provides the HTTP readiness check without changing service code.
+  business-api-healthcheck:
+    image: alpine:3.20
+    restart: unless-stopped
+    init: true
+    environment:
+      BUSINESS_API_READY_URL: "${BUSINESS_API_READY_URL:-http://business-api:8080/readyz}"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          if wget -q -O /dev/null "$${BUSINESS_API_READY_URL}"; then
+            touch /tmp/healthy
+          else
+            rm -f /tmp/healthy
+          fi
+          sleep 10
+        done
+    networks:
+      - service-net
+    depends_on:
+      business-api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 5s
+    security_opt:
+      - no-new-privileges:true
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: ai-service/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: "${TZ:-Asia/Shanghai}"
+      APP_PROFILE: docker
+      APP_CONFIG_FILE: /config/app.yaml
+      AI_SERVICE_READY_URL: "${AI_SERVICE_READY_URL:-http://127.0.0.1:9091/health/ready}"
+      AI_DB_DSN: "${AI_DB_USER}:${AI_DB_PASSWORD}@tcp(ai-mysql:3306)/${AI_DB_NAME}?parseTime=true&charset=utf8mb4&loc=UTC"
+      DEEPSEEK_API_KEY: "${DEEPSEEK_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      INTERNAL_AUTH_SIGNING_KEY: "${INTERNAL_AUTH_SIGNING_KEY:?INTERNAL_AUTH_SIGNING_KEY is required}"
+      MTLS_CERT_PATH: /app/config/certs/ai-service.crt
+      MTLS_KEY_PATH: /app/config/certs/ai-service.key
+      MTLS_CA_CERT_PATH: /app/config/certs/dev-ca.crt
+    expose:
+      - "${AI_SERVICE_INTERNAL_GRPC_PORT:-9090}"
+      - "${AI_SERVICE_INTERNAL_HEALTH_PORT:-9091}"
+    volumes:
+      - ./config/app.yaml:/config/app.yaml:ro
+      - ./config/certs/ai-service.crt:/app/config/certs/ai-service.crt:ro
+      - ./config/certs/ai-service.key:/app/config/certs/ai-service.key:ro
+      - ./config/certs/dev-ca.crt:/app/config/certs/dev-ca.crt:ro
+      - ./models:/models:ro
+    networks:
+      - service-net
+      - ai-db-net
+      - ai-cache-net
+    depends_on:
+      ai-mysql:
+        condition: service_healthy
+      ai-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request; urllib.request.urlopen(os.environ['AI_SERVICE_READY_URL'], timeout=3).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Only business-api can reach the business database network.
+  business-db-net:
+    internal: true
+  # Only ai-service can reach the AI database network.
+  ai-db-net:
+    internal: true
+  # Only ai-service can reach the ephemeral Redis network.
+  ai-cache-net:
+    internal: true
+  # Shared service network for business-api <-> ai-service gRPC and AI provider egress.
+  service-net:
+    internal: false
+
+volumes:
+  business-mysql-data:
+  ai-mysql-data:
+  ai-redis-data:

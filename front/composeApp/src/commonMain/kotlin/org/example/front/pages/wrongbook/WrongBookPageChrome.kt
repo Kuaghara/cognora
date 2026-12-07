@@ -1,205 +1,66 @@
 package org.example.front.pages.wrongbook
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.common.learningNoticeCardColors
-import org.example.front.pages.common.learningPrimaryCardColors
-import org.example.front.pages.common.learningTopCardColors
-
-@Composable
-internal fun HeaderBar(
-    showSearch: Boolean,
-    onBack: () -> Unit,
-    onToggleSearch: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.topCardCorner),
-        colors = learningTopCardColors(),
-        elevation = CardDefaults.cardElevation(defaultElevation = LearningUiStyle.lowElevation)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LearningUiStyle.cardInnerPadding),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onBack,
-                modifier = Modifier.height(LearningUiStyle.buttonHeight),
-                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-            ) { Text("返回") }
-            Text("错题本", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            FilledTonalButton(
-                onClick = onToggleSearch,
-                shape = RoundedCornerShape(LearningUiStyle.chipCorner),
-                modifier = Modifier.height(LearningUiStyle.buttonHeight)
-            ) {
-                Text(if (showSearch) "收起" else "搜索")
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BottomTabBar(
-    currentTab: WrongBookTab,
-    onTabChange: (WrongBookTab) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FloatingBottomShell(
-        widthFraction = 0.88f,
-        modifier = modifier
-    ) {
-        BottomTabItem(
-            modifier = Modifier.weight(1f),
-            title = "错题记录",
-            hint = "复盘",
-            selected = currentTab == WrongBookTab.Records,
-            onClick = { onTabChange(WrongBookTab.Records) }
-        )
-        BottomTabItem(
-            modifier = Modifier.weight(1f),
-            title = "AI推荐",
-            hint = "推题",
-            selected = currentTab == WrongBookTab.Recommendations,
-            onClick = { onTabChange(WrongBookTab.Recommendations) }
-        )
-    }
-}
-
-@Composable
-private fun BottomTabItem(
-    modifier: Modifier,
-    title: String,
-    hint: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Card(
-        modifier = modifier
-            .clip(RoundedCornerShape(LearningUiStyle.buttonCorner))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(LearningUiStyle.buttonCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = LearningUiStyle.sectionSpacing),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-            )
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 internal fun SelectionDeleteBar(
     selectedCount: Int,
+    isDeleting: Boolean,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FloatingBottomShell(
-        widthFraction = 0.94f,
-        modifier = modifier
-    ) {
-        OutlinedButton(
-            onClick = onCancel,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-        ) {
-            Text("取消")
-        }
-        Button(
-            onClick = onDelete,
-            enabled = selectedCount > 0,
-            modifier = Modifier.weight(1.4f),
-            shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-        ) {
-            Text("删除已选（$selectedCount）")
-        }
-    }
-}
-
-@Composable
-private fun FloatingBottomShell(
-    widthFraction: Float,
     modifier: Modifier = Modifier,
-    itemSpacing: Dp = LearningUiStyle.sectionSpacing,
-    content: @Composable RowScope.() -> Unit
 ) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(top = 2.dp, bottom = 8.dp),
-        contentAlignment = Alignment.Center
+    V10Card(
+        modifier = modifier.padding(UiTokens.Spacing.space8),
+        borderColor = UiTokens.Colors.borderStrong,
+        contentPadding = PaddingValues(
+            horizontal = UiTokens.Spacing.space14,
+            vertical = UiTokens.Spacing.space10,
+        ),
     ) {
-        val barWidth = (maxWidth * widthFraction).coerceIn(220.dp, 420.dp)
-        Card(
-            modifier = Modifier.width(barWidth),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = LearningUiStyle.sectionSpacing,
-                        vertical = LearningUiStyle.sectionSpacing
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                content = content
+            Text(
+                text = "已选 $selectedCount 项",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = UiTokens.Colors.text,
+            )
+            V10PrimaryButton(
+                text = "取消",
+                onClick = onCancel,
+                enabled = !isDeleting,
+                variant = AppButtonVariant.SECONDARY,
+            )
+            V10PrimaryButton(
+                text = if (isDeleting) "删除中…" else "删除",
+                onClick = onDelete,
+                enabled = !isDeleting,
+                variant = AppButtonVariant.DANGER,
             )
         }
     }
@@ -207,75 +68,78 @@ private fun FloatingBottomShell(
 
 @Composable
 internal fun NoticeBar(text: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.secondaryCardCorner),
-        colors = learningNoticeCardColors()
+    V10Card(
+        color = UiTokens.Colors.infoSoft,
+        borderColor = UiTokens.Colors.info.copy(alpha = 0.2f),
+        contentPadding = PaddingValues(
+            horizontal = UiTokens.Spacing.space14,
+            vertical = UiTokens.Spacing.space10,
+        ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = LearningUiStyle.cardInnerPadding,
-                    vertical = LearningUiStyle.sectionSpacing
-                ),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = UiTokens.Colors.info,
+        )
+    }
+}
+
+@Composable
+internal fun LoadingPane() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
         ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 2.dp,
+                color = UiTokens.Colors.primary,
+            )
             Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+                text = "正在加载错题…",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
             )
         }
     }
 }
 
 @Composable
-internal fun LoadingPane() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
-        colors = learningPrimaryCardColors()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LearningUiStyle.pageSectionSpacing)
-            ) {
-                CircularProgressIndicator()
-                Text("正在加载错题本数据")
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ErrorPane(message: String, onRetry: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LearningUiStyle.primaryCardCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = LearningUiStyle.noticeAlpha)
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(UiTokens.Spacing.pageHorizontal),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(LearningUiStyle.cardInnerPaddingLarge),
-            verticalArrangement = Arrangement.spacedBy(LearningUiStyle.sectionSpacing)
+        V10Card(
+            color = UiTokens.Colors.errorSoft,
+            borderColor = UiTokens.Colors.error.copy(alpha = 0.28f),
+            contentPadding = PaddingValues(UiTokens.Spacing.space18),
         ) {
-            Text("错题本加载失败", fontWeight = FontWeight.Bold)
-            Text(text = message, color = MaterialTheme.colorScheme.error)
-            Button(
-                onClick = onRetry,
-                modifier = Modifier.widthIn(min = 110.dp),
-                shape = RoundedCornerShape(LearningUiStyle.buttonCorner)
-            ) { Text("重试") }
+            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+                Text(
+                    text = "错题加载失败",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.error,
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.textSecondary,
+                )
+                V10PrimaryButton(
+                    text = "重试",
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = AppButtonVariant.SECONDARY,
+                )
+            }
         }
     }
 }

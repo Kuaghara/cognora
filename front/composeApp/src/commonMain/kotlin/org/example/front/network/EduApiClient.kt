@@ -1,46 +1,57 @@
-﻿package org.example.front.network
+package org.example.front.network
 
-import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.network.sockets.SocketTimeoutException as KtorSocketTimeoutException
-import io.ktor.client.plugins.ClientRequestException
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.ResponseException
-import io.ktor.client.plugins.ServerResponseException
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logger
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
-import io.ktor.client.request.preparePost
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readUTF8Line
-import io.ktor.serialization.kotlinx.json.json
+import io.ktor.http.encodeURLParameter
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import io.ktor.websocket.send
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import org.example.front.model.ApiEnvelope
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.random.Random
+import org.example.front.core.auth.AuthenticatedApiClient
+import org.example.front.core.network.AuthRequestOptions
+import org.example.front.core.network.WebSocketPurpose
+import org.example.front.core.network.SseEvent
+import org.example.front.core.network.requireApiData
 import org.example.front.model.AssistantChatRequest
 import org.example.front.model.AssistantChatResult
+import org.example.front.model.AssistantConversationPage
+import org.example.front.model.AssistantConversationSummary
 import org.example.front.model.AssistantHistoryItem
+import org.example.front.model.AssistantHistoryPage
 import org.example.front.model.DeletePlanResponse
-import org.example.front.model.LoginRequest
+import org.example.front.model.DailyStat
+import org.example.front.model.KnowledgeTagStat
 import org.example.front.model.PlanCreateRequest
 import org.example.front.model.PlanPatchRequest
 import org.example.front.model.PhotoAnalyzeRequest
 import org.example.front.model.PhotoAnalyzeResult
+import org.example.front.model.PhotoJudgeRequest
+import org.example.front.model.PhotoOcrResult
 import org.example.front.model.ProfileUpdateRequest
 import org.example.front.model.RecommendationGenerateRequest
 import org.example.front.model.RecommendationItem
@@ -49,13 +60,11 @@ import org.example.front.model.ReciteArticleItem
 import org.example.front.model.ReciteArticleUpdateRequest
 import org.example.front.model.ReciteAnalyzeRequest
 import org.example.front.model.ReciteAnalyzeResult
-import org.example.front.model.RegisterRequest
-import org.example.front.model.SpaceActivateRequest
+import org.example.front.model.ReciteSuggestedAction
 import org.example.front.model.SpaceAssistantPersona
 import org.example.front.model.SpaceAssistantPersonaUpdateRequest
 import org.example.front.model.SpaceCuratedContentItem
-import org.example.front.model.SpaceFeatureData
-import org.example.front.model.SpaceFeatureDataUpdateRequest
+import org.example.front.model.SpaceCuratedContentPage
 import org.example.front.model.SpaceCreateRequest
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
@@ -69,6 +78,7 @@ import org.example.front.model.WeekPlansResponse
 import org.example.front.model.WeeklyReport
 import org.example.front.model.WrongBookAddRequest
 import org.example.front.model.WrongBookItem
+import org.example.front.model.WrongBookManualAddRequest
 import org.example.front.model.WrongBookUpdateRequest
 
 /**
@@ -80,88 +90,741 @@ import org.example.front.model.WrongBookUpdateRequest
  * - 统一处理后端 ApiEnvelope 包装解包及错误映射
  * - 支持 SSE 流式接口的消费
  */
-class EduApiClient(private val baseUrl: String) {
+class EduApiClient(
+    private val authenticated: AuthenticatedApiClient
+) {
+
     private companion object {
         private const val PHOTO_ANALYZE_TIMEOUT_MILLIS = 70_000L
         private const val PHOTO_STREAM_TIMEOUT_MILLIS = 90_000L
         private const val RECITE_STREAM_TIMEOUT_MILLIS = 90_000L
+        private const val RECITE_WS_AUDIO_CHUNK_BYTES = 32 * 1024
         private const val ASSISTANT_STREAM_TIMEOUT_MILLIS = 120_000L
         private const val WRONG_BOOK_ADD_TIMEOUT_MILLIS = 25_000L
         private const val RECOMMENDATION_GENERATE_TIMEOUT_MILLIS = 30_000L
     }
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val backendUrls = authenticated.urls
+    private val backendHttp get() = authenticated.httpClient
+    private val idMaps = mutableMapOf<String, MutableMap<Long, String>>()
+    private val assistantConversationIds = mutableMapOf<AssistantConversationKey, String>()
+    private val planTasksByPlanId = mutableMapOf<String, List<BackendPlanTaskDTO>>()
+    private val planMetaByPlanId = mutableMapOf<String, CachedPlanMeta>()
+    private val planIdByTaskLegacy = mutableMapOf<Long, String>()
+    private val taskPublicIdByLegacy = mutableMapOf<Long, String>()
+    private val curatedContentPublicIds = mutableMapOf<Long, String>()
 
-    private val client = HttpClient {
-        install(ContentNegotiation) {
-            json(json)
-        }
-        install(HttpTimeout) {
-            requestTimeoutMillis = 35_000
-            connectTimeoutMillis = 10_000
-            socketTimeoutMillis = 35_000
-        }
-        install(Logging) {
-            level = LogLevel.INFO
-            logger = object : Logger {
-                override fun log(message: String) {
-                    println("[Ktor] $message")
-                }
-            }
-        }
-        defaultRequest {
-            url(baseUrl)
-        }
+    /** 登出或切换账号时清空进程内 publicId / 会话 / 计划映射缓存。 */
+    fun clearCaches() {
+        idMaps.clear()
+        assistantConversationIds.clear()
+        planTasksByPlanId.clear()
+        planMetaByPlanId.clear()
+        planIdByTaskLegacy.clear()
+        taskPublicIdByLegacy.clear()
+        curatedContentPublicIds.clear()
+    }
+
+    /** 调用服务端 OCR（RapidOCR + 数学公式 ONNX）识别裁剪后的题目或解答图片。 */
+    suspend fun recognizePhotoOcr(
+        imageBase64: String,
+        mimeType: String = "image/jpeg"
+    ): Result<PhotoOcrResult> = backendRequest {
+        val response = backendHttp.post(backendUrls.api("analyze/photo/ocr")) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendPhotoOcrRequest(
+                    imageBase64 = imageBase64,
+                    mimeType = mimeType
+                )
+            )
+            applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
+        }.requireApiData<BackendPhotoOcrResponseDTO>()
+        PhotoOcrResult(
+            text = response.text,
+            engine = response.engine,
+            model = response.model,
+            confidence = response.confidence,
+            minConfidence = response.minConfidence,
+            inferenceMs = response.inferenceMs
+        )
     }
 
     /** 发送照片判题请求（非流式），返回结构化判题结果。 */
     suspend fun analyzePhoto(request: PhotoAnalyzeRequest): Result<PhotoAnalyzeResult> =
-        post(
-            path = "/api/analyze/photo",
-            request = request,
-            requestTimeoutMillis = PHOTO_ANALYZE_TIMEOUT_MILLIS
-        )
+        backendRequest {
+            val response = backendHttp.post(backendUrls.api("analyze/photo/question")) {
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", nextIdempotencyKey())
+                setBody(
+                    BackendPhotoQuestionRequest(
+                        clientOcrText = request.questionText,
+                        fileRef = "",
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
+                    )
+                )
+                applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
+            }.requireApiData<BackendPhotoSolveDTO>()
+            PhotoAnalyzeResult(
+                isCorrect = null,
+                score = null,
+                errorType = "",
+                explanation = response.solution.analysis,
+                standardAnswer = response.solution.answer,
+                analysis = response.solution.analysis,
+                knowledgeTags = response.solution.knowledgeTags,
+                mode = response.mode,
+                problemRecordId = response.problemRecordId,
+                judgeSessionId = response.judgeSessionId,
+                resultSource = response.resultSource
+            )
+        }
+
+    /** 提交手写答案并返回结构化判题结果。 */
+    suspend fun analyzePhotoAnswer(request: PhotoJudgeRequest): Result<PhotoAnalyzeResult> =
+        backendRequest {
+            val response = backendHttp.post(backendUrls.api("analyze/photo/answer")) {
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", nextIdempotencyKey())
+                setBody(
+                    BackendPhotoAnswerRequest(
+                        judgeSessionId = request.judgeSessionId,
+                        clientOcrText = request.answerText,
+                        fileRef = "",
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
+                    )
+                )
+                applyTimeout(PHOTO_ANALYZE_TIMEOUT_MILLIS)
+            }.requireApiData<BackendPhotoJudgeDTO>()
+            PhotoAnalyzeResult(
+                isCorrect = response.isCorrect,
+                score = response.score,
+                errorType = response.errorType,
+                explanation = response.explanation,
+                analysis = response.analysis,
+                knowledgeTags = response.knowledgeTags,
+                mode = "JUDGE",
+                problemRecordId = response.problemRecordId,
+                judgeSessionId = response.judgeSessionId,
+                resultSource = response.resultSource
+            )
+        }
 
     /** 发送背诵评测请求（非流式），返回结构化评测结果。 */
     suspend fun analyzeRecite(request: ReciteAnalyzeRequest): Result<ReciteAnalyzeResult> =
-        post("/api/analyze/recite", request)
+        backendRequest {
+            val result = backendHttp.post(backendUrls.api("recite/review")) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendReciteReviewRequest(
+                        targetText = request.standardText,
+                        asrText = request.asrText,
+                        asrConfidence = 0.90
+                    )
+                )
+            }.requireApiData<BackendReciteCheckResultDTO>()
+            toReciteAnalyzeResult(result)
+        }
 
     /** SSE 流式调用 AI 助学团聊，逐事件回调 onEvent。 */
     suspend fun streamAssistantChat(
         request: AssistantChatRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
-    ): Result<Unit> = streamPostEvents(
-        path = "/api/assistant/chat/stream",
-        request = request,
-        requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS,
-        onEvent = onEvent
-    )
+    ): Result<Unit> {
+        return try {
+            val conversationId = ensureAssistantConversation(request.userId)
+            val idempotencyKey = nextIdempotencyKey()
+            val clientMessageId = nextIdempotencyKey()
+            authenticated.sseClient.stream(
+                "assistant/conversations/$conversationId/messages/stream"
+            ) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", idempotencyKey)
+                setBody(
+                    BackendAssistantMessageRequest(
+                        content = request.message,
+                        clientMessageId = clientMessageId
+                    )
+                )
+            }.collect { event ->
+                onEvent(event.toLegacyStreamEvent())
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    suspend fun streamAssistantApproval(
+        userId: Long,
+        runId: String,
+        sequenceNo: Int,
+        approved: Boolean,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return try {
+            val conversationId = ensureAssistantConversation(userId)
+            val idempotencyKey = nextIdempotencyKey()
+            authenticated.sseClient.stream(
+                "assistant/conversations/$conversationId/runs/$runId/approval"
+            ) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", idempotencyKey)
+                setBody(
+                    BackendAssistantApprovalRequest(
+                        decision = if (approved) "APPROVE" else "REJECT",
+                        sequenceNo = sequenceNo,
+                        content = ""
+                    )
+                )
+            }.collect { event ->
+                onEvent(event.toLegacyStreamEvent())
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** 调用不落 Assistant 会话的一次性文本生成接口。 */
+    suspend fun generateEphemeralAiText(
+        scene: String,
+        prompt: String,
+        context: String
+    ): Result<String> {
+        return try {
+            var streamed = ""
+            var finalText = ""
+            authenticated.sseClient.stream("ai/feature-text/stream") {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendFeatureTextRequest(
+                        scene = scene,
+                        prompt = prompt,
+                        context = context
+                    )
+                )
+                applyTimeout(ASSISTANT_STREAM_TIMEOUT_MILLIS)
+            }.collect { event ->
+                val payload = event.json as? JsonObject
+                when (event.event) {
+                    "delta" -> {
+                        streamed += payload?.get("delta")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    }
+                    "final" -> {
+                        val result = payload?.get("result") as? JsonObject
+                        finalText = result?.get("content")?.jsonPrimitive?.contentOrNull
+                            ?: result?.get("text")?.jsonPrimitive?.contentOrNull
+                            ?: streamed
+                    }
+                    "error", "cancelled" -> {
+                        val message = payload?.get("message")?.jsonPrimitive?.contentOrNull
+                            ?: "一次性 AI 生成失败"
+                        throw IllegalStateException(message)
+                    }
+                }
+            }
+            val text = finalText.ifBlank { streamed }.trim()
+            if (text.isBlank()) {
+                Result.failure(IllegalStateException("一次性 AI 生成结果为空"))
+            } else {
+                Result.success(text)
+            }
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
 
     /** SSE 流式调用照片判题，逐事件回调 onEvent。 */
     suspend fun streamPhotoAnalyze(
         request: PhotoAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
-    ): Result<Unit> = streamPostEvents(
-        path = "/api/analyze/photo/stream",
-        request = request,
-        requestTimeoutMillis = PHOTO_STREAM_TIMEOUT_MILLIS,
-        onEvent = onEvent
-    )
+    ): Result<Unit> {
+        return try {
+            authenticated.sseClient.stream("analyze/photo/question/stream") {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", nextIdempotencyKey())
+                setBody(
+                    BackendPhotoQuestionRequest(
+                        clientOcrText = request.questionText,
+                        fileRef = "",
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
+                    )
+                )
+            }.collect { event ->
+                val legacy = event.toLegacyStreamEvent()
+                if (event.event == "final") {
+                    val payload = event.json as? JsonObject
+                    val resultObject = (payload?.get("result") as? JsonObject) ?: payload
+                    val dto = resultObject?.let {
+                        json.decodeFromJsonElement<BackendPhotoSolveDTO>(it)
+                    }
+                    val result = dto?.let {
+                        PhotoAnalyzeResult(
+                            isCorrect = null,
+                            score = null,
+                            errorType = "",
+                            explanation = it.solution.analysis,
+                            standardAnswer = it.solution.answer,
+                            analysis = it.solution.analysis,
+                            knowledgeTags = it.solution.knowledgeTags,
+                            mode = it.mode,
+                            problemRecordId = it.problemRecordId,
+                            judgeSessionId = it.judgeSessionId,
+                            resultSource = it.resultSource
+                        )
+                    }
+                    onEvent(
+                        legacy.copy(
+                            payload = result?.let { json.encodeToJsonElement(it) },
+                            done = legacy.done
+                        )
+                    )
+                } else {
+                    onEvent(legacy)
+                }
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** SSE 流式提交手写答案并判题。 */
+    suspend fun streamPhotoJudge(
+        request: PhotoJudgeRequest,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return try {
+            authenticated.sseClient.stream("analyze/photo/answer/stream") {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", nextIdempotencyKey())
+                setBody(
+                    BackendPhotoAnswerRequest(
+                        judgeSessionId = request.judgeSessionId,
+                        clientOcrText = request.answerText,
+                        fileRef = "",
+                        imageBase64 = request.imageBase64,
+                        mimeType = request.mimeType.ifBlank {
+                            if (request.imageBase64.isNotBlank()) "image/jpeg" else ""
+                        }
+                    )
+                )
+            }.collect { event ->
+                val legacy = event.toLegacyStreamEvent()
+                if (event.event == "final") {
+                    val payload = event.json as? JsonObject
+                    val resultObject = (payload?.get("result") as? JsonObject) ?: payload
+                    val dto = resultObject?.let {
+                        json.decodeFromJsonElement<BackendPhotoJudgeDTO>(it)
+                    }
+                    val result = dto?.let {
+                        PhotoAnalyzeResult(
+                            isCorrect = it.isCorrect,
+                            score = it.score,
+                            errorType = it.errorType,
+                            explanation = it.explanation,
+                            analysis = it.analysis,
+                            knowledgeTags = it.knowledgeTags,
+                            mode = "JUDGE",
+                            problemRecordId = it.problemRecordId,
+                            judgeSessionId = it.judgeSessionId,
+                            resultSource = it.resultSource
+                        )
+                    }
+                    onEvent(
+                        legacy.copy(
+                            payload = result?.let { json.encodeToJsonElement(it) },
+                            done = legacy.done
+                        )
+                    )
+                } else {
+                    onEvent(legacy)
+                }
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
 
     /** SSE 流式调用背诵评测，逐事件回调 onEvent。 */
     suspend fun streamReciteAnalyze(
         request: ReciteAnalyzeRequest,
         onEvent: suspend (SseStreamEvent) -> Unit
-    ): Result<Unit> = streamPostEvents(
-        path = "/api/analyze/recite/stream",
-        request = request,
-        requestTimeoutMillis = RECITE_STREAM_TIMEOUT_MILLIS,
-        onEvent = onEvent
-    )
+    ): Result<Unit> {
+        val articleId = request.articleId
+            ?: return analyzeRecite(request).map { result ->
+                onEvent(
+                    SseStreamEvent(
+                        event = "final",
+                        payload = json.encodeToJsonElement(result),
+                        done = true,
+                        rawData = json.encodeToString(result)
+                    )
+                )
+            }
+        var sessionId = ""
+        return try {
+            val articlePublicId = requirePublicId("recite", articleId)
+            val session = backendHttp.post(
+                backendUrls.api("recite/articles/$articlePublicId/checks")
+            ).requireApiData<BackendReciteCheckSessionDTO>()
+            sessionId = session.sessionId
+            backendHttp.post(
+                backendUrls.api("recite/checks/${session.sessionId}/transcript")
+            ) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendReciteTranscriptRequest(
+                        asrText = request.asrText,
+                        asrConfidence = 0.90,
+                        lowConfidenceWords = emptyList()
+                    )
+                )
+            }.requireApiData<JsonElement>()
+            val streamResult = streamReciteCheckResult(session.sessionId, onEvent)
+            if (streamResult.isFailure) {
+                cancelReciteCheckInternal(session.sessionId)
+            }
+            streamResult
+        } catch (error: Throwable) {
+            if (sessionId.isNotBlank()) cancelReciteCheckInternal(sessionId)
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /**
+     * 背诵音频通过一次性票据认证的 WebSocket 上传；服务端 ASR 完成后，
+     * 再通过 SSE 获取最终确定性结果。确认由用户显式触发，不在这里自动写入。
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun streamReciteAudioAnalyze(
+        request: ReciteAnalyzeRequest,
+        wavAudio: ByteArray,
+        onPartial: suspend (String, Double) -> Unit,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val auth = authenticated
+        val articleId = request.articleId
+            ?: return Result.failure(IllegalArgumentException("recite article id is required"))
+        if (wavAudio.isEmpty()) {
+            return Result.failure(IllegalArgumentException("recite audio is empty"))
+        }
+        val sampleRateHz = wavIntLE(wavAudio, 24).takeIf { it > 0 } ?: 16_000
+        val channels = wavShortLE(wavAudio, 22).takeIf { it > 0 } ?: 1
+        var sessionId = ""
+        return try {
+            val articlePublicId = requirePublicId("recite", articleId)
+            val session = backendHttp.post(
+                backendUrls.api("recite/articles/$articlePublicId/checks")
+            ).requireApiData<BackendReciteCheckSessionDTO>()
+            sessionId = session.sessionId
+            auth.webSocketConnector.connect(
+                path = "analyze/recite/stream",
+                purpose = WebSocketPurpose.RECITE,
+                resourceId = session.sessionId
+            ) {
+                var ready = false
+                while (true) {
+                    val frame = incoming.receive()
+                    val text = (frame as? Frame.Text)?.readText() ?: continue
+                    val message = json.decodeFromString<BackendReciteWSMessage>(text)
+                    when (message.type.lowercase()) {
+                        "ready" -> {
+                            if (ready) continue
+                            ready = true
+                            send(
+                                Frame.Text(
+                                    json.encodeToString(
+                                        BackendReciteWSMessage(
+                                            type = "start",
+                                            mimeType = "audio/wav",
+                                            sampleRateHz = sampleRateHz,
+                                            channels = channels,
+                                            language = "zh"
+                                        )
+                                    )
+                                )
+                            )
+                            var offset = 0
+                            while (offset < wavAudio.size) {
+                                val end = minOf(offset + RECITE_WS_AUDIO_CHUNK_BYTES, wavAudio.size)
+                                send(
+                                    Frame.Text(
+                                        json.encodeToString(
+                                            BackendReciteWSMessage(
+                                                type = "audio",
+                                                data = Base64.encode(wavAudio.copyOfRange(offset, end))
+                                            )
+                                        )
+                                    )
+                                )
+                                offset = end
+                            }
+                            send(Frame.Text(json.encodeToString(BackendReciteWSMessage(type = "finish"))))
+                        }
+
+                        "ping" -> send(
+                            Frame.Text(json.encodeToString(BackendReciteWSMessage(type = "pong")))
+                        )
+
+                        "partial" -> onPartial(message.text, message.confidence)
+
+                        "finished" -> {
+                            if (!ready) error("recite WebSocket finished before ready")
+                            return@connect
+                        }
+
+                        "error" -> error(
+                            message.message.ifBlank {
+                                message.errorCode.ifBlank { "recite audio upload failed" }
+                            }
+                        )
+                    }
+                }
+            }
+            val streamResult = streamReciteCheckResult(sessionId, onEvent)
+            if (streamResult.isFailure) {
+                cancelReciteCheckInternal(sessionId)
+            }
+            streamResult
+        } catch (error: Throwable) {
+            if (sessionId.isNotBlank()) cancelReciteCheckInternal(sessionId)
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    /** 实时边录边传背诵音频：录音开始即建立 WS 推送 16kHz PCM 分片并实时回调部分识别文本。 */
+    @OptIn(ExperimentalEncodingApi::class)
+    suspend fun streamReciteLiveAudio(
+        request: ReciteAnalyzeRequest,
+        audioChunks: kotlinx.coroutines.channels.ReceiveChannel<org.example.front.platform.ReciteAudioChunk>,
+        onPartial: suspend (text: String, confidence: Double) -> Unit = { _, _ -> },
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val auth = authenticated
+        val articleId = request.articleId
+            ?: return Result.failure(IllegalArgumentException("recite article id is required"))
+        var sessionId = ""
+        return try {
+            val articlePublicId = requirePublicId("recite", articleId)
+            val session = backendHttp.post(
+                backendUrls.api("recite/articles/$articlePublicId/checks")
+            ).requireApiData<BackendReciteCheckSessionDTO>()
+            sessionId = session.sessionId
+            var uploadedBytes = 0
+            auth.webSocketConnector.connect(
+                path = "analyze/recite/stream",
+                purpose = WebSocketPurpose.RECITE,
+                resourceId = session.sessionId
+            ) {
+                var ready = false
+                var senderJob: kotlinx.coroutines.Job? = null
+                try {
+                    while (true) {
+                        val frame = kotlinx.coroutines.withTimeout(45_000L) {
+                            incoming.receive()
+                        }
+                        val text = (frame as? Frame.Text)?.readText() ?: continue
+                        val message = json.decodeFromString<BackendReciteWSMessage>(text)
+                        when (message.type.lowercase()) {
+                            "ready" -> {
+                                if (ready) continue
+                                ready = true
+                                send(
+                                    Frame.Text(
+                                        json.encodeToString(
+                                            BackendReciteWSMessage(
+                                                type = "start",
+                                                mimeType = "audio/pcm",
+                                                sampleRateHz = 16_000,
+                                                channels = 1,
+                                                language = "zh"
+                                            )
+                                        )
+                                    )
+                                )
+                                senderJob = launch {
+                                    for (chunk in audioChunks) {
+                                        if (chunk.pcm16.isEmpty()) continue
+                                        uploadedBytes += chunk.pcm16.size
+                                        send(
+                                            Frame.Text(
+                                                json.encodeToString(
+                                                    BackendReciteWSMessage(
+                                                        type = "audio",
+                                                        data = Base64.encode(chunk.pcm16)
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    }
+                                    if (uploadedBytes > 0) {
+                                        send(
+                                            Frame.Text(
+                                                json.encodeToString(BackendReciteWSMessage(type = "finish"))
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
+                            "ping" -> send(
+                                Frame.Text(json.encodeToString(BackendReciteWSMessage(type = "pong")))
+                            )
+
+                            "partial" -> onPartial(message.text, message.confidence)
+
+                            "finished" -> {
+                                if (!ready) error("recite WebSocket finished before ready")
+                                return@connect
+                            }
+
+                            "error" -> error(
+                                message.message.ifBlank {
+                                    message.errorCode.ifBlank { "recite live audio upload failed" }
+                                }
+                            )
+                        }
+                    }
+                } finally {
+                    senderJob?.cancel()
+                }
+            }
+            if (uploadedBytes <= 0) {
+                cancelReciteCheckInternal(sessionId)
+                return Result.failure(IllegalStateException("未采集到有效音频，请重录。"))
+            }
+            val streamResult = streamReciteCheckResult(sessionId, onEvent)
+            if (streamResult.isFailure) {
+                cancelReciteCheckInternal(sessionId)
+            }
+            streamResult
+        } catch (error: Throwable) {
+            if (sessionId.isNotBlank()) cancelReciteCheckInternal(sessionId)
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    suspend fun confirmReciteCheck(sessionId: String): Result<Unit> = backendRequest {
+        backendHttp.post(
+            backendUrls.api("recite/checks/${sessionId.trim()}/confirm")
+        ) {
+            headers.append("Idempotency-Key", nextIdempotencyKey())
+        }.requireApiData<JsonElement>().let { }
+    }
+
+    suspend fun cancelReciteCheck(sessionId: String): Result<Unit> = backendRequest {
+        backendHttp.post(
+            backendUrls.api("recite/checks/${sessionId.trim()}/cancel")
+        ).requireApiData<JsonElement>().let { }
+    }
+
+    private suspend fun streamReciteCheckResult(
+        sessionId: String,
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        return try {
+            authenticated.sseClient.stream(
+                "analyze/recite/$sessionId/result/stream",
+                requestTimeoutMillis = RECITE_STREAM_TIMEOUT_MILLIS
+            ) {
+                method = HttpMethod.Post
+            }.collect { event ->
+                val legacy = event.toLegacyStreamEvent()
+                if (event.event == "final") {
+                    val payload = event.json as? JsonObject
+                    val resultObject = (payload?.get("result") as? JsonObject) ?: payload
+                    val finalResult = resultObject?.let {
+                        json.decodeFromJsonElement<BackendReciteCheckResultDTO>(it)
+                    }
+                    onEvent(
+                        legacy.copy(
+                            payload = finalResult?.let {
+                                json.encodeToJsonElement(toReciteAnalyzeResult(it))
+                            }
+                        )
+                    )
+                } else {
+                    onEvent(legacy)
+                }
+            }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    private suspend fun cancelReciteCheckInternal(sessionId: String) {
+        runCatching { cancelReciteCheck(sessionId) }
+    }
+
+    private fun wavIntLE(bytes: ByteArray, offset: Int): Int {
+        if (offset < 0 || offset + 4 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xff) or
+            ((bytes[offset + 1].toInt() and 0xff) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xff) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xff) shl 24)
+    }
+
+    private fun wavShortLE(bytes: ByteArray, offset: Int): Int {
+        if (offset < 0 || offset + 2 > bytes.size) return 0
+        return (bytes[offset].toInt() and 0xff) or
+            ((bytes[offset + 1].toInt() and 0xff) shl 8)
+    }
+
+    private fun toReciteAnalyzeResult(dto: BackendReciteCheckResultDTO): ReciteAnalyzeResult {
+        return ReciteAnalyzeResult(
+            sessionId = dto.sessionId,
+            articleTitle = dto.articleTitle,
+            targetText = dto.targetText,
+            recognizedText = dto.asrText,
+            accuracy = dto.accuracy,
+            missingWords = dto.missingWords,
+            wrongWords = dto.wrongWords,
+            lowConfidenceWords = dto.lowConfidenceWords,
+            suggestion = dto.suggestion,
+            lowAccuracy = dto.lowAccuracy,
+            comparisonVersion = dto.comparisonVersion,
+            suggestionSource = dto.suggestionSource,
+            suggestedActions = dto.suggestedActions.map {
+                ReciteSuggestedAction(type = it.type, label = it.label)
+            }
+        )
+    }
 
     /** 获取用户的背诵文章列表。 */
     suspend fun getReciteArticles(userId: Long): Result<List<ReciteArticleItem>> =
-        get("/api/recite/articles?userId=$userId")
+        backendRequest {
+            val page = backendHttp.get(backendUrls.api("recite/articles"))
+                .requireApiData<BackendReciteArticlePageDTO>()
+            page.items.map(::toReciteArticleItem)
+        }
 
     /** 创建背诵文章（参数形式）。 */
     suspend fun createReciteArticle(userId: Long, title: String, content: String): Result<ReciteArticleItem> =
@@ -175,7 +838,19 @@ class EduApiClient(private val baseUrl: String) {
 
     /** 创建背诵文章（请求体形式）。 */
     suspend fun createReciteArticle(request: ReciteArticleCreateRequest): Result<ReciteArticleItem> =
-        post("/api/recite/articles", request)
+        backendRequest {
+            toReciteArticleItem(
+                backendHttp.post(backendUrls.api("recite/articles")) {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        BackendReciteArticleCreateRequest(
+                            title = request.title,
+                            content = request.content
+                        )
+                    )
+                }.requireApiData<BackendReciteArticleDTO>()
+            )
+        }
 
     /** 更新背诵文章（参数形式）。 */
     suspend fun updateReciteArticle(
@@ -193,83 +868,284 @@ class EduApiClient(private val baseUrl: String) {
     )
 
     /** 更新背诵文章（请求体形式）。 */
-    suspend fun updateReciteArticle(articleId: Long, request: ReciteArticleUpdateRequest): Result<ReciteArticleItem> =
-        put("/api/recite/articles/$articleId", request)
+    suspend fun updateReciteArticle(
+        articleId: Long,
+        request: ReciteArticleUpdateRequest
+    ): Result<ReciteArticleItem> = backendRequest {
+        toReciteArticleItem(
+            backendHttp.put(
+                backendUrls.api("recite/articles/${requirePublicId("recite", articleId)}")
+            ) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendReciteArticleUpdateRequest(
+                        title = request.title,
+                        content = request.content
+                    )
+                )
+            }.requireApiData<BackendReciteArticleDTO>()
+        )
+    }
 
     /** 删除背诵文章。 */
     suspend fun deleteReciteArticle(articleId: Long, userId: Long): Result<Unit> =
-        delete("/api/recite/articles/$articleId?userId=$userId")
-
-    /** 用户注册。 */
-    suspend fun register(request: RegisterRequest): Result<UserProfile> =
-        post("/api/auth/register", request)
-
-    /** 用户登录。 */
-    suspend fun login(request: LoginRequest): Result<UserProfile> =
-        post("/api/auth/login", request)
+        backendUnit {
+            backendHttp.delete(
+                backendUrls.api("recite/articles/${requirePublicId("recite", articleId)}")
+            ).requireApiData<JsonElement>()
+        }
 
     /** 更新用户资料。 */
     suspend fun updateProfile(request: ProfileUpdateRequest): Result<UserProfile> =
-        patch(path = "/api/auth/profile", request = request)
+        backendRequest {
+            val dto = backendHttp.patch(backendUrls.api("auth/profile")) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendProfileUpdateRequest(
+                        username = request.username,
+                        displayName = request.displayName,
+                        avatarKey = request.avatarKey,
+                        currentPassword = request.currentPassword,
+                        newPassword = request.newPassword
+                    )
+                )
+            }.requireApiData<BackendProfileDTO>()
+            UserProfile(
+                userId = stablePublicId(dto.publicId),
+                publicId = dto.publicId,
+                username = dto.username,
+                displayName = dto.displayName,
+                avatarKey = dto.avatarKey,
+                grade = dto.grade
+            )
+        }
 
     /** 获取用户的所有学习空间列表。 */
-    suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> =
-        get("/api/spaces?userId=$userId")
+    suspend fun getSpaces(userId: Long): Result<List<SpaceItem>> = backendRequest {
+        val items = backendHttp.get(backendUrls.api("spaces"))
+            .requireApiData<List<BackendSpaceDTO>>()
+        items.map(::toSpaceItem)
+    }
 
     /** 获取用户当前激活的学习空间。 */
-    suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> =
-        get("/api/spaces/current?userId=$userId")
+    suspend fun getCurrentSpace(userId: Long): Result<SpaceItem> = backendRequest {
+        toSpaceItem(
+            backendHttp.get(backendUrls.api("spaces/current"))
+                .requireApiData<BackendSpaceDTO>()
+        )
+    }
 
     /** 获取学习空间模板列表。 */
-    suspend fun getSpaceTemplates(userId: Long): Result<List<SpaceTemplateOption>> =
-        get("/api/spaces/templates?userId=$userId")
+    suspend fun getSpaceTemplates(userId: Long): Result<List<SpaceTemplateOption>> = backendRequest {
+        backendHttp.get(backendUrls.api("spaces/templates"))
+            .requireApiData<List<BackendSpaceTemplateDTO>>()
+            .map { item ->
+                SpaceTemplateOption(
+                    code = item.templateType,
+                    label = item.name,
+                    defaultSpaceName = item.defaultName,
+                    description = item.category,
+                    isPreset = true
+                )
+            }
+    }
 
     /** 获取指定空间的助教人设信息。 */
     suspend fun getSpaceAssistantPersona(spaceId: Long, userId: Long): Result<SpaceAssistantPersona> =
-        get("/api/spaces/$spaceId/assistant-persona?userId=$userId")
+        backendRequest {
+            val dto = backendHttp.get(
+                backendUrls.api("spaces/${requirePublicId("space", spaceId)}/assistant-persona")
+            ).requireApiData<BackendAssistantPersonaDTO>()
+            SpaceAssistantPersona(
+                id = spaceId,
+                spaceId = spaceId,
+                assistantName = dto.assistantName,
+                assistantAvatarKey = dto.avatarKey,
+                assistantBio = dto.bio,
+                updatedAt = dto.updatedAt
+            )
+        }
 
     /** 更新指定空间的助教人设信息。 */
     suspend fun updateSpaceAssistantPersona(
         spaceId: Long,
         request: SpaceAssistantPersonaUpdateRequest
-    ): Result<SpaceAssistantPersona> = put(
-        path = "/api/spaces/$spaceId/assistant-persona",
-        request = request
-    )
+    ): Result<SpaceAssistantPersona> = backendRequest {
+        val dto = backendHttp.put(
+            backendUrls.api("spaces/${requirePublicId("space", spaceId)}/assistant-persona")
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendAssistantPersonaUpdateRequest(
+                    assistantName = request.assistantName,
+                    avatarKey = request.assistantAvatarKey,
+                    bio = request.assistantBio
+                )
+            )
+        }.requireApiData<BackendAssistantPersonaDTO>()
+        SpaceAssistantPersona(
+            id = spaceId,
+            spaceId = spaceId,
+            assistantName = dto.assistantName,
+            assistantAvatarKey = dto.avatarKey,
+            assistantBio = dto.bio,
+            updatedAt = dto.updatedAt
+        )
+    }
 
     /** 获取指定空间的精选资料列表。 */
-    suspend fun getSpaceCuratedContent(spaceId: Long, userId: Long): Result<List<SpaceCuratedContentItem>> =
-        get("/api/spaces/$spaceId/curated-content?userId=$userId")
+    suspend fun getSpaceCuratedContent(
+        spaceId: Long,
+        userId: Long,
+        page: Int = 1,
+        size: Int = 20,
+    ): Result<SpaceCuratedContentPage> = backendRequest {
+        val http = backendHttp
+        val normalizedPage = page.coerceAtLeast(1)
+        val normalizedSize = size.coerceIn(1, 100)
+        val materialPage = http.get(
+            backendUrls.api(
+                "reading/materials?page=$normalizedPage&size=$normalizedSize"
+            )
+        ).requireApiData<BackendReadingMaterialPageDTO>()
+        val result = coroutineScope {
+            materialPage.items.mapIndexed { index, item ->
+                async {
+                    val content = http.get(
+                        backendUrls.api("reading/materials/${item.id}/content?sectionIndex=0")
+                    ).requireApiData<BackendReadingContentDTO>()
+                    val legacyId = stablePublicId(item.id)
+                    Triple(legacyId, item.id, SpaceCuratedContentItem(
+                        id = legacyId,
+                        spaceId = spaceId,
+                        category = "官方资料",
+                        title = item.title,
+                        summary = item.summary,
+                        content = content.current.text,
+                        sortOrder = (normalizedPage - 1) * normalizedSize + index,
+                        updatedAt = item.updatedAt,
+                        anchor = content.current.anchor,
+                        sectionIndex = content.current.index,
+                        progressPercent = content.progress
+                    ))
+                }
+            }.awaitAll()
+        }.map { (legacyId, publicId, curatedItem) ->
+            curatedContentPublicIds[legacyId] = publicId
+            curatedItem
+        }
+        SpaceCuratedContentPage(
+            items = result,
+            page = materialPage.page,
+            size = materialPage.size,
+            total = materialPage.total,
+            hasNext = materialPage.hasNext
+        )
+    }
+    suspend fun saveReadingProgress(
+        materialId: Long,
+        anchor: String,
+        percent: Double
+    ): Result<Unit> = backendRequest {
+        val backendMaterialId = curatedContentPublicIds[materialId]
+            ?: error("阅读资料尚未加载")
+        backendHttp.put(
+            backendUrls.api("reading/materials/$backendMaterialId/progress")
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendReadingProgressRequest(
+                    anchor = anchor,
+                    percent = percent.coerceIn(0.0, 100.0)
+                )
+            )
+        }.requireApiData<BackendReadingMaterialDTO>()
+        Unit
+    }
+
+    /**
+     * 阅读器快捷 AI。上下文只存在 ai-redis 的短期会话中，不创建正式 Assistant 会话。
+     */
+    suspend fun streamQuickReaderChat(
+        materialId: Long,
+        quickSessionId: String,
+        selectedText: String,
+        anchor: String,
+        contextBefore: String,
+        contextAfter: String,
+        question: String,
+        action: String = "EXPLAIN",
+        onEvent: suspend (SseStreamEvent) -> Unit
+    ): Result<Unit> {
+        val backendMaterialId = curatedContentPublicIds[materialId]
+            ?: return Result.failure(IllegalStateException("阅读资料尚未加载"))
+        return try {
+            authenticated.sseClient.stream(
+                "reading/materials/$backendMaterialId/quick-ai/stream",
+                requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS
+            ) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendQuickReaderRequest(
+                        quickSessionId = quickSessionId,
+                        clientRequestId = quickSessionId,
+                        selectedText = selectedText,
+                        anchor = anchor,
+                        action = action,
+                        contextBefore = contextBefore,
+                        contextAfter = contextAfter,
+                        question = question
+                    )
+                )
+            }.collect { onEvent(it.toLegacyStreamEvent()) }
+            Result.success(Unit)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    suspend fun saveQuickReaderConversation(
+        quickSessionId: String,
+        title: String? = null
+    ): Result<String> = backendRequest {
+        backendHttp.post(
+            backendUrls.api("reading/quick-ai/$quickSessionId/save-to-assistant")
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(BackendSaveQuickReaderRequest(title = title))
+        }.requireApiData<BackendSaveQuickReaderResponse>().conversationId
+    }
 
     /** 获取指定空间的工作区配置。 */
     suspend fun getSpaceWorkspaceConfig(spaceId: Long, userId: Long): Result<SpaceWorkspaceConfig> =
-        get("/api/spaces/$spaceId/workspace-config?userId=$userId")
+        backendRequest {
+            val dto = backendHttp.get(
+                backendUrls.api("spaces/${requirePublicId("space", spaceId)}/workspace-config")
+            ).requireApiData<BackendWorkspaceConfigDTO>()
+            SpaceWorkspaceConfig(
+                spaceId = spaceId,
+                secondaryFeatures = dto.secondaryFeatures
+            )
+        }
 
     /** 更新指定空间的工作区配置。 */
     suspend fun updateSpaceWorkspaceConfig(
         spaceId: Long,
         request: SpaceWorkspaceConfigUpdateRequest
-    ): Result<SpaceWorkspaceConfig> = put(
-        path = "/api/spaces/$spaceId/workspace-config",
-        request = request
-    )
-
-    /** 获取指定空间的功能特性数据。 */
-    suspend fun getSpaceFeatureData(
-        spaceId: Long,
-        userId: Long,
-        featureCode: String
-    ): Result<SpaceFeatureData> = get("/api/spaces/$spaceId/feature-data/$featureCode?userId=$userId")
-
-    /** 更新指定空间的功能特性数据。 */
-    suspend fun updateSpaceFeatureData(
-        spaceId: Long,
-        featureCode: String,
-        request: SpaceFeatureDataUpdateRequest
-    ): Result<SpaceFeatureData> = put(
-        path = "/api/spaces/$spaceId/feature-data/$featureCode",
-        request = request
-    )
+    ): Result<SpaceWorkspaceConfig> = backendRequest {
+        val dto = backendHttp.put(
+            backendUrls.api("spaces/${requirePublicId("space", spaceId)}/workspace-config")
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(BackendWorkspaceConfigUpdateRequest(request.secondaryFeatures))
+        }.requireApiData<BackendWorkspaceConfigDTO>()
+        SpaceWorkspaceConfig(
+            spaceId = spaceId,
+            secondaryFeatures = dto.secondaryFeatures
+        )
+    }
 
     /** 创建学习空间（参数形式）。 */
     suspend fun createSpace(
@@ -290,7 +1166,24 @@ class EduApiClient(private val baseUrl: String) {
 
     /** 创建学习空间（请求体形式）。 */
     suspend fun createSpace(request: SpaceCreateRequest): Result<SpaceItem> =
-        post("/api/spaces", request)
+        backendRequest {
+            val created = toSpaceItem(
+                backendHttp.post(backendUrls.api("spaces")) {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        BackendCreateSpaceRequest(
+                            name = request.name.orEmpty(),
+                            description = "",
+                            goal = request.goal.orEmpty(),
+                            templateType = request.templateType.orEmpty(),
+                            targetDate = request.examDate
+                        )
+                    )
+                }.requireApiData<BackendSpaceDTO>()
+            )
+            assistantConversationIds.clear()
+            created
+        }
 
     /** 更新学习空间（参数形式）。 */
     suspend fun updateSpace(
@@ -298,7 +1191,8 @@ class EduApiClient(private val baseUrl: String) {
         userId: Long,
         name: String? = null,
         goal: String? = null,
-        targetDate: String? = null
+        targetDate: String? = null,
+        clearTargetDate: Boolean = false
     ): Result<SpaceItem> = updateSpace(
         id = id,
         request = SpaceUpdateRequest(
@@ -306,274 +1200,717 @@ class EduApiClient(private val baseUrl: String) {
             name = name,
             goal = goal,
             examDate = targetDate
-        )
+        ),
+        clearTargetDate = clearTargetDate
     )
 
     /** 更新学习空间（请求体形式）。 */
-    suspend fun updateSpace(id: Long, request: SpaceUpdateRequest): Result<SpaceItem> =
-        put("/api/spaces/$id", request)
+    suspend fun updateSpace(
+        id: Long,
+        request: SpaceUpdateRequest,
+        clearTargetDate: Boolean = false
+    ): Result<SpaceItem> =
+        backendRequest {
+            toSpaceItem(
+                backendHttp.put(
+                    backendUrls.api("spaces/${requirePublicId("space", id)}")
+                ) {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        BackendUpdateSpaceRequest(
+                            name = request.name,
+                            description = null,
+                            goal = request.goal,
+                            templateType = null,
+                            targetDate = request.examDate,
+                            clearTargetDate = clearTargetDate
+                        )
+                    )
+                }.requireApiData<BackendSpaceDTO>()
+            )
+        }
 
     /** 删除学习空间。 */
     suspend fun deleteSpace(id: Long, userId: Long): Result<Unit> =
-        delete("/api/spaces/$id?userId=$userId")
+        backendUnit {
+            backendHttp.delete(
+                backendUrls.api("spaces/${requirePublicId("space", id)}")
+            ).requireApiData<JsonElement>()
+        }
 
     /** 清除学习空间倒计时。 */
     suspend fun clearSpaceCountdown(id: Long, userId: Long): Result<SpaceItem> =
-        deleteWithData("/api/spaces/$id/countdown?userId=$userId")
+        backendRequest {
+            toSpaceItem(
+                backendHttp.delete(
+                    backendUrls.api("spaces/${requirePublicId("space", id)}/countdown")
+                ).requireApiData<BackendSpaceDTO>()
+            )
+        }
 
     /** 激活指定学习空间（切换当前空间）。 */
     suspend fun activateSpace(id: Long, userId: Long): Result<Unit> =
-        post<SpaceActivateRequest, SpaceItem>(
-            path = "/api/spaces/$id/activate",
-            request = SpaceActivateRequest(userId = userId)
-        ).fold(
-            onSuccess = { Result.success(Unit) },
-            onFailure = { error -> Result.failure(error) }
-        )
+        backendRequest {
+            toSpaceItem(
+                backendHttp.post(
+                    backendUrls.api("spaces/${requirePublicId("space", id)}/activate")
+                ).requireApiData<BackendSpaceDTO>()
+            )
+            assistantConversationIds.clear()
+            Unit
+        }
 
     /** 发送 AI 助学团聊请求（非流式）。 */
-    suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> =
-        post("/api/assistant/chat", request)
+    suspend fun assistantChat(request: AssistantChatRequest): Result<AssistantChatResult> {
+        val text = StringBuilder()
+        val result = streamAssistantChat(request) { event ->
+            event.delta?.let(text::append)
+            event.payload?.let { payload ->
+                payload.stringField("content")?.let { content ->
+                    if (content.length > text.length) {
+                        text.clear()
+                        text.append(content)
+                    }
+                }
+            }
+        }
+        return result.map {
+            AssistantChatResult(reply = text.toString())
+        }
+    }
 
     /** 获取用户 AI 助学团聊天历史。 */
-    suspend fun getAssistantHistory(userId: Long): Result<List<AssistantHistoryItem>> =
-        get("/api/assistant/history?userId=$userId")
+    suspend fun getAssistantHistory(userId: Long): Result<List<AssistantHistoryItem>> {
+        return backendRequest {
+            val cacheKey = currentAssistantConversationKey(userId)
+            val conversationId = assistantConversationIdFor(cacheKey) ?: run {
+                val page = backendHttp.get(
+                    backendUrls.api("assistant/conversations?limit=1")
+                ).requireApiData<BackendConversationPageDTO>()
+                page.items.firstOrNull()?.id ?: return@backendRequest emptyList()
+            }
+            assistantConversationIds[cacheKey] = conversationId
+            backendHttp.get(
+                backendUrls.api("assistant/conversations/$conversationId/messages?limit=50")
+            ).requireApiData<BackendMessagePageDTO>()
+                .items
+                .reversed()
+                .map { AssistantHistoryItem(role = it.role, content = it.content) }
+        }
+    }
+
+    suspend fun listAssistantConversations(
+        userId: Long,
+        cursor: String? = null,
+        limit: Int = 20
+    ): Result<AssistantConversationPage> {
+        return backendRequest {
+            val query = buildString {
+                append("assistant/conversations?limit=${limit.coerceIn(1, 50)}")
+                cursor?.takeIf { it.isNotBlank() }?.let {
+                    append("&cursor=")
+                    append(it)
+                }
+            }
+            val page = backendHttp.get(backendUrls.api(query))
+                .requireApiData<BackendConversationPageDTO>()
+            AssistantConversationPage(
+                items = page.items.map {
+                    AssistantConversationSummary(
+                        id = it.id,
+                        title = it.title.ifBlank { "未命名对话" },
+                        state = it.state,
+                        activeRunId = it.activeRunId,
+                        lastMessageAt = it.lastMessageAt.ifBlank { null }
+                    )
+                },
+                nextCursor = page.nextCursor.ifBlank { null },
+                hasNext = page.hasNext
+            )
+        }
+    }
+
+    suspend fun getAssistantConversationHistory(
+        userId: Long,
+        conversationId: String,
+        before: String? = null,
+        limit: Int = 20
+    ): Result<AssistantHistoryPage> {
+        return backendRequest {
+            val cacheKey = currentAssistantConversationKey(userId)
+            assistantConversationIds[cacheKey] = conversationId
+            val query = buildString {
+                append("assistant/conversations/")
+                append(conversationId)
+                append("/messages?limit=")
+                append(limit.coerceIn(1, 100))
+                before?.takeIf { it.isNotBlank() }?.let {
+                    append("&before=")
+                    append(it.encodeURLParameter())
+                }
+            }
+            val page = backendHttp.get(backendUrls.api(query))
+                .requireApiData<BackendMessagePageDTO>()
+            AssistantHistoryPage(
+                items = page.items
+                    .reversed()
+                    .map { AssistantHistoryItem(role = it.role, content = it.content) },
+                nextCursor = page.nextCursor.ifBlank { null },
+                hasNext = page.hasNext
+            )
+        }
+    }
+
+    suspend fun createAssistantConversation(
+        userId: Long,
+        title: String
+    ): Result<AssistantConversationSummary> {
+        return backendRequest {
+            val cacheKey = currentAssistantConversationKey(userId)
+            val dto = backendHttp.post(backendUrls.api("assistant/conversations")) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendCreateConversationRequest(
+                        spaceId = cacheKey.spacePublicId,
+                        title = title.trim().ifBlank { "新对话" }
+                    )
+                )
+            }.requireApiData<BackendConversationDTO>()
+            assistantConversationIds[cacheKey] = dto.id
+            AssistantConversationSummary(
+                id = dto.id,
+                title = dto.title.ifBlank { "新对话" },
+                state = dto.state,
+                activeRunId = dto.activeRunId,
+                lastMessageAt = dto.lastMessageAt.ifBlank { null }
+            )
+        }
+    }
+
+    suspend fun getAssistantConversation(
+        conversationId: String
+    ): Result<AssistantConversationSummary> = backendRequest {
+        val dto = backendHttp.get(backendUrls.api("assistant/conversations/$conversationId"))
+            .requireApiData<BackendConversationDTO>()
+        val pending = dto.pendingApproval
+            ?.takeIf { it.runId.isNotBlank() && it.sequenceNo > 0 }
+            ?.let { approval ->
+                org.example.front.model.AssistantPendingApproval(
+                    runId = approval.runId,
+                    sequenceNo = approval.sequenceNo,
+                    toolName = approval.toolName,
+                    prompt = approval.prompt,
+                    preview = approval.preview?.let { element ->
+                        if (element is kotlinx.serialization.json.JsonPrimitive && element.isString) {
+                            element.content
+                        } else {
+                            element.toString()
+                        }
+                    }.orEmpty(),
+                    expiresAt = approval.expiresAt.ifBlank { null },
+                    actions = approval.actions.ifEmpty { listOf("APPROVE", "REJECT") }
+                )
+            }
+        AssistantConversationSummary(
+            id = dto.id,
+            title = dto.title.ifBlank { "未命名对话" },
+            state = dto.state,
+            activeRunId = dto.activeRunId,
+            lastMessageAt = dto.lastMessageAt.ifBlank { null },
+            pendingApproval = pending,
+            pendingInputPrompt = dto.pendingInputPrompt.ifBlank { null },
+            pendingInputExpiresAt = dto.pendingInputExpiresAt.ifBlank { null }
+        )
+    }
+
+    suspend fun renameAssistantConversation(
+        conversationId: String,
+        title: String
+    ): Result<Unit> = backendUnit {
+        backendHttp.patch(backendUrls.api("assistant/conversations/$conversationId")) {
+            contentType(ContentType.Application.Json)
+            setBody(BackendRenameConversationRequest(title = title.trim()))
+        }.requireApiData<BackendConversationDTO>()
+    }
+
+    suspend fun deleteAssistantConversation(conversationId: String): Result<Unit> = backendUnit {
+        backendHttp.delete(backendUrls.api("assistant/conversations/$conversationId"))
+            .requireApiData<JsonObject>()
+        assistantConversationIds.entries.removeAll { it.value == conversationId }
+    }
 
     /** 获取用户错题本列表。 */
-    suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> =
-        get("/api/wrongbook?userId=$userId")
+    suspend fun getWrongBook(userId: Long): Result<List<WrongBookItem>> = backendRequest {
+        val page = backendHttp.get(backendUrls.api("wrongbook"))
+            .requireApiData<BackendWrongBookPageDTO>()
+        page.items.map(::toWrongBookItem)
+    }
 
     /** 获取用户知识点标签列表。 */
-    suspend fun getKnowledgeTags(userId: Long): Result<List<String>> =
-        get("/api/knowledge-tags?userId=$userId")
+    suspend fun getKnowledgeTags(userId: Long): Result<List<String>> = backendRequest {
+        backendHttp.get(backendUrls.api("knowledge-tags"))
+            .requireApiData<BackendKnowledgeTagPageDTO>()
+            .items
+            .map { it.knowledgeTag }
+    }
 
     /** 从照片判题结果中添加错题本条目。 */
     suspend fun addWrongBookFromPhoto(request: WrongBookAddRequest): Result<WrongBookItem> =
-        post(
-            path = "/api/wrongbook/photo/add",
-            request = request,
-            requestTimeoutMillis = WRONG_BOOK_ADD_TIMEOUT_MILLIS
+        backendRequest {
+            val resolvedSourceRecordId = request.sourceRecordPublicId
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: request.sourceRecordId?.toString().orEmpty()
+            toWrongBookItem(
+                backendHttp.post(backendUrls.api("wrongbook/photo/add")) {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        BackendWrongBookAddRequest(
+                            itemId = resolvedSourceRecordId.ifBlank {
+                                stablePublicId(request.questionTextRaw).toString()
+                            },
+                            knowledgeTag = request.knowledgeTag.orEmpty(),
+                            sourceRecordId = resolvedSourceRecordId,
+                            questionText = request.questionTextRaw,
+                            wrongAnswer = request.wrongAnswerRaw,
+                            correctAnswer = request.correctAnswerRaw,
+                            note = "",
+                            priority = request.priority
+                        )
+                    )
+                }.requireApiData<BackendWrongBookItemDTO>()
+            )
+        }
+
+    /** 从背诵评测结果中添加错题本条目。 */
+    suspend fun addWrongBookFromRecite(
+        request: WrongBookManualAddRequest,
+        sourceRecordId: String,
+        idempotencyKey: String
+    ): Result<WrongBookItem> = backendRequest {
+        val normalizedKey = idempotencyKey.trim()
+        require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
+        val resolvedSource = sourceRecordId.trim().ifBlank {
+            stablePublicId(request.questionText).toString()
+        }
+        toWrongBookItem(
+            backendHttp.post(backendUrls.api("wrongbook/recite/add")) {
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", normalizedKey)
+                setBody(
+                    BackendWrongBookAddRequest(
+                        itemId = resolvedSource,
+                        knowledgeTag = request.knowledgeTag,
+                        sourceRecordId = resolvedSource,
+                        questionText = request.questionText,
+                        wrongAnswer = request.wrongAnswer,
+                        correctAnswer = request.correctAnswer,
+                        note = "",
+                        priority = request.priority
+                    )
+                )
+                applyTimeout(WRONG_BOOK_ADD_TIMEOUT_MILLIS)
+            }.requireApiData<BackendWrongBookItemDTO>()
         )
+    }
+
+    /** 手工新增错题；同一逻辑提交必须复用同一个 Idempotency-Key。 */
+    suspend fun addWrongBookManual(
+        request: WrongBookManualAddRequest,
+        idempotencyKey: String
+    ): Result<WrongBookItem> = backendRequest {
+        val normalizedKey = idempotencyKey.trim()
+        require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
+        toWrongBookItem(
+            backendHttp.post(backendUrls.api("wrongbook")) {
+                contentType(ContentType.Application.Json)
+                headers.append("Idempotency-Key", normalizedKey)
+                setBody(
+                    BackendWrongBookManualAddRequest(
+                        questionText = request.questionText,
+                        wrongAnswer = request.wrongAnswer,
+                        correctAnswer = request.correctAnswer,
+                        knowledgeTag = request.knowledgeTag,
+                        priority = request.priority,
+                    )
+                )
+                applyTimeout(WRONG_BOOK_ADD_TIMEOUT_MILLIS)
+            }.requireApiData<BackendWrongBookItemDTO>()
+        )
+    }
 
     /** 更新错题本条目。 */
-    suspend fun updateWrongBookItem(itemId: Long, request: WrongBookUpdateRequest): Result<WrongBookItem> =
-        patch(path = "/api/wrongbook/$itemId", request = request)
+    suspend fun updateWrongBookItem(
+        itemId: Long,
+        request: WrongBookUpdateRequest
+    ): Result<WrongBookItem> = backendRequest {
+        toWrongBookItem(
+            backendHttp.patch(
+                backendUrls.api("wrongbook/${requirePublicId("wrongbook", itemId)}")
+            ) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendWrongBookUpdateRequest(
+                        knowledgeTag = request.knowledgeTag,
+                        priority = request.priority,
+                        note = request.note
+                    )
+                )
+            }.requireApiData<BackendWrongBookItemDTO>()
+        )
+    }
 
     /** 删除错题本条目。 */
     suspend fun deleteWrongBookItem(userId: Long, itemId: Long): Result<Unit> =
-        delete(path = "/api/wrongbook/$itemId?userId=$userId")
+        backendUnit {
+            backendHttp.delete(
+                backendUrls.api("wrongbook/${requirePublicId("wrongbook", itemId)}")
+            ).requireApiData<JsonElement>()
+        }
+
+    suspend fun cleanupWrongBookText(
+        rawText: String,
+        sourceRecordId: String,
+        textKind: String = "QUESTION"
+    ): Result<String> = backendRequest {
+        val response = backendHttp.post(backendUrls.api("wrongbook/cleanup")) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendWrongBookCleanupRequest(
+                    rawText = rawText,
+                    sourceRecordId = sourceRecordId,
+                    textKind = textKind
+                )
+            )
+        }.requireApiData<BackendWrongBookCleanupResponse>()
+        if (response.autoApplied && response.correctedText.isNotBlank()) {
+            response.correctedText
+        } else {
+            rawText
+        }
+    }
 
     /** 获取用户的推荐练习题列表。 */
-    suspend fun getRecommendations(userId: Long): Result<List<RecommendationItem>> =
-        get("/api/recommendations?userId=$userId")
+    suspend fun getRecommendations(userId: Long): Result<List<RecommendationItem>> = backendRequest {
+        backendHttp.get(backendUrls.api("recommendations"))
+            .requireApiData<BackendRecommendationPageDTO>()
+            .items
+            .map(::toRecommendationItem)
+    }
 
-    /** 根据知识点标签生成推荐练习题。 */
-    suspend fun generateRecommendations(request: RecommendationGenerateRequest): Result<List<RecommendationItem>> =
-        post(
-            path = "/api/recommendations/generate",
-            request = request,
-            requestTimeoutMillis = RECOMMENDATION_GENERATE_TIMEOUT_MILLIS
-        )
+    /** 根据知识点标签生成推荐练习题；同一逻辑操作必须复用同一个 Idempotency-Key。 */
+    suspend fun generateRecommendations(
+        request: RecommendationGenerateRequest,
+        idempotencyKey: String = nextIdempotencyKey()
+    ): Result<List<RecommendationItem>> = backendRequest {
+        val normalizedKey = idempotencyKey.trim()
+        require(normalizedKey.isNotBlank()) { "Idempotency-Key 不能为空" }
+        val response = backendHttp.post(backendUrls.api("recommendations/generate")) {
+            contentType(ContentType.Application.Json)
+            headers.append("Idempotency-Key", normalizedKey)
+            setBody(
+                BackendRecommendationGenerateRequest(
+                    knowledgeTags = request.knowledgeTags,
+                    count = request.count,
+                    source = "AI"
+                )
+            )
+            applyTimeout(RECOMMENDATION_GENERATE_TIMEOUT_MILLIS)
+        }.requireApiData<BackendRecommendationGenerateDTO>()
+        response.items.map(::toRecommendationItem)
+    }
 
     /** 删除推荐练习题。 */
     suspend fun deleteRecommendationItem(userId: Long, itemId: Long): Result<Unit> =
-        delete(path = "/api/recommendations/$itemId?userId=$userId")
+        backendUnit {
+            backendHttp.delete(
+                backendUrls.api("recommendations/${requirePublicId("recommendation", itemId)}")
+            ).requireApiData<JsonElement>()
+        }
 
     /** 获取用户指定周的周计划。 */
     suspend fun getWeekPlans(userId: Long, weekStart: String): Result<WeekPlansResponse> =
-        get("/api/plans/week?userId=$userId&weekStart=$weekStart")
+        backendRequest {
+            val dto = backendHttp.get(
+                backendUrls.api("plans/week?weekStart=$weekStart")
+            ).requireApiData<BackendWeekPlansDTO>()
+            dto.tasks.map { task ->
+                planTasksByPlanId[task.planPublicId] =
+                    (planTasksByPlanId[task.planPublicId].orEmpty() + task)
+                        .distinctBy { it.publicId }
+                toStudyPlanItem(task)
+            }.let { tasks ->
+                WeekPlansResponse(
+                    weekStart = dto.weekStart,
+                    weekEnd = dto.weekEnd,
+                    tasks = tasks
+                )
+            }
+        }
 
     /** 创建学习计划项。 */
     suspend fun createPlan(request: PlanCreateRequest): Result<StudyPlanItem> =
-        post(path = "/api/plans", request = request)
+        backendRequest {
+            val dto = backendHttp.post(backendUrls.api("plans")) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendPlanCreateRequest(
+                        title = request.title,
+                        description = "",
+                        planType = request.planType,
+                        startDate = request.startDate,
+                        endDate = request.endDate,
+                        isLongTerm = request.isLongTerm,
+                        tasks = listOf(
+                            BackendPlanTaskInputDTO(
+                                title = request.title,
+                                date = request.startDate,
+                                startTime = "09:00",
+                                endTime = "10:00",
+                                type = request.planType,
+                                note = "",
+                                isCompleted = false
+                            )
+                        )
+                    )
+                )
+            }.requireApiData<BackendPlanDTO>()
+            val tasks = dto.tasks.map { task ->
+                BackendPlanTaskDTO(
+                    publicId = task.publicId,
+                    planPublicId = dto.publicId,
+                    title = task.title,
+                    date = task.date,
+                    startTime = task.startTime,
+                    endTime = task.endTime,
+                    type = task.type,
+                    note = task.note,
+                    isCompleted = task.isCompleted,
+                    status = task.status
+                )
+            }
+            planTasksByPlanId[dto.publicId] = tasks
+            planMetaByPlanId[dto.publicId] = CachedPlanMeta(
+                planType = dto.planType.ifBlank { request.planType },
+                startDate = dto.startDate.ifBlank { request.startDate },
+                endDate = dto.endDate.ifBlank { request.endDate },
+                isLongTerm = request.isLongTerm || dto.planType.equals("LONG_TERM", ignoreCase = true)
+            )
+            tasks.firstOrNull()?.let(::toStudyPlanItem)
+                ?: error("created plan returned no task")
+        }
 
     /** 更新学习计划项。 */
     suspend fun patchPlan(planId: Long, request: PlanPatchRequest): Result<StudyPlanItem> =
-        patch(path = "/api/plans/$planId", request = request)
+        backendRequest {
+            val backendPlanId = planIdByTaskLegacy[planId]
+                ?: error("No backend plan mapping for task=$planId")
+            val backendTaskId = taskPublicIdByLegacy[planId]
+                ?: error("No backend task mapping for task=$planId")
+            if (
+                request.status != null &&
+                request.title == null &&
+                request.endDate == null &&
+                request.startDate == null &&
+                request.planType == null &&
+                request.isLongTerm == null
+            ) {
+                val completed = request.status.equals("COMPLETED", ignoreCase = true)
+                val task = backendHttp.patch(
+                    backendUrls.api("plans/tasks/$backendTaskId")
+                ) {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        BackendPlanTaskUpdateRequest(
+                            planPublicId = backendPlanId,
+                            isCompleted = completed
+                        )
+                    )
+                }.requireApiData<BackendPlanTaskResponseDTO>()
+                planTasksByPlanId[backendPlanId] = planTasksByPlanId[backendPlanId]
+                    .orEmpty()
+                    .map { cached ->
+                        if (cached.publicId == backendTaskId) {
+                            cached.copy(
+                                isCompleted = completed,
+                                status = if (completed) "COMPLETED" else "PENDING"
+                            )
+                        } else {
+                            cached
+                        }
+                    }
+                return@backendRequest toStudyPlanItem(
+                    BackendPlanTaskDTO(
+                        publicId = task.publicId,
+                        planPublicId = backendPlanId,
+                        title = task.title,
+                        date = task.date,
+                        startTime = task.startTime,
+                        endTime = task.endTime,
+                        type = task.type,
+                        note = task.note,
+                        isCompleted = task.isCompleted,
+                        status = task.status
+                    )
+                )
+            }
+            val currentTasks = planTasksByPlanId[backendPlanId]
+                ?: error("No cached tasks for plan=$backendPlanId")
+            val updatedTasks = currentTasks.map { task ->
+                if (stablePublicId(task.publicId) == planId) {
+                    task.copy(
+                        title = request.title ?: task.title,
+                        date = request.startDate ?: task.date,
+                        type = request.planType ?: task.type,
+                        isCompleted = request.status?.equals("COMPLETED", ignoreCase = true)
+                            ?: task.isCompleted,
+                        status = request.status ?: task.status
+                    )
+                } else {
+                    task
+                }
+            }
+            val dto = backendHttp.patch(backendUrls.api("plans/$backendPlanId")) {
+                contentType(ContentType.Application.Json)
+                setBody(
+                    BackendPlanUpdateRequest(
+                        title = request.title,
+                        endDate = request.endDate,
+                        status = request.status,
+                        isLongTerm = request.isLongTerm,
+                        tasks = updatedTasks.map { task ->
+                            BackendPlanTaskInputDTO(
+                                publicId = task.publicId,
+                                title = task.title,
+                                date = task.date,
+                                startTime = task.startTime,
+                                endTime = task.endTime,
+                                type = task.type,
+                                note = task.note,
+                                isCompleted = task.isCompleted
+                            )
+                        }
+                    )
+                )
+            }.requireApiData<BackendPlanDTO>()
+            val refreshed = dto.tasks.map { task ->
+                BackendPlanTaskDTO(
+                    publicId = task.publicId,
+                    planPublicId = dto.publicId,
+                    title = task.title,
+                    date = task.date,
+                    startTime = task.startTime,
+                    endTime = task.endTime,
+                    type = task.type,
+                    note = task.note,
+                    isCompleted = task.isCompleted,
+                    status = task.status
+                )
+            }
+            planTasksByPlanId[dto.publicId] = refreshed
+            val prevMeta = planMetaByPlanId[dto.publicId]
+            val resolvedType = dto.planType.ifBlank {
+                request.planType ?: prevMeta?.planType.orEmpty()
+            }
+            planMetaByPlanId[dto.publicId] = CachedPlanMeta(
+                planType = resolvedType,
+                startDate = dto.startDate.ifBlank {
+                    request.startDate ?: prevMeta?.startDate.orEmpty()
+                },
+                endDate = dto.endDate.ifBlank {
+                    request.endDate ?: prevMeta?.endDate.orEmpty()
+                },
+                isLongTerm = request.isLongTerm
+                    ?: prevMeta?.isLongTerm
+                    ?: resolvedType.equals("LONG_TERM", ignoreCase = true)
+            )
+            refreshed.firstOrNull { stablePublicId(it.publicId) == planId }
+                ?.let(::toStudyPlanItem)
+                ?: refreshed.firstOrNull()?.let(::toStudyPlanItem)
+                ?: error("updated plan did not return the task")
+        }
 
     /** 删除学习计划项。 */
     suspend fun deletePlan(userId: Long, planId: Long): Result<DeletePlanResponse> =
-        deleteWithData(path = "/api/plans/$planId?userId=$userId")
+        backendRequest {
+            val backendPlanId = planIdByTaskLegacy[planId]
+                ?: error("No backend plan mapping for task=$planId")
+            backendHttp.delete(backendUrls.api("plans/$backendPlanId"))
+                .requireApiData<JsonElement>()
+            planTasksByPlanId.remove(backendPlanId)
+            planMetaByPlanId.remove(backendPlanId)
+            DeletePlanResponse(deleted = true, id = planId)
+        }
+
+    /** 删除单个计划任务，不影响该任务所属计划的其他任务。 */
+    suspend fun deletePlanTask(userId: Long, taskId: Long): Result<DeletePlanResponse> =
+        backendRequest {
+            val backendPlanId = planIdByTaskLegacy[taskId]
+                ?: error("No backend plan mapping for task=$taskId")
+            val backendTaskId = taskPublicIdByLegacy[taskId]
+                ?: error("No backend task mapping for task=$taskId")
+            backendHttp.delete(
+                backendUrls.api("plans/$backendPlanId/tasks/$backendTaskId")
+            ).requireApiData<JsonElement>()
+            planTasksByPlanId[backendPlanId] = planTasksByPlanId[backendPlanId]
+                .orEmpty()
+                .filterNot { it.publicId == backendTaskId }
+            planIdByTaskLegacy.remove(taskId)
+            taskPublicIdByLegacy.remove(taskId)
+            DeletePlanResponse(deleted = true, id = taskId)
+        }
 
     /** 获取用户周报。 */
-    suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> =
-        get("/api/reports/weekly?userId=$userId")
-
-    private suspend inline fun <reified Req : Any, reified Res : Any> post(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.post(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Req : Any, reified Res : Any> patch(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.patch(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Req : Any, reified Res : Any> put(
-        path: String,
-        request: Req,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.put(path) {
-            contentType(ContentType.Application.Json)
-            setBody(request)
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend fun delete(path: String, requestTimeoutMillis: Long? = null): Result<Unit> {
-        return try {
-            val envelope = client.delete(path) {
-                applyTimeout(requestTimeoutMillis)
-            }.body<ApiEnvelope<JsonElement>>()
-
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
+    suspend fun getWeeklyReport(userId: Long): Result<WeeklyReport> = backendRequest {
+        val report = backendHttp.get(backendUrls.api("reports/weekly"))
+            .requireApiData<BackendWeeklyReportDTO>()
+        WeeklyReport(
+            weekStart = report.weekStart,
+            weekEnd = report.weekEnd,
+            totalProblems = report.problemCount,
+            correctProblems = report.correctCount,
+            totalRecites = report.reciteCount,
+            avgReciteAccuracy = report.averageAccuracy,
+            dailyStats = report.daily.map { item ->
+                DailyStat(
+                    date = item.date,
+                    problems = item.problemCount,
+                    correctProblems = item.correctCount,
+                    recites = item.reciteCount,
+                    avgReciteAccuracy = item.averageAccuracy
+                )
+            },
+            knowledgeTags = report.knowledgeTags.map { item ->
+                KnowledgeTagStat(
+                    knowledgeTag = item.knowledgeTag,
+                    problemCount = item.problemCount,
+                    wrongCount = item.wrongCount
+                )
             }
-            Result.success(Unit)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
+        )
     }
 
-    private suspend inline fun <reified Res : Any> deleteWithData(
-        path: String,
-        requestTimeoutMillis: Long? = null
-    ): Result<Res> = requestWithData {
-        client.delete(path) {
-            applyTimeout(requestTimeoutMillis)
-        }.body<ApiEnvelope<Res>>()
-    }
-
-    private suspend inline fun <reified Res : Any> get(path: String): Result<Res> {
-        return requestWithData {
-            client.get(path).body<ApiEnvelope<Res>>()
-        }
-    }
-
-    private suspend fun streamPostEvents(
-        path: String,
-        request: Any,
-        requestTimeoutMillis: Long? = null,
+    /** 周报 AI 解读 SSE；统计由 business-api 计算，客户端只消费解读流。 */
+    suspend fun streamWeeklyReportInterpretation(
+        weekStart: String,
         onEvent: suspend (SseStreamEvent) -> Unit
     ): Result<Unit> {
         return try {
-            var hasFrame = false
-            client.preparePost(path) {
+            authenticated.sseClient.stream(
+                "reports/weekly/interpret/stream",
+                requestTimeoutMillis = ASSISTANT_STREAM_TIMEOUT_MILLIS
+            ) {
+                method = HttpMethod.Post
                 contentType(ContentType.Application.Json)
-                headers.append(HttpHeaders.Accept, "text/event-stream")
-                setBody(request)
-                applyTimeout(requestTimeoutMillis)
-            }.execute { response ->
-                if (!response.status.isSuccess()) {
-                    throw IllegalStateException("流式接口返回异常（${response.status.value}）")
-                }
-
-                val channel = response.bodyAsChannel()
-                var eventName: String? = null
-                val dataLines = mutableListOf<String>()
-
-                suspend fun emitFrame() {
-                    if (dataLines.isEmpty() && eventName.isNullOrBlank()) return
-                    val rawData = dataLines.joinToString("\n")
-                    val event = SseEventParser.parse(
-                        json = json,
-                        eventName = eventName,
-                        rawData = rawData
-                    )
-                    hasFrame = true
-                    onEvent(event)
-                    dataLines.clear()
-                    eventName = null
-                }
-
-                while (!channel.isClosedForRead) {
-                    val line = channel.readUTF8Line() ?: break
-                    if (line.isBlank()) {
-                        emitFrame()
-                        continue
-                    }
-                    if (line.startsWith(":")) continue
-
-                    when {
-                        line.startsWith("event:") -> {
-                            eventName = line.substringAfter("event:").trim()
-                        }
-
-                        line.startsWith("data:") -> {
-                            dataLines += line.substringAfter("data:").trimStart()
-                        }
-                    }
-                }
-                emitFrame()
-            }
-
-            if (!hasFrame) {
-                throw IllegalStateException("流式响应为空或格式不正确")
-            }
-
-            Result.success(Unit)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private suspend fun postWithoutData(
-        path: String,
-        requestTimeoutMillis: Long? = null
-    ): Result<Unit> {
-        return try {
-            val envelope = client.post(path) {
-                applyTimeout(requestTimeoutMillis)
-            }.body<ApiEnvelope<JsonElement>>()
-
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
+                setBody(BackendWeeklyReportInterpretRequest(weekStart = weekStart))
+            }.collect { event ->
+                onEvent(event.toLegacyStreamEvent())
             }
             Result.success(Unit)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
+            Result.failure(error)
         }
-    }
-
-    private suspend inline fun <reified Res : Any> requestWithData(
-        block: suspend () -> ApiEnvelope<Res>
-    ): Result<Res> {
-        return try {
-            val envelope = block()
-            val data = envelope.data
-                ?: throw envelopeError(envelope)
-            if (envelope.code != 0) {
-                throw envelopeError(envelope)
-            }
-            Result.success(data)
-        } catch (error: Throwable) {
-            if (error is CancellationException) throw error
-            Result.failure(IllegalStateException(mapErrorMessage(error), error))
-        }
-    }
-
-    private fun envelopeError(envelope: ApiEnvelope<*>): IllegalStateException {
-        return IllegalStateException(
-            "${envelope.message} (code=${envelope.code}, requestId=${envelope.requestId})"
-        )
     }
 
     private fun io.ktor.client.request.HttpRequestBuilder.applyTimeout(requestTimeoutMillis: Long?) {
@@ -581,25 +1918,6 @@ class EduApiClient(private val baseUrl: String) {
         timeout {
             this.requestTimeoutMillis = requestTimeoutMillis
             this.socketTimeoutMillis = requestTimeoutMillis
-        }
-    }
-
-    private fun mapErrorMessage(error: Throwable): String {
-        return when (error) {
-            is HttpRequestTimeoutException, is KtorSocketTimeoutException ->
-                "请求超时，请稍后重试"
-
-            is ClientRequestException ->
-                "请求参数错误（${error.response.status.value}）"
-
-            is ServerResponseException ->
-                "服务暂时不可用（${error.response.status.value}）"
-
-            is ResponseException ->
-                "网络请求失败（${error.response.status.value}）"
-
-            else -> error.message?.takeIf { it.isNotBlank() }
-                ?: "网络请求失败，请检查网络或后端服务"
         }
     }
 
@@ -615,4 +1933,828 @@ class EduApiClient(private val baseUrl: String) {
             message.contains("当前用户没有激活的学习空间") ||
             message.contains("code=4091", ignoreCase = true)
     }
+
+    private suspend fun <T> backendRequest(block: suspend () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+    }
+
+    private suspend fun backendUnit(block: suspend () -> Unit): Result<Unit> =
+        backendRequest {
+            block()
+        }
+
+    private fun toSpaceItem(dto: BackendSpaceDTO): SpaceItem {
+        val legacyId = stablePublicId(dto.id)
+        registerPublicId("space", legacyId, dto.id)
+        return SpaceItem(
+            id = legacyId,
+            publicId = dto.id,
+            name = dto.name,
+            templateType = dto.templateType,
+            description = dto.description,
+            goal = dto.goal,
+            targetDate = dto.targetDate,
+            targetExamDate = dto.targetDate,
+            examDate = dto.targetDate,
+            isActive = dto.isActive,
+            createdAt = dto.createdAt,
+            updatedAt = dto.updatedAt
+        )
+    }
+
+    private fun toWrongBookItem(dto: BackendWrongBookItemDTO): WrongBookItem {
+        val legacyId = stablePublicId(dto.publicId)
+        registerPublicId("wrongbook", legacyId, dto.publicId)
+        return WrongBookItem(
+            id = legacyId,
+            sourceType = dto.source.lowercase(),
+            questionText = dto.questionText,
+            wrongAnswer = dto.wrongAnswer,
+            correctAnswer = dto.correctAnswer,
+            knowledgeTag = dto.knowledgeTag,
+            priority = dto.priority,
+            note = dto.note,
+            errorCount = dto.errorCount,
+            updatedAt = dto.updatedAt
+        )
+    }
+
+    private fun toRecommendationItem(dto: BackendRecommendationItemDTO): RecommendationItem {
+        val legacyId = stablePublicId(dto.publicId)
+        registerPublicId("recommendation", legacyId, dto.publicId)
+        return RecommendationItem(
+            id = legacyId,
+            questionText = dto.question,
+            knowledgeTag = dto.knowledgeTags.firstOrNull().orEmpty(),
+            reason = dto.reason,
+            answerText = dto.answerText,
+            priority = dto.priority,
+            createdAt = dto.createdAt
+        )
+    }
+
+    private fun toReciteArticleItem(dto: BackendReciteArticleDTO): ReciteArticleItem {
+        val legacyId = stablePublicId(dto.publicId)
+        registerPublicId("recite", legacyId, dto.publicId)
+        return ReciteArticleItem(
+            id = legacyId,
+            userId = 0L,
+            title = dto.title,
+            content = dto.content,
+            createdAt = dto.createdAt,
+            updatedAt = dto.updatedAt
+        )
+    }
+
+    private fun toStudyPlanItem(dto: BackendPlanTaskDTO): StudyPlanItem {
+        val legacyId = stablePublicId(dto.publicId)
+        planIdByTaskLegacy[legacyId] = dto.planPublicId
+        taskPublicIdByLegacy[legacyId] = dto.publicId
+        val meta = planMetaByPlanId[dto.planPublicId]
+        val resolvedType = dto.type.ifBlank { meta?.planType.orEmpty() }
+        val resolvedStartDate = meta?.startDate?.takeIf { it.isNotBlank() } ?: dto.date
+        val resolvedEndDate = meta?.endDate?.takeIf { it.isNotBlank() } ?: dto.date
+        return StudyPlanItem(
+            id = legacyId,
+            userId = 0L,
+            planType = resolvedType,
+            title = dto.title,
+            startDate = resolvedStartDate,
+            endDate = resolvedEndDate,
+            isLongTerm = meta?.isLongTerm ?: resolvedType.equals("LONG_TERM", ignoreCase = true),
+            status = dto.status.ifBlank {
+                if (dto.isCompleted) "COMPLETED" else "PENDING"
+            },
+            createdAt = "",
+            updatedAt = ""
+        )
+    }
+
+    private fun nextIdempotencyKey(): String =
+        "mobile-${Random.nextLong().toULong().toString(16)}"
+
+    private suspend fun ensureAssistantConversation(userId: Long): String {
+        val cacheKey = currentAssistantConversationKey(userId)
+        assistantConversationIdFor(cacheKey)?.let { return it }
+        val page = backendHttp.get(
+            backendUrls.api("assistant/conversations?limit=1")
+        ).requireApiData<BackendConversationPageDTO>()
+        val existing = page.items.firstOrNull()?.id
+        val conversationId = existing ?: backendHttp.post(
+            backendUrls.api("assistant/conversations")
+        ) {
+            contentType(ContentType.Application.Json)
+            setBody(
+                BackendCreateConversationRequest(
+                    spaceId = cacheKey.spacePublicId,
+                    title = "新对话"
+                )
+            )
+        }.requireApiData<BackendConversationDTO>().id
+        assistantConversationIds[cacheKey] = conversationId
+        return conversationId
+    }
+
+    private suspend fun currentAssistantConversationKey(userId: Long): AssistantConversationKey {
+        val currentSpace = toSpaceItem(
+            backendHttp.get(backendUrls.api("spaces/current"))
+                .requireApiData<BackendSpaceDTO>()
+        )
+        return AssistantConversationKey(
+            userId = userId,
+            spacePublicId = currentSpace.publicId
+        )
+    }
+
+    private fun assistantConversationIdFor(key: AssistantConversationKey): String? =
+        assistantConversationIds[key]
+
+    private fun SseEvent.toLegacyStreamEvent(): SseStreamEvent {
+        val terminal = event in setOf("done", "error", "cancelled", "input_required")
+        return SseStreamEvent(
+            event = event,
+            runId = runId,
+            resourceId = resourceId,
+            seq = seq,
+            field = json.stringField("field"),
+            stage = json.stringField("stage"),
+            delta = json.stringField("delta"),
+            error = json.stringField("errorCode"),
+            message = json.stringField("message"),
+            done = terminal,
+            isError = event == "error",
+            isCancelled = event == "cancelled",
+            payload = json.takeIf {
+                event in setOf("final", "input_required", "tool_result")
+            },
+            rawData = data
+        )
+    }
+
+    private fun JsonElement?.stringField(name: String): String? =
+        (this as? JsonObject)?.get(name)?.jsonPrimitive?.contentOrNull
+
+    private fun registerPublicId(kind: String, legacyId: Long, publicId: String) {
+        idMaps.getOrPut(kind) { mutableMapOf() }[legacyId] = publicId
+    }
+
+    private fun requirePublicId(kind: String, legacyId: Long): String {
+        return idMaps[kind]?.get(legacyId)
+            ?: error("No backend $kind mapping for id=$legacyId")
+    }
 }
+
+private fun stablePublicId(value: String): Long {
+    var hash = 1125899906842597L
+    value.forEach { character ->
+        hash = 31L * hash + character.code
+    }
+    return hash and Long.MAX_VALUE
+}
+
+@Serializable
+private data class BackendSpaceDTO(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val goal: String = "",
+    val templateType: String = "",
+    val targetDate: String? = null,
+    val isActive: Boolean = false,
+    val createdAt: String? = null,
+    val updatedAt: String? = null
+)
+
+@Serializable
+private data class BackendSpaceTemplateDTO(
+    val category: String = "",
+    val templateType: String,
+    val name: String,
+    val defaultName: String,
+    val defaultSecondaryFeatures: List<String> = emptyList()
+)
+
+@Serializable
+private data class BackendCreateSpaceRequest(
+    val name: String,
+    val description: String,
+    val goal: String,
+    val templateType: String,
+    val targetDate: String? = null
+)
+
+@Serializable
+private data class BackendUpdateSpaceRequest(
+    val name: String? = null,
+    val description: String? = null,
+    val goal: String? = null,
+    val templateType: String? = null,
+    val targetDate: String? = null,
+    val clearTargetDate: Boolean = false
+)
+
+@Serializable
+private data class BackendAssistantPersonaDTO(
+    val assistantName: String,
+    val avatarKey: String,
+    val bio: String,
+    val updatedAt: String? = null
+)
+
+@Serializable
+private data class BackendAssistantPersonaUpdateRequest(
+    val assistantName: String,
+    val avatarKey: String,
+    val bio: String
+)
+
+@Serializable
+private data class BackendWorkspaceConfigDTO(
+    val secondaryFeatures: List<String> = emptyList(),
+    val updatedAt: String? = null
+)
+
+@Serializable
+private data class BackendWorkspaceConfigUpdateRequest(
+    val secondaryFeatures: List<String>
+)
+
+@Serializable
+private data class BackendReadingMaterialPageDTO(
+    val items: List<BackendReadingMaterialDTO> = emptyList(),
+    val page: Int = 1,
+    val size: Int = 20,
+    val total: Int = 0,
+    val hasNext: Boolean = false
+)
+@Serializable
+private data class BackendReadingMaterialDTO(
+    val id: String,
+    val title: String,
+    val summary: String = "",
+    val sourceType: String = "OFFICIAL",
+    val parseStatus: String = "READY",
+    val version: Int = 1,
+    val progressPercent: Double = 0.0,
+    val updatedAt: String = ""
+)
+
+@Serializable
+private data class BackendReadingSectionDTO(
+    val id: String,
+    val index: Int,
+    val pageNo: Int,
+    val title: String = "",
+    val text: String,
+    val anchor: String
+)
+
+@Serializable
+private data class BackendReadingContentDTO(
+    val material: BackendReadingMaterialDTO,
+    val previous: BackendReadingSectionDTO? = null,
+    val current: BackendReadingSectionDTO,
+    val next: BackendReadingSectionDTO? = null,
+    val progress: Double = 0.0
+)
+
+@Serializable
+private data class BackendReadingProgressRequest(
+    val anchor: String,
+    val percent: Double
+)
+
+@Serializable
+private data class BackendWrongBookPageDTO(
+    val items: List<BackendWrongBookItemDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendWrongBookItemDTO(
+    val publicId: String,
+    val itemId: String = "",
+    val knowledgeTag: String = "",
+    val source: String = "PHOTO",
+    val sourceRecordId: String = "",
+    val questionText: String = "",
+    val wrongAnswer: String = "",
+    val correctAnswer: String = "",
+    val note: String = "",
+    val priority: Int = 3,
+    val errorCount: Int = 0,
+    val createdAt: String = "",
+    val updatedAt: String = ""
+)
+
+@Serializable
+private data class BackendWrongBookAddRequest(
+    val itemId: String,
+    val knowledgeTag: String,
+    val sourceRecordId: String,
+    val questionText: String,
+    val wrongAnswer: String,
+    val correctAnswer: String,
+    val note: String,
+    val priority: Int
+)
+
+@Serializable
+private data class BackendWrongBookManualAddRequest(
+    val questionText: String,
+    val wrongAnswer: String,
+    val correctAnswer: String,
+    val knowledgeTag: String,
+    val priority: Int
+)
+
+@Serializable
+private data class BackendWrongBookUpdateRequest(
+    val knowledgeTag: String? = null,
+    val priority: Int? = null,
+    val note: String? = null
+)
+
+@Serializable
+private data class BackendWrongBookCleanupRequest(
+    val rawText: String,
+    val sourceRecordId: String,
+    val textKind: String
+)
+
+@Serializable
+private data class BackendWrongBookCleanupResponse(
+    val rawText: String = "",
+    val correctedText: String = "",
+    val confidence: Double = 0.0,
+    val needsConfirmation: Boolean = true,
+    val autoApplied: Boolean = false
+)
+
+@Serializable
+private data class BackendKnowledgeTagPageDTO(
+    val items: List<BackendKnowledgeTagDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendKnowledgeTagDTO(
+    val knowledgeTag: String,
+    val masteryLevel: Int = 1,
+    val wrongCount: Int = 0,
+    val updatedAt: String = ""
+)
+
+@Serializable
+private data class BackendRecommendationPageDTO(
+    val items: List<BackendRecommendationItemDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendRecommendationGenerateDTO(
+    val groupId: String = "",
+    val items: List<BackendRecommendationItemDTO> = emptyList(),
+    val source: String = "AI",
+    val deduplicatedCount: Int = 0
+)
+
+@Serializable
+private data class BackendRecommendationItemDTO(
+    val publicId: String = "",
+    val groupId: String = "",
+    val question: String,
+    val answerText: String = "",
+    val knowledgeTags: List<String> = emptyList(),
+    val reason: String = "",
+    val priority: Int = 3,
+    val source: String = "AI",
+    val createdAt: String = ""
+)
+
+@Serializable
+private data class BackendRecommendationGenerateRequest(
+    val knowledgeTags: List<String>,
+    val count: Int,
+    val source: String
+)
+
+@Serializable
+private data class BackendWeeklyReportDTO(
+    val weekStart: String,
+    val weekEnd: String,
+    val problemCount: Int = 0,
+    val correctCount: Int = 0,
+    val reciteCount: Int = 0,
+    val averageAccuracy: Double = 0.0,
+    val daily: List<BackendDailyReportDTO> = emptyList(),
+    val knowledgeTags: List<BackendKnowledgeTagStatDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendWeeklyReportInterpretRequest(
+    val weekStart: String
+)
+
+@Serializable
+private data class BackendDailyReportDTO(
+    val date: String,
+    val problemCount: Int = 0,
+    val correctCount: Int = 0,
+    val reciteCount: Int = 0,
+    val averageAccuracy: Double = 0.0
+)
+
+@Serializable
+private data class BackendKnowledgeTagStatDTO(
+    val knowledgeTag: String,
+    val problemCount: Int = 0,
+    val wrongCount: Int = 0
+)
+
+@Serializable
+private data class BackendConversationPageDTO(
+    val items: List<BackendConversationDTO> = emptyList(),
+    val nextCursor: String = "",
+    val hasNext: Boolean = false
+)
+
+@Serializable
+private data class BackendPendingApprovalDTO(
+    val runId: String = "",
+    val sequenceNo: Int = 0,
+    val toolName: String = "",
+    val prompt: String = "",
+    val preview: JsonElement? = null,
+    val expiresAt: String = "",
+    val actions: List<String> = emptyList()
+)
+
+@Serializable
+private data class BackendConversationDTO(
+    val id: String,
+    val spaceId: String = "",
+    val title: String = "",
+    val state: String = "",
+    val activeRunId: String? = null,
+    val lastRunId: String = "",
+    val lastMessageAt: String = "",
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val pendingApproval: BackendPendingApprovalDTO? = null,
+    val pendingInputPrompt: String = "",
+    val pendingInputExpiresAt: String = ""
+)
+
+@Serializable
+private data class BackendCreateConversationRequest(
+    val spaceId: String,
+    val title: String
+)
+
+@Serializable
+private data class BackendRenameConversationRequest(
+    val title: String
+)
+
+@Serializable
+private data class BackendMessagePageDTO(
+    val items: List<BackendMessageDTO> = emptyList(),
+    val nextCursor: String = "",
+    val hasNext: Boolean = false
+)
+
+@Serializable
+private data class BackendMessageDTO(
+    val id: String,
+    val conversationId: String,
+    val role: String,
+    val content: String,
+    val runId: String = "",
+    val createdAt: String = ""
+)
+
+@Serializable
+private data class BackendAssistantMessageRequest(
+    val content: String,
+    val clientMessageId: String
+)
+
+@Serializable
+private data class BackendAssistantApprovalRequest(
+    val decision: String,
+    val sequenceNo: Int,
+    val content: String
+)
+
+private data class AssistantConversationKey(
+    val userId: Long,
+    val spacePublicId: String
+)
+
+@Serializable
+private data class BackendProfileUpdateRequest(
+    val username: String,
+    val displayName: String,
+    val avatarKey: String,
+    val grade: String? = null,
+    val currentPassword: String? = null,
+    val newPassword: String? = null
+)
+
+@Serializable
+private data class BackendProfileDTO(
+    val publicId: String,
+    val username: String,
+    val displayName: String,
+    val avatarKey: String = "book",
+    val grade: String? = null
+)
+
+@Serializable
+private data class BackendPhotoOcrRequest(
+    val imageBase64: String,
+    val mimeType: String = "image/jpeg"
+)
+
+@Serializable
+private data class BackendPhotoOcrResponseDTO(
+    val text: String = "",
+    val engine: String = "",
+    val model: String = "",
+    val confidence: Double = 0.0,
+    val minConfidence: Double = 0.0,
+    val inferenceMs: Double = 0.0
+)
+
+private data class CachedPlanMeta(
+    val planType: String,
+    val startDate: String,
+    val endDate: String,
+    val isLongTerm: Boolean
+)
+
+@Serializable
+private data class BackendPhotoQuestionRequest(
+    val clientOcrText: String,
+    val fileRef: String,
+    val imageBase64: String,
+    val mimeType: String
+)
+
+@Serializable
+private data class BackendFeatureTextRequest(
+    val scene: String,
+    val prompt: String,
+    val context: String
+)
+
+@Serializable
+private data class BackendQuickReaderRequest(
+    val quickSessionId: String,
+    val clientRequestId: String,
+    val selectedText: String,
+    val anchor: String,
+    val action: String,
+    val contextBefore: String,
+    val contextAfter: String,
+    val question: String
+)
+
+@Serializable
+private data class BackendSaveQuickReaderRequest(
+    val title: String? = null
+)
+
+@Serializable
+private data class BackendSaveQuickReaderResponse(
+    val conversationId: String
+)
+
+@Serializable
+private data class BackendPhotoAnswerRequest(
+    val judgeSessionId: String,
+    val clientOcrText: String,
+    val fileRef: String,
+    val imageBase64: String,
+    val mimeType: String
+)
+
+@Serializable
+private data class BackendPhotoSolveDTO(
+    val mode: String = "SOLVE",
+    val problemRecordId: String = "",
+    val judgeSessionId: String = "",
+    val questionText: String = "",
+    val solution: BackendPhotoSolutionDTO,
+    val expiresAt: String = "",
+    val resultSource: String = ""
+)
+
+@Serializable
+private data class BackendPhotoSolutionDTO(
+    val answer: String,
+    val analysis: String = "",
+    val knowledgeTags: List<String> = emptyList()
+)
+
+@Serializable
+private data class BackendPhotoJudgeDTO(
+    val mode: String = "JUDGE",
+    val problemRecordId: String = "",
+    val judgeSessionId: String = "",
+    val isCorrect: Boolean = false,
+    val score: Int = 0,
+    val errorType: String = "",
+    val explanation: String = "",
+    val analysis: String = "",
+    val knowledgeTags: List<String> = emptyList(),
+    val resultSource: String = ""
+)
+
+@Serializable
+private data class BackendReciteReviewRequest(
+    val targetText: String,
+    val asrText: String,
+    val asrConfidence: Double
+)
+
+@Serializable
+private data class BackendReciteCheckResultDTO(
+    val sessionId: String = "",
+    val articlePublicId: String = "",
+    val articleTitle: String = "",
+    val targetText: String = "",
+    val asrText: String = "",
+    val normalizedAsrText: String = "",
+    val asrConfidence: Double = 0.0,
+    val accuracy: Double,
+    val missingWords: List<String> = emptyList(),
+    val wrongWords: List<String> = emptyList(),
+    val lowConfidenceWords: List<String> = emptyList(),
+    val suggestion: String = "",
+    val lowAccuracy: Boolean = false,
+    val comparisonVersion: String = "",
+    val suggestionSource: String = "",
+    val suggestedActions: List<BackendReciteSuggestedActionDTO> = emptyList(),
+    val finishedAt: String = ""
+)
+
+@Serializable
+private data class BackendReciteSuggestedActionDTO(
+    val type: String,
+    val label: String
+)
+
+@Serializable
+private data class BackendReciteWSMessage(
+    val type: String,
+    val data: String = "",
+    val mimeType: String = "",
+    val sampleRateHz: Int? = null,
+    val channels: Int? = null,
+    val language: String = "",
+    val text: String = "",
+    val confidence: Double = 0.0,
+    val reciteSessionId: String = "",
+    val errorCode: String = "",
+    val message: String = ""
+)
+
+@Serializable
+private data class BackendReciteCheckSessionDTO(
+    val sessionId: String,
+    val articlePublicId: String = "",
+    val articleTitle: String = "",
+    val targetText: String = "",
+    val startedAt: String = "",
+    val expiresAt: String = ""
+)
+
+@Serializable
+private data class BackendReciteTranscriptRequest(
+    val asrText: String,
+    val asrConfidence: Double,
+    val lowConfidenceWords: List<String> = emptyList()
+)
+
+@Serializable
+private data class BackendReciteArticlePageDTO(
+    val items: List<BackendReciteArticleDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendReciteArticleDTO(
+    val publicId: String,
+    val title: String,
+    val content: String,
+    val createdAt: String = "",
+    val updatedAt: String = ""
+)
+
+@Serializable
+private data class BackendReciteArticleCreateRequest(
+    val title: String,
+    val content: String,
+    val sourceType: String = "MANUAL",
+    val sourceMaterialId: String = "",
+    val sourceSectionId: String = ""
+)
+
+@Serializable
+private data class BackendReciteArticleUpdateRequest(
+    val title: String,
+    val content: String
+)
+
+@Serializable
+private data class BackendWeekPlansDTO(
+    val weekStart: String,
+    val weekEnd: String,
+    val tasks: List<BackendPlanTaskDTO> = emptyList()
+)
+
+@Serializable
+private data class BackendPlanTaskDTO(
+    val publicId: String = "",
+    val planPublicId: String = "",
+    val title: String = "",
+    val date: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val type: String = "",
+    val note: String = "",
+    val isCompleted: Boolean = false,
+    val status: String = ""
+)
+
+@Serializable
+private data class BackendPlanDTO(
+    val publicId: String,
+    val title: String = "",
+    val description: String = "",
+    val planType: String = "",
+    val startDate: String = "",
+    val endDate: String = "",
+    val status: String = "",
+    val source: String = "",
+    val isLongTerm: Boolean = false,
+    val tasks: List<BackendPlanTaskResponseDTO> = emptyList(),
+    val createdAt: String = "",
+    val updatedAt: String = ""
+)
+
+@Serializable
+private data class BackendPlanTaskResponseDTO(
+    val publicId: String = "",
+    val planPublicId: String = "",
+    val title: String = "",
+    val date: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val type: String = "",
+    val note: String = "",
+    val isCompleted: Boolean = false,
+    val status: String = ""
+)
+
+@Serializable
+private data class BackendPlanCreateRequest(
+    val title: String,
+    val description: String,
+    val planType: String,
+    val startDate: String,
+    val endDate: String,
+    val status: String? = null,
+    val isLongTerm: Boolean = false,
+    val tasks: List<BackendPlanTaskInputDTO>
+)
+
+@Serializable
+private data class BackendPlanUpdateRequest(
+    val title: String? = null,
+    val endDate: String? = null,
+    val status: String? = null,
+    val isLongTerm: Boolean? = null,
+    val tasks: List<BackendPlanTaskInputDTO>? = null
+)
+
+@Serializable
+private data class BackendPlanTaskInputDTO(
+    val publicId: String = "",
+    val title: String,
+    val date: String,
+    val startTime: String,
+    val endTime: String,
+    val type: String,
+    val note: String,
+    val isCompleted: Boolean
+)
+
+@Serializable
+private data class BackendPlanTaskUpdateRequest(
+    val planPublicId: String,
+    val isCompleted: Boolean
+)

@@ -9,6 +9,10 @@ profiles:
       grpc_addr: "127.0.0.1:9092"
       ai_service_grpc_url: "127.0.0.1:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      internal_auth:
+        identity: "business-api"
+        peer_identity: "ai-service"
+        peer_server_name: "ai-service"
       heartbeat:
         websocket_ping_interval: "25s"
         websocket_pong_timeout: "45s"
@@ -20,15 +24,37 @@ profiles:
       health_addr: "127.0.0.1:9091"
       business_api_grpc_url: "127.0.0.1:9092"
       database_dsn_env: "AI_DB_DSN"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
       redis_url: "redis://127.0.0.1:6379/0"
       redis:
         key_prefix: "zhijian:ai:"
         run_ttl: "60m"
         judge_session_ttl: "30m"
         stream_buffer_ttl: "10m"
+        quick_reader_session_ttl: "15m"
+        tool_cache_ttl: "10m"
       llm:
         active_provider: "deepseek"
         timeout: "60s"
+        budget:
+          context_window_tokens: 32768
+          input_token_budget: 24576
+          output_token_reserve: 4096
+          safety_headroom: 4096
+          tool_result_single_max_tokens: 2048
+          tool_results_total_max_tokens: 7168
+          recent_messages_max_tokens: 4800
+          summary_max_tokens: 1024
+          summary_trigger_message_count: 20
+          summary_trigger_input_ratio: 0.60
+          summary_keep_recent_messages: 10
+          max_tool_loops: 4
+          system_rules_tokens: 3600
+          task_tokens: 4800
+          remaining_tokens: 3184
         providers:
           deepseek:
             protocol: "openai_compatible"
@@ -48,9 +74,11 @@ profiles:
       ocr:
         provider: "rapidocr"
         device: "auto"
+        math_model_dir: "${MATH_OCR_MODEL_DIR}"
       asr:
         provider: "sensevoice"
         device: "cpu"
+        model_path: "${SENSEVOICE_MODEL_PATH}"
 
   docker:
     business_api:
@@ -58,6 +86,10 @@ profiles:
       grpc_addr: "0.0.0.0:9092"
       ai_service_grpc_url: "ai-service:9090"
       database_dsn_env: "BUSINESS_DB_DSN"
+      internal_auth:
+        identity: "business-api"
+        peer_identity: "ai-service"
+        peer_server_name: "ai-service"
       heartbeat:
         websocket_ping_interval: "25s"
         websocket_pong_timeout: "45s"
@@ -69,15 +101,37 @@ profiles:
       health_addr: "0.0.0.0:9091"
       business_api_grpc_url: "business-api:9092"
       database_dsn_env: "AI_DB_DSN"
+      internal_auth:
+        identity: "ai-service"
+        peer_identity: "business-api"
+        peer_server_name: "business-api"
       redis_url: "redis://ai-redis:6379/0"
       redis:
         key_prefix: "zhijian:ai:"
         run_ttl: "60m"
         judge_session_ttl: "30m"
         stream_buffer_ttl: "10m"
+        quick_reader_session_ttl: "15m"
+        tool_cache_ttl: "10m"
       llm:
         active_provider: "deepseek"
         timeout: "60s"
+        budget:
+          context_window_tokens: 32768
+          input_token_budget: 24576
+          output_token_reserve: 4096
+          safety_headroom: 4096
+          tool_result_single_max_tokens: 2048
+          tool_results_total_max_tokens: 7168
+          recent_messages_max_tokens: 4800
+          summary_max_tokens: 1024
+          summary_trigger_message_count: 20
+          summary_trigger_input_ratio: 0.60
+          summary_keep_recent_messages: 10
+          max_tool_loops: 4
+          system_rules_tokens: 3600
+          task_tokens: 4800
+          remaining_tokens: 3184
         providers:
           deepseek:
             protocol: "openai_compatible"
@@ -97,10 +151,35 @@ profiles:
       ocr:
         provider: "rapidocr"
         device: "auto"
+        math_model_dir: "/models/math_ocr"
       asr:
         provider: "sensevoice"
         device: "cpu"
+        model_path: "/models/SenseVoiceSmall"
 
 shared:
   request_timeout: "30s"
+  stream_idle_timeout: "45s"
   rate_limit_rps: 20
+  auth:
+    access_token_ttl: "15m"
+    refresh_token_ttl: "30d"
+    websocket_ticket_ttl: "60s"
+    websocket_ticket_max_uses: 1
+    rate_limit_rps: 5
+  internal_auth:
+    mtls_enabled: true
+    run_lease_ttl: "10m"
+    clock_skew: "30s"
+    cert_path: "${MTLS_CERT_PATH}"
+    key_path: "${MTLS_KEY_PATH}"
+    ca_cert_path: "${MTLS_CA_CERT_PATH}"
+  locks:
+    conversation_run_ttl: "60s"
+    summary_ttl: "120s"
+  pending_actions:
+    ttl: "15m"
+  assistant:
+    waiting_input_ttl: "30m"
+    waiting_approval_ttl: "15m"
+    transition_retention: "90d"

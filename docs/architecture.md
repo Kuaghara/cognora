@@ -1,8 +1,8 @@
 # 知间 · 总体架构设计
 
-> 文档状态：目标架构  
-> 最后修订：2026-11-15  
-> 当前 `backen-ktor/` 与 `inference/` 是迁移前基线；目标后端为 Go `business-api` + Python `ai-service`。
+> 文档状态：目标架构
+> 最后修订：2026-11-22
+> 当前实现为 Go `business-api` + Python `ai-service`；`backen-ktor/` 与 `inference/` 仅保留为迁移基线。
 
 ## 1. 系统全貌
 
@@ -180,7 +180,7 @@ ai-service/
 
 ### 5.2 ai_db
 
-会话、消息、Run、工具调用和可选长期记忆。
+会话、消息、Run、工具调用和结构化会话摘要。
 
 ### 5.3 原则
 
@@ -216,19 +216,23 @@ Screen → UiIntent → ViewModel/Store → UseCase → Repository
 | ai-service → business-api | gRPC BusinessToolService |
 | ai-service → Configured LLM Provider | HTTPS |
 
-- Assistant 对外 SSE 由内部 gRPC `HarnessEvent` 转换；Photo 和背诵最终结果由内部流转换为 SSE，背诵音频/ASR 部分结果走 WebSocket。
+- Assistant 对外 SSE 由内部 gRPC `HarnessEvent` 转换；`input_required` 表示 Run 暂停等待，不是 Run 终态。Photo 和背诵最终结果由内部流转换为 SSE，背诵音频/ASR 部分结果走 WebSocket。
 - 流事件包含 `event`、`requestId`、`seq`、`timestamp`；每条流有且仅有一个终态，`final` 不是终态。
 - 客户端断开后停止模型和工具；写操作按取消/幂等规则处理。
 - 任何事件名或载荷变化必须同步契约、服务、前端和测试。
 
 ## 8. 安全
 
+- 移动端 JWT 只通过 `Authorization: Bearer` 发送；refresh token 存 Keystore/Keychain，不使用 Cookie 作为主方案。
+- WebSocket 先申请一次性 ticket（60 秒、单次使用），不把 access JWT 放入 URL。
 - 客户端 JWT access 15 分钟，refresh 30 天并轮换。
 - 用户身份只从 JWT 获取，不信任请求体 `userId`。
-- 内部调用使用服务令牌或 mTLS，绑定用户、空间、工具作用和有效期。
+- 内部调用使用 mTLS + 短期委托 JWT + Run Lease；leaseId 和 generation 绑定 Run、用户、空间、工具作用域和 TTL。
+- 计划/删除确认由手机 UI 调用 `business-api` 的 pending-action HTTP 接口；模型不能自行确认。
 - DeepSeek 密钥只在 `ai-service`，业务库凭证只在 `business-api`。
 - 日志不记录 JWT、密码、完整 Prompt、完整私有资料或第三方原始错误。
-- 删除工具 preview + confirm；写工具按 `runId + toolName + argsHash` 幂等。
+- Assistant Run 使用 `RUNNING/WAITING_INPUT/WAITING_APPROVAL/INTERRUPTED/RECOVERING/COMPLETED/CANCELLED/FAILED/EXPIRED` 状态机；会话状态由 active Run 派生。
+- 删除工具 preview + structured approval；审批使用 `conversationId + runId`，不暴露独立审批 ID。写工具按 `runId + toolName + argsHash` 幂等。
 
 ## 9. 部署与演进
 

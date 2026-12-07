@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package zhijian.v1;
+
+option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option py_generic_services = false;
+
+import "zhijian/v1/inference.proto";
+
+message PingBusinessToolRequest {
+  string request_id = 1;
+}
+
+message PingBusinessToolResponse {
+  string request_id = 1;
+  string service = 2;
+  string status = 3;
+}
+
+message ExecuteBusinessToolRequest {
+  string request_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  RunLease lease = 4;
+  int32 approval_sequence = 5;
+  string idempotency_key = 6;
+  string arguments_hash = 7;
+}
+
+message ExecuteBusinessToolResponse {
+  string request_id = 1;
+  string result_json = 2;
+  bool is_error = 3;
+  string error_code = 4;
+  string error_message = 5;
+}
+
+service BusinessToolService {
+  rpc PingBusinessTool(PingBusinessToolRequest) returns (PingBusinessToolResponse);
+  rpc ExecuteBusinessTool(ExecuteBusinessToolRequest) returns (ExecuteBusinessToolResponse);
+}

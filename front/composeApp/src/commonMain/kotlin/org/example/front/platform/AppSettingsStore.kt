@@ -12,7 +12,9 @@ enum class ThemeMode {
 @Serializable
 data class AppSettingsData(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val enableLocalFallback: Boolean = false
+    val enableLocalFallback: Boolean = false,
+    val notificationEnabled: Boolean = true,
+    val notificationTime: String = "20:00"
 )
 
 expect object AppSettingsStore {

@@ -1,9 +1,9 @@
 # 知间功能设计说明书
 
-> 文档版本：v0.3  
-> 状态：`DRAFT`  
-> 最后更新：2026-11-15  
-> 关联文档：`01-requirements.md`、`04-api-data-contracts.md`  
+> 文档版本：v0.3
+> 状态：`DRAFT`
+> 最后更新：2026-11-17
+> 关联文档：`01-requirements.md`、`04-api-data-contracts.md`
 > 说明：本文件描述用户可见行为、业务规则和异常路径；类名与目录设计见技术设计。
 
 ## 1. 通用业务约束
@@ -148,14 +148,14 @@ flowchart TB
 - 未传 `weekStart` 时以服务当天为起点，查询 7 天范围。
 - 创建计划必须存在激活空间，并自动写入该 `spaceId`。
 - PATCH 只更新传入字段；空字段不代表清空。
-- 删除按 `userId + planId` 校验归属。
-- AI 助学团创建计划时使用同一业务规则，不得绕过空间校验。
+- 删除按 `userId + planPublicId` 校验归属。
+- AI 助学团发起计划创建时，先生成安全 preview 并进入 `WAITING_APPROVAL`；手机 UI 结构化批准后，由 `business-api` 使用同一业务规则写入，不得绕过空间校验。
 
 ### 验收关注点
 
 - 周视图不会因返回裸数组而解析失败。
 - 跨用户删除计划失败。
-- 开始日期晚于结束日期时应报 400（当前缺失则登记为待补规则）。
+- 开始日期晚于结束日期时返回 400；日期范围最长 30 天，空日期和非法格式同样返回 400。
 
 ## 7. F05 拍照解题与可选判题
 
@@ -198,14 +198,14 @@ sequenceDiagram
 - 客户端的端侧 OCR 结果可以作为 `questionText` 直接随图片请求传给 `ai-service`，不再由 business 二次解析。
 - 题目阶段完成后立即保存 `mode=SOLVE` 的 `problem_records`，即使后续不提交解答也算一次完整操作。
 - 题目阶段返回可选 `judgeSessionId`；临时参考解保存在 `ai-redis` 的 `judge:{judgeSessionId}`，TTL 30 分钟，只有用户追加解答时才读取。
-- 会话状态：单步为 `SOLVING → SOLVED → COMPLETED`；追加解答为 `SOLVED → WAITING_ANSWER → EVALUATING → COMPLETED`；超时为 `EXPIRED`。
+- 判题会话状态固定为 `SOLVING → SOLVED → JUDGING → COMPLETED`；只解题时 `problem_records` 已完成，但判题会话保持 `SOLVED` 直到 TTL 到期或用户追加解答。`SOLVING/SOLVED/JUDGING → FAILED` 表示处理失败，`SOLVING/SOLVED/JUDGING → EXPIRED` 表示 TTL 到期。不得在题目流结束时直接把判题会话标记为 `COMPLETED`，否则无法支持可选第二步。
 - AI 推导的参考解默认保留 30 分钟；判题完成或会话过期后立即清理，不写入长期标准答案字段。
 - `problem_records` 使用 `mode=SOLVE/JUDGE`；`SOLVE` 的 `isCorrect` 可为空，追加判题时复用同一 `problemRecordId` 更新为 `JUDGE`，不新增重复记录。
-- 原始图片按保留策略清理；不会因为会话过期而删除已完成的 `SOLVE` 记录。
+- 原始图片按保留策略清理；不会因为会话过期而删除已完成的 `SOLVE` 记录。PhotoSolve 的幂等快照只保存恢复元数据，不保存临时参考答案；同一幂等键重放时从 `ai-redis` 恢复，RULE 结果按题目确定性重算。参考解过期时返回 `4094` 并提示重新拍题。
 
 ### 7.3 流式反馈
 
-题目阶段由 `ai-service` 内部串联 OCR 和 AI 求解，`business-api` 把阶段事件转换为 SSE；中间 OCR 结果不回传 business。只解题时发送 `final` 与 `done`。用户选择追加解答时，`business-api` 复用 `judgeSessionId`，再由 `ai-service` 的 PhotoJudge 内部串联 OCR 和比较。会话超时后只保留已完成的 `SOLVE` 结果，后续解答需重新开始。
+题目阶段由 `ai-service` 内部串联 OCR 和 AI 求解，`business-api` 把阶段事件转换为 SSE；中间 OCR 结果不回传 business。`final` 只能在 `business-api` 完成结果校验和 `problem_records` 持久化后发送，随后发送唯一的 `done`；持久化失败时发送 `error`，不得发送 `final`。用户选择追加解答时，`business-api` 复用 `judgeSessionId`，再由 `ai-service` 的 PhotoJudge 内部串联 OCR 和比较。会话超时后只保留已完成的 `SOLVE` 结果，后续解答需重新开始。
 
 ### 7.4 降级
 
@@ -236,9 +236,11 @@ sequenceDiagram
 2. 统一简繁体和常见同音字候选，保留 ASR 置信度。
 3. 使用拼音/音素感知的加权编辑距离或序列对齐，对低置信度字符降低误判惩罚。
 4. LCS 只作为一个辅助信号，不单独决定最终准确率。
-5. 分数接近阈值时调用 AI 做语义/朗读完整性复核；AI 不可用时回退确定性算法。
+5. 当 `85 <= accuracy < 95` 时调用 AI 做语义/朗读完整性复核；AI 不可用或超时回退确定性算法，AI 不得覆盖准确率分数。
 
-结果至少包含：准确率、缺失词、错误词、低置信度词、比对算法版本和建议。准确率低于 90% 标记为低准确率。
+- 规范化、对齐、基础评分和 90% 阈值判定由 `business-api` 执行；`ai-service` 的 `ReciteReview` 只处理 `85 <= accuracy < 95` 的语义复核，不覆盖 `business-api` 的确定性分数。建议来源固定为 `RULE`、`SERVER_AI` 或 `HYBRID`。
+
+结果至少包含：准确率、缺失词、错误词、低置信度词、比对算法版本、建议和 `suggestionSource`。准确率低于 90% 标记为低准确率。
 
 ### 8.2 建议与用户确认
 
@@ -265,7 +267,7 @@ sequenceDiagram
 
 ### 规则
 
-- 优先级限制在 1–5，默认 3。
+- 优先级限制在 1–5，5 为最高、默认 3。
 - 知识点为空时使用“未分类”。
 - 更新只修改知识点和优先级，不保留“笔记”字段。
 - 对外使用 `wrongBookPublicId`：用户 ID 和错题 ID 各固定 4 位，按数字倒序后拼接，例如 `userId=12, itemId=13 → 0021_0031`。
@@ -273,7 +275,7 @@ sequenceDiagram
 - 数据库内部仍使用 `(user_id, item_id)` 复合唯一约束；`wrongBookPublicId` 是稳定的对外业务标识，不作为物理主键。
 - 删除必须按 JWT 用户和 `wrongBookPublicId` 双重校验。
 - 同源重复错题应合并并累加 `errorCount`，不得无限产生重复卡片。
-- `cleanedByAi`、`cleanConfidence` 当前可能未接线；如不实现，不应在界面宣称已生效。
+- OCR 纠错只处理 OCR 来源的题目：端侧模型优先提出纠错，置信度 `>= 0.90` 且只涉及错别字、标点或确定性格式规范化时直接保存；数字、运算符和公式结构不得由模型自由修改。原文本、纠错文本、来源和置信度必须保留，并支持撤销。端侧超时或失败时改走 `business-api` 调用的服务端 Harness 快速纠错路径；两条路径都失败时保留原文。题目区域显示局部处理中动画，不使用全屏 Loading，页面退出时取消请求。
 
 ## 10. F08 知识点与推荐
 
@@ -281,8 +283,9 @@ sequenceDiagram
 - 生成请求可指定标签与数量，单次最多 5 条。
 - 优先调用 AI 生成结构化题目；失败或未配置时使用规则模板。
 - 推荐包含题干、答案、`knowledgeTags`、理由和优先级；标签与答案由同一次 AI 调用生成，并做非空、去重和数量限制。
-- 每个空间最多保留 50 条，超出时按既定优先级清理。
-- 独立推荐功能与 `recommendation_generate` 工具共用同一个生成器，不嵌套调用另一次完整 Agent Run。
+- 推荐生成是写操作：用户明确要求后，由 AI 生成并校验题目，再由 `business-api` 在同一事务中幂等写入推荐列表。前端在请求返回前禁用生成按钮；同一 `Idempotency-Key` 只产生一组，用户主动“再生成一组”才创建新 key。
+- 每个空间最多保留 50 条。超出时先清理低优先级记录；同优先级先清理最早生成记录，再以 ID 稳定排序。
+- 独立推荐功能与 `recommendation_generate` 工具共用同一个生成器，不嵌套调用另一次完整 Agent Run。`recommendation_generate` 是写工具，只能在用户明确要求时调用。
 - 删除推荐按用户归属校验。
 
 ## 11. F09 AI 助学团
@@ -295,10 +298,11 @@ sequenceDiagram
 
 ### 11.2 工具与动作
 
-- 查询型工具：计划查询、错题查询，结果注入模型上下文。
-- 计划工具：`plan_query`、`space_query`、`plan_generate`、`plan_create`、`plan_update`、`plan_delete`。
-- 其他工具：错题查询、更新目标日期、创建背诵文章、`recommendation_generate`。
-- `plan_generate` 生成草稿，用户确认后才写入；`recommendation_generate` 与独立推荐功能共用生成器。
+- 查询型工具：`plan_query`、`wrongbook_query`、`report_query`，结果注入模型上下文。
+- 模型可见计划工具：`plan_query`、`plan_generate`、`plan_update`、`plan_delete_preview`。`plan_create` 与 `plan_delete_confirm` 是 `business-api` 的内部执行能力，不注册给模型。
+- 其他工具：`target_date_update`、`recite_article_create`、`recommendation_generate`。
+- `plan_generate` 生成草稿并进入 `WAITING_APPROVAL`，内部保存冻结动作和 `payload_hash`，只向模型返回 `approvalRequired=true` 与安全 preview。手机 UI 对 `conversationId + runId` 提交结构化批准后，`business-api` 才执行内部 `plan_create`。`plan_delete_preview` 同理，删除确认不得由模型完成。`recommendation_generate` 是写工具，只在用户明确要求时生成并保存，与独立推荐功能共用生成器。
+- 计划工具是助手的空间管理能力，不是独立 AI 页面；日期范围由用户明确指定或助手追问，最大 30 天。新增、修改、删除均复用学习计划业务服务，删除必须 preview + structured approval。
 - 变更型工具应返回确定性回复，避免再次调用 LLM。
 - 写入动作成功后才展示成功文案；失败必须返回可操作提示。
 
@@ -315,12 +319,22 @@ sequenceDiagram
 
 完整设计见 [`07-langchain-harness-workflow.md`](07-langchain-harness-workflow.md)。
 
-### 11.4 流式契约
+### 11.4 Run 等待与审批状态机
+
+- 会话状态是派生值：`IDLE`、`RUNNING`、`WAITING_INPUT`、`WAITING_APPROVAL`、`RECOVERABLE`、`RECOVERING`；权威状态在 `assistant_runs.status`。
+- Run 状态：`RUNNING`、`WAITING_INPUT`、`WAITING_APPROVAL`、`INTERRUPTED`、`RECOVERING`、`COMPLETED`、`CANCELLED`、`FAILED`、`EXPIRED`。
+- `WAITING_INPUT`：保存检查点并返回 `input_required(kind=INPUT)`；下一次普通消息复用同一 Run。
+- `WAITING_APPROVAL`：冻结工具参数、资源归属和参数哈希；普通聊天文本不能批准，只能调用 `POST /api/assistant/conversations/{conversationId}/runs/{runId}/approval`，提交 `decision + sequenceNo`，其中 decision 为 `APPROVE` 或 `REJECT`。
+- 同一会话只允许一个 active Run；`RUNNING/RECOVERING` 时并发消息返回 `4093`；`INTERRUPTED` 由下一条消息触发恢复。
+- 恢复或审批时重新签发 Run Lease 并递增 `leaseGeneration`；旧 generation 必须拒绝。
+
+### 11.5 流式契约
 
 - 对外传输：客户端通过 `business-api` 的 SSE 接收事件；内部传输：`business-api` 通过 gRPC server-streaming 接收 `HarnessEvent`。
-- 事件顺序：`start → stage* → (tool_call → tool_result)* → delta* → final → done/error/cancelled`；最终结果放在 `final.result`，`final` 不是终态。
+- 事件顺序：`start → stage* → (tool_call → tool_result)* → delta* → (final → done | input_required | error | cancelled)`；最终结构放在 `final.result`，`final` 不是终态。
+- `input_required` 是当前 SSE 的终态，但不是 Run 终态；下一次消息或结构化审批从同一 `runId` 的检查点继续。
 - 工具失败可返回模型一次以修正参数；破坏性写入不得自动重试。
-- 用户取消后停止模型和工具，不持久化未完成回复。
+- 用户取消后停止模型和工具，不伪造完成；已完成的用户消息和状态迁移必须保留审计。
 
 ## 12. F10 周报
 
@@ -328,6 +342,7 @@ sequenceDiagram
 - 汇总项：做题数、正确数、背诵数、平均准确率。
 - 每日项：日期、做题数、正确数、背诵数、平均准确率。
 - 当前为实时聚合；只有确认需要历史快照时才写入 `study_reports`。
+- 周报解读使用单独的 `POST /api/reports/weekly/interpret/stream` SSE 接口：`business-api` 先计算统计值，再调用 `ai-service` 的 Harness 解读工作流；该工作流不注册工具、不重新查询数据库，只接收聚合数据并生成解释与建议。
 - 无记录时返回 0 值，不返回空对象或 404。
 
 ## 13. F11 SSE、WebSocket 与内部 gRPC
@@ -342,6 +357,7 @@ sequenceDiagram
 | `done` | 正常结束 | `event`、`requestId`、`seq`、`timestamp` |
 | `heartbeat` | SSE 连接保活 | `event`、`requestId`、`seq`、`timestamp` |
 | `cancelled` | 用户取消或连接关闭 | `event`、`requestId`、`seq`、`timestamp` |
+| `input_required` | Assistant 等待用户输入或审批；终止当前 SSE，但 Run 未终止 | `event`、`requestId`、`runId`、`stateVersion`、`seq`、`timestamp`、`result.kind`、`result.prompt`、`result.expiresAt`；APPROVAL 追加 preview、sequenceNo、actions |
 
 
 规则：
@@ -349,7 +365,7 @@ sequenceDiagram
 - `data` 必须单行 JSON；换行压平。
 - photo SSE 使用 `meta → progress → delta* → final → done`。
 - recite WebSocket 发送音频和 ASR 部分结果；音频结束后客户端通过 SSE 接收 `meta → progress → delta* → final → done/error/cancelled`。
-- assistant SSE 使用 `start → stage* → (tool_call → tool_result)* → delta* → final → done/error/cancelled`。
+- assistant SSE 使用 `start → stage* → (tool_call → tool_result)* → delta* → (final → done | input_required | error | cancelled)`；`input_required` 后下一次请求恢复同一 Run。
 
 - SSE 每 15 秒发送 `heartbeat`，45 秒无事件客户端重连；WebSocket 使用 25 秒 Ping/Pong，45 秒无 Pong 关闭。
 - 任何事件名或最终载荷变化必须同步后端、前端事件映射器、状态机和文档；客户端 SSE 解析使用 Ktor 标准插件，不手写线协议。
@@ -373,7 +389,7 @@ sequenceDiagram
 
 ## 15. F13 资料阅读
 
-> 设计状态：方向保留，`DEFERRED`；具体解析和阅读器交互后续设计。
+> 设计状态：最小只读正文上下文和快捷 AI 浮窗为 `TARGET`；资料导入、解析、批注和全文搜索继续为 `DEFERRED`。
 
 | 项目 | 设计 |
 |---|---|
@@ -422,17 +438,19 @@ sequenceDiagram
 入口设计：
 
 - 无选中文字时：阅读器右下角悬浮 AI 按钮。
-- 选中文字时：选区工具栏增加“问 AI”。
-- 点击后打开底部弹层或浮层，覆盖部分阅读区域，不切换路由。
-- 弹层提供快捷动作：解释、总结、翻译、提取知识点、生成背诵片段。
-- 用户可在同一弹层继续追问；默认不创建完整会话，用户可主动“保存为对话”后再进入会话列表。
+- 选中文字时：在当前选区附近显示轻量操作条，提供“加入对话”和“侧窗提问”，交互参考 Codex 的选区浮层。
+- 点击“侧窗提问”后打开右侧或底部的小型浮窗，不切换路由；浮窗可最小化、关闭和重新展开。
+- 浮窗提供快捷动作：解释、总结、翻译、提取知识点、生成背诵片段。
+- 用户可在同一浮窗继续追问；首次请求返回 `quickSessionId`，临时上下文在 `ai-redis` 保存 15 分钟。默认不创建完整 Assistant 会话，用户可主动“保存为对话”后再进入会话列表。
 
 上下文与交互：
 
-- 默认只发送选中的文字、当前资料标题、页码/章节和用户问题。
-- 用户明确要求“总结全文/查找全文”时才扩展全文上下文。
-- 回复在弹层内流式展示，并引用资料页码或章节。
-- 支持取消、关闭、重试和复制；关闭弹层不打断已保存的阅读进度。
+- 默认只发送选中的文字、当前资料标题、页码/章节、前后各一段邻接文本和用户问题。
+- 本轮不加载全文；需要长文总结时只展开当前章节，并受 token 预算限制。
+- 回复在浮窗内 SSE 流式展示，并引用资料页码或章节。
+- 支持取消、关闭、重试和复制；关闭浮窗时取消当前请求，但不打断已保存的阅读进度；TTL 内重新打开可继续追问。
+- 浮窗状态必须覆盖 `Hidden`、`SelectionToolbar`、`PanelOpening`、`Connecting`、`Streaming`、`Completed`、`Cancelled`、`Error`、`Minimized`。
+- 浮窗展示局部加载动画，不允许全屏遮罩阻塞阅读。
 - AI 不可用时显示错误和重试入口，不阻塞阅读。
 - 快捷问答不能读取其他用户资料或当前资料之外的私有内容。
 
@@ -445,7 +463,7 @@ sequenceDiagram
 - 同一用户重复上传同一文件时，可按文件哈希提示复用已有资料。
 - 重新解析或替换资料时保留版本号，避免旧批注错位。
 - AI 只能读取当前资料的允许内容，不把其他资料或其他用户内容注入上下文。
-- 资料阅读详细设计未冻结前，不进入编码阶段。
+- 资料导入、解析、批注和全文搜索在详细设计冻结前不进入编码；快捷 AI 浮窗和最小只读正文上下文按本轮 TARGET 实现。
 
 ### 15.5 验收关注点
 
@@ -453,7 +471,7 @@ sequenceDiagram
 - 图片和纯扫描 PDF 被明确拒绝。
 - 阅读进度、书签和高亮重启后存在，并能跨设备同步。
 - 选中文本的 AI 问答只引用当前资料，并给出来源位置。
-- 阅读器快捷 AI 入口不跳转页面，弹层内可完成一次问答和追问。
+- 阅读器快捷 AI 入口不跳转页面；选中文字可打开侧窗浮层，浮层内可完成一次问答、追问、取消和关闭。
 - 用户 A 无法访问用户 B 的导入资料、进度或批注。
 - 用户删除导入资料后，章节、进度、批注和原文件均被清理。
 

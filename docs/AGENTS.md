@@ -2,17 +2,16 @@
 
 > 本文件是 `docs/` 的导航和维护规则。
 > 阅读顺序：`spec/README.md` → `spec/01-requirements.md` → `spec/02-functional-design.md` → `spec/03-technical-design.md` → `spec/04-api-data-contracts.md` → 对应专题文档。
-> 最后核对：2026-11-15
+> 最后核对：2026-11-25
 
-## 1. 当前基线与目标架构
+## 1. 当前实现与目标架构
 
-- 当前代码：`backen-ktor/`、`inference/`、`front/`，是迁移前基线和 POC。
-- 目标后端：`business-api/`（Go）+ `ai-service/`（Python + LangChain/LangGraph）。
-- 目标客户端：Kotlin Multiplatform + Compose + MVI + Koin + Navigation 2。
-- 客户端只访问 `business-api`；`business-api` 与 `ai-service` 之间使用 gRPC。
-- `business-api` 拥有 `business_db`；`ai-service` 拥有 `ai_db`，两者使用独立 MySQL 实例，不直接访问对方数据库。
+- 活跃服务与客户端：`business-api/`（Go）、`ai-service/`（Python + LangChain/LangGraph）、`front/`（Kotlin Multiplatform + Compose + MVI + Koin + Navigation 2）、`api/proto/`。
+- 历史迁移基线：`backen-ktor/`、`inference/` 已冻结，仅作历史参考，不再扩展。
+- 客户端只访问 `business-api`；`business-api` 与 `ai-service` 之间使用 mTLS + 委派 JWT + Run Lease 的内部 gRPC。
+- `business-api` 拥有 `business_db`；`ai-service` 拥有 `ai_db` 与 TTL-only `ai-redis`，两者使用独立 MySQL 实例，不直接访问对方数据库。
 
-未完成迁移前，不要根据 `backen-ktor/` 的现有类结构反推目标架构。前端 UI 任务必须先阅读 `spec/10-ui-design-standard.md`。
+不得根据 `backen-ktor/` 的旧实现反推新接口契约。前端 UI 任务必须先阅读 `spec/10-ui-design-standard.md`。
 
 ## 2. 文档清单
 
@@ -29,7 +28,8 @@
 | `spec/07-langchain-harness-workflow.md` | LangChain/LangGraph Harness、会话、工具、上下文与流 | 设计 AI 助学团 |
 | `spec/08-open-decisions.md` | 统一决策记录与延期事项 | 追溯设计边界 |
 | `spec/09-langgraph-workflows-context.md` | 逐功能 LangGraph、上下文与工具示例 | 设计 AI 工作流 |
-| `spec/10-ui-design-standard.md` | UI 设计标准、组件状态和验收基线（待完成） | 前端设计与评审 |
+| `spec/10-ui-design-standard.md` | UI 设计标准、组件状态和验收基线（v0.10.0，已冻结） | 前端设计与评审 |
+| `spec/11-implementation-plan.md` | 重构执行批次、任务拆分和验收顺序 | 项目负责人、开发 |
 | `../inference/README.md` | RapidOCR/ASR/DirectML 实测记录 | 模型选型和迁移参考 |
 
 ## 3. 功能分档

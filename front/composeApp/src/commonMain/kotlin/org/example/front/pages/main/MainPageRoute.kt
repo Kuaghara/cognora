@@ -2,16 +2,12 @@ package org.example.front.pages.main
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import org.example.front.network.EduApiClient
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun MainPageRoute(
-    apiClient: EduApiClient,
     userId: Long,
     displayName: String,
     currentSpaceName: String,
@@ -19,26 +15,25 @@ fun MainPageRoute(
     currentSpaceGoal: String?,
     currentSpaceTargetDate: String?,
     onOpenSpaceSwitcher: () -> Unit,
+    onOpenAssistant: () -> Unit,
+    onOpenPhoto: () -> Unit,
+    onOpenRecite: () -> Unit,
+    onOpenWrongBook: () -> Unit,
+    onOpenPlan: () -> Unit,
+    onOpenReading: () -> Unit,
+    onOpenReport: () -> Unit,
     externalRefreshToken: Long
 ) {
-    val stateHolder = remember(apiClient) { MainPageStateHolder(apiClient) }
-    var uiState by remember(userId) { mutableStateOf<MainPageUiState>(MainPageUiState.Loading) }
-    var refreshToken by remember(userId) { mutableIntStateOf(0) }
+    val viewModel: MainPageViewModel = koinViewModel()
+    val uiState by viewModel.state.collectAsState()
 
-    LaunchedEffect(userId, refreshToken, externalRefreshToken) {
-        uiState = MainPageUiState.Loading
-        uiState = stateHolder.load(userId, displayName)
+    LaunchedEffect(userId, externalRefreshToken) {
+        viewModel.dispatch(MainPageIntent.Load(userId, displayName))
     }
 
     // displayName 仅影响问候语，不应触发 4 个并发网络请求重新加载整个仪表盘。
     LaunchedEffect(displayName) {
-        val current = uiState
-        if (current is MainPageUiState.Success) {
-            val greeting = stateHolder.buildGreeting(displayName)
-            if (current.dashboard.greeting != greeting) {
-                uiState = current.copy(dashboard = current.dashboard.copy(greeting = greeting))
-            }
-        }
+        viewModel.dispatch(MainPageIntent.UpdateGreeting(displayName))
     }
 
     MainPageScreen(
@@ -47,8 +42,14 @@ fun MainPageRoute(
         currentSpaceDday = currentSpaceDday,
         currentSpaceGoal = currentSpaceGoal,
         currentSpaceTargetDate = currentSpaceTargetDate,
-        onRefresh = { refreshToken++ },
-        onRetry = { refreshToken++ },
-        onOpenSpaceSwitcher = onOpenSpaceSwitcher
+        onOpenAssistant = onOpenAssistant,
+        onRetry = { viewModel.dispatch(MainPageIntent.Retry) },
+        onOpenSpaceSwitcher = onOpenSpaceSwitcher,
+        onOpenPhoto = onOpenPhoto,
+        onOpenRecite = onOpenRecite,
+        onOpenWrongBook = onOpenWrongBook,
+        onOpenPlan = onOpenPlan,
+        onOpenReading = onOpenReading,
+        onOpenReport = onOpenReport
     )
 }

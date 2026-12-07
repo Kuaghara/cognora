@@ -79,4 +79,20 @@ class StreamSessionTest {
         assertEquals(null, metrics.finalMs)
         assertTrue(metrics.fallbackTriggered)
     }
+
+    @Test
+    fun `newline only delta tokens should be preserved`() {
+        var now = 0L
+        val session = StreamSession(
+            throttleWindowMs = 10L,
+            nowMs = { now }
+        )
+        session.consume(SseStreamEvent(event = "delta", field = "content", delta = "- 第一项"))
+        session.consume(SseStreamEvent(event = "delta", field = "content", delta = "\n"))
+        session.consume(SseStreamEvent(event = "delta", field = "content", delta = "- 第二项"))
+        now = 25L
+        val done = session.consume(SseStreamEvent(event = "done", done = true))
+        assertNotNull(done)
+        assertEquals("- 第一项\n- 第二项", done.fieldsText["content"])
+    }
 }

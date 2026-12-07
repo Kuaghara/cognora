@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package zhijian.v1;
+
+option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option py_generic_services = false;
+
+message CheckRequest {
+  string service = 1;
+}
+
+enum HealthStatus {
+  HEALTH_STATUS_UNSPECIFIED = 0;
+  HEALTH_STATUS_SERVING = 1;
+  HEALTH_STATUS_NOT_SERVING = 2;
+  HEALTH_STATUS_UNKNOWN = 3;
+}
+
+message CheckResponse {
+  HealthStatus status = 1;
+  string service = 2;
+}
+
+// M1-01 scaffold only. Full health metadata is deferred to the service skeleton tasks.
+service HealthCheck {
+  rpc Check(CheckRequest) returns (CheckResponse);
+}

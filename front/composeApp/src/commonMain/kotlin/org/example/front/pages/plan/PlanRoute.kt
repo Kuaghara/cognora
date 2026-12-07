@@ -1,528 +1,751 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package org.example.front.pages.plan
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_plus
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
-import org.example.front.model.PlanCreateRequest
-import org.example.front.model.PlanPatchRequest
-import org.example.front.model.StudyPlanItem
-import org.example.front.network.EduApiClient
-import org.example.front.pages.common.LearningUiStyle
-import org.example.front.pages.space.dDayLabel
-import org.example.front.pages.space.goalText
-import org.example.front.pages.space.targetExamDateText
-import kotlin.time.Clock
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10HorizontalDivider
+import org.example.front.pages.common.V10Pill
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SectionTitle
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.theme.UiTokens
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
-private const val COUNTDOWN_CARD_SWIPE_KEY = "__countdown__"
-
-private fun taskSwipeKey(taskId: Long): String = "task:$taskId"
+private const val PLAN_NOTICE_AUTO_DISMISS_MS = 2_000L
 
 @Composable
 fun PlanRoute(
     userId: Long,
-    apiClient: EduApiClient,
-    externalRefreshToken: Long = 0L
+    externalRefreshToken: Long = 0L,
+    openTargetDateEditorSignal: Long = 0L,
+    onOpenAssistant: () -> Unit = {},
+    onBack: (() -> Unit)? = null
 ) {
-    val today = remember {
-        Clock.System.now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
+    val planViewModel: PlanViewModel = koinViewModel(
+        key = "plan-view-model-$userId"
+    ) {
+        parametersOf(userId)
     }
-    val scope = rememberCoroutineScope()
-    val baseWeekStart = remember(today) { planRouteStartOfWeek(today) }
+    val uiState by planViewModel.state.collectAsState()
+    var notice by remember { mutableStateOf<String?>(null) }
 
-    var weekOffset by rememberSaveable { mutableIntStateOf(0) }
-    var selectedDayIndex by rememberSaveable { mutableIntStateOf(planRouteDayIndex(today.dayOfWeek)) }
-
-    var addMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var showAddDialog by rememberSaveable { mutableStateOf(false) }
-    var showCountdownDialog by rememberSaveable { mutableStateOf(false) }
-    var addMode by rememberSaveable { mutableStateOf(AddPlanMode.Today) }
-
-    var weekTasks by remember(userId) { mutableStateOf<List<PlanUiTask>>(emptyList()) }
-    var isLoading by remember(userId) { mutableStateOf(false) }
-    var loadError by remember(userId) { mutableStateOf<String?>(null) }
-    var actionNotice by remember(userId) { mutableStateOf<String?>(null) }
-    var spaceCountdownLabel by remember(userId) { mutableStateOf<String?>(null) }
-    var spaceCountdownTargetDate by remember(userId) { mutableStateOf<String?>(null) }
-    var spaceCountdownGoal by remember(userId) { mutableStateOf<String?>(null) }
-    var refreshToken by remember(userId) { mutableIntStateOf(0) }
-
-    var deletingTaskId by remember(userId) { mutableStateOf<Long?>(null) }
-    var completingTaskId by remember(userId) { mutableStateOf<Long?>(null) }
-    var deletingCountdown by remember(userId) { mutableStateOf(false) }
-    var creatingPlan by remember(userId) { mutableStateOf(false) }
-    var updatingCountdown by remember(userId) { mutableStateOf(false) }
-    var openedSwipeKey by remember(userId) { mutableStateOf<String?>(null) }
-
-    val currentWeekStart = baseWeekStart.plus(weekOffset * 7, DateTimeUnit.DAY)
-    val currentWeekEnd = currentWeekStart.plus(6, DateTimeUnit.DAY)
-    val selectedDate = currentWeekStart.plus(selectedDayIndex, DateTimeUnit.DAY)
-
-    val selectedTasks = remember(weekTasks, selectedDate) {
-        weekTasks
-            .asSequence()
-            .filter { it.matches(selectedDate) }
-            .sortedWith(compareBy<PlanUiTask> { it.startDate }.thenBy { it.id })
-            .toList()
-    }
-    val hasCountdownCard = !spaceCountdownTargetDate.isNullOrBlank()
-    val currentCountdownDate = remember(spaceCountdownTargetDate) {
-        spaceCountdownTargetDate
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::parseIsoDate)
-    }
-
-    fun deleteTask(task: PlanUiTask) {
-        if (deletingTaskId != null || completingTaskId != null || creatingPlan || updatingCountdown || deletingCountdown) return
-        deletingTaskId = task.id
-        scope.launch {
-            val deleteResult = apiClient.deletePlan(userId = userId, planId = task.id)
-            if (deleteResult.isSuccess) {
-                weekTasks = weekTasks.filterNot { it.id == task.id }
-                actionNotice = "计划已删除"
-                if (openedSwipeKey == taskSwipeKey(task.id)) {
-                    openedSwipeKey = null
-                }
-            } else {
-                actionNotice = deleteResult.exceptionOrNull()?.message ?: "删除失败，请稍后重试"
+    LaunchedEffect(planViewModel) {
+        planViewModel.effects.collect { effect ->
+            when (effect) {
+                is PlanUiEffect.ShowMessage -> notice = effect.message
             }
-            deletingTaskId = null
         }
     }
 
-    fun completeTask(task: PlanUiTask) {
-        if (completingTaskId != null || deletingTaskId != null || creatingPlan || updatingCountdown || deletingCountdown) return
-        completingTaskId = task.id
-        if (openedSwipeKey == taskSwipeKey(task.id)) {
-            openedSwipeKey = null
+    LaunchedEffect(notice) {
+        val currentNotice = notice ?: return@LaunchedEffect
+        delay(PLAN_NOTICE_AUTO_DISMISS_MS)
+        if (notice == currentNotice) {
+            notice = null
         }
-        scope.launch {
-            val result = apiClient.patchPlan(
-                planId = task.id,
-                request = PlanPatchRequest(
-                    userId = userId,
-                    status = "COMPLETED"
-                )
+    }
+
+    LaunchedEffect(userId, externalRefreshToken) {
+        planViewModel.dispatch(
+            PlanUiIntent.Load(
+                userId = userId,
+                externalRefreshToken = externalRefreshToken
             )
-            if (result.isSuccess) {
-                weekTasks = weekTasks.filterNot { it.id == task.id }
-                actionNotice = "\u4efb\u52a1\u5df2\u5b8c\u6210"
-            } else {
-                actionNotice = result.exceptionOrNull()?.message ?: "\u5b8c\u6210\u5931\u8d25\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5"
-            }
-            completingTaskId = null
+        )
+    }
+
+    LaunchedEffect(openTargetDateEditorSignal) {
+        if (openTargetDateEditorSignal > 0L) {
+            planViewModel.dispatch(PlanUiIntent.OpenCountdownEditor)
         }
     }
 
-    fun deleteCountdown() {
-        if (deletingCountdown || updatingCountdown || creatingPlan || deletingTaskId != null || completingTaskId != null) return
-        deletingCountdown = true
-        scope.launch {
-            val result = clearTargetDateFromPlan(
-                apiClient = apiClient,
-                userId = userId
+    DisposableEffect(planViewModel) {
+        onDispose {
+            planViewModel.dispatch(PlanUiIntent.Dispose)
+        }
+    }
+
+    PlanRouteScreen(
+        uiState = uiState,
+        notice = notice,
+        onBack = onBack,
+        onOpenAssistant = onOpenAssistant,
+        onIntent = planViewModel::dispatch,
+    )
+}
+
+@Composable
+private fun PlanRouteScreen(
+    uiState: PlanUiState,
+    notice: String?,
+    onBack: (() -> Unit)?,
+    onOpenAssistant: () -> Unit,
+    onIntent: (PlanUiIntent) -> Unit,
+) {
+    var addMenuExpanded by remember { mutableStateOf(false) }
+    val selectedTasks = uiState.selectedTasks
+    BackHandler(enabled = onBack != null) {
+        when (
+            resolvePlanSystemBackAction(
+                uiState = uiState,
+                isAddMenuExpanded = addMenuExpanded,
             )
-            actionNotice = if (result.isSuccess) {
-                "目标倒数日已删除"
-            } else {
-                result.exceptionOrNull()?.message ?: "删除失败，请稍后重试"
-            }
-            if (result.isSuccess) {
-                openedSwipeKey = null
-                refreshToken += 1
-            }
-            deletingCountdown = false
+        ) {
+            PlanSystemBackAction.DismissAddMenu -> addMenuExpanded = false
+            PlanSystemBackAction.DismissPlanEditor -> onIntent(PlanUiIntent.DismissPlanEditor)
+            PlanSystemBackAction.DismissCountdownEditor ->
+                onIntent(PlanUiIntent.DismissCountdownEditor)
+            PlanSystemBackAction.CollapseSwipe -> onIntent(PlanUiIntent.CollapseSwipe)
+            PlanSystemBackAction.NavigateBack -> onBack?.invoke()
+            PlanSystemBackAction.None -> Unit
         }
     }
 
-    LaunchedEffect(selectedDate.toEpochDays(), weekOffset) {
-        openedSwipeKey = null
-    }
-
-    LaunchedEffect(actionNotice) {
-        val notice = actionNotice ?: return@LaunchedEffect
-        delay(2_000)
-        if (actionNotice == notice) {
-            actionNotice = null
-        }
-    }
-
-    LaunchedEffect(userId, currentWeekStart.toString(), refreshToken, externalRefreshToken) {
-        val keepContentDuringRefresh = weekTasks.isNotEmpty()
-        if (!keepContentDuringRefresh) {
-            isLoading = true
-        }
-        loadError = null
-
-        val weekResult = apiClient.getWeekPlans(userId = userId, weekStart = currentWeekStart.toString())
-        weekResult
-            .onSuccess { response ->
-                weekTasks = toActivePlanTasks(response.tasks.mapNotNull { it.toUiTaskOrNull() })
-                if (actionNotice == null && weekTasks.isEmpty()) {
-                    actionNotice = "当前周暂无计划"
-                }
-            }
-            .onFailure { error ->
-                loadError = error.message ?: "计划加载失败"
-            }
-
-        apiClient.getCurrentSpace(userId)
-            .onSuccess { space ->
-                spaceCountdownLabel = space.dDayLabel()
-                spaceCountdownTargetDate = space.targetExamDateText()
-                spaceCountdownGoal = space.goalText()
-            }
-            .onFailure {
-                spaceCountdownLabel = null
-                spaceCountdownTargetDate = null
-                spaceCountdownGoal = null
-            }
-
-        isLoading = false
-    }
-
-    LaunchedEffect(externalRefreshToken) {
-        if (externalRefreshToken > 0L) {
-            actionNotice = "已切换学习空间，计划已同步刷新"
-        }
-    }
+    val completedCount = selectedTasks.count { isCompletedPlanStatus(it.status) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            PlanPageHeader()
-
-            WeekSelectorCard(
-                weekStart = currentWeekStart,
-                weekEnd = currentWeekEnd,
-                selectedDayIndex = selectedDayIndex,
-                today = today,
-                onDayClick = { selectedDayIndex = it },
-                onWeekChange = { delta -> weekOffset += delta }
+        Column(modifier = Modifier.fillMaxSize()) {
+            V10AppBar(
+                title = "学习计划",
+                subtitle = "${uiState.currentWeekStart.monthNumber()}.${uiState.currentWeekStart.day} - ${uiState.currentWeekEnd.monthNumber()}.${uiState.currentWeekEnd.day} · 本周",
+                navigationIcon = if (onBack != null) Res.drawable.ic_v10_back else null,
+                navigationDescription = "返回",
+                onNavigationClick = onBack,
+                actionIcon = Res.drawable.ic_v10_plus,
+                actionDescription = "新建计划",
+                onActionClick = { addMenuExpanded = true },
             )
 
-            if (!actionNotice.isNullOrBlank()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                ) {
-                    Text(
-                        text = actionNotice.orEmpty(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = LearningUiStyle.pageBottomSafePadding + 12.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(UiTokens.Colors.background),
+                contentPadding = PaddingValues(
+                    start = UiTokens.Spacing.pageHorizontal,
+                    top = UiTokens.Spacing.space16,
+                    end = UiTokens.Spacing.pageHorizontal,
+                    bottom = UiTokens.Spacing.space24,
+                ),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space18),
             ) {
                 item {
-                    Text(
-                        text = "${formatDate(selectedDate)} 的任务",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                if (hasCountdownCard) {
-                    item {
-                        SwipeRevealCountdownTaskCard(
-                            dDay = spaceCountdownLabel ?: "--",
-                            targetDate = spaceCountdownTargetDate,
-                            goal = spaceCountdownGoal,
-                            revealed = openedSwipeKey == COUNTDOWN_CARD_SWIPE_KEY,
-                            editing = updatingCountdown,
-                            deleting = deletingCountdown,
-                            onReveal = { openedSwipeKey = COUNTDOWN_CARD_SWIPE_KEY },
-                            onCollapse = {
-                                if (openedSwipeKey == COUNTDOWN_CARD_SWIPE_KEY) {
-                                    openedSwipeKey = null
-                                }
-                            },
-                            onEdit = {
-                                if (!updatingCountdown && !deletingCountdown) {
-                                    showCountdownDialog = true
-                                }
-                            },
-                            onDelete = { deleteCountdown() }
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4)) {
+                        Text(
+                            text = "本周安排",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = UiTokens.Colors.text,
+                        )
+                        Text(
+                            text = "${formatPlanDate(uiState.currentWeekStart)} - ${formatPlanDate(uiState.currentWeekEnd)} · 本周",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.Colors.hint,
                         )
                     }
                 }
 
-                if (isLoading && selectedTasks.isEmpty()) {
+                item {
+                    PlanDayStrip(
+                        weekStart = uiState.currentWeekStart,
+                        selectedDayIndex = uiState.selectedDayIndex,
+                        today = uiState.today,
+                        onSelect = { onIntent(PlanUiIntent.SelectDay(it)) },
+                        onPreviousWeek = { onIntent(PlanUiIntent.ChangeWeek(-1)) },
+                        onNextWeek = { onIntent(PlanUiIntent.ChangeWeek(1)) },
+                    )
+                }
+
+                if (!notice.isNullOrBlank()) {
                     item {
-                        MessageCard("计划加载中...")
-                    }
-                } else if (!loadError.isNullOrBlank() && weekTasks.isEmpty()) {
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        V10Card(
+                            color = UiTokens.Colors.infoSoft,
+                            borderColor = UiTokens.Colors.info.copy(alpha = 0.24f),
+                            contentPadding = PaddingValues(
+                                horizontal = UiTokens.Spacing.space14,
+                                vertical = UiTokens.Spacing.space10,
+                            ),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = UiTokens.Colors.info,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    PlanSummaryCard(
+                        selectedDate = uiState.selectedDate,
+                        taskCount = selectedTasks.size,
+                        completedCount = completedCount,
+                    )
+                }
+
+                uiState.countdown?.let { countdown ->
+                    item {
+                        CountdownSummaryCard(
+                            dDay = countdown.dDay,
+                            targetDate = countdown.targetDate,
+                            goal = countdown.goal,
+                            onClick = { onIntent(PlanUiIntent.OpenCountdownEditor) },
+                        )
+                    }
+                }
+
+                item {
+                    V10SectionTitle(title = "时间轴")
+                }
+
+                when {
+                    uiState.isLoading && selectedTasks.isEmpty() -> {
+                        item {
+                            PlanStateCard("正在同步今天的计划…")
+                        }
+                    }
+
+                    !uiState.loadError.isNullOrBlank() && uiState.tasks.isEmpty() -> {
+                        item {
+                            PlanErrorCard(
+                                message = uiState.loadError.orEmpty(),
+                                onRetry = { onIntent(PlanUiIntent.Retry) },
+                            )
+                        }
+                    }
+
+                    selectedTasks.isEmpty() -> {
+                        item {
+                            V10Card(
+                                contentPadding = PaddingValues(UiTokens.Spacing.space18),
                             ) {
-                                Text(
-                                    text = loadError.orEmpty(),
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                TextButton(onClick = { refreshToken += 1 }) {
-                                    Text("重试")
+                                Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+                                    Text(
+                                        text = "今天还没有任务",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = UiTokens.Colors.text,
+                                    )
+                                    Text(
+                                        text = "添加一个可完成的小任务，让今天先动起来。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = UiTokens.Colors.hint,
+                                    )
+                                    V10PrimaryButton(
+                                        text = "新建今日计划",
+                                        onClick = {
+                                            onIntent(
+                                                PlanUiIntent.OpenPlanCreator(AddPlanMode.Today)
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }
                     }
-                } else if (selectedTasks.isEmpty()) {
-                    item {
-                        MessageCard("当天还没有任务，点击右下角 + 添加计划。")
+
+                    else -> {
+                        itemsIndexed(
+                            items = selectedTasks,
+                            key = { _, task -> task.id },
+                        ) { index, task ->
+                            TimelineTaskRow(
+                                task = task,
+                                index = index,
+                                onClick = { onIntent(PlanUiIntent.OpenPlanEditor(task)) },
+                                onComplete = {
+                                    if (!isCompletedPlanStatus(task.status)) {
+                                        onIntent(PlanUiIntent.CompleteTask(task))
+                                    }
+                                },
+                            )
+                        }
                     }
-                } else {
-                    items(selectedTasks, key = { it.id }) { task ->
-                        SwipeRevealPlanTaskCard(
-                            task = task,
-                            revealed = openedSwipeKey == taskSwipeKey(task.id),
-                            deleting = deletingTaskId == task.id,
-                            completing = completingTaskId == task.id,
-                            onReveal = { openedSwipeKey = taskSwipeKey(task.id) },
-                            onCollapse = {
-                                if (openedSwipeKey == taskSwipeKey(task.id)) {
-                                    openedSwipeKey = null
-                                }
-                            },
-                            onDelete = { deleteTask(task) },
-                            onCompleteBySwipe = { completeTask(task) }
-                        )
-                    }
+                }
+
+                item {
+                    AiAdjustmentCard(onOpenAssistant = onOpenAssistant)
                 }
             }
         }
+    }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(
-                    end = 8.dp,
-                    bottom = LearningUiStyle.pageBottomSafePadding - 24.dp
+    if (addMenuExpanded) {
+        AddPlanActionSheet(
+            hasCountdown = uiState.hasCountdownCard,
+            onDismiss = { addMenuExpanded = false },
+            onSelectToday = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.Today))
+            },
+            onSelectLongTerm = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenPlanCreator(AddPlanMode.LongTerm))
+            },
+            onSelectCountdown = {
+                addMenuExpanded = false
+                onIntent(PlanUiIntent.OpenCountdownEditor)
+            },
+        )
+    }
+
+    uiState.editor?.let { editor ->
+        AddPlanDialog(
+            mode = editor.mode,
+            selectedDate = editor.selectedDate,
+            initialTask = editor.initialTask,
+            isSubmitting = uiState.isCreatingPlan || uiState.isUpdatingPlan,
+            onDismiss = { onIntent(PlanUiIntent.DismissPlanEditor) },
+            onConfirm = { title, type, startDate, endDate, isLongTerm ->
+                onIntent(
+                    PlanUiIntent.ConfirmPlanEditor(
+                        title = title,
+                        type = type,
+                        startDate = startDate,
+                        endDate = endDate,
+                        isLongTerm = isLongTerm,
+                    )
                 )
+            },
+            onDelete = editor.initialTask?.let { task ->
+                {
+                    onIntent(PlanUiIntent.DeleteTask(task))
+                    onIntent(PlanUiIntent.DismissPlanEditor)
+                }
+            },
+        )
+    }
+
+    if (uiState.isCountdownEditorOpen) {
+        AddCountdownDialog(
+            initialTargetDate = uiState.countdown?.targetDate?.let(::parseIsoDate),
+            initialGoal = uiState.countdown?.goal.orEmpty(),
+            isSubmitting = uiState.isUpdatingCountdown || uiState.isDeletingCountdown,
+            onDismiss = { onIntent(PlanUiIntent.DismissCountdownEditor) },
+            onConfirm = { targetDate, goal ->
+                onIntent(PlanUiIntent.SaveCountdown(targetDate = targetDate, goal = goal))
+            },
+            onDelete = if (uiState.hasCountdownCard) {
+                { onIntent(PlanUiIntent.DeleteCountdown) }
+            } else {
+                null
+            },
+        )
+    }
+}
+
+@Composable
+private fun PlanDayStrip(
+    weekStart: LocalDate,
+    selectedDayIndex: Int,
+    today: LocalDate,
+    onSelect: (Int) -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            FloatingActionButton(
-                onClick = { addMenuExpanded = true },
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+            Text(
+                text = "‹ 上周",
+                modifier = Modifier
+                    .clickable(onClick = onPreviousWeek)
+                    .padding(UiTokens.Spacing.space4),
+                style = MaterialTheme.typography.labelMedium,
+                color = UiTokens.Colors.hint,
+            )
+            Text(
+                text = "下周 ›",
+                modifier = Modifier
+                    .clickable(onClick = onNextWeek)
+                    .padding(UiTokens.Spacing.space4),
+                style = MaterialTheme.typography.labelMedium,
+                color = UiTokens.Colors.hint,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+        ) {
+            repeat(7) { index ->
+                val date = weekStart.plus(index, DateTimeUnit.DAY)
+                val selected = index == selectedDayIndex
+                val isToday = date == today
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelect(index) }
+                        .background(
+                            if (selected) UiTokens.Colors.primary else UiTokens.Colors.background,
+                            RoundedCornerShape(UiTokens.Radius.control),
+                        )
+                        .padding(vertical = UiTokens.Spacing.space10),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+                ) {
+                    Text(
+                        text = date.dayOfWeekLabel(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) {
+                            UiTokens.Colors.onPrimary.copy(alpha = 0.8f)
+                        } else {
+                            UiTokens.Colors.hint
+                        },
+                    )
+                    Text(
+                        text = date.day.toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) {
+                            UiTokens.Colors.onPrimary
+                        } else {
+                            UiTokens.Colors.text
+                        },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(if (isToday) 4.dp else 2.dp)
+                            .background(
+                                if (isToday) {
+                                    if (selected) UiTokens.Colors.accent else UiTokens.Colors.primary
+                                } else {
+                                    ColorTransparent
+                                },
+                                CircleShape,
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val ColorTransparent = androidx.compose.ui.graphics.Color.Transparent
+
+@Composable
+private fun PlanSummaryCard(
+    selectedDate: LocalDate,
+    taskCount: Int,
+    completedCount: Int,
+) {
+    V10Card(
+        color = UiTokens.Colors.surface,
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "+",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    text = "${selectedDate.monthNumber()} 月 ${selectedDate.day} 日 · $taskCount 个任务",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+                V10Pill(text = "$completedCount 已完成")
+            }
+            Text(
+                text = if (taskCount == 0) {
+                    "今天是空白页，安排一件小事。"
+                } else if (completedCount == 0) {
+                    "下一项任务从这里开始。"
+                } else {
+                    "继续保持，完成下一项。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountdownSummaryCard(
+    dDay: String,
+    targetDate: String,
+    goal: String,
+    onClick: () -> Unit,
+) {
+    V10Card(
+        color = UiTokens.Colors.warningSoft,
+        borderColor = UiTokens.Colors.warningBorder,
+        onClick = onClick,
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+            ) {
+                Text(
+                    text = goal.ifBlank { "目标倒计时" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+                Text(
+                    text = "目标日 $targetDate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UiTokens.Colors.warning,
                 )
             }
+            Text(
+                text = dDay.ifBlank { "--" },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = UiTokens.Colors.warning,
+            )
+        }
+    }
+}
 
-            DropdownMenu(
-                expanded = addMenuExpanded,
-                onDismissRequest = { addMenuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text(AddPlanMode.Today.label) },
-                    onClick = {
-                        addMenuExpanded = false
-                        addMode = AddPlanMode.Today
-                        showAddDialog = true
-                    }
+@Composable
+private fun TimelineTaskRow(
+    task: PlanUiTask,
+    index: Int,
+    onClick: () -> Unit,
+    onComplete: () -> Unit,
+) {
+    val completed = isCompletedPlanStatus(task.status)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            modifier = Modifier.padding(top = UiTokens.Spacing.space6),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(UiTokens.Spacing.space10)
+                    .background(
+                        if (completed) UiTokens.Colors.success else UiTokens.Colors.primary,
+                        CircleShape,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .size(width = UiTokens.Sizes.hairline, height = 74.dp)
+                    .background(UiTokens.Colors.border),
+            )
+        }
+        V10Card(
+            color = if (completed) UiTokens.Colors.surface else UiTokens.Colors.background,
+            borderColor = if (completed) {
+                UiTokens.Colors.border
+            } else {
+                UiTokens.Colors.borderStrong
+            },
+            contentPadding = PaddingValues(UiTokens.Spacing.space14),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = task.type.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (completed) {
+                            UiTokens.Colors.success
+                        } else {
+                            UiTokens.Colors.primaryStrong
+                        },
+                    )
+                    V10Pill(
+                        text = if (completed) "已完成" else "待开始",
+                        foreground = if (completed) {
+                            UiTokens.Colors.success
+                        } else {
+                            UiTokens.Colors.warning
+                        },
+                        background = if (completed) {
+                            UiTokens.Colors.successSoft
+                        } else {
+                            UiTokens.Colors.warningSoft
+                        },
+                    )
+                }
+                Text(
+                    text = "${index + 1}. ${task.title}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                DropdownMenuItem(
-                    text = { Text(AddPlanMode.LongTerm.label) },
-                    onClick = {
-                        addMenuExpanded = false
-                        addMode = AddPlanMode.LongTerm
-                        showAddDialog = true
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (task.isLongTerm) {
+                            "${formatPlanDate(task.startDate)} - ${formatPlanDate(task.endDate)} · 长期"
+                        } else {
+                            "当日任务"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UiTokens.Colors.hint,
+                    )
+                    if (!completed) {
+                        Text(
+                            text = "标记完成",
+                            modifier = Modifier
+                                .clickable(onClick = onComplete)
+                                .padding(UiTokens.Spacing.space4),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = UiTokens.Colors.primaryStrong,
+                        )
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text(AddPlanMode.Countdown.label) },
-                    onClick = {
-                        addMenuExpanded = false
-                        openedSwipeKey = null
-                        showCountdownDialog = true
-                    }
-                )
+                }
             }
         }
     }
-
-    if (showAddDialog) {
-        AddPlanDialog(
-            mode = addMode,
-            selectedDate = selectedDate,
-            isSubmitting = creatingPlan,
-            onDismiss = {
-                if (!creatingPlan) {
-                    showAddDialog = false
-                }
-            },
-            onConfirm = { title, type, startDate, endDate ->
-                if (creatingPlan || title.isBlank()) return@AddPlanDialog
-                creatingPlan = true
-                scope.launch {
-                    val createResult = apiClient.createPlan(
-                        PlanCreateRequest(
-                            userId = userId,
-                            planType = type.toBackendPlanType(),
-                            title = title,
-                            startDate = startDate.toString(),
-                            endDate = endDate.toString(),
-                            isLongTerm = addMode == AddPlanMode.LongTerm
-                        )
-                    )
-
-                    createResult
-                        .onSuccess { created ->
-                            val uiTask = created.toUiTaskOrNull()
-                            if (uiTask != null && uiTask.overlaps(currentWeekStart, currentWeekEnd)) {
-                                weekTasks = (weekTasks + uiTask)
-                                    .distinctBy { it.id }
-                                    .sortedWith(compareBy<PlanUiTask> { it.startDate }.thenBy { it.id })
-                            }
-                            actionNotice = "计划已创建"
-                            showAddDialog = false
-                        }
-                        .onFailure { error ->
-                            actionNotice = error.message ?: "计划创建失败"
-                        }
-
-                    creatingPlan = false
-                }
-            }
-        )
-    }
-
-    if (showCountdownDialog) {
-        AddCountdownDialog(
-            initialTargetDate = currentCountdownDate,
-            initialGoal = spaceCountdownGoal.orEmpty(),
-            isSubmitting = updatingCountdown,
-            onDismiss = {
-                if (!updatingCountdown && !deletingCountdown) {
-                    showCountdownDialog = false
-                }
-            },
-            onConfirm = { targetDate, goal ->
-                if (updatingCountdown || deletingCountdown) return@AddCountdownDialog
-                updatingCountdown = true
-                scope.launch {
-                    val result = upsertTargetDateFromPlan(
-                        apiClient = apiClient,
-                        userId = userId,
-                        targetDate = targetDate,
-                        goal = goal
-                    )
-                    actionNotice = if (result.isSuccess) {
-                        "目标倒计时已更新"
-                    } else {
-                        "目标倒计时更新失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
-                    }
-                    if (result.isSuccess) {
-                        showCountdownDialog = false
-                        refreshToken += 1
-                    }
-                    updatingCountdown = false
-                }
-            }
-        )
-    }
-
 }
 
-private suspend fun upsertTargetDateFromPlan(
-    apiClient: EduApiClient,
-    userId: Long,
-    targetDate: LocalDate,
-    goal: String
-): Result<Unit> {
-    val today = Clock.System.now()
-        .toLocalDateTime(TimeZone.currentSystemDefault())
-        .date
-    if (targetDate < today) {
-        return Result.failure(IllegalArgumentException("目标日期不能早于今天"))
+@Composable
+private fun AiAdjustmentCard(onOpenAssistant: () -> Unit) {
+    V10Card(
+        color = UiTokens.Colors.surface,
+        borderColor = UiTokens.Colors.border,
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "AI 帮我调整",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
+                )
+                V10Pill(
+                    text = "可选",
+                    foreground = UiTokens.Colors.info,
+                    background = UiTokens.Colors.infoSoft,
+                )
+            }
+            Text(
+                text = "告诉 AI 本周哪里太满，它可以生成调整预览，确认后才写入计划。",
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.hint,
+            )
+            V10PrimaryButton(
+                text = "打开 AI 助学团",
+                onClick = onOpenAssistant,
+                modifier = Modifier.fillMaxWidth(),
+                variant = AppButtonVariant.SECONDARY,
+            )
+        }
     }
-    if (goal.isBlank()) {
-        return Result.failure(IllegalArgumentException("目标不能为空"))
-    }
-
-    val currentSpace = apiClient.getCurrentSpace(userId).getOrElse { error ->
-        return Result.failure(error)
-    }
-    val updateResult = apiClient.updateSpace(
-        id = currentSpace.id,
-        userId = userId,
-        goal = goal.trim(),
-        targetDate = targetDate.toString()
-    )
-    return updateResult.fold(
-        onSuccess = { Result.success(Unit) },
-        onFailure = { error -> Result.failure(error) }
-    )
 }
 
-private suspend fun clearTargetDateFromPlan(
-    apiClient: EduApiClient,
-    userId: Long
-): Result<Unit> {
-    val currentSpace = apiClient.getCurrentSpace(userId).getOrElse { error ->
-        return Result.failure(error)
+@Composable
+private fun PlanStateCard(message: String) {
+    V10Card(contentPadding = PaddingValues(UiTokens.Spacing.space16)) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = UiTokens.Colors.hint,
+        )
     }
-    return apiClient.clearSpaceCountdown(id = currentSpace.id, userId = userId).fold(
-        onSuccess = { Result.success(Unit) },
-        onFailure = { error -> Result.failure(error) }
-    )
+}
+
+@Composable
+private fun PlanErrorCard(message: String, onRetry: () -> Unit) {
+    V10Card(
+        color = UiTokens.Colors.errorSoft,
+        borderColor = UiTokens.Colors.error.copy(alpha = 0.28f),
+        contentPadding = PaddingValues(UiTokens.Spacing.space16),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = UiTokens.Colors.error,
+            )
+            V10PrimaryButton(
+                text = "重试",
+                onClick = onRetry,
+                variant = AppButtonVariant.SECONDARY,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private fun formatPlanDate(date: LocalDate): String =
+    "${date.monthNumber()}.${date.day}"
+
+private fun LocalDate.monthNumber(): Int = month.ordinal + 1
+
+private fun LocalDate.dayOfWeekLabel(): String = when (dayOfWeek.ordinal) {
+    0 -> "一"
+    1 -> "二"
+    2 -> "三"
+    3 -> "四"
+    4 -> "五"
+    5 -> "六"
+    else -> "日"
 }

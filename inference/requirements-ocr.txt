@@ -1,2 +1,0 @@
--r requirements-base.txt
-rapidocr_onnxruntime==1.4.4

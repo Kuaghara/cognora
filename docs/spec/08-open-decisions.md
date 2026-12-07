@@ -1,9 +1,9 @@
 # 知间统一决策记录
 
-> 文档版本：v0.3  
-> 状态：`CONFIRMED`  
-> 最后更新：2026-11-15  
-> 使用方式：按编号追溯确认结论；后续新增未决事项继续在本文件登记  
+> 文档版本：v0.3
+> 状态：`CONFIRMED`
+> 最后更新：2026-11-17
+> 使用方式：按编号追溯确认结论；后续新增未决事项继续在本文件登记
 > 说明：`DEFERRED` 项不作为本轮阻塞项，后续单独设计
 
 ## 1. 目标架构与服务边界
@@ -161,18 +161,18 @@
 
 ### OD-09 写入工具确认策略
 
-- 确认结论：查询自动执行；可逆写入在用户明确要求时执行；删除等破坏性操作必须 preview + confirm。
-- 执行前权限校验：校验内部令牌、用户/空间归属、Tool allowlist、资源归属、确认令牌、风险等级和幂等键；任一失败必须在产生副作用前拒绝。
+- 确认结论：查询自动执行；可逆写入在用户明确要求时执行；删除等破坏性操作必须 preview + structured approval。
+- 执行前权限校验：校验内部令牌、用户/空间归属、Tool allowlist、资源归属、Run 等待状态、风险等级和幂等键；任一失败必须在产生副作用前拒绝。
 - 状态：`CONFIRMED`（2026-11-15）
 
 ### OD-10 记忆与摘要保留
 
-- 确认结论：保存结构化摘要和明确长期事实，不保存无限原始上下文；随会话/账号删除。
+- 确认结论：保存结构化会话摘要，不保存稳定偏好、长期事实或无限原始上下文；随会话/账号删除。
 - 状态：`CONFIRMED`（2026-11-15）
 
 ### OD-11 会话是否跨空间
 
-- 确认结论：一个会话只属于一个学习空间；跨空间汇总通过只读工具临时获取。
+- 确认结论：一个会话只属于一个学习空间；首版不提供跨空间汇总工具。
 - 状态：`CONFIRMED`（2026-11-15）
 
 ### OD-12 单次 Run 最大工具循环
@@ -186,18 +186,95 @@
 - 业务层只依赖 LangChain ChatModel 抽象，不感知 provider 协议；切换模型不改变 REST/SSE 契约。
 - 状态：`CONFIRMED`（2026-11-15）
 
-## 6. 延期与不做事项
+## 6. 本轮新增业务决策
+
+### OD-19 推荐生成写入与幂等
+
+- 确认结论：推荐生成是写操作；用户明确要求后，AI 生成题干、答案和 `knowledgeTags`，`business-api` 校验后在同一事务中写入推荐列表。
+- 同一 `Idempotency-Key` 返回同一组，不重复调用 AI；前端请求返回前禁用生成按钮，用户主动“再生成一组”才创建新 key。
+- 每个空间最多保留 50 条；`priority` 5 为最高，超出时按 `priority ASC, created_at ASC, id ASC` 清理。
+- 状态：`CONFIRMED`（2026-11-15）
+
+### OD-20 计划草稿与内部审批检查点
+
+- 确认结论：`plan_generate` 在 `ai-service` 生成草稿，并通过 `CreatePendingAction` 让 `business-api` 以 `runId` 保存内部审批检查点，只向模型返回 `approvalRequired=true`、preview 和过期时间。
+- 模型可见工具仅包含 `plan_query`、`plan_generate`、`plan_update`、`plan_delete_preview`；`plan_create` 和 `plan_delete_confirm` 是 `business-api` 的内部执行能力。
+- 审批不向客户端暴露独立审批 ID；手机 UI 对 `conversationId + runId` 提交结构化 `APPROVE/REJECT`。模型不能确认或消费。
+- 状态：`CONFIRMED`（2026-11-17）
+
+### OD-21 背诵评分归属
+
+- 确认结论：`business-api` 负责规范化、音素对齐、基础评分、90% 阈值和最终记录；`ai-service` 的 `ReciteReview` 只做阈值附近的语义复核。
+- 最终准确率由确定性分数和固定复核规则产生，AI 不得直接覆盖分数。
+- 状态：`CONFIRMED`（2026-11-15）
+
+### OD-22 周报 AI 解读接口
+
+- 确认结论：提供独立 `POST /api/reports/weekly/interpret/stream` SSE 接口；`business-api` 先计算聚合统计，再调用 Harness 的 `InterpretReport` 快速工作流。
+- 该工作流不注册工具、不查数据库，只消费聚合数据并生成解释与建议。
+- 状态：`CONFIRMED`（2026-11-15）
+
+### OD-23 OCR 题干纠错
+
+- 确认结论：仅处理 OCR 来源题干，端侧模型优先，服务端 Harness `CorrectText` 作为超时兜底。
+- 置信度 `>= 0.90` 且仅做错别字、标点或确定性格式规范化时可直接保存；数字、运算符和公式结构不得由模型自由修改。
+- 保存 `rawText`、`correctedText`、来源和置信度；客户端在题目区域显示局部加载动画。
+- 状态：`CONFIRMED`（2026-11-15）
+
+### OD-24 阅读器快捷 AI 浮窗
+
+- 确认结论：选中文字后显示轻量操作条，可“加入对话”或打开不跳转的侧窗小浮窗。
+- 上下文只包含当前资料、选中文本、页码/章节和前后各一段邻接文本；不注册工具、不加载全文、不创建完整 Assistant 会话。
+- 浮窗内 SSE 流式回复，可最小化、取消、关闭和继续追问；关闭时取消请求。首次请求返回 `quickSessionId`，临时上下文在 `ai-redis` 保存 15 分钟。
+- Harness 通过 `QuickReaderChat` 接收由 business-api 按权限装配的资料上下文；“保存为对话”调用 `SaveQuickReaderConversation`，幂等创建正式会话。
+- 状态：`CONFIRMED`（2026-11-15）
+
+### OD-25 移动端认证方式
+
+- 确认结论：移动端 JWT 只通过 `Authorization: Bearer` 发送，不使用 Cookie 作为主方案；refresh token 存入 Keystore/Keychain。
+- SSE 使用 Bearer Header；WebSocket 使用一次性 ticket。
+- 状态：`CONFIRMED`（2026-11-16）
+
+### OD-26 WebSocket Ticket
+
+- 确认结论：`POST /api/auth/ws-ticket` 用 access JWT 换取一次性 ticket；ticket TTL 60 秒，绑定用户、空间、用途和资源。
+- ticket 单次使用，不写入 URL、query 或持久化存储；已使用、过期或用户不匹配返回 `4012`。
+- 状态：`CONFIRMED`（2026-11-16）
+
+### OD-27 内部服务认证与 Run Lease
+
+- 确认结论：`business-api` 与 `ai-service` 使用 mTLS + 短期委托 JWT；每个 Run 创建 leaseId 和单调递增的 leaseGeneration。
+- Run Lease 绑定用户、空间、会话、允许工具和 TTL；默认 `run_lease_ttl=10m`、`clock_skew=30s`。ToolCall 必须携带当前 leaseId/generation，旧连接不得继续写入。
+- 状态：`CONFIRMED`（2026-11-16）
+
+### OD-28 内部审批检查点
+
+- 确认结论：`pending_actions` 持久化在 `business_db`，仅作为 `WAITING_APPROVAL` 的内部冻结动作，以 `(run_id, sequence_no)` 唯一关联。
+- 状态简化为 `PENDING → EXECUTING → CONSUMED/FAILED`，或 `PENDING → REJECTED/EXPIRED`；不提供公开独立审批 ID 或确认 Token。
+- 审批由手机 UI 对当前 Run 提交结构化决定；重复或非法状态统一返回 `4095`，Lease/fencing 失败返回 `4096`。
+- 状态：`CONFIRMED`（2026-11-17）
+
+### OD-29 Assistant Run 状态机与等待恢复
+
+- 确认结论：不引入 Didi 风格的 `QUEUED/CLAIMED` 本地 worker 队列；请求进入后直接创建或恢复 Run。
+- 权威 Run 状态为 `RUNNING`、`WAITING_INPUT`、`WAITING_APPROVAL`、`INTERRUPTED`、`RECOVERING`、`COMPLETED`、`CANCELLED`、`FAILED`、`EXPIRED`；会话展示状态由 active Run 派生。
+- `WAITING_INPUT` 由下一次普通消息恢复同一 Run；`WAITING_APPROVAL` 只接受结构化批准/拒绝。`input_required` 终止当前 SSE，但不终止 Run。
+- 恢复时重新签发 Run Lease 并递增 `leaseGeneration`；所有状态更新同时校验 `stateVersion + leaseGeneration`。
+- 状态：`CONFIRMED`（2026-11-17）
+
+## 7. 延期与不做事项
 
 | 编号 | 事项 | 当前结论 |
 |---|---|---|
-| DF-01 | 资料阅读详细设计 | `DEFERRED`，仅保留功能方向 |
+| DF-01 | 资料阅读详细设计 | 除最小只读正文和快捷 AI 外，导入、解析、批注和全文搜索为 `DEFERRED` |
 | DF-02 | 资料朗读/TTS | `REJECTED`，本轮不做 |
 | DF-03 | 教育模板全量清单 | 先支持服务端配置，具体模板后续补充 |
 | DF-04 | 多智能体协作 | `REJECTED`，改为 LangGraph 单 Agent/工作流 |
 | DF-05 | RAG / 向量检索 | `REJECTED`，当前系统价值不大，不实现 |
+| DF-07 | 客户端本地 Harness、PAT claim、WebSSH | `DEFERRED`；当前 ai-service 为服务端组件，不引入本地 worker 协议 |
 | DF-06 | 各功能 AI 工作流 | `CONFIRMED`：统一使用 LangGraph，逐功能子图见 `09-langgraph-workflows-context.md` |
 
-## 7. 确认记录
+## 8. 确认记录
 
 | 编号 | 结论 | 确认日期 | 备注 |
 |---|---|---|---|
@@ -222,11 +299,23 @@
 | OD-08 | 会话标题生成 | 2026-11-15 | 模型生成，失败取首条消息前 20 字 |
 | OD-09 | 工具确认与执行前权限校验 | 2026-11-15 | 写操作需确认；副作用前统一鉴权 |
 | OD-10 | 结构化记忆与摘要 | 2026-11-15 | 不保存无限原始上下文 |
-| OD-11 | 会话不跨空间 | 2026-11-15 | 跨空间只读工具临时汇总 |
+| OD-11 | 会话不跨空间 | 2026-11-15 | 首版不提供跨空间汇总工具 |
 | OD-12 | 单次 Run 最多 4 次工具循环 | 2026-11-15 | 超限返回可恢复失败 |
 | OD-13 | OpenAI-compatible + Anthropic 协议 | 2026-11-15 | DeepSeek 默认，Claude/OpenAI 可切换 |
-| OD-14 | 音素感知加权比对 | 2026-11-15 | LCS 仅辅助；接近阈值 AI 复核 |
+| OD-14 | 音素感知加权比对 | 2026-11-15 | business-api 评分；AI 仅接近阈值复核 |
 | OD-15 | 阅读进度使用 DataStore | 2026-11-14 | 服务端为权威源，不引入 Room |
 | OD-16 | 生产 mTLS + 短期委托 JWT | 2026-11-15 | 双方证书校验；开发环境可用内部 JWT |
 | OD-17 | 小功能按现有流程临时迁移 | 2026-11-15 | featureCode + JSON；P2；不重做平台 |
 | OD-18 | 拍照解题 + 可选判题 | 2026-11-15 | SOLVE/JUDGE；临时参考解 30 分钟 |
+| OD-19 | 推荐生成写入与幂等 | 2026-11-15 | 明确请求后生成并保存；同 key 同一组 |
+| OD-20 | 计划草稿与内部审批检查点 | 2026-11-17 | approvalRequired + preview；runId 关联；模型不能消费 |
+| OD-21 | 背诵评分归属 | 2026-11-15 | business-api 确定性评分；AI 仅复核 |
+| OD-22 | 周报 AI 解读 | 2026-11-15 | 独立 SSE 接口；InterpretReport |
+| OD-23 | OCR 题干纠错 | 2026-11-15 | 端侧优先；0.90；服务端 CorrectText 兜底 |
+| OD-24 | 阅读器快捷 AI 浮窗 | 2026-11-16 | QuickReaderChat；Redis 15 分钟；无工具 SSE；可保存会话 |
+| OD-25 | 移动端 Bearer JWT | 2026-11-16 | 不使用 Cookie；refresh token 存 Keystore/Keychain |
+| OD-26 | WebSocket ticket | 2026-11-16 | 60 秒单次使用；不进入 URL；绑定用户/空间/用途 |
+| OD-27 | mTLS + 委托 JWT + Run Lease | 2026-11-16 | leaseId + generation；旧连接拒绝写入 |
+| OD-28 | 内部审批检查点 | 2026-11-17 | runId + sequence；无独立审批 ID；结构化 APPROVE/REJECT |
+| OD-29 | Assistant Run 状态机 | 2026-11-17 | 无 QUEUED/CLAIMED；WAITING_INPUT/APPROVAL；checkpoint 恢复 |
+| OD-30 | UI 设计标准 v0.10.0 冻结 | 2026-11-21 | v10 原型/令牌/组件；WP-P0-05 CONFIRMED；真机与 P0 实现验收后续执行 |

@@ -1,0 +1,373 @@
+syntax = "proto3";
+
+package zhijian.v1;
+
+option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option py_generic_services = false;
+
+import "zhijian/v1/inference.proto";
+
+message PingAssistantHarnessRequest {
+  string request_id = 1;
+}
+
+message PingAssistantHarnessResponse {
+  string request_id = 1;
+  string service = 2;
+  string status = 3;
+}
+
+// M1-01 scaffold only. Business RPCs and their messages are intentionally omitted
+// until the contracts in docs/spec/04-api-data-contracts.md are frozen.
+enum RunStatus {
+  RUN_STATUS_UNSPECIFIED = 0;
+  RUN_STATUS_RUNNING = 1;
+  RUN_STATUS_WAITING_INPUT = 2;
+  RUN_STATUS_WAITING_APPROVAL = 3;
+  RUN_STATUS_INTERRUPTED = 4;
+  RUN_STATUS_RECOVERING = 5;
+  RUN_STATUS_COMPLETED = 6;
+  RUN_STATUS_CANCELLED = 7;
+  RUN_STATUS_FAILED = 8;
+  RUN_STATUS_EXPIRED = 9;
+}
+
+enum ConversationState {
+  CONVERSATION_STATE_UNSPECIFIED = 0;
+  CONVERSATION_STATE_IDLE = 1;
+  CONVERSATION_STATE_RUNNING = 2;
+  CONVERSATION_STATE_WAITING_INPUT = 3;
+  CONVERSATION_STATE_WAITING_APPROVAL = 4;
+  CONVERSATION_STATE_RECOVERABLE = 5;
+  CONVERSATION_STATE_RECOVERING = 6;
+}
+
+enum TurnAction {
+  TURN_ACTION_UNSPECIFIED = 0;
+  TURN_ACTION_NEW_RUN = 1;
+  TURN_ACTION_RESUME_INPUT = 2;
+  TURN_ACTION_WAITING_APPROVAL = 3;
+  TURN_ACTION_RUNNING_CONFLICT = 4;
+  TURN_ACTION_RECOVER_INTERRUPTED = 5;
+  TURN_ACTION_WAITING_INPUT = 6;
+  TURN_ACTION_REPLAY = 7;
+}
+
+enum InputKind {
+  INPUT_KIND_UNSPECIFIED = 0;
+  INPUT_KIND_MESSAGE = 1;
+  INPUT_KIND_APPROVAL = 2;
+}
+
+enum WaitingKind {
+  WAITING_KIND_UNSPECIFIED = 0;
+  WAITING_KIND_INPUT = 1;
+  WAITING_KIND_APPROVAL = 2;
+}
+
+enum ResumeDecision {
+  RESUME_DECISION_UNSPECIFIED = 0;
+  RESUME_DECISION_APPROVED = 1;
+  RESUME_DECISION_REJECTED = 2;
+  RESUME_DECISION_RECOVERY = 3;
+}
+
+message ResolveTurnRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string client_message_id = 3;
+  string proposed_run_id = 4;
+  InputKind input_kind = 5;
+  string run_id = 6;
+  int32 sequence_no = 7;
+  RunLease lease = 8;
+  ResumeDecision decision = 9;
+}
+
+message ResolveTurnResponse {
+  TurnAction action = 1;
+  string run_id = 2;
+  int64 state_version = 3;
+  int64 lease_generation = 4;
+  ConversationState conversation_state = 5;
+  RunStatus run_status = 6;
+  WaitingKind waiting_kind = 7;
+  string prompt = 8;
+  string preview_json = 9;
+  string expires_at = 10;
+  string lease_id = 11;
+  int32 sequence_no = 12;
+  string pending_tool_name = 13;
+  string pending_args_hash = 14;
+  string replay_content = 15;
+}
+
+message SpaceContext {
+  string public_id = 1;
+  string template_type = 2;
+  string display_name = 3;
+  string assistant_name = 4;
+  string assistant_bio = 5;
+  string target_date = 6;
+}
+
+message ChatRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string client_message_id = 3;
+  string content = 4;
+  int64 expected_state_version = 5;
+  SpaceContext space_context = 6;
+  RunLease lease = 7;
+}
+
+message ResumeRunRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string run_id = 3;
+  string content = 4;
+  ResumeDecision decision = 5;
+  int32 sequence_no = 6;
+  int64 expected_state_version = 7;
+  RunLease lease = 8;
+}
+
+message InterpretReportRequest {
+  string request_id = 1;
+  string report_json = 2;
+  RunLease lease = 3;
+}
+
+message GenerateRecommendationsRequest {
+  string request_id = 1;
+  repeated string knowledge_tags = 2;
+  int32 count = 3;
+  string source = 4;
+  RunLease lease = 5;
+}
+
+message RecommendationDraft {
+  string question = 1;
+  string answer_text = 2;
+  repeated string knowledge_tags = 3;
+  string reason = 4;
+  int32 priority = 5;
+}
+
+message GenerateRecommendationsResponse {
+  string request_id = 1;
+  repeated RecommendationDraft items = 2;
+  string source = 3;
+  string model = 4;
+}
+
+message QuickReaderChatRequest {
+  string request_id = 1;
+  string quick_session_id = 2;
+  string material_id = 3;
+  string material_title = 4;
+  string selected_text = 5;
+  string context_before = 6;
+  string context_after = 7;
+  string question = 8;
+  RunLease lease = 9;
+  string action = 10;
+}
+
+message SaveQuickReaderConversationRequest {
+  string request_id = 1;
+  string quick_session_id = 2;
+  string material_id = 3;
+  string space_id = 4;
+  string title = 5;
+  RunLease lease = 6;
+}
+
+enum TextKind {
+  TEXT_KIND_UNSPECIFIED = 0;
+  TEXT_KIND_QUESTION = 1;
+  TEXT_KIND_ANSWER = 2;
+  TEXT_KIND_NOTE = 3;
+}
+
+enum CorrectionType {
+  CORRECTION_TYPE_UNSPECIFIED = 0;
+  CORRECTION_TYPE_TYPO = 1;
+  CORRECTION_TYPE_PUNCTUATION = 2;
+  CORRECTION_TYPE_FORMAT = 3;
+}
+
+enum CorrectionSource {
+  CORRECTION_SOURCE_UNSPECIFIED = 0;
+  CORRECTION_SOURCE_SERVER_HARNESS = 1;
+}
+
+message TextCorrection {
+  string from = 1;
+  string to = 2;
+  CorrectionType type = 3;
+}
+
+message CorrectTextRequest {
+  string request_id = 1;
+  string raw_text = 2;
+  string source_record_id = 3;
+  TextKind text_kind = 4;
+  RunLease lease = 5;
+}
+
+message CorrectTextResponse {
+  string raw_text = 1;
+  string corrected_text = 2;
+  repeated TextCorrection corrections = 3;
+  double confidence = 4;
+  CorrectionSource source = 5;
+  bool needs_confirmation = 6;
+}
+
+message PendingApproval {
+  string run_id = 1;
+  int32 sequence_no = 2;
+  string tool_name = 3;
+  string prompt = 4;
+  string preview_json = 5;
+  string expires_at = 6;
+  repeated string actions = 7;
+}
+
+message Conversation {
+  string id = 1;
+  string space_id = 2;
+  string title = 3;
+  ConversationState state = 4;
+  string active_run_id = 5;
+  string last_run_id = 6;
+  string last_message_at = 7;
+  string created_at = 8;
+  string updated_at = 9;
+  PendingApproval pending_approval = 10;
+  string pending_input_prompt = 11;
+  string pending_input_expires_at = 12;
+}
+
+message ConversationMessage {
+  string id = 1;
+  string conversation_id = 2;
+  string role = 3;
+  string content = 4;
+  string run_id = 5;
+  string created_at = 6;
+}
+
+message CreateConversationRequest {
+  string request_id = 1;
+  string space_id = 2;
+  string title = 3;
+  RunLease lease = 4;
+}
+
+message ListConversationsRequest {
+  string request_id = 1;
+  string space_id = 2;
+  string cursor = 3;
+  int32 limit = 4;
+  RunLease lease = 5;
+}
+
+message ConversationPage {
+  repeated Conversation items = 1;
+  string next_cursor = 2;
+  bool has_next = 3;
+}
+
+message GetConversationRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  RunLease lease = 3;
+}
+
+message GetMessagesRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string before = 3;
+  int32 limit = 4;
+  RunLease lease = 5;
+}
+
+message ConversationMessagePage {
+  repeated ConversationMessage items = 1;
+  string next_cursor = 2;
+  bool has_next = 3;
+}
+
+message RenameConversationRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  string title = 3;
+  RunLease lease = 4;
+}
+
+message DeleteConversationRequest {
+  string request_id = 1;
+  string conversation_id = 2;
+  RunLease lease = 3;
+}
+
+message DeleteConversationResponse {
+  bool deleted = 1;
+}
+
+message HarnessEvent {
+  string event = 1;
+  string request_id = 2;
+  string run_id = 3;
+  string stage = 4;
+  string field = 5;
+  string delta = 6;
+  int64 seq = 7;
+  string error_code = 8;
+  string error_message = 9;
+  string result_json = 10;
+  string resource_id = 11;
+  int64 state_version = 12;
+}
+
+service AssistantHarnessService {
+  rpc PingAssistantHarness(PingAssistantHarnessRequest) returns (PingAssistantHarnessResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc CreateConversation(CreateConversationRequest) returns (Conversation);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ListConversations(ListConversationsRequest) returns (ConversationPage);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetConversation(GetConversationRequest) returns (Conversation);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetMessages(GetMessagesRequest) returns (ConversationMessagePage);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc RenameConversation(RenameConversationRequest) returns (Conversation);
+  rpc DeleteConversation(DeleteConversationRequest) returns (DeleteConversationResponse);
+  rpc ResolveTurn(ResolveTurnRequest) returns (ResolveTurnResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc Chat(ChatRequest) returns (stream HarnessEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ResumeRun(ResumeRunRequest) returns (stream HarnessEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc InterpretReport(InterpretReportRequest) returns (stream HarnessEvent);
+  rpc GenerateRecommendations(GenerateRecommendationsRequest) returns (GenerateRecommendationsResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc QuickReaderChat(QuickReaderChatRequest) returns (stream HarnessEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc SaveQuickReaderConversation(SaveQuickReaderConversationRequest) returns (Conversation);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc CorrectText(CorrectTextRequest) returns (CorrectTextResponse);
+}

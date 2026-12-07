@@ -1,7 +1,17 @@
-﻿package org.example.front.pages.main
+package org.example.front.pages.main
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.TimeZone
@@ -14,10 +24,68 @@ import org.example.front.model.WrongBookItem
 import org.example.front.network.EduApiClient
 import kotlin.time.Clock
 
-// 共享层暂未引入统一状态模型，这里先用状态容器承载首页数据聚合。
-class MainPageStateHolder(
+sealed interface MainPageIntent {
+    data class Load(val userId: Long, val displayName: String) : MainPageIntent
+    data class UpdateGreeting(val displayName: String) : MainPageIntent
+    data object Retry : MainPageIntent
+}
+
+sealed interface MainPageEffect {
+    data class ShowMessage(val message: String) : MainPageEffect
+}
+
+class MainPageViewModel(
     private val apiClient: EduApiClient
-) {
+) : ViewModel() {
+    private val _state = MutableStateFlow<MainPageUiState>(MainPageUiState.Loading)
+    val state: StateFlow<MainPageUiState> = _state.asStateFlow()
+
+    private val _effects = MutableSharedFlow<MainPageEffect>(extraBufferCapacity = 1)
+    val effects: SharedFlow<MainPageEffect> = _effects.asSharedFlow()
+
+    private var lastUserId: Long = 0L
+    private var lastDisplayName: String = ""
+    private var loadJob: kotlinx.coroutines.Job? = null
+
+    fun dispatch(intent: MainPageIntent) {
+        when (intent) {
+            is MainPageIntent.Load -> {
+                lastUserId = intent.userId
+                lastDisplayName = intent.displayName
+                loadInternal(intent.userId, intent.displayName)
+            }
+
+            is MainPageIntent.UpdateGreeting -> {
+                lastDisplayName = intent.displayName
+                val current = _state.value
+                if (current is MainPageUiState.Success) {
+                    _state.value = current.copy(
+                        dashboard = current.dashboard.copy(
+                            greeting = buildGreeting(intent.displayName)
+                        )
+                    )
+                }
+            }
+
+            MainPageIntent.Retry -> loadInternal(lastUserId, lastDisplayName)
+        }
+    }
+
+    private fun loadInternal(userId: Long, displayName: String) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch(Dispatchers.Default) {
+            // Preserve already-rendered content while refreshing; only an empty
+            // first render needs the blocking loading state.
+            if (_state.value !is MainPageUiState.Success) {
+                _state.value = MainPageUiState.Loading
+            }
+            _state.value = load(userId, displayName)
+            val latest = _state.value
+            if (latest is MainPageUiState.Error) {
+                _effects.emit(MainPageEffect.ShowMessage(latest.message))
+            }
+        }
+    }
     /** 纯函数：构建问候语，不触发网络请求。 */
     fun buildGreeting(displayName: String): String {
         return "你好，${displayName.ifBlank { "同学" }}"
@@ -29,11 +97,12 @@ class MainPageStateHolder(
                 dashboard = buildDashboard(
                     userId = 0L,
                     displayName = displayName,
-                    weekly = emptyWeeklyReport(),
-                    wrongBook = emptyList(),
-                    recommendations = emptyList(),
-                    plans = emptyList()
-                )
+                    weekly = null,
+                    wrongBook = null,
+                    recommendations = null,
+                    plans = null
+                ),
+                partialErrors = listOf("登录后可同步周报、错题、推荐和计划。")
             )
         }
 
@@ -62,44 +131,33 @@ class MainPageStateHolder(
             )
         }
 
-        val weekly = weeklyResult.getOrElse { emptyWeeklyReport() }
-        val wrongBook = wrongBookResult.getOrElse { emptyList() }
-        val recommendations = recommendationResult.getOrElse { emptyList() }
-        val plans = plansResult.getOrElse { org.example.front.model.WeekPlansResponse("", "", emptyList()) }.tasks
+        val weekly = weeklyResult.getOrNull()
+        val wrongBook = wrongBookResult.getOrNull()
+        val recommendations = recommendationResult.getOrNull()
+        val plans = plansResult.getOrNull()?.tasks
 
         MainPageUiState.Success(
-            dashboard = buildDashboard(userId, displayName, weekly, wrongBook, recommendations, plans)
-        )
-    }
-
-    private fun emptyWeeklyReport(): WeeklyReport {
-        return WeeklyReport(
-            weekStart = "--",
-            weekEnd = "--",
-            totalProblems = 0,
-            correctProblems = 0,
-            totalRecites = 0,
-            avgReciteAccuracy = 0.0,
-            dailyStats = emptyList()
+            dashboard = buildDashboard(userId, displayName, weekly, wrongBook, recommendations, plans),
+            partialErrors = errors
         )
     }
 
     private fun buildDashboard(
         userId: Long,
         displayName: String,
-        weekly: WeeklyReport,
-        wrongBook: List<WrongBookItem>,
-        recommendations: List<RecommendationItem>,
-        plans: List<StudyPlanItem>
+        weekly: WeeklyReport?,
+        wrongBook: List<WrongBookItem>?,
+        recommendations: List<RecommendationItem>?,
+        plans: List<StudyPlanItem>?
     ): MainPageDashboard {
         val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-        val summaryAccuracy = if (weekly.totalProblems > 0) {
+        val summaryAccuracy = if (weekly != null && weekly.totalProblems > 0) {
             weekly.correctProblems.toDouble() / weekly.totalProblems.toDouble() * 100.0
         } else {
-            weekly.avgReciteAccuracy
+            weekly?.avgReciteAccuracy ?: 0.0
         }
 
-        val weakPoints = wrongBook
+        val weakPoints = wrongBook.orEmpty()
             .groupingBy { it.knowledgeTag }
             .eachCount()
             .entries
@@ -107,15 +165,15 @@ class MainPageStateHolder(
             .take(3)
             .map { WeakPoint(knowledgeTag = it.key, count = it.value) }
 
-        val photoProgress = if (weekly.totalProblems > 0) {
+        val photoProgress = if (weekly != null && weekly.totalProblems > 0) {
             (weekly.correctProblems.toFloat() / weekly.totalProblems.toFloat()).coerceIn(0f, 1f)
         } else {
             0f
         }
 
-        val reciteProgress = (weekly.avgReciteAccuracy.toFloat() / 100f).coerceIn(0f, 1f)
+        val reciteProgress = ((weekly?.avgReciteAccuracy ?: 0.0).toFloat() / 100f).coerceIn(0f, 1f)
 
-        val feed = recommendations
+        val feed = recommendations.orEmpty()
             .sortedByDescending { it.priority }
             .take(3)
             .map {
@@ -130,19 +188,23 @@ class MainPageStateHolder(
 
         return MainPageDashboard(
             greeting = buildGreeting(displayName),
-            weekRange = "${weekly.weekStart} ~ ${weekly.weekEnd}",
+            weekRange = weekly?.let { "${it.weekStart} ~ ${it.weekEnd}" } ?: "本周数据暂不可用",
             summaryAccuracy = summaryAccuracy,
-            totalProblems = weekly.totalProblems,
-            correctProblems = weekly.correctProblems,
-            totalRecites = weekly.totalRecites,
-            totalLearningLoad = weekly.totalProblems + weekly.totalRecites,
+            totalProblems = weekly?.totalProblems ?: 0,
+            correctProblems = weekly?.correctProblems ?: 0,
+            totalRecites = weekly?.totalRecites ?: 0,
+            totalLearningLoad = (weekly?.totalProblems ?: 0) + (weekly?.totalRecites ?: 0),
             photoProgress = photoProgress,
             reciteProgress = reciteProgress,
-            pendingWrongCount = wrongBook.size,
-            aiRecommendationCount = recommendations.size,
+            pendingWrongCount = wrongBook?.size ?: 0,
+            aiRecommendationCount = recommendations?.size ?: 0,
             weakPoints = weakPoints,
             recommendationFeed = feed,
-            todayPlanSection = buildMainTodayPlanSection(today, plans)
+            todayPlanSection = buildMainTodayPlanSection(today, plans.orEmpty()),
+            weeklyAvailable = weekly != null,
+            wrongBookAvailable = wrongBook != null,
+            recommendationsAvailable = recommendations != null,
+            plansAvailable = plans != null
         )
     }
 
@@ -159,3 +221,5 @@ class MainPageStateHolder(
         return date.plus(-shift, DateTimeUnit.DAY)
     }
 }
+
+

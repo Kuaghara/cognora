@@ -4,30 +4,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,16 +33,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import front.composeapp.generated.resources.Res
+import front.composeapp.generated.resources.ic_feature_school
+import front.composeapp.generated.resources.ic_feature_template
+import front.composeapp.generated.resources.ic_v10_back
+import front.composeapp.generated.resources.ic_v10_close
 import org.example.front.model.SpaceItem
 import org.example.front.model.SpaceTemplateOption
-import org.example.front.pages.plan.detectLearningSpacePreset
-import org.example.front.pages.plan.buildLearningSpacePersonaDraft
-import org.example.front.pages.plan.DEFAULT_ASSISTANT_AVATAR
-import org.example.front.pages.plan.DEFAULT_ASSISTANT_BIO
-import org.example.front.pages.plan.DEFAULT_ASSISTANT_NAME
-import org.example.front.pages.common.LearningUiStyle
+import org.example.front.pages.common.V10AppBar
+import org.example.front.pages.common.V10BottomSheet
+import org.example.front.pages.common.V10Card
+import org.example.front.pages.common.V10ConfirmSheet
+import org.example.front.pages.common.V10HorizontalDivider
+import org.example.front.pages.common.V10IconBadge
+import org.example.front.pages.common.V10IconButton
+import org.example.front.pages.common.V10Pill
+import org.example.front.pages.common.V10PrimaryButton
+import org.example.front.pages.common.V10SectionTitle
+import org.example.front.pages.common.v10InputColors
 import org.example.front.pages.plan.defaultVisibleSecondaryFeatureCodes
+import org.example.front.pages.plan.detectLearningSpacePreset
 import org.example.front.pages.plan.normalizeSecondaryFeatureCodes
+import org.example.front.ui.components.AppButtonVariant
+import org.example.front.ui.theme.UiTokens
 
 @Composable
 fun SpaceOnboardingPage(
@@ -59,43 +66,49 @@ fun SpaceOnboardingPage(
 ) {
     val createDraft = rememberSpaceCreateDraftState(uiState)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(UiTokens.Colors.background)
             .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
+        V10AppBar(
+            title = "开始学习",
+            subtitle = "先创建或激活一个学习空间"
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
-                start = 14.dp,
-                top = 12.dp,
-                end = 14.dp,
-                bottom = 28.dp
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space18,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space28
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space20)
         ) {
             item {
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.86f)
-                    )
+                    shape = RoundedCornerShape(UiTokens.Radius.form),
+                    color = UiTokens.Colors.darkSurface,
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space20),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)
                     ) {
                         Text(
                             text = "创建你的学习空间",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = UiTokens.Colors.onDark
                         )
                         Text(
-                            text = "系统检测到当前账号没有激活空间，请先选择或新建一个空间。",
+                            text = "不同空间的计划、错题本、资料与 AI 助教互相隔离，保持节奏清爽。",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = UiTokens.Colors.darkMuted
                         )
                     }
                 }
@@ -103,29 +116,28 @@ fun SpaceOnboardingPage(
 
             if (uiState.isLoading && uiState.spaces.isEmpty()) {
                 item {
-                    HintCard("正在加载学习空间...")
+                    HintCard("正在加载学习空间…")
                 }
             }
 
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
                 item {
-                    HintCard(uiState.errorMessage.orEmpty())
+                    HintCard(uiState.visibleErrorText.orEmpty(), isError = true)
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
+                V10Card(
+                    color = UiTokens.Colors.surface,
+                    borderColor = UiTokens.Colors.border,
+                    contentPadding = PaddingValues(UiTokens.Spacing.space16),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)) {
                         Text(
                             text = "新建空间",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.text,
                         )
                         SpaceTemplateSelector(
                             options = createDraft.templateOptions,
@@ -137,24 +149,31 @@ fun SpaceOnboardingPage(
                             onValueChange = { createDraft.onNameChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            placeholder = { Text("例如：中考冲刺空间") }
-                        )
-                        Text(
-                            text = if (createDraft.isCustomTemplate) {
-                                "自定义空间需要填写名称"
-                            } else {
-                                "可留空，默认名称：${createDraft.selectedTemplate.defaultSpaceName}"
+                            label = { Text("空间名称") },
+                            placeholder = { Text("例如：考研数学冲刺") },
+                            supportingText = {
+                                Text(
+                                    if (createDraft.isCustomTemplate) {
+                                        "自定义空间需要填写名称"
+                                    } else {
+                                        "可留空，默认名称：${createDraft.selectedTemplate.defaultSpaceName}"
+                                    }
+                                )
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            shape = RoundedCornerShape(UiTokens.Radius.input),
+                            colors = v10InputColors(),
                         )
-                        Button(
-                            onClick = { onCreateSpace(createDraft.selectedTemplate.code, createDraft.name.trim()) },
+                        V10PrimaryButton(
+                            text = "新建并进入",
+                            onClick = {
+                                onCreateSpace(
+                                    createDraft.selectedTemplate.code,
+                                    createDraft.name.trim()
+                                )
+                            },
                             enabled = createDraft.createEnabled,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("新建并进入")
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -168,11 +187,15 @@ fun SpaceOnboardingPage(
                     Text(
                         text = "已有空间",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        color = UiTokens.Colors.text,
                     )
-                    TextButton(onClick = onRefresh, enabled = !uiState.isMutating) {
-                        Text("刷新")
-                    }
+                    V10Pill(
+                        text = "刷新",
+                        modifier = Modifier.clickable(enabled = !uiState.isMutating, onClick = onRefresh),
+                        foreground = UiTokens.Colors.primaryStrong,
+                        background = UiTokens.Colors.primarySoft,
+                    )
                 }
             }
 
@@ -194,7 +217,6 @@ fun SpaceOnboardingPage(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpaceSwitcherBottomSheet(
     uiState: SpaceUiState,
@@ -205,39 +227,16 @@ fun SpaceSwitcherBottomSheet(
 ) {
     val createDraft = rememberSpaceCreateDraftState(uiState)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface
+    V10BottomSheet(
+        title = "切换学习空间",
+        subtitle = "当前：${uiState.currentSpace?.displayNameText() ?: "未激活"}",
+        onDismiss = onDismiss,
     ) {
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = "切换学习空间",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "当前：${uiState.currentSpace?.displayNameText() ?: "未激活"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
-
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = 8.dp,
-                end = 16.dp,
-                bottom = 8.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .heightIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
         ) {
             items(uiState.spaces, key = { it.id }) { space ->
                 SpaceSelectCard(
@@ -249,91 +248,83 @@ fun SpaceSwitcherBottomSheet(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
+                V10Card(
+                    color = UiTokens.Colors.surface,
+                    borderColor = UiTokens.Colors.border,
+                    contentPadding = PaddingValues(UiTokens.Spacing.space14),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("模板选择", fontWeight = FontWeight.SemiBold)
+                    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10)) {
+                        Text(
+                            text = "快速新建空间",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.Colors.text,
+                        )
                         SpaceTemplateSelector(
                             options = createDraft.templateOptions,
                             selectedCode = createDraft.selectedTemplate.code,
                             onSelected = { createDraft.onTemplateChanged(it) }
                         )
-                        Text(
-                            text = if (createDraft.isCustomTemplate) {
-                                "当前为自定义模板，空间名必填"
-                            } else {
-                                "当前为预设模板，可留空使用默认空间名"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("新建空间", fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = createDraft.name,
                             onValueChange = { createDraft.onNameChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            placeholder = { Text("输入空间名") }
-                        )
-                        Text(
-                            text = if (createDraft.isCustomTemplate) {
-                                "自定义模板请填写空间名称"
-                            } else {
-                                "预设模板可留空名称"
+                            label = { Text("空间名称") },
+                            placeholder = {
+                                Text(
+                                    if (createDraft.isCustomTemplate) {
+                                        "必填，例如：英语冲刺"
+                                    } else {
+                                        "留空则使用：${createDraft.selectedTemplate.defaultSpaceName}"
+                                    }
+                                )
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            trailingIcon = if (createDraft.name.isNotEmpty()) {
+                                {
+                                    V10IconButton(
+                                        icon = Res.drawable.ic_v10_close,
+                                        contentDescription = "清空空间名称",
+                                        onClick = { createDraft.onNameChanged("") },
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            shape = RoundedCornerShape(UiTokens.Radius.input),
+                            colors = v10InputColors(),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = onOpenManage,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("管理空间")
-                            }
-                            Button(
-                                onClick = { onCreateSpace(createDraft.selectedTemplate.code, createDraft.name.trim()) },
-                                enabled = createDraft.createEnabled,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("新建")
-                            }
-                        }
                     }
                 }
             }
 
-            if (!uiState.errorMessage.isNullOrBlank()) {
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
                 item {
-                    HintCard(uiState.errorMessage.orEmpty())
+                    HintCard(uiState.visibleErrorText.orEmpty(), isError = true)
                 }
             }
         }
-        Box(modifier = Modifier.padding(bottom = 8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space10),
+        ) {
+            V10PrimaryButton(
+                text = "管理空间",
+                onClick = onOpenManage,
+                variant = AppButtonVariant.SECONDARY,
+                modifier = Modifier.weight(1f),
+            )
+            V10PrimaryButton(
+                text = "新建空间",
+                onClick = {
+                    onCreateSpace(createDraft.selectedTemplate.code, createDraft.name.trim())
+                },
+                enabled = createDraft.createEnabled,
+                variant = AppButtonVariant.PRIMARY,
+                modifier = Modifier.weight(1.3f),
+            )
+        }
     }
 }
 
@@ -350,26 +341,14 @@ fun SpaceManagePage(
     onAssistantEditorOpened: () -> Unit = {},
     onDeleteSpace: (Long) -> Unit
 ) {
-    var deletingSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
-    var editingPersonaSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
-    var personaName by remember(uiState.userId) { mutableStateOf(DEFAULT_ASSISTANT_NAME) }
-    var personaAvatarKey by remember(uiState.userId) { mutableStateOf(DEFAULT_ASSISTANT_AVATAR) }
-    var personaBio by remember(uiState.userId) {
-        mutableStateOf(DEFAULT_ASSISTANT_BIO)
-    }
+    @Suppress("UNUSED_VARIABLE")
+    val keepPersonaCallback = onUpdateAssistantPersona
+    var deletingSpace by remember(uiState.userId) { mutableStateOf<SpaceItem?>(null) }
     var editingWorkspaceSpaceId by remember(uiState.userId) { mutableStateOf<Long?>(null) }
     var workspaceSecondaryCodes by remember(uiState.userId) {
         mutableStateOf(defaultVisibleSecondaryFeatureCodes())
     }
     val controlsEnabled = !uiState.isMutating
-
-    fun openPersonaEditor(spaceId: Long) {
-        val personaDraft = buildLearningSpacePersonaDraft(uiState.assistantPersonaBySpace[spaceId])
-        personaName = personaDraft.assistantName
-        personaAvatarKey = personaDraft.assistantAvatarKey
-        personaBio = personaDraft.assistantBio
-        editingPersonaSpaceId = spaceId
-    }
 
     fun openWorkspaceEditor(space: SpaceItem) {
         val savedCodes = uiState.workspaceConfigBySpace[space.id]?.secondaryFeatures
@@ -381,132 +360,190 @@ fun SpaceManagePage(
         editingWorkspaceSpaceId = space.id
     }
 
-    LaunchedEffect(autoOpenAssistantSpaceId, uiState.assistantPersonaBySpace, uiState.spaces.size) {
+    LaunchedEffect(autoOpenAssistantSpaceId, uiState.spaces.size) {
         val targetSpaceId = autoOpenAssistantSpaceId ?: return@LaunchedEffect
-        if (editingPersonaSpaceId != null) return@LaunchedEffect
         if (uiState.spaces.none { it.id == targetSpaceId }) return@LaunchedEffect
-        openPersonaEditor(targetSpaceId)
         onAssistantEditorOpened()
+        onOpenAiSettings(targetSpaceId)
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.98f))
+            .background(UiTokens.Colors.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        V10AppBar(
+            title = "空间管理",
+            subtitle = "管理激活空间、AI 助教与首屏小功能",
+            navigationIcon = Res.drawable.ic_v10_back,
+            navigationDescription = "返回",
+            onNavigationClick = onBack,
+        )
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                top = 10.dp,
-                end = 12.dp,
-                bottom = LearningUiStyle.pageBottomSafePadding
+                start = UiTokens.Spacing.pageHorizontal,
+                top = UiTokens.Spacing.space16,
+                end = UiTokens.Spacing.pageHorizontal,
+                bottom = UiTokens.Spacing.space24
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space14)
         ) {
             item {
-                Card(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    V10SectionTitle(
+                        title = "我的学习空间",
+                        meta = "${uiState.spaces.size} 个",
+                        modifier = Modifier.weight(1f),
+                    )
+                    V10Pill(
+                        text = "刷新",
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = onBack) { Text("返回") }
-                        Text(
-                            text = "空间管理",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        TextButton(onClick = onRefresh, enabled = controlsEnabled) { Text("刷新") }
-                    }
+                            .padding(start = UiTokens.Spacing.space10)
+                            .clickable(enabled = controlsEnabled, onClick = onRefresh),
+                        foreground = UiTokens.Colors.primaryStrong,
+                        background = UiTokens.Colors.primarySoft,
+                    )
+                }
+            }
+
+            if (!uiState.visibleErrorText.isNullOrBlank()) {
+                item {
+                    HintCard(uiState.visibleErrorText.orEmpty(), isError = true)
                 }
             }
 
             if (uiState.spaces.isEmpty() && !uiState.isLoading) {
                 item {
-                    HintCard("暂无学习空间。")
+                    HintCard("暂无学习空间，可在切换面板中快速新建。")
                 }
             }
 
             items(uiState.spaces, key = { it.id }) { space ->
+                val isCurrent = uiState.currentSpace?.id == space.id
+                val isPending = uiState.pendingSpaceId == space.id && uiState.isMutating
+                val dDay = space.dDayLabel()
+                val personaName = uiState.assistantPersonaBySpace[space.id]
+                    ?.assistantName
+                    ?.takeIf { it.isNotBlank() }
+
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(UiTokens.Radius.card),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isCurrent) UiTokens.Colors.surface else UiTokens.Colors.background
+                    ),
                     border = BorderStroke(
-                        1.dp,
-                        if (uiState.currentSpace?.id == space.id) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-                        }
-                    )
+                        width = if (isCurrent) 1.5.dp else UiTokens.Sizes.hairline,
+                        color = if (isCurrent) UiTokens.Colors.primary else UiTokens.Colors.borderCard
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(UiTokens.Spacing.space16),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12)
                     ) {
-                        Text(
-                            text = space.displayNameText(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = space.targetExamDateLabel(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { onActivateSpace(space.id) },
-                                enabled = controlsEnabled,
-                                modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space12),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            V10IconBadge(
+                                icon = if (isCurrent) Res.drawable.ic_feature_school else Res.drawable.ic_feature_template,
+                                contentDescription = space.displayNameText(),
+                                tint = if (isCurrent) UiTokens.Colors.primary else UiTokens.Colors.reading,
+                                background = if (isCurrent) UiTokens.Colors.primarySoft else UiTokens.Colors.readingSoft,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
                             ) {
-                                Text(if (uiState.currentSpace?.id == space.id) "当前空间" else "设为当前")
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = space.displayNameText(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = UiTokens.Colors.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (isCurrent) {
+                                        V10Pill(
+                                            text = "当前空间",
+                                            foreground = UiTokens.Colors.onPrimary,
+                                            background = UiTokens.Colors.primary,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = buildString {
+                                        append(space.targetExamDateLabel())
+                                        if (!dDay.isNullOrBlank()) append(" · $dDay")
+                                        if (!personaName.isNullOrBlank()) append(" · 助教：$personaName")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UiTokens.Colors.hint,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            OutlinedButton(
+                        }
+
+                        V10HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8),
+                        ) {
+                            if (!isCurrent) {
+                                V10PrimaryButton(
+                                    text = if (isPending) "切换中…" else "设为当前",
+                                    onClick = { onActivateSpace(space.id) },
+                                    enabled = controlsEnabled,
+                                    variant = AppButtonVariant.SOFT,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            V10PrimaryButton(
+                                text = "AI 助教",
                                 onClick = { onOpenAiSettings(space.id) },
                                 enabled = controlsEnabled,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("编辑")
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                onClick = { openPersonaEditor(space.id) },
-                                enabled = controlsEnabled,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("AI助理")
-                            }
-                            OutlinedButton(
+                                variant = if (isCurrent) AppButtonVariant.SOFT else AppButtonVariant.SECONDARY,
+                                modifier = Modifier.weight(1f),
+                            )
+                            V10PrimaryButton(
+                                text = "小功能",
                                 onClick = { openWorkspaceEditor(space) },
                                 enabled = controlsEnabled,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("小功能")
-                            }
+                                variant = AppButtonVariant.SECONDARY,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = { deletingSpaceId = space.id },
-                                enabled = controlsEnabled,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("删除")
-                            }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            V10Pill(
+                                text = "删除空间",
+                                modifier = Modifier.clickable(enabled = controlsEnabled) {
+                                    deletingSpace = space
+                                },
+                                foreground = UiTokens.Colors.error,
+                                background = UiTokens.Colors.errorSoft,
+                            )
                         }
                     }
                 }
@@ -514,89 +551,18 @@ fun SpaceManagePage(
         }
     }
 
-    if (deletingSpaceId != null) {
-        val targetSpaceId = deletingSpaceId
-        AlertDialog(
-            onDismissRequest = { deletingSpaceId = null },
-            title = { Text("删除空间") },
-            text = { Text("删除后不可恢复，确认继续？") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (targetSpaceId != null) {
-                            onDeleteSpace(targetSpaceId)
-                        }
-                        deletingSpaceId = null
-                    }
-                ) {
-                    Text("确认删除")
-                }
+    deletingSpace?.let { target ->
+        V10ConfirmSheet(
+            title = "删除学习空间",
+            message = "删除「${target.displayNameText()}」后，该空间下的计划、错题记录与专属助教配置将无法恢复，确认继续？",
+            confirmText = "确认删除",
+            isDestructive = true,
+            isConfirming = uiState.isMutating && uiState.pendingSpaceId == target.id,
+            onDismiss = { deletingSpace = null },
+            onConfirm = {
+                onDeleteSpace(target.id)
+                deletingSpace = null
             },
-            dismissButton = {
-                TextButton(onClick = { deletingSpaceId = null }) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    if (editingPersonaSpaceId != null) {
-        val targetSpaceId = editingPersonaSpaceId
-        AlertDialog(
-            onDismissRequest = { editingPersonaSpaceId = null },
-            title = { Text("自定义AI助理") },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = personaName,
-                        onValueChange = { personaName = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("助理名称") }
-                    )
-                    OutlinedTextField(
-                        value = personaAvatarKey,
-                        onValueChange = { personaAvatarKey = it },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("头像Key（book/star/coach）") }
-                    )
-                    OutlinedTextField(
-                        value = personaBio,
-                        onValueChange = { personaBio = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        maxLines = 5,
-                        label = { Text("人物简介（20-100字）") }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (targetSpaceId != null) {
-                            onUpdateAssistantPersona(
-                                targetSpaceId,
-                                personaName.trim(),
-                                personaAvatarKey.trim(),
-                                personaBio.trim()
-                            )
-                        }
-                        editingPersonaSpaceId = null
-                    },
-                    enabled = personaName.isNotBlank()
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingPersonaSpaceId = null }) {
-                    Text("取消")
-                }
-            }
         )
     }
 
@@ -630,39 +596,53 @@ private fun SpaceTemplateSelector(
     selectedCode: String,
     onSelected: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space8)) {
         options.forEach { option ->
             val selected = option.code == selectedCode
-            OutlinedButton(
-                onClick = { onSelected(option.code) },
-                modifier = Modifier.fillMaxWidth(),
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelected(option.code) },
+                shape = RoundedCornerShape(UiTokens.Radius.control),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected) UiTokens.Colors.primarySoft else UiTokens.Colors.background
+                ),
                 border = BorderStroke(
-                    width = if (selected) 1.2.dp else 1.dp,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                    }
-                )
+                    width = if (selected) 1.5.dp else UiTokens.Sizes.hairline,
+                    color = if (selected) UiTokens.Colors.primary else UiTokens.Colors.borderCard
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(UiTokens.Spacing.space14),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                    Text(
-                        text = option.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
+                    ) {
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) UiTokens.Colors.primaryStrong else UiTokens.Colors.text
+                        )
+                        Text(
+                            text = option.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.Colors.hint
+                        )
+                    }
+                    if (selected) {
+                        V10Pill(
+                            text = "✓ 已选",
+                            foreground = UiTokens.Colors.onPrimary,
+                            background = UiTokens.Colors.primary,
+                        )
+                    }
                 }
             }
         }
@@ -680,38 +660,32 @@ private fun SpaceSelectCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(UiTokens.Radius.card),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.84f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
+            containerColor = if (selected) UiTokens.Colors.primarySoft else UiTokens.Colors.background
         ),
         border = BorderStroke(
-            width = if (selected) 1.2.dp else 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-            }
-        )
+            width = if (selected) 1.5.dp else UiTokens.Sizes.hairline,
+            color = if (selected) UiTokens.Colors.primary else UiTokens.Colors.borderCard
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = UiTokens.Elevation.none)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = UiTokens.Spacing.space16, vertical = UiTokens.Spacing.space14),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2)
             ) {
                 Text(
                     text = space.displayNameText(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.Colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -723,41 +697,37 @@ private fun SpaceSelectCard(
                         "${space.targetExamDateLabel()} · $dDay"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = UiTokens.Colors.hint
                 )
             }
 
-            Text(
+            V10Pill(
                 text = when {
                     pending -> "切换中"
                     selected -> "当前"
                     else -> "进入"
                 },
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                foreground = if (selected) UiTokens.Colors.onPrimary else UiTokens.Colors.primaryStrong,
+                background = if (selected) UiTokens.Colors.primary else UiTokens.Colors.surfaceMuted,
             )
         }
     }
 }
 
 @Composable
-private fun HintCard(text: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
+private fun HintCard(text: String, isError: Boolean = false) {
+    V10Card(
+        color = if (isError) UiTokens.Colors.errorSoft else UiTokens.Colors.surface,
+        borderColor = if (isError) UiTokens.Colors.error.copy(alpha = 0.28f) else UiTokens.Colors.borderCard,
+        contentPadding = PaddingValues(
+            horizontal = UiTokens.Spacing.space14,
+            vertical = UiTokens.Spacing.space12,
+        ),
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (isError) UiTokens.Colors.error else UiTokens.Colors.hint
         )
     }
 }

@@ -4,15 +4,15 @@
 
 ## 当前任务状态
 
-项目处于重构设计阶段，目标技术栈已切换：
+双后端与 KMP 客户端重构骨架已落地，当前进入历史债务清理与 P0 主链路验收阶段：
 
-- `business-api/`：Go，业务 API/BFF，拥有 `business_db`，负责 OCR/ASR 业务编排。
-- `ai-service/`：Python + LangChain/LangGraph，拥有 `ai_db`，负责 OCR/ASR 模型推理。
-- `front/`：Kotlin Multiplatform + Compose + MVI。
+- `business-api/`：Go，业务 API/BFF，拥有 `business_db`，负责 OCR/ASR 业务编排（Docker 宿主机端口 `18080`）。
+- `ai-service/`：Python + LangChain/LangGraph，拥有 `ai_db` 与 TTL-only `ai-redis`，负责 Harness、工具调用与 OCR/ASR 模型推理。
+- `front/`：Kotlin Multiplatform + Compose + MVI + Koin + Navigation 2，仅调用 `business-api`。
 - `api/proto/`：内部 gRPC 契约。
 - 客户端只访问 `business-api`；`ai-service` 不直接访问业务库。
 
-当前 `backen-ktor/` 与 `inference/` 是迁移前基线，不应作为目标结构继续扩展。
+`backen-ktor/` 与 `inference/` 仅为迁移前历史基线，已冻结，不得继续扩展。
 
 ## 先读文档
 

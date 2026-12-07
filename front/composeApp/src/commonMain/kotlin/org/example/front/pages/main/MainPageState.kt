@@ -9,7 +9,10 @@ import org.example.front.model.StudyPlanItem
 sealed interface MainPageUiState {
     data object Loading : MainPageUiState
     data class Error(val message: String) : MainPageUiState
-    data class Success(val dashboard: MainPageDashboard) : MainPageUiState
+    data class Success(
+        val dashboard: MainPageDashboard,
+        val partialErrors: List<String> = emptyList()
+    ) : MainPageUiState
 }
 
 data class MainPageDashboard(
@@ -26,7 +29,11 @@ data class MainPageDashboard(
     val aiRecommendationCount: Int,
     val weakPoints: List<WeakPoint>,
     val recommendationFeed: List<MainRecommendation>,
-    val todayPlanSection: MainTodayPlanSection
+    val todayPlanSection: MainTodayPlanSection,
+    val weeklyAvailable: Boolean,
+    val wrongBookAvailable: Boolean,
+    val recommendationsAvailable: Boolean,
+    val plansAvailable: Boolean
 )
 
 data class WeakPoint(

@@ -29,9 +29,10 @@ data class LoginRequest(
 
 @Serializable
 data class UserProfile(
-    val userId: Long,
-    val username: String,
-    val displayName: String,
+    val userId: Long = 0L,
+    val publicId: String = "",
+    val username: String = "",
+    val displayName: String = "",
     val avatarKey: String = "book",
     val grade: String? = null
 )
@@ -49,6 +50,7 @@ data class ProfileUpdateRequest(
 @Serializable
 data class SpaceItem(
     val id: Long = 0L,
+    val publicId: String = "",
     val userId: Long = 0L,
     val name: String = "",
     val templateType: String? = null,
@@ -127,7 +129,12 @@ data class SpaceWorkspaceConfig(
     val spaceId: Long,
     val primaryFeatures: List<String> = emptyList(),
     val secondaryFeatures: List<String> = emptyList(),
-    val assistantCard: SpaceWorkspaceAssistantCard
+    val assistantCard: SpaceWorkspaceAssistantCard = SpaceWorkspaceAssistantCard(
+        title = "AI 助手",
+        assistantName = "知",
+        personaDescription = "",
+        quickAskEnabled = false
+    )
 )
 
 @Serializable
@@ -160,16 +167,82 @@ data class SpaceCuratedContentItem(
     val content: String,
     val tags: List<String> = emptyList(),
     val sortOrder: Int = 0,
-    val updatedAt: String
+    val updatedAt: String,
+    val anchor: String? = null,
+    val sectionIndex: Int = 0,
+    val progressPercent: Double = 0.0
+)
+
+data class SpaceCuratedContentPage(
+    val items: List<SpaceCuratedContentItem>,
+    val page: Int,
+    val size: Int,
+    val total: Int,
+    val hasNext: Boolean
+)
+
+data class AssistantPendingApproval(
+    val runId: String,
+    val sequenceNo: Int,
+    val toolName: String = "",
+    val prompt: String = "",
+    val preview: String = "",
+    val expiresAt: String? = null,
+    val actions: List<String> = listOf("APPROVE", "REJECT")
+)
+
+data class AssistantConversationSummary(
+    val id: String,
+    val title: String,
+    val state: String,
+    val activeRunId: String? = null,
+    val lastMessageAt: String? = null,
+    val pendingApproval: AssistantPendingApproval? = null,
+    val pendingInputPrompt: String? = null,
+    val pendingInputExpiresAt: String? = null
+)
+
+data class AssistantConversationPage(
+    val items: List<AssistantConversationSummary>,
+    val nextCursor: String? = null,
+    val hasNext: Boolean = false
+)
+
+data class AssistantHistoryPage(
+    val items: List<AssistantHistoryItem>,
+    val nextCursor: String? = null,
+    val hasNext: Boolean = false
 )
 
 // 拍题请求
+@Serializable
+data class PhotoOcrResult(
+    val text: String,
+    val engine: String = "",
+    val model: String = "",
+    val confidence: Double = 0.0,
+    val minConfidence: Double = 0.0,
+    val inferenceMs: Double = 0.0
+)
+
 @Serializable
 data class PhotoAnalyzeRequest(
     val userId: Long,
     val questionText: String,
     val ocrText: String,
-    val standardAnswer: String? = null
+    val standardAnswer: String? = null,
+    val imageBase64: String = "",
+    val mimeType: String = ""
+)
+
+@Serializable
+data class PhotoJudgeRequest(
+    val userId: Long,
+    val questionText: String,
+    val answerText: String,
+    val judgeSessionId: String,
+    val imageBase64: String = "",
+    val mimeType: String = ""
 )
 
 // 背诵请求
@@ -177,7 +250,8 @@ data class PhotoAnalyzeRequest(
 data class ReciteAnalyzeRequest(
     val userId: Long,
     val standardText: String,
-    val asrText: String
+    val asrText: String,
+    val articleId: Long? = null
 )
 
 @Serializable
@@ -223,6 +297,8 @@ data class AssistantChatRequest(
 
 data class SseStreamEvent(
     val event: String,
+    val runId: String? = null,
+    val resourceId: String? = null,
     val seq: Long? = null,
     val channel: String? = null,
     val field: String? = null,
@@ -235,6 +311,7 @@ data class SseStreamEvent(
     val message: String? = null,
     val done: Boolean = false,
     val isError: Boolean = false,
+    val isCancelled: Boolean = false,
     val payload: JsonElement? = null,
     val rawData: String = ""
 )
@@ -242,22 +319,41 @@ data class SseStreamEvent(
 // 拍题结果
 @Serializable
 data class PhotoAnalyzeResult(
-    val isCorrect: Boolean,
-    val score: Int,
+    val isCorrect: Boolean? = null,
+    val score: Int? = null,
     val errorType: String,
     val explanation: String,
     val standardAnswer: String? = null,
     val analysis: String? = null,
-    val knowledgeTags: List<String>
+    val knowledgeTags: List<String>,
+    val mode: String = "SOLVE",
+    val problemRecordId: String = "",
+    val judgeSessionId: String = "",
+    val resultSource: String? = null
 )
 
 // 背诵结果
 @Serializable
 data class ReciteAnalyzeResult(
+    val sessionId: String = "",
+    val articleTitle: String = "",
+    val targetText: String = "",
+    val recognizedText: String = "",
     val accuracy: Double,
-    val missingWords: List<String>,
-    val wrongWords: List<String>,
-    val suggestion: String
+    val missingWords: List<String> = emptyList(),
+    val wrongWords: List<String> = emptyList(),
+    val lowConfidenceWords: List<String> = emptyList(),
+    val suggestion: String = "",
+    val lowAccuracy: Boolean = false,
+    val comparisonVersion: String = "",
+    val suggestionSource: String = "",
+    val suggestedActions: List<ReciteSuggestedAction> = emptyList()
+)
+
+@Serializable
+data class ReciteSuggestedAction(
+    val type: String,
+    val label: String
 )
 
 // 助教结果
@@ -306,6 +402,16 @@ data class WrongBookAddRequest(
     val correctAnswerRaw: String,
     val knowledgeTag: String? = null,
     val sourceRecordId: Long? = null,
+    val sourceRecordPublicId: String? = null,
+    val priority: Int = 3
+)
+
+@Serializable
+data class WrongBookManualAddRequest(
+    val questionText: String,
+    val wrongAnswer: String = "",
+    val correctAnswer: String = "",
+    val knowledgeTag: String = "",
     val priority: Int = 3
 )
 
@@ -393,7 +499,15 @@ data class WeeklyReport(
     val correctProblems: Int,
     val totalRecites: Int,
     val avgReciteAccuracy: Double,
-    val dailyStats: List<DailyStat>
+    val dailyStats: List<DailyStat>,
+    val knowledgeTags: List<KnowledgeTagStat> = emptyList()
+)
+
+@Serializable
+data class KnowledgeTagStat(
+    val knowledgeTag: String,
+    val problemCount: Int,
+    val wrongCount: Int
 )
 
 @Serializable

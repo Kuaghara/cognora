@@ -13,4 +13,5 @@ expect object PhotoInputBridge {
         rightRatio: Float,
         bottomRatio: Float
     ): Result<String>
+    suspend fun recognizeTextOffline(base64Image: String): Result<String>
 }

@@ -2,76 +2,50 @@
 
 ## Project Structure & Module Organization
 
-Target architecture:
+- `business-api/`: Go API/BFF using `Router → Handler → Service → Repository`. Own `business_db`, REST/SSE/WebSocket, and the AI gRPC client.
+- `ai-service/`: Python + LangChain/LangGraph. Own Harness, tools, OCR/ASR inference, LLM adapters, `ai_db`, and TTL-only `ai-redis` state.
+- `front/composeApp/`: Kotlin Multiplatform client; use `commonMain`, `androidMain`/`iosMain`, and `commonTest`.
+- `api/proto/`: versioned contracts. `config/app.yaml`: backend ports, URLs, Redis, timeouts, models, and OCR/ASR settings.
+- `docs/spec/`: approved requirements, designs, contracts, roadmap, and UI standard.
 
-- `business-api/`: Go API and BFF. Organize as `Router → Handler → Service → Repository`; own `business_db`; own OCR/ASR business orchestration; expose REST/SSE/WebSocket; call AI over gRPC.
-- `ai-service/`: Python + LangChain/LangGraph. Own Harness, Tool Registry, context assembly, OCR/ASR model inference, LLM adapters, `ai_db`, and TTL-only `ai-redis` state.
-- `front/composeApp/`: Kotlin Multiplatform client. Shared UI/state/networking in `commonMain`, platform code in `androidMain`/`iosMain`, tests in `commonTest`; optional end-side multimodal model management stays in `front`.
-- `api/proto/`: versioned internal protobuf contracts shared by both backend services.
-- `config/app.yaml`: single backend source for ports, service URLs, Redis, heartbeat, timeouts, limits, model and OCR/ASR settings; local/docker profiles live in the same file.
-- `docs/spec/`: approved requirements, functional design, technical design, API/data contracts, Harness, roadmap, and the pending UI design standard.
-
-Current migration baseline:
-
-- `backen-ktor/`: legacy Kotlin/Ktor backend.
-- `inference/`: OCR/ASR POC that will move into `ai-service/app/inference/`.
-
-Do not extend the legacy backend unless the active work package explicitly targets migration. Complete `WP-P0-05` and `docs/spec/10-ui-design-standard.md` before UI implementation.
+`backen-ktor/` and `inference/` are migration baselines. Do not extend the legacy backend. Complete `WP-P0-05` and the UI standard before UI coding.
 
 ## Build, Test, and Development Commands
 
-Backend target commands:
-
 ```powershell
-cd business-api
-go test ./...
-go vet ./...
-go run ./cmd/business-api
-
-cd ai-service
-uv sync
-uv run pytest
-uv run ruff check .
-uv run python -m app.main
+cd business-api; go test ./...; go vet ./...; go run ./cmd/business-api
+cd ai-service; uv sync; uv run pytest; uv run ruff check .; uv run python -m app.main
+cd front; .\gradlew.bat :composeApp:testDebugUnitTest; .\gradlew.bat :composeApp:installDebug
 ```
 
-Frontend:
-
-```powershell
-cd front
-.\gradlew.bat :composeApp:testDebugUnitTest
-.\gradlew.bat :composeApp:installDebug
-```
-
-Contract checks: `buf lint api/proto`. Local backend orchestration: `docker compose up --build`. The client does not use Docker.
+Contracts: `buf lint api/proto`. Backend stack: `docker compose up --build`. The client is not containerized.
 
 ## Coding Style & Naming Conventions
 
-- Go: `gofmt`, short lowercase package names, `snake_case.go`, `*_test.go`; handlers only adapt protocols. Put stateless helpers in `internal/util`, not business logic.
-- Python: PEP 8, type hints, Ruff formatting/linting, `snake_case` modules and `test_*.py`.
-- Kotlin: official style, 4 spaces, UTF-8/LF. Use KMP MVI: `Screen → UiIntent → ViewModel → UseCase → Repository`, with immutable `UiState`, `StateFlow`, and `UiEffect`.
-- Keep service boundaries strict: client only calls `business-api`; `business_db` and `ai_db` run on separate MySQL instances; `ai-service` never connects directly to `business_db`; `ai-redis` stores only TTL temporary state.
+- Go: `gofmt`, lowercase packages, `snake_case.go`, `*_test.go`; handlers adapt protocols only.
+- Python: PEP 8, type hints, Ruff, `snake_case`, `test_*.py`.
+- Kotlin: official style, 4 spaces, UTF-8/LF. Use MVI: `Screen → UiIntent → ViewModel → UseCase → Repository`, immutable `UiState`, `StateFlow`, and `UiEffect`.
+- Client code calls only `business-api`. Databases stay physically isolated; `ai-service` never accesses `business_db`.
 
 ## Testing Guidelines
 
-Use Go `testing`, Python `pytest`, and Kotlin `commonTest`. Cover permissions, transactions, parsers, reducers, LangGraph branches, tool loops, streaming cancellation, and soft/hard deletion rules. Tests must not require live DeepSeek, private credentials, or production databases; use fakes and local test databases.
+Use Go `testing`, Python `pytest`, and Kotlin `commonTest`. Cover permissions, transactions, parsers, LangGraph branches, tool loops, Assistant `WAITING_INPUT`/`WAITING_APPROVAL` checkpoint recovery, `input_required` stream semantics, cancellation, and deletion rules. Use fakes and local databases; never require live model APIs, secrets, or production data.
 
-For Android visual checks, never pass a full-resolution phone screenshot directly to `view_image`. Capture it, downscale it to at most `360x800`, inspect only the small PNG, then delete temporary images and clear device logs:
+Downscale Android screenshots before inspection, then delete temporary files and clear device logs:
 
 ```powershell
-$full = Join-Path $env:TEMP "phone-full.png"
-$small = Join-Path $env:TEMP "phone-small.png"
+$full = Join-Path $env:TEMP "phone-full.png"; $small = Join-Path $env:TEMP "phone-small.png"
 adb -s <serial> exec-out screencap -p > $full
 ffmpeg -hide_banner -loglevel error -y -i $full -vf "scale=360:-2:flags=lanczos" -frames:v 1 $small
-# Inspect $small only, then remove $full and $small.
+# Inspect $small only, then remove both files.
 ```
 
 ## Commit & Pull Request Guidelines
 
-Use Conventional Commits with service scopes, for example `feat(ai-service): add langgraph plan tool`. Keep commits focused.
+Use Conventional Commits with service scopes, for example `feat(ai-service): add plan tool`. Keep commits focused.
 
-PRs should include the linked requirement/work package, changed services, test commands/results, API/protobuf/data impact, and screenshots or recordings for UI changes. Flow changes must include event sequences and cancellation behavior.
+PRs must link the work package, list changed services and test results, describe API/data impact, and include screenshots for UI changes. Flow changes require event sequences and cancellation behavior.
 
 ## Configuration & Security
 
-Never commit `.env*`, `local.properties`, JWT/model/internal-service keys, IDE state, or build outputs. Read ports, URLs, Redis, heartbeat and model provider settings from `config/app.yaml`; hardcoded endpoints are not allowed. Keep `business_db` and `ai_db` on separate MySQL instances with separate accounts and migrations. Keep all LLM provider keys only in `ai-service` and business DB credentials only in `business-api`. Update requirements, contracts, protobuf, both services, frontend, and documentation together when a cross-service contract changes.
+Never commit secrets, `local.properties`, IDE state, or build output. Read backend settings from `config/app.yaml`; hardcoded endpoints are forbidden. Keep LLM keys in `ai-service` and business DB credentials in `business-api`. Mobile auth uses Bearer JWT; WebSocket auth uses a one-time ticket. Service calls require mTLS, delegated JWT, and a TTL-bounded Run Lease with generation fencing.

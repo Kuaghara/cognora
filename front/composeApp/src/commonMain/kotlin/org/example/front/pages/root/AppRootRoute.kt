@@ -1,37 +1,31 @@
 package org.example.front.pages.root
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,38 +33,58 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import front.composeapp.generated.resources.Res
-import front.composeapp.generated.resources.ic_tab_assistant
+import front.composeapp.generated.resources.ic_feature_reading
 import front.composeapp.generated.resources.ic_tab_home
+import front.composeapp.generated.resources.ic_tab_plan
 import front.composeapp.generated.resources.ic_tab_profile
-import front.composeapp.generated.resources.ic_tab_space
-import org.example.front.model.LoginRequest
-import org.example.front.network.EduApiClient
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import org.example.front.core.auth.AuthenticatedApiClient
+import org.example.front.core.auth.BackendAuthService
+import org.example.front.di.appModule
 import org.example.front.pages.assistant.AssistantRoute
-import org.example.front.pages.assistant.AssistantStateHolder
+import org.example.front.pages.assistant.AssistantViewModel
 import org.example.front.pages.auth.AuthRoute
 import org.example.front.pages.main.MainPageRoute
 import org.example.front.pages.plan.LearningSpaceAiSettingsPage
-import org.example.front.pages.plan.LearningSpaceRoute
+import org.example.front.pages.plan.LearningSpaceRefreshEvents
+import org.example.front.pages.plan.ReadingRoute
 import org.example.front.pages.plan.PlanRoute
 import org.example.front.pages.photo.PhotoJudgeRoute
-import org.example.front.pages.profile.ProfilePage
+import org.example.front.pages.photo.PhotoJudgeViewModel
+import org.example.front.pages.profile.ProfileRoute
+import org.example.front.pages.report.WeeklyReportRoute
 import org.example.front.pages.recite.ReciteRoute
 import org.example.front.pages.space.SpaceManagePage
 import org.example.front.pages.space.SpaceOnboardingPage
-import org.example.front.pages.space.SpaceStateHolder
 import org.example.front.pages.space.SpaceSwitcherBottomSheet
+import org.example.front.pages.space.SpaceUiEffect
+import org.example.front.pages.space.SpaceUiIntent
+import org.example.front.pages.space.SpaceViewModel
+import org.example.front.model.SpaceItem
+import org.example.front.model.UserProfile
+import org.example.front.pages.space.SpaceUiState
 import org.example.front.pages.space.dDayLabel
 import org.example.front.pages.space.displayNameText
 import org.example.front.pages.space.goalText
 import org.example.front.pages.space.targetExamDateText
-import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.pages.wrongbook.WrongBookRoute
+import org.example.front.pages.wrongbook.WrongBookTab
 import org.example.front.platform.AppSettingsData
-import org.example.front.platform.LoginSessionStore
-import org.example.front.platform.PlatformSecrets
+import org.example.front.ui.theme.UiTokens
 import org.jetbrains.compose.resources.painterResource
-import kotlinx.coroutines.launch
+import org.koin.core.context.startKoin
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+import org.koin.mp.KoinPlatformTools
 import kotlin.math.abs
 
 private const val SWIPE_THRESHOLD_PX = 80f
@@ -81,199 +95,174 @@ fun AppRootRoute(
     appSettings: AppSettingsData = AppSettingsData(),
     onUpdateSettings: (AppSettingsData) -> Unit = {}
 ) {
-    val apiClient = remember { EduApiClient(PlatformSecrets.backendBaseUrl) }
-    val stateHolder = remember { AppRootStateHolder() }
-    val spaceStateHolder = remember(apiClient) { SpaceStateHolder(apiClient) }
-    val appScope = rememberCoroutineScope()
-    val uiState = stateHolder.uiState
-    val spaceUiState = spaceStateHolder.uiState
-    var isRestoringLogin by remember { mutableStateOf(true) }
-    var showSpaceSwitcher by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
-    var showSpaceManage by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
-    var showAiSettings by remember(uiState.currentUser?.userId) { mutableStateOf(false) }
-    var aiSettingsTargetSpaceId by remember(uiState.currentUser?.userId) { mutableStateOf<Long?>(null) }
-    var openTargetDateEditorSignal by remember(uiState.currentUser?.userId) { mutableStateOf(0L) }
+    // Koin 必须是进程级单例：相机等 ActivityResult 可能触发 Activity 重建，
+    // 组合级 KoinApplication 会在重建时重建整个容器，导致拍摄状态丢失。
+    KoinPlatformTools.defaultContext().getOrNull() ?: startKoin { modules(appModule) }
+    AppRootContent(
+        appSettings = appSettings,
+        onUpdateSettings = onUpdateSettings
+    )
+}
 
-    val assistantStateHolder = remember(uiState.currentUser?.userId, apiClient) {
-        uiState.currentUser?.let { user ->
-            AssistantStateHolder(
-                userId = user.userId,
-                apiClient = apiClient
-            )
-        }
-    }
+@Composable
+private fun AppRootContent(
+    appSettings: AppSettingsData,
+    onUpdateSettings: (AppSettingsData) -> Unit
+) {
+    val authenticatedApiClient = koinInject<AuthenticatedApiClient>()
+    val authService = koinInject<BackendAuthService>()
+    val learningSpaceRefreshEvents = koinInject<LearningSpaceRefreshEvents>()
+    val viewModel: AppRootViewModel = koinViewModel()
+    val spaceViewModel: SpaceViewModel = koinViewModel()
+    val uiState by viewModel.state.collectAsState()
+    val spaceUiState by spaceViewModel.state.collectAsState()
+    val navController = rememberNavController()
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val latestOnUpdateSettings by rememberUpdatedState(onUpdateSettings)
 
-    val homeUserId = uiState.currentUser?.userId ?: 0L
-    val homeDisplayName = uiState.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "同学"
-
-    LaunchedEffect(Unit) {
-        val saved = LoginSessionStore.load()
-        if (saved != null) {
-            apiClient.login(
-                LoginRequest(
-                    username = saved.username,
-                    password = saved.password
-                )
-            ).onSuccess { user ->
-                stateHolder.onAuthSuccess(user)
-            }.onFailure {
-                LoginSessionStore.clear()
+    val currentRoute = currentEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        AppDestination.fromRoute(currentRoute)?.let { destination ->
+            if (uiState.destination != destination) {
+                viewModel.dispatch(AppRootIntent.DestinationChanged(destination))
             }
         }
-        isRestoringLogin = false
     }
 
-    if (isRestoringLogin) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        )
-        return
-    }
-
-    if (uiState.showAuthPage) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp)
-        ) {
-            AuthRoute(
-                apiClient = apiClient,
-                onAuthSuccess = stateHolder::onAuthSuccess,
-                onClose = stateHolder::closeAuth
-            )
+    LaunchedEffect(authenticatedApiClient) {
+        authenticatedApiClient.sessionExpiredEvents.collect {
+            viewModel.dispatch(AppRootIntent.SessionExpired)
         }
-        return
+    }
+
+    LaunchedEffect(viewModel) {
+        coroutineScope {
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.effects.collect { effect ->
+                    when (effect) {
+                        is AppRootEffect.UpdateSettings -> latestOnUpdateSettings(effect.settings)
+                        else -> navController.handleRootEffect(effect)
+                    }
+                }
+            }
+            viewModel.dispatch(AppRootIntent.Initialize)
+        }
+    }
+
+    LaunchedEffect(spaceViewModel) {
+        spaceViewModel.effects.collect { effect ->
+            when (effect) {
+                is SpaceUiEffect.OperationFinished -> Unit
+
+                SpaceUiEffect.CloseSpacePanels -> {
+                    viewModel.dispatch(AppRootIntent.CloseSpaceSwitcher)
+                    viewModel.dispatch(AppRootIntent.CloseSpaceManage)
+                    viewModel.dispatch(AppRootIntent.CloseAiSettings)
+                }
+
+                SpaceUiEffect.CloseAiSettings -> {
+                    viewModel.dispatch(AppRootIntent.CloseAiSettings)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(learningSpaceRefreshEvents, spaceViewModel) {
+        learningSpaceRefreshEvents.events.collect {
+            spaceViewModel.dispatch(SpaceUiIntent.Refresh)
+        }
     }
 
     LaunchedEffect(uiState.currentUser?.userId) {
-        spaceStateHolder.bindUser(uiState.currentUser?.userId)
-        if (uiState.currentUser == null) {
-            showSpaceSwitcher = false
-            showSpaceManage = false
-            showAiSettings = false
-            openTargetDateEditorSignal = 0L
-        }
+        spaceViewModel.dispatch(SpaceUiIntent.BindUser(uiState.currentUser?.userId))
     }
 
-    LaunchedEffect(spaceUiState.requiresOnboarding) {
-        if (spaceUiState.requiresOnboarding) {
-            showSpaceSwitcher = false
-            showSpaceManage = false
-        }
-    }
-
-    val currentSpaceName = spaceUiState.currentSpace?.displayNameText() ?: "未激活空间"
-    val currentSpaceDday = spaceUiState.currentSpace?.dDayLabel()
-    val currentSpaceGoal = spaceUiState.currentSpace?.goalText()
-    val currentSpaceTargetDate = spaceUiState.currentSpace?.targetExamDateText()
-    fun closeAllSpacePanels() {
-        showSpaceSwitcher = false
-        showSpaceManage = false
-    }
-    fun launchSpaceMutation(
-        onSuccess: () -> Unit = {},
-        action: suspend () -> Result<Unit>
-    ) {
-        appScope.launch {
-            if (action().isSuccess) {
-                onSuccess()
-            }
-        }
-    }
-    suspend fun createAndActivateSpace(
-        templateType: String,
-        name: String
-    ): Result<Unit> {
-        return spaceStateHolder.createSpace(
-            name = name,
-            templateType = templateType,
-            activateAfterCreate = true
-        )
-    }
-
-    if (uiState.currentUser != null && !spaceUiState.hasSyncedOnce && spaceUiState.isLoading) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        )
+    if (uiState.isRestoringSession) {
+        RootLoadingSurface()
         return
     }
 
-    if (uiState.currentUser != null && spaceUiState.requiresOnboarding) {
+    val currentUser = uiState.currentUser
+    if (currentUser != null && !spaceUiState.hasSyncedOnce) {
+        RootLoadingSurface()
+        return
+    }
+
+    if (currentUser != null && spaceUiState.requiresOnboarding) {
         SpaceOnboardingPage(
             uiState = spaceUiState,
-            onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
-            onActivateSpace = { id ->
-                launchSpaceMutation(
-                    onSuccess = {
-                        closeAllSpacePanels()
-                        appScope.launch { spaceStateHolder.refreshSpaces() }
-                    }
-                ) {
-                    spaceStateHolder.activateSpace(id)
-                }
+            onRefresh = { spaceViewModel.dispatch(SpaceUiIntent.Refresh) },
+            onActivateSpace = {
+                spaceViewModel.dispatch(SpaceUiIntent.ActivateSpace(it))
             },
             onCreateSpace = { templateType, name ->
-                launchSpaceMutation(
-                    onSuccess = {
-                        closeAllSpacePanels()
-                        // 创建+激活后显式刷新，确保 requiresOnboarding 被重新计算，
-                        // 避免依赖 refreshInternal 内部异步更新的时序问题。
-                        appScope.launch { spaceStateHolder.refreshSpaces() }
-                    }
-                ) {
-                    createAndActivateSpace(templateType, name)
-                }
+                spaceViewModel.dispatch(
+                    SpaceUiIntent.CreateSpace(templateType = templateType, name = name)
+                )
             }
         )
         return
     }
 
-    val showBottomBar = !(uiState.currentTab == RootTab.Learning && uiState.learningRoute != LearningRoute.Home)
+    val currentSpace = spaceUiState.currentSpace
+    val currentSpaceName = currentSpace?.displayNameText() ?: "未激活空间"
+    val currentSpaceDday = currentSpace?.dDayLabel()
+    val currentSpaceGoal = currentSpace?.goalText()
+    val currentSpaceTargetDate = currentSpace?.targetExamDateText()
+
+    val photoViewModel: PhotoJudgeViewModel? = currentUser?.let { activeUser ->
+        koinViewModel(
+            key = "photo-judge-${activeUser.userId}"
+        ) {
+            parametersOf(activeUser.userId, appSettings.enableLocalFallback)
+        }
+    }
+    LaunchedEffect(photoViewModel, appSettings.enableLocalFallback) {
+        photoViewModel?.setEdgeModelFallbackAllowed(appSettings.enableLocalFallback)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(top = 8.dp)
-                .padding(horizontal = 16.dp)
+                .then(
+                    if (!uiState.showBottomBar) {
+                        Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
-            val currentPage = stateHolder.currentPage()
-            val allowRootSwipe = stateHolder.canSwipeRootTabs()
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .weight(1f)
                     .then(
-                        if (allowRootSwipe) {
-                            Modifier.pointerInput(currentPage.order, uiState.currentUser?.userId) {
+                        if (uiState.canSwipeRootTabs) {
+                            Modifier.pointerInput(uiState.destination, currentUser?.userId) {
                                 var totalDrag = 0f
                                 detectHorizontalDragGestures(
                                     onHorizontalDrag = { _, dragAmount ->
                                         totalDrag += dragAmount
                                     },
                                     onDragEnd = {
-                                        if (abs(totalDrag) >= SWIPE_THRESHOLD_PX) {
-                                            if (totalDrag < 0f) {
-                                                stateHolder.swipeToNextRootTab()
-                                            } else {
-                                                stateHolder.swipeToPreviousRootTab()
+                                        when {
+                                            totalDrag <= -SWIPE_THRESHOLD_PX -> {
+                                                viewModel.dispatch(AppRootIntent.SwipeNext)
+                                            }
+
+                                            totalDrag >= SWIPE_THRESHOLD_PX -> {
+                                                viewModel.dispatch(AppRootIntent.SwipePrevious)
                                             }
                                         }
                                         totalDrag = 0f
                                     },
-                                    onDragCancel = {
-                                        totalDrag = 0f
-                                    }
+                                    onDragCancel = { totalDrag = 0f }
                                 )
                             }
                         } else {
@@ -281,300 +270,200 @@ fun AppRootRoute(
                         }
                     )
             ) {
-                AnimatedContent(
-                    targetState = currentPage,
-                    transitionSpec = { appPageSlideTransition(initialState.order, targetState.order) },
-                    label = "app-page-slide"
-                ) { page ->
-                    when (page.type) {
-                        AppPageType.LearningHome -> MainPageRoute(
-                            apiClient = apiClient,
-                            userId = homeUserId,
-                            displayName = homeDisplayName,
+                val initialDestinationRoute = remember { uiState.destination.route }
+                NavHost(
+                    navController = navController,
+                    startDestination = initialDestinationRoute,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                composable(AppDestination.Splash.route) {
+                    RootLoadingSurface()
+                }
+
+                composable(AppDestination.Auth.route) {
+                    AuthRoute(
+                        authService = authService,
+                        onAuthSuccess = {
+                            viewModel.dispatch(AppRootIntent.Authenticated(it))
+                        },
+                        onClose = {
+                            viewModel.dispatch(AppRootIntent.CloseAuth)
+                        }
+                    )
+                }
+
+                composable(AppDestination.LearningHome.route) {
+                    TodayDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        currentSpaceName = currentSpaceName,
+                        currentSpaceDday = currentSpaceDday,
+                        currentSpaceGoal = currentSpaceGoal,
+                        currentSpaceTargetDate = currentSpaceTargetDate,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
+                }
+
+                composable(AppDestination.PhotoJudge.route) {
+                    PhotoDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        photoViewModel = photoViewModel,
+                    )
+                }
+
+                composable(AppDestination.Recite.route) {
+                    ReciteDestination(viewModel = viewModel, currentUser = currentUser)
+                }
+
+                composable(AppDestination.WrongBook.route) {
+                    WrongBookDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        wrongBookEntry = uiState.wrongBookEntry,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
+                }
+
+                composable(AppDestination.Plan.route) {
+                    PlanDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                        openTargetDateEditorSignal = uiState.openTargetDateEditorSignal,
+                    )
+                }
+
+                composable(AppDestination.Reading.route) {
+                    ReadingDestination(
+                        viewModel = viewModel,
+                        currentUser = currentUser,
+                        currentSpace = currentSpace,
+                        spaceUiState = spaceUiState,
+                        currentSpaceName = currentSpaceName,
+                        currentSpaceDday = currentSpaceDday,
+                        currentSpaceGoal = currentSpaceGoal,
+                        currentSpaceTargetDate = currentSpaceTargetDate,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
+                }
+
+                composable(AppDestination.Report.route) {
+                    val user = currentUser
+                    if (user == null) {
+                        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+                    } else {
+                        WeeklyReportRoute(
+                            userId = user.userId,
                             currentSpaceName = currentSpaceName,
-                            currentSpaceDday = currentSpaceDday,
-                            currentSpaceGoal = currentSpaceGoal,
-                            currentSpaceTargetDate = currentSpaceTargetDate,
-                            onOpenSpaceSwitcher = { showSpaceSwitcher = true },
-                            externalRefreshToken = spaceUiState.spaceChangedToken
-                        )
-
-                        AppPageType.LearningPhoto -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onPhotoNeedLogin()
-                                }
-                            } else {
-                                PhotoJudgeRoute(
-                                    userId = user.userId,
-                                    apiClient = apiClient,
-                                    onBack = stateHolder::backToLearningHome,
-                                    onOpenWrongBook = stateHolder::goWrongBook,
-                                    onOpenSimilarPractice = stateHolder::goWrongBookRecommendations
-                                )
-                            }
-                        }
-
-                        AppPageType.LearningRecite -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onReciteNeedLogin()
-                                }
-                            } else {
-                                ReciteRoute(
-                                    userId = user.userId,
-                                    apiClient = apiClient,
-                                    onBack = stateHolder::backToLearningHome
-                                )
-                            }
-                        }
-
-                        AppPageType.LearningWrongBook -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onWrongBookNeedLogin()
-                                }
-                            } else {
-                                WrongBookRoute(
-                                    userId = user.userId,
-                                    apiClient = apiClient,
-                                    onBack = stateHolder::backToLearningHome,
-                                    initialTab = when (uiState.wrongBookEntry) {
-                                        WrongBookEntry.Records -> WrongBookTab.Records
-                                        WrongBookEntry.Recommendations -> WrongBookTab.Recommendations
-                                    },
-                                    externalRefreshToken = spaceUiState.spaceChangedToken
-                                )
-                            }
-                        }
-
-                        AppPageType.Assistant -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onAssistantNeedLogin()
-                                }
-                            } else {
-                                val holder = assistantStateHolder
-                                if (holder != null) {
-                                    val currentPersona = spaceUiState.currentSpace
-                                        ?.id
-                                        ?.let { spaceId -> spaceUiState.assistantPersonaBySpace[spaceId] }
-                                    AssistantRoute(
-                                        stateHolder = holder,
-                                        refreshToken = spaceUiState.spaceChangedToken,
-                                        currentPersona = currentPersona,
-                                        onAfterToolMutation = {
-                                            appScope.launch { spaceStateHolder.refreshSpaces() }
-                                        },
-                                        onOpenPhotoSolver = stateHolder::goPhoto,
-                                        onOpenReciteCheck = stateHolder::goRecite,
-                                        onOpenWrongBook = stateHolder::goWrongBook,
-                                        onOpenPlanAdd = stateHolder::goPlan,
-                                        onOpenPlanDelete = stateHolder::goPlan,
-                                        onOpenTargetDateEditor = {
-                                            stateHolder.onTabClick(RootTab.Plan)
-                                            openTargetDateEditorSignal += 1L
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        AppPageType.Plan -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onPlanNeedLogin()
-                                }
-                            } else {
-                                PlanRoute(
-                                    userId = user.userId,
-                                    apiClient = apiClient,
-                                    externalRefreshToken = spaceUiState.spaceChangedToken
-                                )
-                            }
-                        }
-
-                        AppPageType.SpaceHome -> {
-                            val user = uiState.currentUser
-                            if (user == null) {
-                                LaunchedEffect(Unit) {
-                                    stateHolder.onPlanNeedLogin()
-                                }
-                            } else {
-                                val currentSpaceId = spaceUiState.currentSpace?.id
-                                val currentPersona = currentSpaceId
-                                    ?.let { spaceUiState.assistantPersonaBySpace[it] }
-                                val currentWorkspaceConfig = currentSpaceId
-                                    ?.let { spaceUiState.workspaceConfigBySpace[it] }
-                                LearningSpaceRoute(
-                                    userId = user.userId,
-                                    currentSpaceId = currentSpaceId,
-                                    currentSpaceName = currentSpaceName,
-                                    currentSpaceDday = currentSpaceDday,
-                                    currentSpaceGoal = currentSpaceGoal,
-                                    currentSpaceTargetDate = currentSpaceTargetDate,
-                                    currentPersona = currentPersona,
-                                    workspaceConfig = currentWorkspaceConfig,
-                                    apiClient = apiClient,
-                                    externalRefreshToken = spaceUiState.spaceChangedToken,
-                                    openTargetDateEditorSignal = openTargetDateEditorSignal,
-                                    onOpenPhoto = stateHolder::goPhoto,
-                                    onOpenRecite = stateHolder::goRecite,
-                                    onOpenWrongBook = stateHolder::goWrongBook,
-                                    onOpenWrongBookRecommendations = stateHolder::goWrongBookRecommendations,
-                                    onOpenPlan = stateHolder::goPlan,
-                                    onOpenSpaceManage = { showSpaceManage = true },
-                                    onOpenAiSettings = { showAiSettings = true },
-                                    onUpdateWorkspaceConfig = { spaceId, secondaryCodes ->
-                                        spaceStateHolder.updateWorkspaceConfig(
-                                            spaceId = spaceId,
-                                            secondaryFeatureCodes = secondaryCodes
-                                        )
-                                    },
-                                    onUpdateTargetPlan = { goal, targetDate ->
-                                        val spaceId = currentSpaceId ?: return@LearningSpaceRoute Result.failure(
-                                            IllegalStateException("当前没有激活空间")
-                                        )
-                                        spaceStateHolder.updateSpaceGoalAndTargetDate(
-                                            id = spaceId,
-                                            goal = goal,
-                                            targetDate = targetDate
-                                        )
-                                    }
-                                )
-                            }
-                        }
-
-                        AppPageType.Profile -> ProfilePage(
-                            user = uiState.currentUser,
-                            apiClient = apiClient,
-                            settings = appSettings,
-                            onSettingsChange = onUpdateSettings,
-                            onProfileUpdated = stateHolder::onProfileUpdated,
-                            onLogin = { stateHolder.requestLogin() },
-                            onLogout = stateHolder::onLogout
+                            onBack = { viewModel.dispatch(AppRootIntent.Back) },
                         )
                     }
                 }
+                composable(AppDestination.Assistant.route) {
+                    AssistantDestination(
+                        rootViewModel = viewModel,
+                        spaceViewModel = spaceViewModel,
+                        currentUser = currentUser,
+                        currentSpace = currentSpace,
+                        spaceUiState = spaceUiState,
+                        spaceChangedToken = spaceUiState.spaceChangedToken,
+                    )
+                }
+
+                composable(AppDestination.Profile.route) {
+                    ProfileDestination(
+                        rootViewModel = viewModel,
+                        currentUser = currentUser,
+                        appSettings = appSettings,
+                    )
+                }
+                }
+            }
+
+            if (uiState.showBottomBar) {
+                CompactRootTabBar(
+                    currentTab = uiState.currentTab,
+                    onTabClick = { viewModel.dispatch(AppRootIntent.TabSelected(it)) },
+                    modifier = Modifier.navigationBarsPadding()
+                )
             }
         }
 
-        if (showBottomBar) {
-            CompactRootTabBar(
-                currentTab = uiState.currentTab,
-                onTabClick = stateHolder::onTabClick,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 8.dp)
-            )
-        }
-
-        if (showSpaceSwitcher && uiState.currentUser != null) {
+        if (currentUser != null && uiState.showSpaceSwitcher) {
             SpaceSwitcherBottomSheet(
                 uiState = spaceUiState,
-                onDismiss = { showSpaceSwitcher = false },
-                onActivateSpace = { id ->
-                    launchSpaceMutation(
-                        onSuccess = { showSpaceSwitcher = false }
-                    ) {
-                        spaceStateHolder.activateSpace(id)
-                    }
+                onDismiss = { viewModel.dispatch(AppRootIntent.CloseSpaceSwitcher) },
+                onActivateSpace = {
+                    spaceViewModel.dispatch(SpaceUiIntent.ActivateSpace(it))
                 },
                 onCreateSpace = { templateType, name ->
-                    launchSpaceMutation(
-                        onSuccess = { showSpaceSwitcher = false }
-                    ) {
-                        createAndActivateSpace(templateType, name)
-                    }
+                    spaceViewModel.dispatch(
+                        SpaceUiIntent.CreateSpace(templateType = templateType, name = name)
+                    )
                 },
                 onOpenManage = {
-                    showSpaceSwitcher = false
-                    showSpaceManage = true
+                    viewModel.dispatch(AppRootIntent.OpenSpaceManage)
                 }
             )
         }
 
-        if (showSpaceManage && uiState.currentUser != null) {
+        if (currentUser != null && uiState.showSpaceManage) {
             SpaceManagePage(
                 uiState = spaceUiState,
-                onBack = {
-                    showSpaceManage = false
-                },
-                onRefresh = { appScope.launch { spaceStateHolder.refreshSpaces() } },
-                onActivateSpace = { id ->
-                    launchSpaceMutation(
-                        onSuccess = { showSpaceManage = false }
-                    ) {
-                        spaceStateHolder.activateSpace(id)
-                    }
+                onBack = { viewModel.dispatch(AppRootIntent.CloseSpaceManage) },
+                onRefresh = { spaceViewModel.dispatch(SpaceUiIntent.Refresh) },
+                onActivateSpace = {
+                    spaceViewModel.dispatch(SpaceUiIntent.ActivateSpace(it))
                 },
                 onUpdateAssistantPersona = { spaceId, name, avatarKey, assistantBio ->
-                    appScope.launch {
-                        val result = spaceStateHolder.updateAssistantPersona(
+                    spaceViewModel.dispatch(
+                        SpaceUiIntent.UpdateAssistantPersona(
                             spaceId = spaceId,
-                            assistantName = name,
-                            assistantAvatarKey = avatarKey,
-                            assistantBio = assistantBio
+                            name = name,
+                            avatarKey = avatarKey,
+                            bio = assistantBio
                         )
-                        // 失败时 errorMessage 已写入 SpaceUiState，由调用方按需展示。
-                        result
-                    }
+                    )
                 },
                 onUpdateWorkspaceConfig = { spaceId, secondaryCodes ->
-                    appScope.launch {
-                        val result = spaceStateHolder.updateWorkspaceConfig(
+                    spaceViewModel.dispatch(
+                        SpaceUiIntent.UpdateWorkspaceConfig(
                             spaceId = spaceId,
-                            secondaryFeatureCodes = secondaryCodes
+                            secondaryCodes = secondaryCodes
                         )
-                        result
-                    }
+                    )
                 },
-                onOpenAiSettings = { spaceId ->
-                    aiSettingsTargetSpaceId = spaceId
-                    showSpaceManage = false
-                    showAiSettings = true
+                onOpenAiSettings = {
+                    viewModel.dispatch(AppRootIntent.OpenAiSettings(it))
                 },
-                onDeleteSpace = { id ->
-                    appScope.launch {
-                        spaceStateHolder.deleteSpace(id)
-                    }
+                onDeleteSpace = {
+                    spaceViewModel.dispatch(SpaceUiIntent.DeleteSpace(it))
                 }
             )
         }
 
-        if (showAiSettings && uiState.currentUser != null) {
-            val targetSpaceId = aiSettingsTargetSpaceId ?: spaceUiState.currentSpace?.id
-            val targetSpaceName = spaceUiState.spaces.firstOrNull { it.id == targetSpaceId }?.displayNameText() ?: currentSpaceName
+        if (currentUser != null && uiState.showAiSettings) {
+            val targetSpaceId = uiState.aiSettingsTargetSpaceId ?: currentSpace?.id
+            val targetSpaceName = spaceUiState.spaces
+                .firstOrNull { it.id == targetSpaceId }
+                ?.displayNameText()
+                ?: currentSpaceName
             if (targetSpaceId != null) {
                 LearningSpaceAiSettingsPage(
                     spaceName = targetSpaceName,
                     persona = spaceUiState.assistantPersonaBySpace[targetSpaceId],
                     isSaving = spaceUiState.isMutating && spaceUiState.pendingSpaceId == targetSpaceId,
-                    onBack = {
-                        showAiSettings = false
-                        aiSettingsTargetSpaceId = null
-                    },
+                    onBack = { viewModel.dispatch(AppRootIntent.CloseAiSettings) },
                     onSave = { assistantName, assistantAvatarKey, assistantBio ->
-                        appScope.launch {
-                            val result = spaceStateHolder.updateAssistantPersona(
+                        spaceViewModel.dispatch(
+                            SpaceUiIntent.UpdateAssistantPersona(
                                 spaceId = targetSpaceId,
-                                assistantName = assistantName,
-                                assistantAvatarKey = assistantAvatarKey,
-                                assistantBio = assistantBio
+                                name = assistantName,
+                                avatarKey = assistantAvatarKey,
+                                bio = assistantBio
                             )
-                            if (result.isSuccess) {
-                                showAiSettings = false
-                                aiSettingsTargetSpaceId = null
-                            }
-                            // 失败时 SpaceStateHolder 已写入 errorMessage，UI 通过 isSaving/pendingSpaceId 的状态
-                            // 重置可感知（按钮恢复可用），错误信息保留在 SpaceUiState 中供上层展示。
-                        }
+                        )
                     }
                 )
             }
@@ -583,39 +472,366 @@ fun AppRootRoute(
 }
 
 @Composable
+private fun TodayDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    spaceChangedToken: Long,
+) {
+    MainPageRoute(
+        userId = currentUser?.userId ?: 0L,
+        displayName = currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "同学",
+        currentSpaceName = currentSpaceName,
+        currentSpaceDday = currentSpaceDday,
+        currentSpaceGoal = currentSpaceGoal,
+        currentSpaceTargetDate = currentSpaceTargetDate,
+        onOpenSpaceSwitcher = { viewModel.dispatch(AppRootIntent.OpenSpaceSwitcher) },
+        onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
+        onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
+        onOpenRecite = { viewModel.dispatch(AppRootIntent.OpenRecite) },
+        onOpenWrongBook = { viewModel.dispatch(AppRootIntent.OpenWrongBook()) },
+        onOpenPlan = { viewModel.dispatch(AppRootIntent.OpenPlan) },
+        onOpenReading = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Reading)) },
+        onOpenReport = { viewModel.dispatch(AppRootIntent.OpenReport) },
+        externalRefreshToken = spaceChangedToken,
+    )
+}
+
+@Composable
+private fun PhotoDestination(
+    viewModel: AppRootViewModel,
+    photoViewModel: PhotoJudgeViewModel?,
+    currentUser: org.example.front.model.UserProfile?,
+) {
+    val user = currentUser
+    if (user == null || photoViewModel == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    PhotoJudgeRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+        onOpenWrongBook = {
+            viewModel.dispatch(AppRootIntent.OpenWrongBook(WrongBookEntry.Records))
+        },
+        onOpenSimilarPractice = {
+            viewModel.dispatch(AppRootIntent.OpenWrongBook(WrongBookEntry.Recommendations))
+        },
+        stateHolder = photoViewModel,
+    )
+}
+
+@Composable
+private fun ReciteDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    ReciteRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+    )
+}
+
+@Composable
+private fun WrongBookDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    wrongBookEntry: WrongBookEntry,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    WrongBookRoute(
+        userId = user.userId,
+        onBack = { viewModel.dispatch(AppRootIntent.BackToLearningHome) },
+        onOpenPhoto = { viewModel.dispatch(AppRootIntent.OpenPhoto) },
+        initialTab = when (wrongBookEntry) {
+            WrongBookEntry.Records -> WrongBookTab.Records
+            WrongBookEntry.Recommendations -> WrongBookTab.Recommendations
+        },
+        externalRefreshToken = spaceChangedToken,
+    )
+}
+
+@Composable
+private fun PlanDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    spaceChangedToken: Long,
+    openTargetDateEditorSignal: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    PlanRoute(
+        userId = user.userId,
+        externalRefreshToken = spaceChangedToken,
+        openTargetDateEditorSignal = openTargetDateEditorSignal,
+        onOpenAssistant = { viewModel.dispatch(AppRootIntent.OpenAssistant) },
+        onBack = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
+    )
+}
+
+@Composable
+private fun ReadingDestination(
+    viewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpace: org.example.front.model.SpaceItem?,
+    spaceUiState: org.example.front.pages.space.SpaceUiState,
+    currentSpaceName: String,
+    currentSpaceDday: String?,
+    currentSpaceGoal: String?,
+    currentSpaceTargetDate: String?,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { viewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    val currentSpaceId = currentSpace?.id
+    val currentPersona = currentSpaceId
+        ?.let { spaceUiState.assistantPersonaBySpace[it] }
+    val workspaceConfig = currentSpaceId
+        ?.let { spaceUiState.workspaceConfigBySpace[it] }
+    ReadingRoute(
+        userId = user.userId,
+        currentSpaceId = currentSpaceId,
+        currentSpaceName = currentSpaceName,
+        currentSpaceDday = currentSpaceDday,
+        currentSpaceGoal = currentSpaceGoal,
+        currentSpaceTargetDate = currentSpaceTargetDate,
+        currentPersona = currentPersona,
+        workspaceConfig = workspaceConfig,
+        externalRefreshToken = spaceChangedToken,
+        onExit = { viewModel.dispatch(AppRootIntent.TabSelected(RootTab.Learning)) },
+    )
+}
+
+@Composable
+private fun AssistantDestination(
+    rootViewModel: AppRootViewModel,
+    spaceViewModel: SpaceViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    currentSpace: org.example.front.model.SpaceItem?,
+    spaceUiState: org.example.front.pages.space.SpaceUiState,
+    spaceChangedToken: Long,
+) {
+    val user = currentUser
+    if (user == null) {
+        RequireAuthentication { rootViewModel.dispatch(AppRootIntent.SessionExpired) }
+        return
+    }
+    val assistantViewModel: AssistantViewModel = koinViewModel(
+        key = "assistant-${user.userId}"
+    ) {
+        parametersOf(user.userId)
+    }
+    val persona = currentSpace
+        ?.id
+        ?.let { spaceUiState.assistantPersonaBySpace[it] }
+    AssistantRoute(
+        stateHolder = assistantViewModel,
+        onBack = { rootViewModel.dispatch(AppRootIntent.Back) },
+        refreshToken = spaceChangedToken,
+        currentPersona = persona,
+        onOpenSpaceSwitcher = {
+            rootViewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+        },
+        onAfterToolMutation = {
+            spaceViewModel.dispatch(SpaceUiIntent.Refresh)
+        },
+        onOpenPhotoSolver = { rootViewModel.dispatch(AppRootIntent.OpenPhoto) },
+        onOpenReciteCheck = { rootViewModel.dispatch(AppRootIntent.OpenRecite) },
+        onOpenWrongBook = { rootViewModel.dispatch(AppRootIntent.OpenWrongBook()) },
+        onOpenPlanAdd = { rootViewModel.dispatch(AppRootIntent.OpenPlanFeature) },
+        onOpenPlanDelete = { rootViewModel.dispatch(AppRootIntent.OpenPlanFeature) },
+        onOpenTargetDateEditor = {
+            rootViewModel.dispatch(AppRootIntent.OpenTargetDateEditor)
+        },
+    )
+}
+
+@Composable
+private fun ProfileDestination(
+    rootViewModel: AppRootViewModel,
+    currentUser: org.example.front.model.UserProfile?,
+    appSettings: AppSettingsData,
+) {
+    ProfileRoute(
+        user = currentUser,
+        settings = appSettings,
+        onSettingsChange = { rootViewModel.dispatch(AppRootIntent.SettingsChanged(it)) },
+        onProfileUpdated = { rootViewModel.dispatch(AppRootIntent.ProfileUpdated(it)) },
+        onLogin = { rootViewModel.dispatch(AppRootIntent.RequestLogin) },
+        onLogout = { rootViewModel.dispatch(AppRootIntent.Logout) },
+        onOpenSpaceSwitcher = {
+            rootViewModel.dispatch(AppRootIntent.OpenSpaceSwitcher)
+        },
+        onOpenReport = { rootViewModel.dispatch(AppRootIntent.OpenReport) },
+    )
+}
+@Composable
+private fun RootLoadingSurface() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    )
+}
+
+@Composable
+private fun RequireAuthentication(onExpired: () -> Unit) {
+    LaunchedEffect(Unit) { onExpired() }
+    RootLoadingSurface()
+}
+
+private fun NavHostController.handleRootEffect(effect: AppRootEffect) {
+    when (effect) {
+        is AppRootEffect.Navigate -> navigateForMode(effect.destination, effect.mode)
+        AppRootEffect.PopBackStack -> {
+            if (!popBackStack()) {
+                navigateForMode(AppDestination.LearningHome, AppNavigationMode.ResetToMain)
+            }
+        }
+        AppRootEffect.BackToLearningHome -> {
+            if (!popBackStack(AppDestination.LearningHome.route, inclusive = false)) {
+                navigateForMode(AppDestination.LearningHome, AppNavigationMode.Tab)
+            }
+        }
+        is AppRootEffect.UpdateSettings -> Unit
+    }
+}
+
+private fun NavHostController.navigateForMode(
+    destination: AppDestination,
+    mode: AppNavigationMode
+) {
+    if (currentDestination == null) return
+    when (mode) {
+        AppNavigationMode.ResetToMain -> {
+            if (destination == AppDestination.Auth) {
+                navigate(AppDestination.Auth.route) {
+                    popUpTo(graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+                return
+            }
+            navigate(AppDestination.LearningHome.route) {
+                popUpTo(graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+            if (destination != AppDestination.LearningHome) {
+                navigate(destination.route) { launchSingleTop = true }
+            }
+        }
+
+        AppNavigationMode.Tab -> {
+            navigate(destination.route) {
+                popUpTo(AppDestination.LearningHome.route) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+
+        AppNavigationMode.Push -> {
+            if (currentDestination?.route != destination.route) {
+                navigate(destination.route) { launchSingleTop = true }
+            }
+        }
+
+        AppNavigationMode.LearningChild -> {
+            if (
+                currentDestination?.route != AppDestination.LearningHome.route &&
+                currentDestination?.route != destination.route
+            ) {
+                navigate(AppDestination.LearningHome.route) {
+                    popUpTo(AppDestination.LearningHome.route) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            if (currentDestination?.route != destination.route) {
+                navigate(destination.route) { launchSingleTop = true }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CompactRootTabBar(
-    currentTab: RootTab,
+    currentTab: RootTab?,
     onTabClick: (RootTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(UiTokens.Colors.background)
     ) {
-        val barWidth = (maxWidth * 0.66f).coerceIn(210.dp, 360.dp)
+        HorizontalDivider(
+            color = UiTokens.Colors.border,
+            thickness = UiTokens.Sizes.hairline
+        )
         Row(
             modifier = Modifier
-                .width(barWidth)
-                .shadow(2.dp, RoundedCornerShape(24.dp), clip = false)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .fillMaxWidth()
+                .height(UiTokens.Sizes.tabBarHeight),
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space4),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RootTab.entries.forEach { tab ->
-                val selected = tab == currentTab
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onTabClick(tab) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1f)
+                        .height(UiTokens.Sizes.tabBarHeight)
+                        .clickable { onTabClick(tab) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    RootTabIcon(
-                        tab = tab,
-                        selected = selected
-                    )
+                    Column(
+                        modifier = Modifier.padding(top = UiTokens.Spacing.space6),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.Spacing.space2),
+                    ) {
+                        RootTabIcon(
+                            tab = tab,
+                            selected = tab == currentTab,
+                            modifier = Modifier.size(UiTokens.Spacing.space24)
+                        )
+                        Text(
+                            text = tab.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (tab == currentTab) {
+                                UiTokens.Colors.primaryStrong
+                            } else {
+                                UiTokens.Colors.hint
+                            }
+                        )
+                    }
+                    if (tab == currentTab) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(UiTokens.Spacing.space24)
+                                .height(3.dp)
+                                .background(
+                                    UiTokens.Colors.primary,
+                                    RoundedCornerShape(UiTokens.Radius.pill),
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -623,33 +839,26 @@ private fun CompactRootTabBar(
 }
 
 @Composable
-private fun RootTabIcon(tab: RootTab, selected: Boolean) {
+private fun RootTabIcon(
+    tab: RootTab,
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
     val tint = if (selected) {
-        MaterialTheme.colorScheme.onSurface
+        UiTokens.Colors.primary
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.56f)
+        UiTokens.Colors.hint
     }
     val iconRes = when (tab) {
         RootTab.Learning -> Res.drawable.ic_tab_home
-        RootTab.Plan -> Res.drawable.ic_tab_space
-        RootTab.Assistant -> Res.drawable.ic_tab_assistant
+        RootTab.Plan -> Res.drawable.ic_tab_plan
+        RootTab.Reading -> Res.drawable.ic_feature_reading
         RootTab.Profile -> Res.drawable.ic_tab_profile
     }
     Icon(
         painter = painterResource(iconRes),
-        contentDescription = null,
+        contentDescription = tab.title,
         tint = tint,
-        modifier = Modifier.size(26.dp)
+        modifier = modifier
     )
-}
-
-private fun appPageSlideTransition(initialOrder: Int, targetOrder: Int): ContentTransform {
-    val isForward = targetOrder >= initialOrder
-    return if (isForward) {
-        slideInHorizontally(initialOffsetX = { it }) + fadeIn() togetherWith
-            slideOutHorizontally(targetOffsetX = { -it / 3 }) + fadeOut()
-    } else {
-        slideInHorizontally(initialOffsetX = { -it }) + fadeIn() togetherWith
-            slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut()
-    }
 }

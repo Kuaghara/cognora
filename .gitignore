@@ -1,2 +1,16 @@
 .idea/data_source_mapping.xml
 .workbuddy/
+
+# Local runtime files
+.env
+.env.*
+!.env.example
+config/certs/*
+!config/certs/.gitkeep
+business-api/business-api
+business-api/business-api.exe
+*.test
+coverage.out
+models/
+.cache/
+local.properties

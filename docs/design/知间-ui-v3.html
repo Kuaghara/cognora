@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>知间 · 移动端设计系统 v3</title>
+<style>
+:root{
+  color-scheme:light;
+  --font-ui:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-reading:"Noto Serif SC","Songti SC",Georgia,serif;
+  --color-primary:#0F766E;
+  --color-on-primary:#FFFFFF;
+  --color-primary-strong:#115E59;
+  --color-primary-soft:#E6F4F1;
+  --color-accent:#C47A23;
+  --color-accent-soft:#FBF0DF;
+  --color-bg:#F7F5EF;
+  --color-bg-deep:#EEECE4;
+  --color-surface:#FFFFFF;
+  --color-surface-soft:#F3F1EA;
+  --color-text:#1F2A27;
+  --color-muted:#66736F;
+  --color-hint:#98A39E;
+  --color-border:#E2E3DD;
+  --color-border-strong:#CDD2CB;
+  --color-success:#3F8F63;
+  --color-success-soft:#E7F4EC;
+  --color-danger:#C2534F;
+  --color-danger-soft:#FAE8E6;
+  --color-info:#4C7A9C;
+  --color-info-soft:#E8F0F5;
+  --color-warning:#A96E1F;
+  --color-warning-soft:#FFF3DE;
+  --color-scrim:#1F2A2780;
+  --color-toast:#1F2A27F2;
+  --color-focus:#0F766E66;
+  --spacing-2:2px;--spacing-4:4px;--spacing-8:8px;--spacing-12:12px;
+  --spacing-16:16px;--spacing-20:20px;--spacing-24:24px;--spacing-32:32px;--spacing-48:48px;
+  --radius-4:4px;--radius-8:8px;--radius-12:12px;--radius-16:16px;
+  --radius-20:20px;--radius-24:24px;--radius-32:32px;--radius-pill:999px;
+  --text-12:12px;--text-14:14px;--text-16:16px;--text-20:20px;--text-24:24px;--text-32:32px;
+  --leading-16:16px;--leading-20:20px;--leading-22:22px;--leading-24:24px;--leading-28:28px;--leading-32:32px;--leading-40:40px;
+  --weight-regular:400;--weight-semibold:600;
+  --shadow-1:0 4px 14px #1F2A270A;
+  --shadow-2:0 10px 28px #1F2A2714;
+  --shadow-3:0 18px 48px #1F2A2724;
+  --duration-fast:140ms;--duration-base:220ms;--ease:cubic-bezier(.2,.8,.25,1);
+  --z-nav:20;--z-top:30;--z-sheet:60;--z-toast:80;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#E9E7E1;color:var(--color-text);font-family:var(--font-ui);font-size:14px;line-height:1.5}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-weight:var(--weight-semibold);letter-spacing:-.01em}
+.design-shell{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;padding:20px 14px;background:#F1EFE9;border-right:1px solid var(--color-border);overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+.brand-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);background:var(--color-primary);color:#fff;font-family:var(--font-reading);font-size:22px}
+.brand strong{display:block;font-size:16px}
+.brand span{display:block;color:var(--color-hint);font-size:11px}
+.side-label{margin:18px 10px 8px;color:var(--color-hint);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.tab-nav{display:flex;flex-direction:column;gap:3px}
+.tab-link{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:center;padding:10px 10px;border-radius:var(--radius-8);color:var(--color-muted);text-align:left;font-size:13px}
+.tab-link:hover{background:#E7E4DC;color:var(--color-primary-strong)}
+.tab-link.active{background:var(--color-primary-soft);color:var(--color-primary-strong);font-weight:var(--weight-semibold)}
+.tab-link .num{color:var(--color-hint);font-size:10px}
+.workspace{padding:32px;min-width:0}
+.panel{display:none;max-width:1480px;margin:0 auto;animation:panelIn var(--duration-base) var(--ease)}
+.panel.active{display:block}
+@keyframes panelIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:22px}
+.section-head .eyebrow{color:var(--color-primary);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.section-head h1{margin-top:4px;font-size:30px;line-height:1.2}
+.section-head p{max-width:680px;margin-top:6px;color:var(--color-muted)}
+.badge{display:inline-flex;align-items:center;padding:5px 10px;border-radius:var(--radius-pill);background:var(--color-primary-soft);color:var(--color-primary-strong);font-size:11px;white-space:nowrap}
+.card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-16);box-shadow:var(--shadow-1);padding:20px}
+.card.soft{background:var(--color-surface-soft);box-shadow:none}
+.card+.card{margin-top:12px}
+.muted{color:var(--color-muted)}
+.hint{color:var(--color-hint)}
+.small{font-size:12px}
+.row{display:flex;align-items:center;gap:12px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stack{display:flex;flex-direction:column;gap:12px}
+.tokens-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.token-card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-16);padding:18px;box-shadow:var(--shadow-1)}
+.token-card h2{font-size:16px;margin-bottom:14px}
+.swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.swatch{border:1px solid var(--color-border);border-radius:var(--radius-12);overflow:hidden;background:#fff}
+.swatch-color{height:58px}
+.swatch-copy{padding:8px}
+.swatch-copy strong{display:block;font-size:11px}
+.swatch-copy span{display:block;color:var(--color-hint);font-size:10px;margin-top:2px}
+.type-list{display:flex;flex-direction:column}
+.type-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--color-border)}
+.type-row:last-child{border-bottom:0}
+.type-sample.display{font-size:28px;line-height:36px;font-weight:600}
+.type-sample.title{font-size:20px;line-height:28px;font-weight:600}
+.type-sample.body{font-size:16px;line-height:24px}
+.type-sample.caption{font-size:12px;line-height:16px;color:var(--color-muted)}
+.space-row{display:grid;grid-template-columns:76px 1fr 42px;gap:10px;align-items:center;padding:5px 0}
+.space-line{height:14px;border-radius:4px;background:var(--color-primary-soft);border:1px solid #B9DAD4}
+.radius-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.radius-item{display:grid;place-items:center;height:58px;background:var(--color-primary-soft);border:1px solid #B9DAD4;color:var(--color-primary-strong);font-size:10px}
+.motion-list{display:flex;flex-direction:column;gap:8px}
+.motion-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--color-border);font-size:12px}
+.motion-row:last-child{border-bottom:0}
+.icon-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.icon-tile{display:grid;place-items:center;height:54px;border:1px solid var(--color-border);border-radius:var(--radius-12);background:#fff;color:var(--color-primary-strong)}
+.icon-tile svg{width:22px;height:22px}
+.component-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.specimen{background:#fff;border:1px solid var(--color-border);border-radius:var(--radius-16);padding:18px;box-shadow:var(--shadow-1);min-width:0}
+.specimen h2{font-size:14px;margin-bottom:14px}
+.specimen .row{flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border-radius:var(--radius-12);background:var(--color-primary);color:#fff;font-weight:600;box-shadow:0 6px 14px #0F766E24;transition:transform var(--duration-fast) var(--ease),background var(--duration-fast) var(--ease)}
+.btn:hover{background:var(--color-primary-strong)}
+.btn:active{transform:scale(.985)}
+.btn.secondary{background:#fff;border:1px solid var(--color-border-strong);color:var(--color-primary-strong);box-shadow:none}
+.btn.soft{background:var(--color-primary-soft);color:var(--color-primary-strong);box-shadow:none}
+.btn.danger{background:var(--color-danger)}
+.btn.text{padding:8px;background:transparent;color:var(--color-primary-strong);box-shadow:none}
+.btn.small{min-height:36px;padding:7px 12px;font-size:12px}
+.btn.icon{width:44px;padding:0}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;font-weight:600}
+.input{width:100%;height:48px;border:1px solid var(--color-border-strong);border-radius:var(--radius-12);background:#fff;padding:0 14px}
+.input::placeholder{color:var(--color-hint)}
+.search{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border:1px solid var(--color-border);border-radius:var(--radius-pill);background:#fff}
+.search input{flex:1;min-width:0;border:0;outline:0;background:transparent}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:var(--radius-pill);background:var(--color-surface-soft);color:var(--color-muted);font-size:11px;white-space:nowrap}
+.tag.primary{background:var(--color-primary-soft);color:var(--color-primary-strong)}
+.tag.success{background:var(--color-success-soft);color:var(--color-success)}
+.tag.warning{background:var(--color-warning-soft);color:var(--color-warning)}
+.tag.info{background:var(--color-info-soft);color:var(--color-info)}
+.tag.error{background:var(--color-danger-soft);color:var(--color-danger)}
+.avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-pill);background:var(--color-primary-soft);color:var(--color-primary-strong);font-size:13px;font-weight:600;flex:none}
+.avatar.lg{width:56px;height:56px;font-size:18px}
+.progress{height:6px;border-radius:var(--radius-pill);background:#E5E8E2;overflow:hidden}
+.progress i{display:block;height:100%;border-radius:inherit;background:var(--color-primary)}
+.progress.amber i{background:var(--color-accent)}
+.progress.green i{background:var(--color-success)}
+.list{display:flex;flex-direction:column}
+.list-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 0;border-bottom:1px solid var(--color-border)}
+.list-row:last-child{border-bottom:0}
+.list-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);background:var(--color-primary-soft);color:var(--color-primary-strong);flex:none}
+.list-copy{min-width:0;flex:1}
+.list-copy strong{display:block;font-size:14px}
+.list-copy span{display:block;color:var(--color-muted);font-size:12px;margin-top:2px}
+.chevron{color:var(--color-hint)}
+.screen-grid{display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:24px;align-items:start}
+.screen-wrap{min-width:0}
+.screen-label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.screen-label strong{font-size:13px}
+.screen-label span{color:var(--color-hint);font-size:11px}
+.phone{position:relative;width:100%;max-width:390px;height:780px;margin:0 auto;overflow:hidden;border:8px solid #26302D;border-radius:40px;background:var(--color-bg);box-shadow:0 20px 60px #1F2A2726}
+.phone-top{position:absolute;top:0;left:0;right:0;z-index:var(--z-top);height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;background:rgba(247,245,239,.94);border-bottom:1px solid var(--color-border);backdrop-filter:blur(14px)}
+.phone-top .icon-btn{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--radius-12);color:var(--color-text)}
+.phone-top .icon-btn:hover{background:var(--color-primary-soft)}
+.phone-top .title{flex:1;font-size:16px;font-weight:600}
+.phone-body{position:absolute;top:52px;bottom:64px;left:0;right:0;overflow-y:auto;overscroll-behavior:contain}
+.phone-body.pad{padding:16px 14px 24px}
+.phone-tabbar{position:absolute;bottom:0;left:0;right:0;z-index:var(--z-nav);height:64px;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(255,255,255,.96);border-top:1px solid var(--color-border);backdrop-filter:blur(14px)}
+.phone-tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--color-hint);font-size:10px}
+.phone-tabbar button.active{color:var(--color-primary-strong);font-weight:600}
+.phone-tabbar svg{width:21px;height:21px}
+.hero{background:linear-gradient(145deg,#F0F8F6,#FFFFFF);border:1px solid #D6E8E4;border-radius:var(--radius-20);padding:16px;box-shadow:var(--shadow-1)}
+.hero h2{font-size:20px;line-height:28px}
+.hero-meta{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--color-muted);font-size:12px}
+.hero-stats{display:flex;align-items:flex-end;justify-content:space-between;margin-top:16px;gap:12px}
+.hero-number{font-size:26px;line-height:30px;font-weight:600;color:var(--color-primary-strong)}
+.hero-number small{font-size:12px;font-weight:400;color:var(--color-muted)}
+.quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.quick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;border-radius:var(--radius-16);background:#fff;border:1px solid var(--color-border);color:var(--color-text);font-size:11px;box-shadow:var(--shadow-1);transition:border-color var(--duration-fast),transform var(--duration-fast)}
+.quick:hover{border-color:var(--color-primary);transform:translateY(-1px)}
+.quick svg{width:22px;height:22px;color:var(--color-primary-strong)}
+.task{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:62px;border-bottom:1px solid var(--color-border)}
+.task:last-child{border-bottom:0}
+.task-check{display:grid;place-items:center;width:22px;height:22px;border:1.5px solid var(--color-border-strong);border-radius:7px;color:#fff;font-size:12px}
+.task.done .task-check{background:var(--color-success);border-color:var(--color-success)}
+.task-title{font-size:13px}
+.task.done .task-title{color:var(--color-hint);text-decoration:line-through}
+.task-meta{margin-top:2px;color:var(--color-hint);font-size:11px}
+.week-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0 14px}
+.week-day{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px;border-radius:var(--radius-12);border:1px solid transparent;color:var(--color-muted)}
+.week-day span:first-child{font-size:10px}
+.week-day strong{font-size:15px;font-weight:600}
+.week-day.active{background:var(--color-primary);color:#fff}
+.week-day.has-task:not(.active)::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--color-accent)}
+.camera-stage{display:grid;place-items:center;min-height:360px;margin-top:12px;border-radius:var(--radius-20);background:radial-gradient(circle at 50% 40%,#24433D,#17211F);border:1px solid #31433F;position:relative;overflow:hidden}
+.scan-frame{width:76%;height:64%;border:2px solid #E5F4F0;border-radius:var(--radius-16);box-shadow:0 0 0 999px #0005}
+.capture-tip{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);color:#EAF4F1;font-size:12px;white-space:nowrap}
+.step-row{display:flex;align-items:center;gap:8px;margin:14px 0}
+.step{display:flex;align-items:center;gap:6px;color:var(--color-hint);font-size:11px}
+.step i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#E5E8E2;font-style:normal;font-size:10px}
+.step.active{color:var(--color-primary-strong);font-weight:600}
+.step.active i{background:var(--color-primary);color:#fff}
+.reader{background:#FFFDF8;border:1px solid #E7E2D8;border-radius:var(--radius-16);padding:20px;box-shadow:var(--shadow-1)}
+.reader h2{font-family:var(--font-reading);font-size:18px;margin-bottom:14px}
+.reader p{font-family:var(--font-reading);font-size:16px;line-height:1.9;color:#36413D}
+.reader mark{background:var(--color-primary-soft);color:var(--color-primary-strong);padding:0 2px}
+.reader-actions{position:sticky;bottom:12px;display:flex;justify-content:flex-end;margin-top:14px}
+.ai-fab{display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:var(--radius-pill);background:var(--color-primary);color:#fff;box-shadow:var(--shadow-2);font-weight:600;font-size:12px}
+.ai-sheet{margin-top:12px;border:1px solid #D6E8E4;border-radius:var(--radius-20);background:rgba(255,255,255,.98);box-shadow:var(--shadow-2);padding:14px}
+.ai-sheet header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.ai-chip-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.ai-chip{padding:6px 9px;border-radius:var(--radius-pill);background:var(--color-primary-soft);color:var(--color-primary-strong);font-size:11px}
+.chat{display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;gap:8px;align-items:flex-start}
+.msg.user{flex-direction:row-reverse}
+.bubble{max-width:82%;padding:10px 12px;border-radius:14px;background:#fff;border:1px solid var(--color-border);font-size:12px;line-height:1.7}
+.msg.user .bubble{background:var(--color-primary);border-color:var(--color-primary);color:#fff}
+.msg-meta{margin-top:4px;color:var(--color-hint);font-size:10px}
+.msg.user .msg-meta{color:#D9F0EB}
+.approval{padding:12px;border:1px solid #D6E8E4;border-radius:var(--radius-16);background:linear-gradient(145deg,#F2FAF8,#FFF);font-size:12px}
+.approval-actions{display:flex;gap:8px;margin-top:10px}
+.waiting{padding:12px;border:1px solid #E8D7B9;border-radius:var(--radius-16);background:#FFF8EA;font-size:12px}
+.waiting .row{margin-top:8px}
+.waiting input{height:40px}
+.typing{display:flex;align-items:center;gap:6px;color:var(--color-muted);font-size:11px}
+.typing i{width:5px;height:5px;border-radius:50%;background:var(--color-hint);animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+.state-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.state-card{min-height:180px;background:#fff;border:1px solid var(--color-border);border-radius:var(--radius-16);padding:16px;box-shadow:var(--shadow-1)}
+.state-card h3{font-size:13px;margin-bottom:12px}
+.state-card .skeleton{height:12px;border-radius:var(--radius-pill);background:#E5E8E2;margin-bottom:8px}
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:110px;text-align:center;color:var(--color-muted);font-size:12px}
+.empty-state .empty-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--color-primary-soft);color:var(--color-primary-strong)}
+.error-state{padding:12px;border:1px solid #EDCAC7;border-radius:var(--radius-12);background:var(--color-danger-soft);color:var(--color-danger);font-size:12px}
+.offline-state{padding:12px;border-radius:var(--radius-12);background:var(--color-warning-soft);color:var(--color-warning);font-size:12px}
+.toast{display:inline-flex;padding:10px 14px;border-radius:var(--radius-pill);background:var(--color-toast);color:#fff;font-size:12px;box-shadow:var(--shadow-2)}
+.degraded{padding:12px;border-radius:var(--radius-12);background:var(--color-info-soft);color:var(--color-info);font-size:12px}
+.mobile-menu{display:none}
+@media(max-width:1180px){.component-board{grid-template-columns:repeat(2,minmax(0,1fr))}.screen-grid{grid-template-columns:repeat(2,minmax(280px,1fr))}}
+@media(max-width:900px){.design-shell{display:block}.sidebar{display:none}.workspace{padding:18px}.mobile-menu{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--radius-12);background:#fff;border:1px solid var(--color-border);margin-bottom:14px}.tokens-grid{grid-template-columns:1fr}.component-board{grid-template-columns:1fr}.screen-grid{grid-template-columns:1fr}.phone{max-width:390px;height:780px}.state-grid{grid-template-columns:1fr}}
+@media(max-width:600px){body{overflow-x:hidden}.workspace{overflow-x:hidden}.tokens-grid,.component-board,.screen-grid{grid-template-columns:minmax(0,1fr)}.token-card,.specimen,.screen-wrap{min-width:0}.swatches{grid-template-columns:repeat(2,minmax(0,1fr))}.badge{max-width:100%;white-space:normal}.section-head{display:block;overflow:hidden}.section-head .badge{margin-top:10px;display:inline-flex}}@media(max-width:480px){.workspace{padding:12px}.section-head{display:block}.section-head h1{font-size:24px}.badge{margin-top:10px}.screen-grid{gap:18px}.phone{height:760px;border-width:6px;border-radius:34px}.token-card{padding:14px}.swatches{grid-template-columns:repeat(2,1fr)}.radius-grid{grid-template-columns:repeat(3,1fr)}.icon-grid{grid-template-columns:repeat(4,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></symbol>
+<symbol id="i-plan" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-space" viewBox="0 0 24 24"><path d="M4 6h7v13H4zM13 6h7v13h-7z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5h7v14H4zM13 5h7v14h-7z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M5 20c1.8-3.2 4-4.8 7-4.8s5.2 1.6 7 4.8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h4l2-2h4l2 2h4v11H4z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="4" width="6" height="10" rx="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M6 12a6 6 0 0 0 12 0M12 18v3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-wrong" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 9h8M8 13h5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 8 6 8z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></symbol>
+</svg>
+<div class="design-shell">
+<aside class="sidebar">
+<div class="brand"><div class="brand-mark">知</div><div><strong>知间</strong><span>移动端设计系统 v3</span></div></div>
+<div class="side-label">设计基础</div><nav class="tab-nav">
+<button class="tab-link active" data-panel="p-tokens"><span class="num">01</span>设计令牌</button>
+<button class="tab-link" data-panel="p-components"><span class="num">02</span>组件库</button>
+</nav><div class="side-label">移动端原型</div><nav class="tab-nav">
+<button class="tab-link" data-panel="p-screens"><span class="num">03</span>核心页面</button>
+<button class="tab-link" data-panel="p-states"><span class="num">04</span>状态与流程</button>
+</nav><div class="side-label">说明</div><p class="small muted" style="padding:0 10px">手机优先；主色为深青绿，暖中性色承担大面积背景，琥珀色只做辅助强调。</p></aside>
+<main class="workspace">
+<button class="mobile-menu" aria-label="打开目录"><svg width="22" height="22"><use href="#i-menu"/></svg></button>
+<section class="panel active" id="p-tokens">
+<div class="section-head"><div><div class="eyebrow">01 · Design Tokens</div><h1>设计令牌</h1><p>唯一取值源。颜色、字体、间距、圆角、阴影和动效均先落到令牌，再进入组件和页面。</p></div><span class="badge">深青绿 · 暖中性 · 琥珀强调</span></div>
+<div class="tokens-grid">
+<div class="token-card"><h2>颜色 · Color</h2><div class="swatches">
+<div class="swatch"><div class="swatch-color" style="background:#0F766E"></div><div class="swatch-copy"><strong>Primary</strong><span>#0F766E</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#115E59"></div><div class="swatch-copy"><strong>Primary Strong</strong><span>#115E59</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#E6F4F1"></div><div class="swatch-copy"><strong>Primary Soft</strong><span>#E6F4F1</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#F7F5EF"></div><div class="swatch-copy"><strong>Background</strong><span>#F7F5EF</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#FFFFFF"></div><div class="swatch-copy"><strong>Surface</strong><span>#FFFFFF</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#1F2A27"></div><div class="swatch-copy"><strong>Text</strong><span>#1F2A27</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#3F8F63"></div><div class="swatch-copy"><strong>Success</strong><span>#3F8F63</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#C47A23"></div><div class="swatch-copy"><strong>Accent</strong><span>#C47A23</span></div></div>
+<div class="swatch"><div class="swatch-color" style="background:#C2534F"></div><div class="swatch-copy"><strong>Danger</strong><span>#C2534F</span></div></div>
+</div></div>
+<div class="token-card"><h2>字体 · Type</h2><div class="type-list"><div class="type-row"><span class="type-sample display">学习，有迹可循</span><span class="small hint">28 / 36</span></div><div class="type-row"><span class="type-sample title">今日学习</span><span class="small hint">20 / 28</span></div><div class="type-row"><span class="type-sample body">高数错题复盘 · 19:30</span><span class="small hint">16 / 24</span></div><div class="type-row"><span class="type-sample caption">辅助信息与时间</span><span class="small hint">12 / 16</span></div></div><p class="small muted" style="margin-top:12px">UI 使用 Noto Sans SC；长文阅读使用 Noto Serif SC。仅 400 / 600 两档字重。</p></div>
+<div class="token-card"><h2>间距 · Space</h2><div class="space-row"><span class="small">4</span><div class="space-line" style="width:4px"></div><span class="small hint">4</span></div><div class="space-row"><span class="small">8</span><div class="space-line" style="width:8px"></div><span class="small hint">8</span></div><div class="space-row"><span class="small">12</span><div class="space-line" style="width:12px"></div><span class="small hint">12</span></div><div class="space-row"><span class="small">16</span><div class="space-line" style="width:16px"></div><span class="small hint">16</span></div><div class="space-row"><span class="small">24</span><div class="space-line" style="width:24px"></div><span class="small hint">24</span></div><div class="space-row"><span class="small">32</span><div class="space-line" style="width:32px"></div><span class="small hint">32</span></div><div class="space-row"><span class="small">48</span><div class="space-line" style="width:48px"></div><span class="small hint">48</span></div></div>
+<div class="token-card"><h2>圆角 · Radius</h2><div class="radius-grid"><div class="radius-item" style="border-radius:4px">4</div><div class="radius-item" style="border-radius:8px">8</div><div class="radius-item" style="border-radius:12px">12</div><div class="radius-item" style="border-radius:16px">16</div><div class="radius-item" style="border-radius:20px">20</div><div class="radius-item" style="border-radius:24px">24</div><div class="radius-item" style="border-radius:32px">32</div><div class="radius-item" style="border-radius:999px">pill</div></div></div>
+<div class="token-card"><h2>阴影 · Elevation</h2><div class="stack"><div class="card" style="box-shadow:var(--shadow-1);padding:12px"><strong class="small">Level 1 · Card</strong><div class="small muted">0 4 14 · 4% 黑</div></div><div class="card" style="box-shadow:var(--shadow-2);padding:12px"><strong class="small">Level 2 · Floating</strong><div class="small muted">0 10 28 · 8% 黑</div></div><div class="card" style="box-shadow:var(--shadow-3);padding:12px"><strong class="small">Level 3 · Modal</strong><div class="small muted">0 18 48 · 14% 黑</div></div></div></div>
+<div class="token-card"><h2>动效 · Motion</h2><div class="motion-list"><div class="motion-row"><span>按压反馈</span><strong>140ms</strong></div><div class="motion-row"><span>页面进入</span><strong>220ms</strong></div><div class="motion-row"><span>弹层展开</span><strong>220ms</strong></div><div class="motion-row"><span>曲线</span><strong>ease-out</strong></div></div><p class="small muted" style="margin-top:10px">减少动画开启时关闭位移与持续动画；AI 流式内容不做打字机装饰。</p></div>
+</div>
+</section>
+<section class="panel" id="p-components">
+<div class="section-head"><div><div class="eyebrow">02 · Components</div><h1>组件库</h1><p>组件只引用令牌；状态、触控区域、图标语义和反馈方式在这里统一。</p></div><span class="badge">48dp 触控 · 4/8 网格 · 可访问</span></div>
+<div class="component-board">
+<section class="specimen"><h2>按钮 · Button</h2><div class="row"><button class="btn">主要操作</button><button class="btn secondary">次要操作</button><button class="btn soft">轻量操作</button><button class="btn danger">危险操作</button><button class="btn text">文字按钮</button><button class="btn icon" aria-label="继续"><svg width="20" height="20"><use href="#i-arrow"/></svg></button></div></section>
+<section class="specimen"><h2>输入 · Input</h2><div class="stack"><div class="field"><label>账号</label><input class="input" placeholder="请输入账号"></div><div class="search"><svg width="18" height="18"><use href="#i-spark"/></svg><input placeholder="搜索资料、错题或会话"></div><div class="field"><label>学习目标</label><input class="input" placeholder="例如：考研数学 120 分"><span class="small hint">帮助文本放在字段下方，不使用占位符代替标签。</span></div></div></section>
+<section class="specimen"><h2>标签 · Tag</h2><div class="row"><span class="tag primary">当前空间</span><span class="tag success">已完成</span><span class="tag warning">待复习</span><span class="tag info">AI 来源</span><span class="tag error">识别失败</span><span class="tag">已归档</span></div><p class="small muted" style="margin-top:10px">语义不能只靠颜色，标签文字本身必须可读。</p></section>
+<section class="specimen"><h2>头像 · Avatar</h2><div class="row"><div class="avatar">知</div><div class="avatar lg">学</div><div class="avatar" style="background:#FBF0DF;color:#A96E1F">AI</div><div><strong class="small">学习者</strong><div class="small muted">考研冲刺 · 当前空间</div></div></div></section>
+<section class="specimen"><h2>卡片 · Card</h2><div class="card" style="padding:14px"><strong>默认卡片</strong><div class="small muted" style="margin-top:4px">用于任务、错题和普通内容。</div></div><div class="card soft" style="padding:14px"><strong>次级卡片</strong><div class="small muted" style="margin-top:4px">用于分组和说明。</div></div></section>
+<section class="specimen"><h2>列表 · List</h2><div class="list"><div class="list-row"><div class="list-icon"><svg width="20" height="20"><use href="#i-camera"/></svg></div><div class="list-copy"><strong>拍照解题</strong><span>识别题目并生成分步解答</span></div><span class="chevron">›</span></div><div class="list-row"><div class="list-icon"><svg width="20" height="20"><use href="#i-mic"/></svg></div><div class="list-copy"><strong>背诵检查</strong><span>语音识别与原文对齐</span></div><span class="chevron">›</span></div></div></section>
+<section class="specimen"><h2>进度 · Progress</h2><div class="stack"><div><div class="between small"><span>今日任务</span><strong>3 / 5</strong></div><div class="progress" style="margin-top:6px"><i style="width:60%"></i></div></div><div><div class="between small"><span>本周目标</span><strong>72%</strong></div><div class="progress green" style="margin-top:6px"><i style="width:72%"></i></div></div><div><div class="between small"><span>推荐生成</span><strong>1 组</strong></div><div class="progress amber" style="margin-top:6px"><i style="width:38%"></i></div></div></div></section>
+<section class="specimen"><h2>导航 · Navigation</h2><div class="phone" style="height:180px;border-width:4px;border-radius:24px;box-shadow:none"><div class="phone-body" style="top:0;bottom:64px;padding:12px"><strong class="small">底部导航 · 5 项</strong><div class="small muted" style="margin-top:4px">今日 / 计划 / 空间 / 阅读 / 我的</div></div><div class="phone-tabbar" style="height:54px"><button class="active"><svg><use href="#i-home"/></svg>今日</button><button><svg><use href="#i-plan"/></svg>计划</button><button><svg><use href="#i-space"/></svg>空间</button><button><svg><use href="#i-book"/></svg>阅读</button><button><svg><use href="#i-user"/></svg>我的</button></div></div></section>
+<section class="specimen"><h2>反馈 · Feedback</h2><div class="stack"><div class="toast">已保存到当前空间</div><div class="degraded">AI 暂不可用 · 已使用本地规则结果</div><div class="error-state">识别失败，请保持文字完整后重试。</div></div></section>
+</div>
+</section>
+<section class="panel" id="p-screens">
+<div class="section-head"><div><div class="eyebrow">03 · Mobile Screens</div><h1>核心页面</h1><p>手机优先的 390 × 844 画布。主操作落在拇指区，底部导航不超过 5 项，所有页面共用同一套组件。</p></div><span class="badge">390 × 844 · Android P0</span></div>
+<div class="screen-grid">
+<div class="screen-wrap"><div class="screen-label"><strong>今日学习</strong><span>Home</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="菜单"><svg width="20" height="20"><use href="#i-menu"/></svg></button><div class="title">今日学习</div><button class="icon-btn" aria-label="AI 助学团"><svg width="20" height="20"><use href="#i-spark"/></svg></button></div><div class="phone-body pad"><div class="between" style="margin-bottom:14px"><div><div class="small muted">11 月 18 日 · 周三</div><h2 style="font-size:22px;line-height:30px;margin-top:2px">今天也前进一点</h2></div><div class="avatar">我</div></div><div class="hero"><div class="between"><span class="tag primary">考研冲刺</span><span class="small muted">第 6 周</span></div><h2 style="margin-top:10px">高等数学 · 强化阶段</h2><div class="hero-meta">距离初试还有 32 天</div><div class="hero-stats"><div><div class="hero-number">68<small>%</small></div><div class="small muted">本周完成</div></div><div class="small muted" style="text-align:right">已学习 16.3h<br>连续 12 天</div></div><div class="progress" style="margin-top:12px"><i style="width:68%"></i></div></div><div class="quick-grid"><button class="quick"><svg><use href="#i-camera"/></svg>拍照解题</button><button class="quick"><svg><use href="#i-mic"/></svg>背诵检查</button><button class="quick"><svg><use href="#i-wrong"/></svg>错题推荐</button><button class="quick"><svg><use href="#i-book"/></svg>资料阅读</button></div><div class="card" style="margin-top:14px;padding:14px"><div class="between"><strong>今日任务</strong><span class="tag success">3 / 5</span></div><div class="task done"><div class="task-check">✓</div><div><div class="task-title">英语阅读 2 篇</div><div class="task-meta">08:00 - 09:00</div></div><span class="tag success">完成</span></div><div class="task"><div class="task-check"></div><div><div class="task-title">高数错题复盘</div><div class="task-meta">19:30 - 21:00</div></div><span class="tag warning">待开始</span></div><div class="task"><div class="task-check"></div><div><div class="task-title">政治背诵 30 分钟</div><div class="task-meta">21:30 - 22:00</div></div><span class="tag warning">待开始</span></div></div></div><div class="phone-tabbar"><button class="active"><svg><use href="#i-home"/></svg>今日</button><button><svg><use href="#i-plan"/></svg>计划</button><button><svg><use href="#i-space"/></svg>空间</button><button><svg><use href="#i-book"/></svg>阅读</button><button><svg><use href="#i-user"/></svg>我的</button></div></div></div>
+<div class="screen-wrap"><div class="screen-label"><strong>学习计划</strong><span>Plan</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="返回"><svg width="20" height="20"><use href="#i-arrow" transform="rotate(180 12 12)"/></svg></button><div class="title">学习计划</div><button class="icon-btn" aria-label="更多"><svg width="20" height="20"><use href="#i-spark"/></svg></button></div><div class="phone-body pad"><div class="between"><div><div class="small muted">本周安排</div><h2 style="font-size:20px;line-height:28px">11.16 - 11.22</h2></div><span class="tag info">第 6 周</span></div><div class="week-strip"><div class="week-day"><span>一</span><strong>16</strong></div><div class="week-day"><span>二</span><strong>17</strong></div><div class="week-day active"><span>三</span><strong>18</strong></div><div class="week-day has-task"><span>四</span><strong>19</strong></div><div class="week-day has-task"><span>五</span><strong>20</strong></div><div class="week-day"><span>六</span><strong>21</strong></div><div class="week-day"><span>日</span><strong>22</strong></div></div><div class="card" style="padding:14px"><div class="between"><strong>今天 · 3 个任务</strong><span class="small muted">2h 30m</span></div><div class="task done"><div class="task-check">✓</div><div><div class="task-title">英语阅读 2 篇</div><div class="task-meta">08:00 - 09:00</div></div><span class="tag success">完成</span></div><div class="task"><div class="task-check"></div><div><div class="task-title">高数错题复盘</div><div class="task-meta">19:30 - 21:00</div></div><span class="tag warning">待开始</span></div><div class="task"><div class="task-check"></div><div><div class="task-title">政治背诵 30 分钟</div><div class="task-meta">21:30 - 22:00</div></div><span class="tag warning">待开始</span></div></div><div class="approval" style="margin-top:12px"><div class="between"><strong>AI 建议调整</strong><span class="tag warning">等待确认</span></div><div class="small muted" style="margin-top:6px">将周四的高数错题复盘移动到周五 19:30，其他任务不变。</div><div class="approval-actions"><button class="btn secondary small">拒绝</button><button class="btn small">查看调整</button></div></div></div><div class="phone-tabbar"><button><svg><use href="#i-home"/></svg>今日</button><button class="active"><svg><use href="#i-plan"/></svg>计划</button><button><svg><use href="#i-space"/></svg>空间</button><button><svg><use href="#i-book"/></svg>阅读</button><button><svg><use href="#i-user"/></svg>我的</button></div></div></div>
+<div class="screen-wrap"><div class="screen-label"><strong>拍照解题</strong><span>Capture → Solve</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="关闭"><svg width="20" height="20"><use href="#i-close"/></svg></button><div class="title">拍照解题</div><span style="width:40px"></span></div><div class="phone-body pad"><div class="step-row"><div class="step active"><i>1</i>拍题目</div><div class="small hint">→</div><div class="step"><i>2</i>拍解答</div></div><div class="camera-stage"><div class="scan-frame"></div><div class="capture-tip">保持题目完整，避免反光</div></div><div class="row" style="margin-top:12px"><button class="btn secondary" style="flex:1">从相册选择</button><button class="btn" style="flex:1"><svg width="18" height="18"><use href="#i-camera"/></svg>拍照识别</button></div><div class="card soft" style="margin-top:12px"><div class="between"><strong>识别后可继续</strong><span class="tag info">OCR</span></div><div class="small muted" style="margin-top:4px">只拍题目时直接生成解答；补充解答后再进行判题与错因分析。</div></div></div></div></div>
+<div class="screen-wrap"><div class="screen-label"><strong>资料阅读</strong><span>Reader + AI</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="返回"><svg width="20" height="20"><use href="#i-arrow" transform="rotate(180 12 12)"/></svg></button><div class="title">资料阅读</div><button class="icon-btn" aria-label="更多"><svg width="20" height="20"><use href="#i-spark"/></svg></button></div><div class="phone-body pad"><div class="small muted">《大学》· 第三章 · 第 42 页</div><div class="reader" style="margin-top:10px"><h2>治国先齐家</h2><p>所谓治国必先齐其家者，其家不可教而能教人者，无之。故君子不出家而成教于国。</p><p><mark>孝者，所以事君也；弟者，所以事长也；慈者，所以使众也。</mark></p></div><div class="reader-actions"><button class="ai-fab"><svg width="18" height="18"><use href="#i-spark"/></svg>快捷 AI</button></div><div class="ai-sheet"><header><strong>快捷 AI</strong><div class="row"><button class="btn text" aria-label="最小化">—</button><button class="btn text" aria-label="关闭"><svg width="16" height="16"><use href="#i-close"/></svg></button></div></header><div class="ai-chip-row"><button class="ai-chip">解释</button><button class="ai-chip">总结</button><button class="ai-chip">翻译</button><button class="ai-chip">提取知识点</button></div><div class="bubble" style="max-width:100%">这段话强调“修身、齐家、治国”的递进关系，重点在于先管理好家庭，才能推及国家。</div><div class="typing" style="margin-top:10px">AI 正在继续整理<i></i><i></i><i></i></div><div class="search" style="margin-top:10px"><input placeholder="继续追问这段内容…"><button class="btn icon small" aria-label="发送"><svg width="18" height="18"><use href="#i-send"/></svg></button></div></div></div><div class="phone-tabbar"><button><svg><use href="#i-home"/></svg>今日</button><button><svg><use href="#i-plan"/></svg>计划</button><button><svg><use href="#i-space"/></svg>空间</button><button class="active"><svg><use href="#i-book"/></svg>阅读</button><button><svg><use href="#i-user"/></svg>我的</button></div></div></div>
+<div class="screen-wrap"><div class="screen-label"><strong>AI 助学团</strong><span>Assistant</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="菜单"><svg width="20" height="20"><use href="#i-menu"/></svg></button><div class="title">AI 助学团</div><button class="icon-btn" aria-label="新会话"><svg width="20" height="20"><use href="#i-spark"/></svg></button></div><div class="phone-body pad"><div class="between" style="margin-bottom:12px"><div><div class="small muted">当前空间</div><strong>考研冲刺</strong></div><span class="tag success">已连接</span></div><div class="chat"><div class="msg"><div class="avatar">知</div><div><div class="bubble">早上好。想调整哪一部分学习计划？</div><div class="msg-meta">09:12</div></div></div><div class="msg user"><div class="avatar">我</div><div><div class="bubble">周四高数有点多，帮我调整一下。</div><div class="msg-meta">09:13</div></div></div><div class="msg"><div class="avatar">知</div><div><div class="bubble">我看了本周计划。可以把周四的高数错题复盘移到周五晚上，保持总时长不变。</div><div class="msg-meta">09:13</div></div></div></div><div class="approval" style="margin-top:12px"><div class="between"><strong>调整学习计划</strong><span class="tag warning">等待确认</span></div><div class="small muted" style="margin-top:6px">将周四 19:30 的高数错题复盘移动到周五 19:30。</div><div class="approval-actions"><button class="btn secondary small">拒绝</button><button class="btn small">批准调整</button></div></div><div class="waiting" style="margin-top:10px"><strong>需要补充一点信息</strong><div class="small muted">你想生成几天的学习计划？</div><div class="row"><input class="input" placeholder="例如：7 天"><button class="btn small">继续</button></div></div></div><div class="phone-tabbar"><button><svg><use href="#i-home"/></svg>今日</button><button><svg><use href="#i-plan"/></svg>计划</button><button><svg><use href="#i-space"/></svg>空间</button><button><svg><use href="#i-book"/></svg>阅读</button><button class="active"><svg><use href="#i-user"/></svg>我的</button></div></div></div>
+<div class="screen-wrap"><div class="screen-label"><strong>错题与推荐</strong><span>Review</span></div><div class="phone"><div class="phone-top"><button class="icon-btn" aria-label="返回"><svg width="20" height="20"><use href="#i-arrow" transform="rotate(180 12 12)"/></svg></button><div class="title">错题与推荐</div><button class="icon-btn" aria-label="筛选"><svg width="20" height="20"><use href="#i-plan"/></svg></button></div><div class="phone-body pad"><div class="between"><div><div class="small muted">最近 7 天</div><h2 style="font-size:20px;line-height:28px">12 道错题</h2></div><span class="tag error">3 道待复习</span></div><div class="card" style="margin-top:14px;padding:14px"><div class="between"><strong>高数 · 级数收敛</strong><span class="tag error">错题</span></div><div class="small muted" style="margin-top:4px">11 月 16 日 · 来源：拍照解题</div><div class="row" style="margin-top:8px"><span class="tag info">级数</span><span class="tag warning">计算错误</span></div></div><div class="card" style="padding:14px"><div class="between"><strong>英语 · 阅读理解</strong><span class="tag warning">待复习</span></div><div class="small muted" style="margin-top:4px">11 月 17 日 · 来源：练习</div><div class="row" style="margin-top:8px"><span class="tag info">阅读</span><span class="tag warning">主旨题</span></div></div><button class="btn block" style="margin-top:12px"><svg width="18" height="18"><use href="#i-spark"/></svg>根据错题生成 5 道练习</button></div><div class="phone-tabbar"><button><svg><use href="#i-home"/></svg>今日</button><button><svg><use href="#i-plan"/></svg>计划</button><button class="active"><svg><use href="#i-space"/></svg>空间</button><button><svg><use href="#i-book"/></svg>阅读</button><button><svg><use href="#i-user"/></svg>我的</button></div></div></div>
+</div>
+</section>
+<section class="panel" id="p-states">
+<div class="section-head"><div><div class="eyebrow">04 · States</div><h1>状态与流程</h1><p>每个核心页面都必须有明确的加载、空、错误、离线、AI 流式、等待输入和审批状态；颜色之外还要有文字与图标。</p></div><span class="badge">终态必须可恢复或可取消</span></div>
+<div class="state-grid">
+<div class="state-card"><h3>Loading · 首屏骨架</h3><div class="skeleton" style="width:70%"></div><div class="skeleton" style="width:92%"></div><div class="skeleton" style="width:60%"></div><div class="skeleton" style="width:84%"></div><p class="small muted" style="margin-top:12px">保留页面结构，避免布局跳动。</p></div>
+<div class="state-card"><h3>Empty · 无内容</h3><div class="empty-state"><div class="empty-icon"><svg width="24" height="24"><use href="#i-book"/></svg></div><strong>还没有学习计划</strong><span>从一个 7 天小目标开始。</span><button class="btn small">创建计划</button></div></div>
+<div class="state-card"><h3>Error · 可重试</h3><div class="error-state"><strong>识别失败，请重试</strong><div style="margin-top:4px">图片不够清晰，请保持文字完整。</div><button class="btn small" style="margin-top:10px">重新拍照</button></div></div>
+<div class="state-card"><h3>Offline · 缓存可用</h3><div class="offline-state">当前离线 · 已显示最近缓存</div><p class="small muted" style="margin-top:10px">禁用写操作，恢复网络后自动刷新。</p></div>
+<div class="state-card"><h3>Streaming · AI 生成中</h3><div class="bubble" style="max-width:100%">正在根据错题生成相似练习…</div><div class="typing" style="margin-top:10px">AI 正在整理<i></i><i></i><i></i></div><button class="btn secondary small" style="margin-top:10px">取消生成</button></div>
+<div class="state-card"><h3>Waiting Input · 停工恢复</h3><div class="waiting"><strong>需要补充一点信息</strong><div class="small muted">你希望生成几天的学习计划？</div><div class="row"><input class="input" placeholder="例如：7 天"><button class="btn small">继续</button></div></div></div>
+<div class="state-card"><h3>Approval · 危险操作</h3><div class="approval"><div class="between"><strong>删除学习计划</strong><span class="tag error">不可撤销</span></div><div class="small muted" style="margin-top:6px">将删除「高数强化周计划」及其未完成任务。</div><div class="approval-actions"><button class="btn secondary small">取消</button><button class="btn danger small">批准删除</button></div></div></div>
+<div class="state-card"><h3>Degraded · 降级来源</h3><div class="degraded"><strong>服务端 AI 暂不可用</strong><div style="margin-top:4px">已使用端侧模型 / 规则结果完成本次操作。</div></div><p class="small muted" style="margin-top:10px">必须明确标注结果来源，不能伪装成在线 AI。</p></div>
+<div class="state-card"><h3>Success · 完成反馈</h3><div class="empty-state" style="min-height:130px"><div class="empty-icon" style="background:var(--color-success-soft);color:var(--color-success)">✓</div><strong>今天的任务已完成</strong><span>保持节奏，明天继续。</span></div></div>
+</div>
+</section>
+</main></div>
+<script>
+const links=[...document.querySelectorAll('[data-panel]')];
+const panels=[...document.querySelectorAll('.panel')];
+function show(id){panels.forEach(p=>p.classList.toggle('active',p.id===id));links.forEach(b=>b.classList.toggle('active',b.dataset.panel===id));window.scrollTo({top:0,behavior:'smooth'});}
+links.forEach(b=>b.addEventListener('click',()=>show(b.dataset.panel)));
+</script>
+</body></html>

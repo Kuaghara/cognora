@@ -1,0 +1,192 @@
+/* ============================================================
+   知间 UI v9 · 设计令牌（唯一取值源）
+   ------------------------------------------------------------
+   - Minimalism & Swiss Style：纯白、高对比、几何网格、低动效。
+   - 本文件是唯一允许出现颜色字面量的地方。
+   - 组件和页面只引用语义变量，不保留 v7/v8 过渡别名层。
+   ============================================================ */
+:root {
+  color-scheme: light;
+
+  /* group: 字体族 */
+  --font-ui: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-reading: "Noto Serif SC", "Songti SC", Georgia, serif;
+
+  /* group: 品牌与中性面 */
+  --color-primary: #166C5B;
+  --color-primary-strong: #104F43;
+  --color-primary-soft: #E0F0EB;
+  --color-accent: #D7EF9A;
+  --color-background: #FFFFFF;
+  --color-canvas: #F2F4F2;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #F7F9F8;
+  --color-surface-muted: #EEF2F0;
+  --color-surface-deep: #17231F;
+  --color-text: #17231F;
+  --color-text-secondary: #43514B;
+  --color-text-muted: #7A8881;
+  --color-text-inverse: #FFFFFF;
+  --color-border: #E4E9E6;
+  --color-border-strong: #AFC0B9;
+  --color-border-input: #D8E2DD;
+  --color-focus-ring: #166C5B55;
+
+  /* group: 语义状态 */
+  --color-success: #2F8156;
+  --color-success-soft: #E1F2E7;
+  --color-warning: #98651E;
+  --color-warning-soft: #FBF0D9;
+  --color-error: #B84949;
+  --color-error-soft: #FBE7E5;
+  --color-info: #426F8A;
+  --color-info-soft: #E6F0F5;
+  --color-danger: #B84949;
+
+  /* group: 学科与功能色 */
+  --color-math: #426F8A;
+  --color-math-soft: #E6F0F5;
+  --color-language: #96617F;
+  --color-language-soft: #F4E9F0;
+  --color-memorize: #8A6428;
+  --color-memorize-soft: #F8EFDC;
+  --color-review: #B15E43;
+  --color-review-soft: #F9E9E2;
+  --color-reading: #5F6FA8;
+  --color-reading-soft: #ECEEFA;
+  --color-ai: #166C5B;
+  --color-ai-soft: #E0F0EB;
+  --color-report: #426F8A;
+  --color-report-soft: #E6F0F5;
+
+  /* group: 组件表面 */
+  --surface-card: #FFFFFF;
+  --surface-tint: #F4F7F5;
+  --surface-auth: #F4F8F6;
+  --surface-dark-card: #104F43;
+  --border-card: #E3EAE6;
+  --border-input: #D8E2DD;
+  --border-auth: #DCE8E3;
+  --ink-label: #42514B;
+  --selection-warning: #FFF2D6;
+  --glass-veil: #14241D60;
+  --glass-white-soft: #FFFFFF12;
+  --glass-white-medium: #ffffff1a;
+  --glass-white-track: #ffffff24;
+  --reader-copy: #2B3A33;
+  --dark-card-copy: #C9D7D0;
+  --dark-card-copy-soft: #D9E5DF;
+  --result-copy: #D7E9E2;
+  --photo-guide: #AEBDB6;
+  --waiting-border: #EAD9B8;
+  --device-frame: #20332B;
+
+  /* group: 间距，4/8 节奏 */
+  --space-2: 2px; --space-4: 4px; --space-6: 6px; --space-8: 8px;
+  --space-10: 10px; --space-12: 12px; --space-14: 14px; --space-16: 16px;
+  --space-18: 18px; --space-20: 20px; --space-22: 22px; --space-24: 24px;
+  --space-26: 26px; --space-28: 28px; --space-30: 30px;
+  --space-32: 32px; --space-36: 36px; --space-40: 40px; --space-48: 48px;
+  --space-54: 54px; --space-64: 64px; --space-82: 82px; --space-96: 96px;
+  --space-110: 110px; --space-130: 130px; --space-180: 180px; --space-500: 500px;
+  --space-650: 650px;
+
+  /* group: 字号与行高 */
+  --text-10: 10px; --text-11: 11px; --text-11-5: 11.5px; --text-12: 12px;
+  --text-13: 13px; --text-14: 14px; --text-16: 16px; --text-17: 17px;
+  --text-18: 18px; --text-20: 20px; --text-22: 22px; --text-23: 23px;
+  --text-28: 28px; --text-30: 30px; --text-31: 31px; --text-34: 34px;
+  --line-16: 16px; --line-24: 24px; --line-28: 28px; --line-34: 34px;
+  --line-38: 38px; --line-125: 1.25; --line-155: 1.55; --line-170: 1.7;
+  --line-190: 1.9; --line-195: 1.95; --line-body: 1.5;
+
+  /* group: 字重 */
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* group: 圆角 */
+  --radius-4: 4px; --radius-8: 8px; --radius-9: 9px; --radius-10: 10px;
+  --radius-11: 11px; --radius-12: 12px; --radius-13: 13px; --radius-14: 14px;
+  --radius-16: 16px; --radius-18: 18px; --radius-19: 19px; --radius-20: 20px;
+  --radius-22: 22px; --radius-24: 24px; --radius-28: 28px; --radius-42: 42px;
+  --radius-50: 50%; --radius-pill: 999px;
+  --radius-input: 14px; --radius-form: 22px;
+
+  /* group: 尺寸 */
+  --size-6: 6px; --size-7: 7px; --size-16: 16px; --size-20: 20px;
+  --size-21: 21px; --size-24: 24px; --size-28: 28px; --size-30: 30px;
+  --size-32: 32px; --size-40: 40px; --size-42: 42px; --size-44: 44px;
+  --size-46: 46px; --size-48: 48px; --size-50: 50px; --size-56: 56px;
+  --size-58: 58px; --size-64: 64px; --size-66: 66px; --size-96: 96px; --size-130: 130px;
+  --size-150: 150px; --size-244: 244px; --size-390: 390px; --size-820: 820px;
+
+  /* group: 阴影，低强度结构阴影 */
+  --shadow-level-1: 0 1px 2px #14241D0D;
+  --shadow-level-2: 0 3px 10px #14241D14;
+  --shadow-level-3: 0 14px 34px #14241D18;
+  --shadow-device: 0 20px 52px #16312628;
+  --shadow-focus: 0 0 0 3px #166C5B26;
+  --shadow-drawer: -12px 0 40px #14241D14;
+  --shadow-toggle: 0 1px 2px #14241D26;
+  --shadow-skeleton: 0 1px 3px #0002;
+
+  /* group: 动效 */
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-stream: 18ms;
+  --easing-standard: cubic-bezier(.2,.8,.25,1);
+
+  /* group: 层级 */
+  --z-content: 1;
+  --z-topbar: 20;
+  --z-floating: 25;
+  --z-scrim: 50;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-toast: 90;
+
+  /* group: v8 兼容别名（只在此文件声明一次，页面不得再定义） */
+  --font: var(--font-ui);
+  --font-read: var(--font-reading);
+  --white: var(--color-surface);
+  --canvas: var(--color-canvas);
+  --surface: var(--color-surface-soft);
+  --surface-2: var(--color-surface-muted);
+  --ink: var(--color-text);
+  --ink-2: var(--color-text-secondary);
+  --muted: var(--color-text-muted);
+  --line: var(--color-border);
+  --primary: var(--color-primary);
+  --primary-dark: var(--color-primary-strong);
+  --primary-soft: var(--color-primary-soft);
+  --lime: var(--color-accent);
+  --success: var(--color-success);
+  --success-soft: var(--color-success-soft);
+  --warning: var(--color-warning);
+  --warning-soft: var(--color-warning-soft);
+  --error: var(--color-error);
+  --error-soft: var(--color-error-soft);
+  --danger: var(--color-danger);
+  --info: var(--color-info);
+  --info-soft: var(--color-info-soft);
+  --s4: var(--space-4); --s8: var(--space-8); --s12: var(--space-12); --s16: var(--space-16);
+  --s20: var(--space-20); --s24: var(--space-24); --s32: var(--space-32); --s40: var(--space-40);
+  --r10: var(--radius-10); --r14: var(--radius-14); --r18: var(--radius-18);
+  --r22: var(--radius-22); --r28: var(--radius-28); --pill: var(--radius-pill);
+  --shadow-1: var(--shadow-level-1); --shadow-2: var(--shadow-level-3); --shadow-3: var(--shadow-device);
+  --shadow-card: var(--shadow-level-1); --shadow-card-hover: var(--shadow-level-2);
+  --shadow-input-focus: var(--shadow-focus);
+  --fast: var(--duration-fast); --normal: var(--duration-base); --ease: var(--easing-standard);
+  --surface-tint: var(--color-surface-soft);
+  --border-card: var(--color-border); --border-input: var(--color-border-input); --border-strong: var(--color-border-strong);
+  --ink-label: var(--color-text-secondary);
+  --auth-surface: var(--surface-auth); --auth-border: var(--border-auth);
+  --math: var(--color-math); --math-soft: var(--color-math-soft);
+  --language: var(--color-language); --language-soft: var(--color-language-soft);
+  --memorize: var(--color-memorize); --memorize-soft: var(--color-memorize-soft);
+  --review: var(--color-review); --review-soft: var(--color-review-soft);
+  --reading: var(--color-reading); --reading-soft: var(--color-reading-soft);
+  --ai: var(--color-ai); --ai-soft: var(--color-ai-soft);
+  --report: var(--color-report); --report-soft: var(--color-report-soft);
+}

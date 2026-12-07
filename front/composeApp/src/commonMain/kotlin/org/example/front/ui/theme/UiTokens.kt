@@ -1,0 +1,255 @@
+package org.example.front.ui.theme
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * v10 design tokens.
+ *
+ * This file is the only Compose source allowed to declare color literals.
+ * Values mirror docs/design/v10-tokens.css and the confirmed UI standard.
+ */
+object UiTokens {
+
+    object Colors {
+        val primary = Color(0xFF166C5B)
+        val primaryStrong = Color(0xFF104F43)
+        val primarySoft = Color(0xFFE0F0EB)
+        val onPrimary = Color(0xFFFFFFFF)
+        val accent = Color(0xFFD7EF9A)
+
+        val background = Color(0xFFFFFFFF)
+        val canvas = Color(0xFFF4F6F5)
+        val surface = Color(0xFFF7F9F8)
+        val surfaceMuted = Color(0xFFEEF2F0)
+        val surfaceCard = background
+        val surfaceTint = surface
+        val surface2 = surfaceMuted
+
+        val text = Color(0xFF17231F)
+        val textSecondary = Color(0xFF43514B)
+        val muted = textSecondary
+        val hint = Color(0xFF6D7A74)
+        val ink = text
+        val ink2 = textSecondary
+        val inkLabel = textSecondary
+
+        val border = Color(0xFFDEE6E2)
+        val borderStrong = Color(0xFFAFC0B9)
+        val borderCard = border
+        val borderInput = Color(0xFFD8E2DD)
+        val line = border
+
+        val success = Color(0xFF2F7650)
+        val successSoft = Color(0xFFE4F2E8)
+        val warning = Color(0xFF8A5A17)
+        val warningSoft = Color(0xFFFBF0D9)
+        val error = Color(0xFFAE4343)
+        val errorSoft = Color(0xFFFBE7E5)
+        val info = Color(0xFF3E6984)
+        val infoSoft = Color(0xFFE6F0F5)
+
+        val darkSurface = Color(0xFF203B33)
+        val darkText = Color(0xFFF7FBF9)
+        val darkMuted = Color(0xFFC9D7D0)
+        val onDark = Color(0xFFFFFFFF)
+        val onDarkSoft = Color(0xFFD9E5DF)
+        val onDarkBorder = Color(0xFF557067)
+        val onDarkProgress = Color(0xFF47665C)
+        val white = onDark
+
+        val camera = Color(0xFF182C25)
+        val cameraText = Color(0xFFD8E9E1)
+        val cameraFrame = Color(0xFFE7F4EF)
+        val device = Color(0xFF20332B)
+        val selection = Color(0xFFFFF2D6)
+        val readerText = Color(0xFF2B3A33)
+
+        val math = Color(0xFF426F8A)
+        val mathSoft = Color(0xFFE6F0F5)
+        val language = Color(0xFF96617F)
+        val languageSoft = Color(0xFFF4E9F0)
+        val memorize = Color(0xFF8A6428)
+        val memorizeSoft = Color(0xFFF8EFDC)
+        val review = Color(0xFFB15E43)
+        val reviewSoft = Color(0xFFF9E9E2)
+        val reading = Color(0xFF5F6FA8)
+        val readingSoft = Color(0xFFECEEFA)
+        val ai = Color(0xFF166C5B)
+        val aiSoft = Color(0xFFE0F0EB)
+        val report = Color(0xFF426F8A)
+        val reportSoft = Color(0xFFE6F0F5)
+
+        val authSurface = Color(0xFFF7F9F8)
+        val authBorder = Color(0xFFD8E2DD)
+        val authGradientEnd = authSurface
+
+        val cameraScrim = Color(0x44000000)
+        val toggleShadow = Color(0x22000000)
+        val onDarkAccentSubtle = primarySoft
+        val onDarkTrack = darkMuted
+        val warningBorder = Color(0xFFEAD9B8)
+        val onDarkSubtle = onDarkBorder
+        val onDarkTrackStrong = onDarkProgress
+        val focusRing = Color(0x55166C5B)
+        val photoBorder = Color(0xFFAEBDB6)
+        val legacyDarkSoft = Color(0xFFD7E9E2)
+        val legacyBorder = Color(0xFFE3EAE6)
+        val legacyLine = border
+        val legacyCanvas = canvas
+        val legacySurface = surface
+        val legacyAuth = authSurface
+        val primaryDark = primaryStrong
+        val lime = accent
+
+        val shadowCard = Color(0x0D14241D)
+        val shadowHover = Color(0x1414241D)
+        val shadowFocus = Color(0x26166C5B)
+        val shadowThumb = Color(0x2614241D)
+        val shadowScrim = Color(0x6014241D)
+        val shadowLegacy = Color(0x1414241D)
+        val shadowOnDark = Color(0x12FFFFFF)
+        val shadowOnDarkSoft = Color(0x1AFFFFFF)
+        val shadowOnDarkProgress = Color(0x24FFFFFF)
+        val shadowAmbient = Color(0x28163126)
+        val legacyCard = shadowCard
+        val legacyFloating = shadowHover
+    }
+
+    object Spacing {
+        val space0 = 0.dp
+        val space2 = 2.dp
+        val space4 = 4.dp
+        val space6 = 6.dp
+        val space8 = 8.dp
+        val space10 = 10.dp
+        val space12 = 12.dp
+        val space14 = 14.dp
+        val space16 = 16.dp
+        val space18 = 18.dp
+        val space20 = 20.dp
+        val space22 = 22.dp
+        val space24 = 24.dp
+        val space26 = 26.dp
+        val space28 = 28.dp
+        val space30 = 30.dp
+        val space32 = 32.dp
+        val space36 = 36.dp
+        val space40 = 40.dp
+        val space48 = 48.dp
+        val space54 = 54.dp
+        val space64 = 64.dp
+
+        val pageHorizontal = space18
+        val appBarHorizontal = space10
+        val cardHorizontal = space16
+        val cardVertical = space18
+        val sectionGap = space24
+        val footerTop = space12
+        val footerBottom = space14
+    }
+
+    object Radius {
+        val radius4 = 4.dp
+        val radius8 = 8.dp
+        val radius9 = 9.dp
+        val radius10 = 10.dp
+        val radius11 = 11.dp
+        val radius12 = 12.dp
+        val radius13 = 13.dp
+        val radius14 = 14.dp
+        val radius16 = 16.dp
+        val radius18 = 18.dp
+        val radius19 = 19.dp
+        val radius20 = 20.dp
+        val radius22 = 22.dp
+        val radius24 = 24.dp
+        val radius28 = 28.dp
+        val radius42 = 42.dp
+        val pill = 999.dp
+
+        val control = radius14
+        val input = radius14
+        val card = radius18
+        val form = radius22
+        val sheet = radius24
+    }
+
+    object Typography {
+        val font10 = 10.sp
+        val font11 = 11.sp
+        val font12 = 12.sp
+        val font13 = 13.sp
+        val font14 = 14.sp
+        val font16 = 16.sp
+        val font17 = 17.sp
+        val font20 = 20.sp
+        val font23 = 23.sp
+        val font30 = 30.sp
+        val font31 = 31.sp
+        val font34 = 34.sp
+
+        val line14 = 14.sp
+        val line16 = 16.sp
+        val line17 = 17.sp
+        val line18 = 18.sp
+        val line20 = 20.sp
+        val line21 = 21.sp
+        val line22 = 22.sp
+        val line24 = 24.sp
+        val line26 = 26.sp
+        val line27 = 27.sp
+        val line28 = 28.sp
+        val line30 = 30.sp
+        val line38 = 38.sp
+        val line42 = 42.sp
+
+        val uiSans = FontFamily.SansSerif
+        val readingSerif = FontFamily.Serif
+    }
+
+    object Motion {
+        val fastDuration = 140.milliseconds
+        val baseDuration = 220.milliseconds
+        val standardEasing = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)
+    }
+
+    object Elevation {
+        val none = 0.dp
+        val card = 1.dp
+        val floating = 8.dp
+        val drawer = 12.dp
+        val modal = 20.dp
+    }
+
+    object Sizes {
+        val hairline = 1.dp
+        val pillMinHeight = 26.dp
+        val iconButton = 44.dp
+        val selectionActionMinHeight = 44.dp
+        val touchTarget = 48.dp
+        val inputHeight = 50.dp
+        val tabItemHeight = 56.dp
+        val appBarHeight = 58.dp
+        val listItemMinHeight = 68.dp
+        val tabBarHeight = 66.dp
+        val emptyIcon = 48.dp
+        val chipHeight = 40.dp
+    }
+
+    object Alpha {
+        val disabled = 0.48f
+        val pressed = 0.88f
+    }
+
+    object ZIndex {
+        val scrim = 50
+        val drawer = 60
+        val modal = 70
+        val toast = 90
+    }
+}

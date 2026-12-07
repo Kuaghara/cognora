@@ -1,0 +1,254 @@
+syntax = "proto3";
+
+package zhijian.v1;
+
+option go_package = "github.com/Kuaghara/complection/api/proto/gen/go/zhijian/v1;zhijianv1";
+option py_generic_services = false;
+
+message PingInferenceRequest {
+  string request_id = 1;
+}
+
+message PingInferenceResponse {
+  string request_id = 1;
+  string service = 2;
+  string status = 3;
+}
+
+// RunLease is the short-lived internal execution capability issued by
+// business-api. Authentication/fencing is enforced before the RPC reaches the
+// inference handler; the handler only consumes the ownership scope.
+message RunLease {
+  string run_id = 1;
+  string lease_id = 2;
+  int64 lease_generation = 3;
+  string user_id = 4;
+  string space_id = 5;
+  string conversation_id = 6;
+  repeated string allowed_tools = 7;
+  int64 expires_at_unix = 8;
+}
+
+message OcrPoint {
+  double x = 1;
+  double y = 2;
+}
+
+message OcrPolygon {
+  repeated OcrPoint points = 1;
+}
+
+message OcrLine {
+  string text = 1;
+  double confidence = 2;
+  OcrPolygon box = 3;
+}
+
+message RecognizeOcrRequest {
+  string request_id = 1;
+  bytes image_bytes = 2;
+  string mime_type = 3;
+  RunLease lease = 4;
+}
+
+message RecognizeOcrResponse {
+  string request_id = 1;
+  string engine = 2;
+  optional string model = 3;
+  optional string device = 4;
+  string text = 5;
+  double confidence = 6;
+  double min_confidence = 7;
+  repeated OcrLine lines = 8;
+  double inference_ms = 9;
+}
+
+message AsrSegment {
+  string text = 1;
+  optional double confidence = 2;
+  int64 start_ms = 3;
+  int64 end_ms = 4;
+}
+
+message AsrChunk {
+  int64 sequence = 1;
+  string text = 2;
+  optional double confidence = 3;
+  int64 start_ms = 4;
+  int64 end_ms = 5;
+  bool is_final = 6;
+}
+
+message TranscribeAsrStreamResponse {
+  AsrChunk result = 1;
+}
+
+message TranscribeAsrRequest {
+  string request_id = 1;
+  bytes audio_bytes = 2;
+  string mime_type = 3;
+  string language = 4;
+  optional int32 sample_rate_hz = 5;
+  optional int32 channels = 6;
+  RunLease lease = 7;
+}
+
+message TranscribeAsrResponse {
+  string request_id = 1;
+  string engine = 2;
+  optional string model = 3;
+  optional string device = 4;
+  string language = 5;
+  string text = 6;
+  optional double confidence = 7;
+  repeated AsrSegment segments = 8;
+  repeated AsrChunk chunk_results = 9;
+  optional double audio_duration_ms = 10;
+  double inference_ms = 11;
+}
+
+message AsrStreamStart {
+  string mime_type = 1;
+  string language = 2;
+  optional int32 sample_rate_hz = 3;
+  optional int32 channels = 4;
+  RunLease lease = 5;
+}
+
+message TranscribeAsrStreamRequest {
+  string request_id = 1;
+  oneof payload {
+    AsrStreamStart start = 2;
+    bytes audio_chunk = 3;
+    bool finish = 4;
+  }
+}
+
+message PhotoSolveRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  bytes image_bytes = 3;
+  string mime_type = 4;
+  string client_ocr_text = 5;
+  RunLease lease = 6;
+  string judge_session_id = 7;
+}
+
+message PhotoJudgeRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  string judge_session_id = 3;
+  bytes image_bytes = 4;
+  string mime_type = 5;
+  string client_ocr_text = 6;
+  RunLease lease = 7;
+}
+
+message PhotoSolveResult {
+  string question_text = 1;
+  string answer = 2;
+  string analysis = 3;
+  repeated string knowledge_tags = 4;
+  string judge_session_id = 5;
+  string expires_at = 6;
+  string result_source = 7;
+}
+
+message GetPhotoReferenceRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  string judge_session_id = 3;
+  RunLease lease = 4;
+}
+
+message PhotoReferenceResult {
+  string request_id = 1;
+  string judge_session_id = 2;
+  string question_text = 3;
+  string answer = 4;
+  string analysis = 5;
+  repeated string knowledge_tags = 6;
+  string result_source = 7;
+}
+
+message RestorePhotoReferenceRequest {
+  string request_id = 1;
+  string problem_record_id = 2;
+  string judge_session_id = 3;
+  string question_text = 4;
+  string answer = 5;
+  string analysis = 6;
+  repeated string knowledge_tags = 7;
+  string result_source = 8;
+  int64 expires_at_unix = 9;
+  RunLease lease = 10;
+}
+
+message RestorePhotoReferenceResponse {
+  string request_id = 1;
+  bool restored = 2;
+}
+message PhotoJudgeResult {
+  bool is_correct = 1;
+  double score = 2;
+  string error_type = 3;
+  string explanation = 4;
+  string analysis = 5;
+  repeated string knowledge_tags = 6;
+  string result_source = 7;
+}
+
+message ReciteReviewRequest {
+  string request_id = 1;
+  string recite_record_id = 2;
+  string target_text = 3;
+  string asr_text = 4;
+  double asr_confidence = 5;
+  double deterministic_score = 6;
+  string comparison_json = 7;
+  RunLease lease = 8;
+}
+
+message ReciteReviewResult {
+  string suggestion = 1;
+  string suggestion_source = 2;
+  repeated string missing_words = 3;
+  repeated string wrong_words = 4;
+  repeated string low_confidence_words = 5;
+}
+
+message FeatureEvent {
+  string event = 1;
+  string request_id = 2;
+  int64 seq = 3;
+  string stage = 4;
+  string field = 5;
+  string delta = 6;
+  string result_json = 7;
+  string error_code = 8;
+  string error_message = 9;
+}
+
+service InferenceService {
+  rpc PingInference(PingInferenceRequest) returns (PingInferenceResponse);
+  rpc RecognizeOcr(RecognizeOcrRequest) returns (RecognizeOcrResponse);
+  rpc TranscribeAsr(TranscribeAsrRequest) returns (TranscribeAsrResponse);
+  rpc TranscribeAsrStream(stream TranscribeAsrStreamRequest)
+      returns (stream TranscribeAsrStreamResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc PhotoSolve(PhotoSolveRequest) returns (stream FeatureEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc PhotoJudge(PhotoJudgeRequest) returns (stream FeatureEvent);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetPhotoReference(GetPhotoReferenceRequest) returns (PhotoReferenceResult);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc RestorePhotoReference(RestorePhotoReferenceRequest)
+      returns (RestorePhotoReferenceResponse);
+  // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ReciteReview(ReciteReviewRequest) returns (stream FeatureEvent);
+}

@@ -12,9 +12,15 @@ fun MainPageScreen(
     currentSpaceDday: String?,
     currentSpaceGoal: String?,
     currentSpaceTargetDate: String?,
-    onRefresh: () -> Unit,
+    onOpenAssistant: () -> Unit,
     onRetry: () -> Unit,
-    onOpenSpaceSwitcher: () -> Unit
+    onOpenSpaceSwitcher: () -> Unit,
+    onOpenPhoto: () -> Unit,
+    onOpenRecite: () -> Unit,
+    onOpenWrongBook: () -> Unit,
+    onOpenPlan: () -> Unit,
+    onOpenReading: () -> Unit,
+    onOpenReport: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         when (uiState) {
@@ -26,8 +32,16 @@ fun MainPageScreen(
                 currentSpaceDday = currentSpaceDday,
                 currentSpaceGoal = currentSpaceGoal,
                 currentSpaceTargetDate = currentSpaceTargetDate,
-                onRefresh = onRefresh,
-                onOpenSpaceSwitcher = onOpenSpaceSwitcher
+                onOpenAssistant = onOpenAssistant,
+                onOpenSpaceSwitcher = onOpenSpaceSwitcher,
+                onOpenPhoto = onOpenPhoto,
+                onOpenRecite = onOpenRecite,
+                onOpenWrongBook = onOpenWrongBook,
+                onOpenPlan = onOpenPlan,
+                onOpenReading = onOpenReading,
+                onOpenReport = onOpenReport,
+                partialErrors = uiState.partialErrors,
+                onRetry = onRetry
             )
         }
     }
